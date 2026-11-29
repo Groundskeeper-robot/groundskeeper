@@ -39,8 +39,10 @@ const slink = (href, text) => h("a", { href }, text);
 const sbtn = (label, onclick, cls = "btn slim") => h("button", { type: "button", class: cls, onclick }, label);
 const sstate = (color, text) => h("span", { class: "state" }, dot(color), text);
 const disable = (el, off) => { el.disabled = Boolean(off); return el; };
-// The switches that let the panel act on the robot are switched on only by typing ENABLE.
-const enableWithPrompt = (key, text, msg) => { if (prompt(text) === "ENABLE") saveSetting(key, true, msg); };
+// The switches that let the panel act on the robot are switched on only by typing ENABLE (askEnable, app.js).
+const enableWithPrompt = async (key, name, what, msg) => {
+  if (await askEnable(name, what)) saveSetting(key, true, msg);
+};
 
 function switchCtl(name, on, onchange, key) {
   return h("label", { class: "switch" },
@@ -442,12 +444,12 @@ function setupSafety(d) {
   const master = (key, value, name, help, onText, offMsg, onMsg) => srow(name, help,
     rec(!value, "off"), sstate(value ? AMBER : MUTED, value ? "ON" : "off"),
     value ? sbtn("Switch off", () => saveSetting(key, false, offMsg), "btn")
-          : sbtn("Switch on…", () => enableWithPrompt(key, onText, onMsg), "btn"));
+          : sbtn("Switch on…", () => enableWithPrompt(key, name.toLowerCase(), onText, onMsg), "btn"));
   return scard("Safety switches",
     master("control_enabled", on, "Control", "Lets the panel start, pause, resume, stop and dock the robot. Leave it off until you have watched a run or two: the panel still records and plans.",
-           "Type ENABLE to let the panel send commands to the robot.", "Control switched off.", "Control switched on."),
+           "the panel send commands to the robot", "Control switched off.", "Control switched on."),
     master("map_write_enabled", mw, "Map writing", "Lets Map Studio send map edits to the robot. Each write is read back and undone on a mismatch.",
-           "Type ENABLE to let the panel change the robot's map.", "Map writing is off.", "Map writing is on."),
+           "the panel change the robot's map", "Map writing is off.", "Map writing is on."),
     srow("Yard must be clear to start", ["No start while a yard camera sees a person or pet. Needs ", slink("#settings/cameras", "yard cameras"), "; without them the check says unknown."],
       rec(g.yard_clear_required, "on"), switchCtl("Yard must be clear to start", g.yard_clear_required, (v) => gate("yard_clear_required", v), "yard_clear_required")),
     srow("Resume after a guard pause", "When on, a run a guard paused (someone walked in) resumes by itself once the yard is clear again. Resuming spins the blades.",
@@ -533,9 +535,9 @@ function robotCards(d) {
         d.st.robot_video_enabled
           ? sbtn("Switch robot video off",
                  () => saveSetting("robot_video_enabled", false, "Robot video is off."), "btn")
-          : sbtn("Switch robot video on…", () => {
-              if (confirm("Your browser will connect to Agora's network to show the robot's cameras. " +
-                          "Switch robot video on?"))
+          : sbtn("Switch robot video on…", async () => {
+              if (await confirmDialog({ title: "Switch robot video on?", action: "Switch on", text:
+                                    "Your browser will connect to Agora's network to show the robot's cameras." }))
                 saveSetting("robot_video_enabled", true, "Robot video is on.");
             }, "btn pri")),
       cloud.demo ? srow("Account", "DEMO=1: a made-up robot, no Yarbo account and no sign-in.", "none (demo)")
@@ -575,20 +577,20 @@ function secSafety(d) {
                              slink("#settings/rules", "Run rules"), " and is logged in ", slink("#events/commands", "Events → Commands"), "."],
         sstate(on ? AMBER : MUTED, on ? "ON" : "Off"),
         on ? sbtn("Switch control off", () => saveSetting("control_enabled", false, "Control switched off."), "btn")
-           : sbtn("Switch control on…", () => enableWithPrompt("control_enabled", "Type ENABLE to let the panel send commands to the robot.", "Control switched on."), "btn pri"))),
+           : sbtn("Switch control on…", () => enableWithPrompt("control_enabled", "control", "the panel send commands to the robot", "Control switched on."), "btn pri"))),
     scard("Map writing",
       srow("Map switch", ["Lets ", slink("#studio", "Map Studio"), " send no-go zones and pathways, area and no-vision zone edits (in place), ",
                           "and pathway mow settings to the robot. Each write is read back and compared; a mismatch is undone. ",
                           "Areas and no-vision zones are never added or deleted."],
         sstate(mw ? AMBER : MUTED, mw ? "ON" : "Off"),
         mw ? sbtn("Switch map writing off", () => saveSetting("map_write_enabled", false, "Map writing is off."), "btn")
-           : sbtn("Switch map writing on…", () => enableWithPrompt("map_write_enabled", "Type ENABLE to let the panel change the robot's map (no-go zones, pathways, area and no-vision zone edits, pathway mow settings).", "Map writing is on."), "btn pri"))),
+           : sbtn("Switch map writing on…", () => enableWithPrompt("map_write_enabled", "map writing", "the panel change the robot's map (no-go zones, pathways, area and no-vision zone edits, pathway mow settings)", "Map writing is on."), "btn pri"))),
     scard("AI assistants",
       srow("Assistant commands", ["Lets a connected AI assistant (", slink("#help/mcp", "MCP"), ") start, pause, resume, stop and dock the robot ",
                                   "when you ask it. Control must be on too; every check still applies and cannot be overridden."],
         sstate(ai ? AMBER : MUTED, ai ? "ON" : "Off"),
         ai ? sbtn("Switch assistant commands off", () => saveSetting("mcp_control_enabled", false, "Assistant commands are off."), "btn")
-           : sbtn("Switch assistant commands on…", () => enableWithPrompt("mcp_control_enabled", "Type ENABLE to let a connected AI assistant send commands to the robot.", "Assistant commands are on."),
+           : sbtn("Switch assistant commands on…", () => enableWithPrompt("mcp_control_enabled", "assistant commands", "a connected AI assistant send commands to the robot", "Assistant commands are on."),
                   mcp.enabled ? "btn pri" : "btn"))),
   ];
 }
@@ -778,11 +780,13 @@ function entityCtl({ key, input, value, placeholder, onsave, exclude = [], none 
   const known = new Set(fits.map((c) => c.entity));
   const rest = setUI.haAll && input !== "presence" ? (d.all || []).filter((c) => !known.has(c.entity) && !exclude.includes(c.entity)) : [];
   const listed = value && (known.has(value) || rest.some((c) => c.entity === value));
-  return h("select", { class: "field", "data-key": key, "aria-label": key, onchange: (e) => {
-      let v = e.target.value;
+  return h("select", { class: "field", "data-key": key, "aria-label": key, onchange: async (e) => {
+      const sel = e.target;
+      let v = sel.value;
       if (v === "__type__") {
-        v = (prompt("Home Assistant entity id", value || placeholder || "") || "").trim();
-        if (!v) { e.target.value = value || ""; return; }
+        v = await confirmDialog({ title: "Home Assistant entity id", action: "Use it",
+                              input: { label: "Entity id", value: value || placeholder || "" } });
+        if (!v) { sel.value = value || ""; return; }
       }
       if ((v || null) !== (value || null)) onsave(v || null);
     } },
@@ -941,11 +945,13 @@ function notifyCtl(value) {
     `${c.name} · ${c.service}`);
   const phones = list.filter((c) => c.likely), other = list.filter((c) => !c.likely);
   const listed = value && list.some((c) => c.service === value);
-  return h("select", { class: "field", "data-key": "ha_notify_service", "aria-label": "Home Assistant notify service", onchange: (e) => {
-      let v = e.target.value;
+  return h("select", { class: "field", "data-key": "ha_notify_service", "aria-label": "Home Assistant notify service", onchange: async (e) => {
+      const sel = e.target;
+      let v = sel.value;
       if (v === "__type__") {
-        v = (prompt("Home Assistant notify service", value || "notify.") || "").trim();
-        if (!v) { e.target.value = value || ""; return; }
+        v = await confirmDialog({ title: "Home Assistant notify service", action: "Use it",
+                              input: { label: "Service", value: value || "notify." } });
+        if (!v) { sel.value = value || ""; return; }
       }
       if ((v || null) !== (value || null)) save(v || null);
     } },
@@ -1094,13 +1100,15 @@ function secAccess(d) {
     catch (e) { toast(e.message); }
   };
   const signOut = async (all) => {
-    if (all && !confirm("Sign out every browser, this one too?")) return;
+    if (all && !(await confirmDialog({ title: "Sign out every browser, this one too?", action: "Sign out",
+                                   danger: true }))) return;
     try { await authPost(all ? "/api/auth/signout_all" : "/api/auth/logout"); } catch (e) { toast(e.message); return; }
     location.href = "/login.html?signed_out=1";
   };
   const endPerson = async (p) => {
     const who = p.password ? "everyone signed in with the password" : p.name || "this person";
-    if (!confirm(`Sign out ${who}${p.you ? " (that includes you)" : ""}? They can sign in again if they are still allowed.`)) return;
+    if (!(await confirmDialog({ title: `Sign out ${who}${p.you ? " (that includes you)" : ""}?`, action: "Sign out",
+                            danger: true, text: "They can sign in again if they are still allowed." }))) return;
     try { await authPost("/api/auth/signout_person", { person: p.id }); } catch (e) { toast(e.message); return; }
     if (p.you) { location.href = "/login.html?signed_out=1"; return; }
     await renderSettings();
@@ -1117,7 +1125,8 @@ function secAccess(d) {
     await renderSettings();
   };
   const revoke = async (t) => {
-    if (!confirm(`Revoke "${t.name}"? Whatever uses it loses access.`)) return;
+    if (!(await confirmDialog({ title: `Revoke “${t.name}”?`, text: "Whatever uses it loses access.", action: "Revoke",
+                            danger: true }))) return;
     if (apiTokenShown && apiTokenShown.id === t.id) apiTokenShown = null;
     try { await authPost(`/api/auth/tokens/${encodeURIComponent(t.id)}`, null, "DELETE"); } catch (e) { toast(e.message); }
     await renderSettings();
@@ -1185,12 +1194,14 @@ function secAssistant(d) {
   const url = `${location.origin}/mcp`;
   const token = mcpShown || "<your token>";
   const create = async () => {
-    if (m.enabled && !confirm("Make a new token? The old one stops working.")) return;
+    if (m.enabled && !(await confirmDialog({ title: "Make a new token?", text: "The old one stops working.", action: "Make one",
+                                         danger: true }))) return;
     try { mcpShown = (await mcpToken("POST")).token; } catch (e) { toast(e.message); }
     await renderSettings();
   };
   const revoke = async () => {
-    if (!confirm("Revoke the token? Connected assistants lose access and assistant commands switch off.")) return;
+    if (!(await confirmDialog({ title: "Revoke the token?", action: "Revoke", danger: true,
+                            text: "Connected assistants lose access and assistant commands switch off." }))) return;
     mcpShown = null;
     try { await mcpToken("DELETE"); toast("MCP is off."); } catch (e) { toast(e.message); }
     await renderSettings();
