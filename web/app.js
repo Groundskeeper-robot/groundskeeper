@@ -1475,7 +1475,8 @@ function renderPlans() {
 
 /* ----------------------------------------------------------- runs view */
 function headName(t) {
-  return { 0: "no head", 1: "Snow Blower", 2: "Blower", 3: "Mower", 4: "Smart Cover", 5: "Mower Pro" }[t] || "unknown head";
+  return { 0: "no head", 1: "Snow Blower", 2: "Blower", 3: "Mower", 4: "Smart Cover", 5: "Mower Pro", 10: "Lawn Mini",
+           11: "Plower", 99: "Trimmer" }[t] || "unknown head";
 }
 
 const METRICS = {

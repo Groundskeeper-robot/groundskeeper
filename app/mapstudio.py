@@ -21,9 +21,13 @@ def limit(kind: str) -> int:
     return AREA_MAX_POINTS if kind == "areas" else MAX_POINTS
 POLYGONS = geo.POLYGON_KINDS
 LINES = geo.LINE_KINDS
-# The app's obstacle avoidance modes: an area's avoidance_level and a no-vision zone's by_pass_level (app, 2026-10-10:
-# "the same settings as areas"). Only Moderate bypass is matched so far; the rest are added here as they are.
+# The app's obstacle avoidance modes for an area's avoidance_level. Only Moderate bypass is matched so far (captured);
+# the rest are added here as they are.
 AVOIDANCE_OPTIONS = [[1, "Moderate bypass"]]
+# A no-vision zone's by_pass_level numbers the same modes differently: the app's own option list (app 3.19.10, static
+# read, docs/dev/map-writes.md). 0 is a new zone's default, before a mode is picked. Labels only: the panel never
+# changes it.
+NOVIS_BYPASS_OPTIONS = [[0, "not set"], [1, "Gentle contact"], [2, "Moderate bypass"], [3, "Sensitive bypass"]]
 KIND_LABELS = {"areas": "Area", "nogozones": "No-go zone", "novisionzones": "No-vision zone", "elec_fence": "Fence",
                "pathways": "Pathway", "sidewalks": "Sidewalk", "deadends": "Dead end"}
 ADDABLE = ("areas", "nogozones", "novisionzones", "pathways", "deadends")
@@ -199,7 +203,7 @@ def summary(raw: dict, gps_ref, cfd: dict | None = None) -> list[dict]:
             row["start_id"], row["end_id"] = f.get("start_id"), f.get("end_id")
         if kind == "novisionzones":
             level = f.get("by_pass_level")
-            row["bypass"] = next((name for v, name in AVOIDANCE_OPTIONS if v == level), None) or \
+            row["bypass"] = next((name for v, name in NOVIS_BYPASS_OPTIONS if v == level), None) or \
                 (f"{level} (not matched yet)" if level is not None else None)
         if kind == "areas":
             c = cfd_areas.get(str(f.get("id"))) or {}

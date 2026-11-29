@@ -18,8 +18,8 @@ shows for a value, not what the robot is doing. The app's state handling is the 
 **`on_going_planning`:** 0 not started, 1 working, 2 calculating route, 3 heading to area, 5 completed.
 Errors: −2 WP002, −10 WP003, −11 WP004, −12 WP005 (route; usually pathway/dock topology), −20 WP006 outside map,
 −21 WP007, −22 WP008, −23/−88 in a no-go zone, −24 low battery, −26 WP012, −30 WP013, −31 WP014, −40 obstacle mark
-failed, −42 out of boundary, −43 WP016 obstacle, −44 WP017 exceeded boundary, −47 out of boundary by more than
-1.5 m, −92 WP025.
+failed, −42 out of boundary, −43 WP016 obstacle, −44 WP017 exceeded boundary (the app disagrees, below), −47 out
+of boundary by more than 1.5 m, −92 WP025.
 
 More from the app **[static read]**: 6 returning to the area, 30 attempting to recover (below). Errors it shows as a
 message: −51 paused, unstable GPS; −52 IMU data anomaly, plan stopped; −59 out of bounds, drive back and resume; −102
@@ -35,6 +35,17 @@ push-rod reset error, −103 trimmer arm limit, −104 trimmer disconnected, −
 loose. Titles only: −89 and −90 "Notification" (WP022, WP023), −91 "Yarbo in Dead Corner" (WP024), −92 "Yarbo Out of
 Bounds".
 
+**−44 is a collision to the app** **[static read] (app 3.19.10)**: its dialog for −44, in planning and in recharging,
+says a collision occurred and asks to remove any obstacle in front of the machine, titled "Plan Paused". The app has
+no WP017 and no boundary text for −44, so the Home Assistant integration's "WP017 exceeded boundary" disagrees with
+it. The panel shows the app's meaning.
+
+**The panel's labels** for the codes above come from the app's own texts **[static read] (app 3.19.10)**, in
+`telemetry.PLAN_ERRORS` and `RECHARGE_ERRORS`. Codes and texts the lists above don't give: −27 the plan has no work
+area (in the app's text table; where it is shown was not found), −52 WP030, −54 WP032 a route cut off by a no-go
+zone, −89 WP022 the head would leave the boundary with an obstacle behind, −90 WP023 the rear would leave the
+boundary with an obstacle at the head, −91 WP024 obstacles front and rear, −101 L004, −106 TE001.
+
 **`on_going_recharging`:** 1 returning on a path, 2 returning in an area, 3 repositioning, 4 charging, 99 verifying.
 Errors: −2 server, −3 direction uninitialised, −4 dock uninitialised, −5 REC005, −6 failed to park, −8 docking
 connection failed, −9 stuck, −20 outside map.
@@ -42,7 +53,7 @@ connection failed, −9 stuck, −20 outside map.
 More from the app **[static read]**: 30 attempting to recover (below). Errors: −10 to −40 use the text of the
 planning code with the same number (the app has none for −14), −24 low battery, −25 no leaf-blowing direction,
 −101 linear actuator reset fault, −102 as for planning; with a dialog: −9 stuck at the docking station, −41 track
-slippage, −44 out of boundary, −48 vehicle on the recharge pathway.
+slippage, −44 a collision (above), −48 vehicle on the recharge pathway.
 
 **−25: no throw or blow direction set.** Beyond the dialog names above, the app (3.19.10) has the matching text
 **[static read]** "No Snow Throwing Direction Set in %s. Please go to Modify and add directions for the area before
@@ -63,7 +74,8 @@ stayed for days until the robot restarted. The plan's name comes from `read_all_
 
 More from the app's pause dialogs **[static read]**: 5 collision bar, 6 track slippage, 8 chute blocked, 11 push-rod
 reset error, 12 vehicle on the pathway, 14 trimmer module loose, 15 trimmer line feed, 16 trimmer disconnected,
-17 trimmer arm limit. 13 is waypoint navigation (from the plan title, below).
+17 trimmer arm limit. 13 is waypoint navigation (from the plan title, below). The panel names 6, 8, 11, 12 and 14–17
+from these dialogs.
 
 **30 in `on_going_planning` or `on_going_recharging`: "The device is attempting to recover".** **[static read]** The
 app treats 30 in either field alike and checks it before anything else for the plan title, so planning 30 with
@@ -100,7 +112,7 @@ over-voltage, over-current and surge.
 **Other fields** **[static read]**: `machine_controller` 1 means the physical controller has taken over, and the app
 stops its own joystick commands. `working_state` 0 is standby or asleep, 1 awake or working. `HeadMsg.head_type`:
 0 none, 1 snow blower, 2 leaf blower, 3 mower, 4 smart cover, 5 mower pro, 10 Lawn Mini, 11 plower, 99 trimmer
-(`app/telemetry.py` names 0–5).
+(`app/telemetry.py` names them all).
 
 **`StateMSG.stuck` is unreliable.** In a recorded mow it stayed 0 through a stuck spell of about 12 minutes and
 fired only twice, for a second each, at other times. Never trust it alone: the panel's own stall rule (mowing,
