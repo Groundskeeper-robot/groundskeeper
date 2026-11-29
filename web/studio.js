@@ -1986,8 +1986,12 @@ function editPlan(p) {
 // area with no labels, or none read, is not known and stays allowed: the server and the start check decide then.
 const SNOW_HEAD = 1;
 const notForSnow = (labels) => Array.isArray(labels) && labels.length > 0 && !labels.includes(SNOW_HEAD);
+// The plan editor offers the snow blower's sidewalks (head_type 1) only: a patrol line or a path memory is another
+// head's, made and planned in the app.
+const snowWalks = (pl) => (pl.sidewalks || []).filter((s) => s.head_type === 1);
+
 function planPickRule(pl, ids) {
-  const walks = new Set((pl.sidewalks || []).map((s) => s.id));
+  const walks = new Set(snowWalks(pl).map((s) => s.id));
   const withWalk = ids.some((id) => walks.has(id));
   const mow = (pl.areas || []).filter((a) => ids.includes(a.id) && notForSnow(a.labels));
   const areaOff = (a) => withWalk && notForSnow(a.labels) && !ids.includes(a.id);     // a picked one can still go
@@ -1996,7 +2000,7 @@ function planPickRule(pl, ids) {
   return {
     areaOff, walkOff,
     areaWhy: (pl.areas || []).some(areaOff) ? "A plan with a sidewalk is a snow plan: only snow blower areas can join it." : null,
-    walkWhy: (pl.sidewalks || []).some(walkOff)
+    walkWhy: snowWalks(pl).some(walkOff)
       ? `A plan with a sidewalk is a snow plan, and ${them} ${mow.length > 1 ? "are" : "is"} not for the snow blower.` : null,
     conflict: withWalk && mow.length ? `A plan with a sidewalk is a snow plan: take out ${them} or the sidewalks.` : null,
   };
@@ -2006,7 +2010,7 @@ const planCount = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 async function savePlan() {
   const pl = studio.plans, e = pl.edit;
-  const walks = new Set((pl.sidewalks || []).map((s) => s.id)), nWalk = e.areaIds.filter((id) => walks.has(id)).length;
+  const walks = new Set(snowWalks(pl).map((s) => s.id)), nWalk = e.areaIds.filter((id) => walks.has(id)).length;
   const what = [e.areaIds.length > nWalk ? planCount(e.areaIds.length - nWalk, "area") : null,
                 nWalk ? planCount(nWalk, "sidewalk") : null].filter(Boolean).join(" and ");
   const yes = await confirmDialog({
@@ -2068,7 +2072,7 @@ function planHeadTags(labels) {
 }
 
 function planEditor(pl) {
-  const e = pl.edit, known = new Set([...pl.areas, ...(pl.sidewalks || [])].map((f) => f.id));
+  const e = pl.edit, known = new Set([...pl.areas, ...snowWalks(pl)].map((f) => f.id));
   const rule = planPickRule(pl, e.areaIds);
   const toggle = (id, on) => { e.areaIds = on ? [...e.areaIds, id] : e.areaIds.filter((x) => x !== id); renderStudioPanel(); };
   const ok = e.areaIds.length && !pl.blocked && !pl.saving && !rule.conflict;   // an empty name: the server says so
@@ -2082,12 +2086,12 @@ function planEditor(pl) {
         f.name, planHeadTags(f.labels)),
       i >= 0 ? h("span", { class: "muted tiny" }, `#${i + 1}`) : null);
   };
-  const walks = pl.sidewalks || [];
+  const walks = snowWalks(pl);
   return h("div", { class: "card plans" },
     h("p", { class: "label" }, e.id == null ? "New plan" : `Edit plan ${e.id}`),
     h("input", { type: "text", class: "field slim", maxlength: "40", autocomplete: "off", placeholder: "Plan name", value: e.name, "data-key": "plan:name",
                  "aria-label": "Plan name", oninput: (ev) => { e.name = ev.target.value; } }),
-    h("p", { class: "muted small plansec" }, "Areas, mowed in the order picked ",
+    h("p", { class: "muted small plansec" }, "Areas and sidewalks, in the order picked ",
       tip("The robot may reorder them itself (the app's “self order”, kept on as the app sends it).")),
     rule.areaWhy ? h("p", { class: "muted small planwhy" }, rule.areaWhy) : null,
     pl.areas.map((a) => pick(a, "areas", rule.areaOff(a))),
@@ -2121,7 +2125,7 @@ function plansTab() {
       h("p", { class: "small planbad" }, `Could not load the plans: ${pl.error || "no answer"}.`),
       btn("Try again", () => loadPlans(), "btn slim", { "data-key": "plans:retry" }));
   }
-  const names = new Map([...(pl.areas || []), ...(pl.sidewalks || [])].map((a) => [a.id, a.name]));
+  const names = new Map([...(pl.areas || []), ...snowWalks(pl)].map((a) => [a.id, a.name]));
   const list = h("div", { class: "card plans" },
     head(pl.loading),
     pl.error ? h("p", { class: "small planwarn" }, `Could not read them fresh: ${pl.error}. Showing the last ones read.`) : null,

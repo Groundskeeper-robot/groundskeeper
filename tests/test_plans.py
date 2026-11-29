@@ -267,3 +267,20 @@ def test_the_plan_editor_lists_sidewalks_with_their_heads():
                      {"id": 41, "name": "Sidewalk 41", "labels": [4], "heads": ["Smart Cover"], "head_type": 4},
                      {"id": 42, "name": "Hedge line", "labels": [], "heads": [], "head_type": 99}]
     assert main._plan_features(None) == ([], [])
+
+
+def test_a_patrol_line_makes_a_smart_cover_plan():
+    """A sidewalk's own head decides: a patrol line (Smart Cover) goes with Smart Cover areas, not snow ones."""
+    labels = {**LABELS, 15: [4], 41: [4]}
+    def plan(ids):
+        return mw.plan_payload(PLANS, AREAS_W + [15], {"name": "Patrol", "areaIds": ids}, None, WALKS + [41], labels)
+    assert plan([15, 41])["areaIds"] == [15, 41]
+    with pytest.raises(ValueError, match="a plan with a patrol line is a Smart Cover plan: area 12"):
+        plan([12, 41])
+    with pytest.raises(ValueError, match="sidewalks are for different heads"):
+        plan([40, 41])
+
+
+def test_a_path_memory_has_no_head_and_does_not_restrict_the_plan():
+    labels = {**LABELS, 42: []}                                     # path memory: the trimmer has no label
+    assert mw.plan_payload(PLANS, AREAS_W, {"name": "Trim", "areaIds": [11, 42]}, None, WALKS + [42], labels)

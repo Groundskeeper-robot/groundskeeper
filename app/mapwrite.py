@@ -1160,6 +1160,8 @@ def _same_shapes(a: dict, b: dict, gps_ref) -> bool:
 
 
 SNOW_LABEL = 1                            # an area's label for the snow blower (control.AREA_LABELS)
+# A sidewalk's head, in a refusal: (what the line is, the plan it makes, the head)
+WALK_WORDS = {1: ("sidewalk", "snow", "snow blower"), 4: ("patrol line", "Smart Cover", "Smart Cover")}
 
 
 def plan_payload(plans: list, area_ids, body: dict, pid: int | None = None, sidewalk_ids=(),
@@ -1193,12 +1195,18 @@ def plan_payload(plans: list, area_ids, body: dict, pid: int | None = None, side
     if both:              # the robot reuses ids across kinds: which one the plan would mean can't be told
         raise ValueError(f"id {', '.join(map(str, both))} is both an area and a sidewalk on the robot's map, so the plan "
                          "can't say which; change one of them in the app first")
-    if any(a in walks for a in ids):
-        heads = labels or {}
-        other = [a for a in ids if a in areas and heads.get(a) and SNOW_LABEL not in heads[a]]
+    heads = labels or {}
+    walk_heads = {h for a in ids if a in walks for h in (heads.get(a) or [])}    # a sidewalk's head (control)
+    if len(walk_heads) > 1:
+        raise ValueError("the plan's sidewalks are for different heads (a sidewalk and a patrol line); make a plan "
+                         "for each")
+    if walk_heads:        # a sidewalk's head is the plan's: a snow sidewalk makes a snow plan, a patrol line a Smart Cover one
+        want = next(iter(walk_heads))
+        other = [a for a in ids if a in areas and heads.get(a) and want not in heads[a]]
         if other:
-            raise ValueError(f"a plan with a sidewalk is a snow plan: area {', '.join(map(str, other))} is not for "
-                             "the snow blower; take it out or make a plan of its own")
+            line, plan, head = WALK_WORDS.get(want, ("sidewalk", f"head {want}", f"head {want}"))
+            raise ValueError(f"a plan with a {line} is a {plan} plan: area {', '.join(map(str, other))} is not for "
+                             f"the {head}; take it out or make a plan of its own")
     order = body.get("enable_self_order", old.get("enable_self_order", True) if old else True)
     if not isinstance(order, bool):
         raise ValueError("enable_self_order is true or false")

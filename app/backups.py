@@ -328,7 +328,9 @@ class Backups:
                 res["problems"] += link_problems(after or final, final, backup_map, gps_ref) if res["settings"] else []
             except Exception:
                 pass
-            area_ids = {a.get("id") for a in (final or after or backup_map).get("areas") or []}
+            restored = final or after or backup_map
+            # a plan's areaIds may name sidewalks too (the app puts them there): they are part of the restored map
+            area_ids = {a.get("id") for kind in ("areas", "sidewalks") for a in restored.get(kind) or []}
             await self._remake_plans(plans, area_ids, matches is True, keep_plans, res)
             try:
                 up = await self.writer._send("upload_cloud_map_backup", {"email": self.writer.account() or ""})
