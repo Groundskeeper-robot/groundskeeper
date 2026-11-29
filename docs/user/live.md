@@ -39,7 +39,10 @@ they are all spelled out again, and the ones that aren't fine say why. A grey RT
 In the **Camera** layout the small map always shows the whole yard: it refits whenever its card changes size and
 cannot be panned or zoomed. **Map layout** gives the full map.
 
-Map colours: mowing areas white, no-go zones red hatched, no-vision zones blue dashed, the electric fence yellow,
+Map colours: areas take the colour of the heads they are for (their labels in the Yarbo app or Map Studio): lawn
+mower green, snow blower ice blue, blower amber, Smart Cover violet; an area for two heads has the second dashed over
+the first, and one with no heads set a dashed white line. Live fades the areas that aren't for the head on the robot
+(Map Studio shows them all alike). No-go zones red hatched, no-vision zones blue dashed, the electric fence yellow,
 pathways grey roads. The track: green RTK fixed, amber float, red-orange single point. Gaps and off-plan stretches
 are pink, edge passes violet.
 

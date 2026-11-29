@@ -13,6 +13,9 @@
   --ramp-1: #79B8F0; --ramp-2: #8BD49A; --ramp-3: #F0B955; --ramp-4: #F08A6E;
   /* the map: shapes, the track, analysis; never shared between families */
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
+  /* an area's head (its labels): line and fill. Lawn mower green, snow blower ice blue, blower amber, Smart Cover violet */
+  --head-mower: #97C459; --head-mower-fill: #639922; --head-snow: #85B7EB; --head-snow-fill: #378ADD;
+  --head-blower: #EF9F27; --head-blower-fill: #BA7517; --head-cover: #AFA9EC; --head-cover-fill: #7F77DD;
   --trk-fixed: #8BD49A; --trk-float: #F0B955; --trk-single: #F2784B; --gap: #FF5FA2; --offplan: #FF5FA2; --edge: #B79CF0;
   --robot: #79B8F0; --robot-held: #F0B955; --robot-error: #F08A6E;
   /* the 3D map's robot model: shell, frame, tracks, Yarbo yellow, the stop button, headlights */
@@ -149,7 +152,9 @@ a { color: var(--link); }
 .legend { position: absolute; left: 10px; bottom: 28px; display: flex; flex-wrap: wrap; gap: 12px; max-width: calc(100% - 20px); padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); font-size: 12px; color: var(--text3); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
-.sw.area { background: color-mix(in srgb, var(--area) 12%, transparent); border: 2px solid var(--area); }
+/* Areas take their head's colour on the map (web/app.js HEAD_COLOURS): lawn mower green, snow blower ice blue. */
+.sw.area { background: color-mix(in srgb, var(--head-mower-fill) 25%, transparent); border: 2px solid var(--head-mower); }
+.sw.area.snow { background: color-mix(in srgb, var(--head-snow-fill) 25%, transparent); border-color: var(--head-snow); }
 .sw.nogo { background: repeating-linear-gradient(135deg, var(--nogo) 0 2px, transparent 2px 5px); border: 2px solid var(--nogo); }
 .sw.novis { border: 2px dashed var(--novis); }
 .sw.path { position: relative; height: 7px; border-radius: 4px; background: var(--road); box-shadow: 0 0 0 1px var(--side); }
