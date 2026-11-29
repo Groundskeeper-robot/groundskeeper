@@ -398,17 +398,52 @@ function pendingCard(p, controlOn) {
     p.camera ? h("img", { class: "snap", alt: `Current view from ${p.camera}`, src: `/api/frigate/snapshot/${encodeURIComponent(p.camera)}.jpg?height=360&t=${Date.now()}` }) : null,
     checkList(p.checks),
     controlOn ? null : h("p", { class: "muted small" }, "Control is switched off, so confirming is logged but does not start the robot."),
-    h("div", { class: "row gap" },
-      h("button", { type: "button", class: "btn pri", "data-key": "pending-start", onclick: async (e) => {
-        e.target.disabled = true;
-        try {
-          const r = await postJSON("/api/schedule/pending/confirm");
-          toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`);
-        } catch (err) { toast(err.message); }
-        refreshLive();
-      } }, "Start it"),
-      h("button", { type: "button", class: "btn", "data-key": "pending-dismiss",
-        onclick: async () => { await postJSON("/api/schedule/pending/dismiss"); refreshLive(); } }, "Not now")));
+    h("div", { class: "row gap" }, pendingStartButton(p),
+      h("button", { type: "button", class: "btn", "data-key": "pending-dismiss", onclick: async () => {
+        try { await postJSON("/api/schedule/pending/dismiss"); } catch (err) { toast(err.message); }
+        redrawPending();
+      } }, "Not now")),
+    h("p", { class: "muted small m-0 mt-8" }, "Two taps: the first arms Start it, the second starts the robot."));
+}
+
+// Start it moves the robot, so it is two taps like the emergency card's (docs/dev/ui-design.md → Confirming): the
+// first arms it for 4 s (amber, "Tap again to start", a draining bar), the second sends. It is on Live and Schedule.
+const PENDING = "pending-start";
+const redrawPending = () => (state.view === "schedule" ? renderSchedule() : refreshLive());
+function pendingStartButton(p) {
+  const arm = ops.arm && ops.arm.cmd === PENDING && Date.now() < ops.arm.until ? ops.arm : null;
+  const busy = ops.sending === PENDING;
+  const el = h("button", { type: "button", class: `btn pri${arm ? " armed" : ""}`, "data-key": "pending-start",
+    "data-nofocus": arm ? "" : null, disabled: busy || null, "aria-live": "polite", onclick: () => pendingStartTap(p) },
+    busy ? "Starting…" : arm ? h("span", { class: "armtext" }, h("b", null, "Tap again to start"),
+      h("small", null, "or wait to cancel")) : "Start it",
+    arm ? h("span", { class: "armbar", "aria-hidden": "true" }) : null);
+  // A redraw mid-countdown starts the bar part-way through, as the emergency card's does.
+  if (arm) el.lastChild.style.animationDelay = `-${4000 - (arm.until - Date.now())}ms`;
+  return el;
+}
+async function pendingStartTap(p) {
+  const f = document.activeElement;              // never left focused: Space or Enter on it would be the second tap
+  if (f && f.dataset && f.dataset.key === PENDING) f.blur();
+  const a = ops.arm;
+  if (a && a.cmd === PENDING && Date.now() - a.at < ARM_MIN_GAP_MS) return;   // a bounce, not a decision
+  if (!a || a.cmd !== PENDING || Date.now() > a.until) {
+    ops.arm = { cmd: PENDING, at: Date.now(), until: Date.now() + 4000 };
+    redrawPending();
+    setTimeout(() => {
+      if (ops.arm && ops.arm.cmd === PENDING && Date.now() >= ops.arm.until) { ops.arm = null; redrawPending(); }
+    }, 4100);
+    return;
+  }
+  ops.arm = null;
+  ops.sending = PENDING;
+  redrawPending();
+  try {
+    const r = await postJSON("/api/schedule/pending/confirm");
+    toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`);
+  } catch (err) { toast(err.message); }
+  ops.sending = null;
+  redrawPending();
 }
 
 // Which camera the follow-cam shows (pinned, or the one whose coverage holds the robot), the yard cameras, the yard check.

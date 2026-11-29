@@ -13,7 +13,8 @@ in the app to let the panel decide.
 - Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
   A plan for another head than the one on the robot is refused at the start check like any start.
 - Inside a window the checks run every minute. When they all pass the panel raises **one** confirmation (valid
-  30 minutes) and notifies you with a link and a camera snapshot. Confirm or dismiss on Live or here.
+  30 minutes) and notifies you with a link and a camera snapshot. Confirm or dismiss on Live or here: **Start it**
+  takes two taps (the first arms it for 4 seconds, the second starts the robot), like Pause and Stop.
 - **Auto-start** skips your confirmation but not the checks.
 - Each window's outcome for the day is kept: pending, started, dismissed, expired, skipped, failed. A skipped window
   says why and what would fix it, and sends a notification. A window set for another head than the one attached

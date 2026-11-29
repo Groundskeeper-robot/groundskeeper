@@ -64,6 +64,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **A scheduled start takes two taps.** The "Ready to start" card's **Start it**, on Live and Schedule, arms on the
+  first tap (amber, for 4 seconds) and starts the robot on the second, like Pause and Stop. One click no longer moves
+  the robot. In Map Studio, saving a shape's mow settings, undoing that save and **Save now** (a robot backup) ask
+  first, as sending a draft and saving a plan already did.
 - **A plan mixing heads is refused** (ADR 0015). "Plan is for the attached head" now refuses a plan with any area
   labelled only for other heads, so a plan with lawn and snow areas starts with neither head; before, one area for
   the attached head was enough and the others came along. Live no longer offers such a plan. Split it in the app.
