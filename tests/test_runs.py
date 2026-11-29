@@ -14,7 +14,7 @@ from app.runs import (PAUSE_CAP_S, PLAN_BLIP_S, RunDetector, RunStats, activity,
                       plan_flags_active)
 from app.store import Store
 
-# Flag sets seen on 2026-10-05 (StateMSG via telemetry.extract)
+# Flag sets as the robot reports them (StateMSG via telemetry.extract)
 DOCKED = {"planning": 0, "planning_paused": 0, "recharging": 4, "charging": 2, "speed_l": 0, "speed_r": 0}
 MOWING = {"planning": 1, "planning_paused": 0, "recharging": 0, "charging": 0, "speed_l": 0.4, "speed_r": 0.4}
 TRANSIT = {**MOWING, "planning": 3}
@@ -48,7 +48,7 @@ def test_plan_flags():
 
 
 def test_one_plan_is_one_run_through_pauses_and_a_charging_break():
-    """The 2026-10-05 day, condensed: start, app pause, guard pause (robot dozes off), resume, charging break of
+    """A day of mowing, condensed: start, app pause, guard pause (robot dozes off), resume, charging break of
     45 min, finish. The old detector made three runs of it."""
     d = RunDetector(idle_end_s=300)
     seq = [(0, DOCKED), (60, TRANSIT), (120, MOWING), (1500, PAUSED), (1560, MOWING), (5000, PAUSED),
@@ -81,7 +81,7 @@ def test_plan_feedback_parsing():
     assert p.finished_areas == [11] and p.progress_pct == pytest.approx(64.6, abs=0.1) and not p.complete
     assert "path" not in str(p.view())
     done = parse_plan_feedback({**FEEDBACK, "data": {**FEEDBACK["data"], "finishIds": [{"id": 11}, {"id": 34}],
-                                                     "finishCleanArea": 1745.7}})          # as run 4 ended: 99.8 %
+                                                     "finishCleanArea": 1745.7}})          # finished, short of 100 %
     assert done.complete and end_reason(DOCKED, RunStats(), done) == "plan finished"
     idle = parse_plan_feedback({"data": "", "msg": "no plan working", "state": -1})
     assert not idle.active and idle.msg == "no plan working"
@@ -154,8 +154,8 @@ def test_a_resume_rejoins_the_previous_run_of_the_same_plan_session(tmp_path):
 
 
 def test_a_resume_the_next_morning_still_joins_its_plan_session(tmp_path):
-    """Run 6 (2026-10-17) paused at 16:40 and was closed by the pause cap; the plan was resumed at 08:14 the next
-    day (run 7, same plan session, 15.4 h after run 6's last movement) and stayed a run of its own."""
+    """A run paused in the afternoon and was closed by the pause cap; the plan was resumed the next morning (same
+    plan session, many hours after the last movement) and stayed a run of its own."""
     st = Store(str(tmp_path))
     first = _stored_run(st, 1791211895, 1791218054, "1:1791211895", 50, 1800.0)
     r = _bare_recorder(st)
@@ -166,7 +166,7 @@ def test_a_resume_the_next_morning_still_joins_its_plan_session(tmp_path):
 
 
 def test_a_stale_or_finished_reply_of_an_old_plan_never_joins(tmp_path):
-    """Review 2026-10-19: a new run's first reply can be the last plan's (run 6's was the week before's, finished)."""
+    """A new run's first reply can be the last plan's (one from the week before, finished)."""
     for gap, data in ((2 * 86400, FEEDBACK["data"]),
                       (3600, {**FEEDBACK["data"], "finishCleanArea": 1745.7, "state": 5})):
         st = Store(str(tmp_path / str(gap)))
@@ -555,7 +555,7 @@ def test_a_human_resume_during_a_detection_snoozes_the_guard_for_that_detection(
 
 
 def test_a_resume_snoozes_the_guard_even_when_its_pause_was_handed_back_to_people(tmp_path, monkeypatch):
-    """#53, seen on a real mow: the phone app was open, so the guard's confirmed pause was not "ours" and was handed
+    """#53: the phone app was open, so the guard's confirmed pause was not "ours" and was handed
     back to people in the same tick. That cleared what the guard had done, so a person's resume did not count as an
     override and the guard paused the robot again within seconds, over and over."""
     o, clock = _ops(tmp_path, monkeypatch, {})
@@ -653,7 +653,7 @@ def test_the_guards_resume_is_checked_over_the_longer_of_its_delay_and_the_start
 
 # -- stuck detection and the live track ------------------------------------------------------------------------
 def test_working_without_getting_anywhere_counts_as_stalled(tmp_path):
-    """2026-10-05 10:07-10:19: 'mowing', wheels at 0, position frozen, stuck flag 0."""
+    """'mowing' for minutes, wheels at 0, position frozen, stuck flag 0."""
     r = _bare_recorder(Store(str(tmp_path)))
     r._stall_anchor, r.stalled_s, r._stall_seen = None, 0.0, 0.0
     for i in range(0, 200, 10):                       # mowing in a straight line: never stalled
@@ -688,7 +688,7 @@ FLOAT_STOPPED = {**MOWING, "speed_l": 0, "speed_r": 0, "rtk_status": 5, "blade_r
 
 
 def test_standing_still_on_float_with_the_blades_stopped_is_waiting_for_a_fix(tmp_path):
-    """2026-10-18 08:54-09:05: mowing, RTK float, blades 0 rpm, HaLow fine; it drove on when the fix came back."""
+    """Mowing, RTK float, blades 0 rpm, HaLow fine for minutes; it drove on when the fix came back."""
     r = _bare_recorder(Store(str(tmp_path)))
     for i in range(0, 400, 10):
         r._track_stall(i, {**FLOAT_STOPPED, "x": 5.0, "y": 5.0}, "mowing")
@@ -720,7 +720,7 @@ def test_blades_turning_without_a_fix_is_still_stuck(tmp_path):
 
 
 def test_a_firmware_version_counts_only_once_it_persists(tmp_path):
-    """2026-10-18 11:54: chassis 2.1.46 -> 74.10.180 -> 2.1.46 within 15 s was two firmware_changed events."""
+    """A chassis 2.1.46 -> 74.10.180 -> 2.1.46 blip within 15 s used to be two firmware_changed events."""
     from app import telemetry
     st = Store(str(tmp_path))
     r = _bare_recorder(st)
@@ -997,7 +997,7 @@ def test_follow_camera_switches_camera_after_the_hold(tmp_path, monkeypatch):
 def test_an_area_listed_finished_too_early_does_not_finish_the_plan():
     from app.runs import PlanStatus
     flicker = PlanStatus(active=True, area_ids=[11], current_area=11, finished_areas=[11], done_m2=600, total_m2=1760)
-    assert not flicker.complete                                          # run 4, 15:00: listed finished at ~34 %
+    assert not flicker.complete                                          # listed finished part-way through
     assert PlanStatus(active=True, area_ids=[11], finished_areas=[11], done_m2=1700, total_m2=1760).complete
     assert PlanStatus(active=True, area_ids=[11, 34], finished_areas=[11, 34]).complete       # no progress given
     assert not PlanStatus(active=True, area_ids=[11, 34], finished_areas=[11]).complete
@@ -1027,7 +1027,7 @@ def test_the_plan_blip_when_leaving_a_charging_break_does_not_end_the_run():
     assert d.update(0, MOWING, True) == "start"
     assert d.update(10, CHARGE_BREAK, True) is None
     assert d.update(6000, CHARGE_BREAK, True) is None             # 1.7 h on the charger mid-plan
-    assert d.update(6001, DOCKED, False) is None                  # run 4, 20:36: "no plan" for a moment...
+    assert d.update(6001, DOCKED, False) is None                  # "no plan" for a moment...
     assert d.update(6006, DOCKED, False) is None
     assert d.update(6007, MOWING, True) is None                   # ...then it drives out: the same run
 

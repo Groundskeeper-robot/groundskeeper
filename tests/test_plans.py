@@ -60,7 +60,7 @@ def _writer(robot, tmp_path):
 
 def test_new_plan_takes_the_next_id_like_the_app():
     p = mw.plan_payload(PLANS, AREAS, {"name": " All Yard Only ", "areaIds": [11]})
-    assert p == {"id": 3, "areaIds": [11], "name": "All Yard Only", "enable_self_order": True}   # app-edit-1791687834
+    assert p == {"id": 3, "areaIds": [11], "name": "All Yard Only", "enable_self_order": True}   # as the app sends it
     assert mw.plan_payload([], AREAS, {"name": "First", "areaIds": [34]})["id"] == 1
 
 
@@ -133,7 +133,7 @@ def test_delete_is_sent_as_the_app_does_and_read_back(tmp_path):
     store, w = _writer(robot, tmp_path)
     r = asyncio.run(mw.delete_plan(w, robot.read_plans, 2))
     assert r["ok"] and r["deleted"]["name"] == "Mow Side" and [p["id"] for p in r["plans"]] == [1]
-    assert robot.sent == [("del_plan", {"id": 2})]                    # app-edit-1791688547
+    assert robot.sent == [("del_plan", {"id": 2})]                    # as the app sends it
     assert any(e["kind"] == "plan_deleted" for e in store.events(10))
 
 

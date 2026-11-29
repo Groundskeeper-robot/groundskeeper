@@ -1,4 +1,4 @@
-"""Run totals from stored rows, robot pose time (2026-10-11 sprint: run 4 lost ~1.1 km to restarts and bunching)."""
+"""Run totals from stored rows, robot pose time (a run's distance can be lost to restarts and bunching)."""
 from app import telemetry
 from app.runs import RunStats, path_length, pose_order
 from app.store import Store

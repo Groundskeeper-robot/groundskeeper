@@ -164,7 +164,7 @@ Compute-only requests (the robot calculates and answers; nothing on it changes):
 
 | Command | Returns |
 |---|---|
-| `preview_snowbot_area_path {range, id, ref, algorithm_type, push_snow_dir, snowPiles, leaf_piles, slope_degrees}` | `{path: [{x, y, phi}], total_time (s)}` in the area's `ref` frame, using the area's saved settings. Works locally; about 9 s and ~1,100 points for a 1,750 m² area |
+| `preview_snowbot_area_path {range, id, ref, algorithm_type, push_snow_dir, snowPiles, leaf_piles, slope_degrees}` | `{path: [{x, y, phi}], total_time (s)}` in the area's `ref` frame, using the area's saved settings. Works locally; takes some seconds for a large area |
 | `preview_plan_path {id, percent}` | The app sends it right before `start_plan`. Not yet known whether it only computes |
 | `check_map_connectivity {ids}` | In Yarbo's own read-only set **[static read]** (app 3.19.10, above); community projects describe it as a check after a map write. Not used by the panel yet (#229) |
 

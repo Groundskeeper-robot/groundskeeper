@@ -113,7 +113,7 @@ def _edge():
 
 
 def _reply(session=(1, 1792269955), edge_index=0, finished=()):
-    """A get_plan_feedback body shaped like run 7's (2026-10-18): area 11's edge pass (type 1) then its fill (0)."""
+    """A get_plan_feedback body: area 11's edge pass (type 1) then its fill (0)."""
     return {"planId": session[0], "startTime": session[1], "areaIds": [11],
             "finishIds": [{"clean_times": 1, "id": a, "move_type": t} for a, t in finished],
             "cleanPathProgress": [
@@ -126,7 +126,7 @@ def test_the_recorder_keeps_every_pass_of_each_area_once(tmp_path):
     from app.store import Store
     r = Recorder.__new__(Recorder)
     r.store, r.run_id = Store(str(tmp_path)), 5
-    r._keep_plan_paths({"cleanPathProgress": []}, 1.0)                                  # run 4's first reply
+    r._keep_plan_paths({"cleanPathProgress": []}, 1.0)                                  # a first reply without paths
     r._keep_plan_paths(_reply(edge_index=3), 2.0)
     r._keep_plan_paths({**_reply(edge_index=9), "cleanPathProgress": [
         {"id": 11, "type": 1, "clean_index": 9, "path": _edge()[:3]}]}, 3.0)
@@ -136,7 +136,7 @@ def test_the_recorder_keeps_every_pass_of_each_area_once(tmp_path):
 
 
 def test_paths_of_a_stale_plan_do_not_block_the_runs_own(tmp_path):
-    """Review 2026-10-19: a first reply of an earlier, unfinished plan carries paths too."""
+    """A first reply of an earlier, unfinished plan carries paths too."""
     from app.recorder import Recorder
     from app.store import Store
     r = Recorder.__new__(Recorder)
@@ -156,7 +156,7 @@ def test_the_first_plan_reply_is_kept_and_once_replaced_by_one_with_paths(tmp_pa
     from app.store import Store
     r = Recorder.__new__(Recorder)
     r.store, r.run_id = Store(str(tmp_path)), 6
-    stale = {"planId": 1, "startTime": 1791665481, "state": 5, "cleanPathProgress": []}   # run 6: last week's plan
+    stale = {"planId": 1, "startTime": 1791665481, "state": 5, "cleanPathProgress": []}   # last week's plan
     r._keep_plan_reply(stale, 1.0)
     r._keep_plan_reply(_reply(), 2.0)
     r._keep_plan_reply(_reply(edge_index=50), 3.0)
@@ -173,7 +173,7 @@ def test_robot_plan_takes_every_pass_from_where_the_run_took_it_up(tmp_path):
     from app.store import Store
     st = Store(str(tmp_path))
     run = _run(st, 1000, "1:1792269955")
-    # kept before 2026-10-19: the area's first entry only, and the whole reply
+    # kept by older versions: the area's first entry only, and the whole reply
     st.save_version(f"plan_path:{run['id']}:11", {"ts": 1, "area_id": 11, "path": _edge()})
     st.save_version(f"plan_feedback:{run['id']}", {"ts": 1, "data": _reply(edge_index=3)})
     got = pl.robot_plan(st, run)
@@ -184,19 +184,19 @@ def test_robot_plan_takes_every_pass_from_where_the_run_took_it_up(tmp_path):
 def test_robot_plan_leaves_out_another_sessions_reply_and_fills_in_from_earlier_runs(tmp_path):
     from app.store import Store
     st = Store(str(tmp_path))
-    six = _run(st, 1000, "1:1792269955")
-    seven = _run(st, 60000, "1:1792269955")
-    st.save_version(f"plan_feedback:{six['id']}", {"ts": 1, "data": {**_reply(), "startTime": 1791665481}})   # stale
-    st.save_version(f"plan_path:{six['id']}:11:0", {"ts": 2, "area_id": 11, "type": 0, "session": "1:1792269955",
+    old = _run(st, 1000, "1:1792269955")
+    new = _run(st, 60000, "1:1792269955")
+    st.save_version(f"plan_feedback:{old['id']}", {"ts": 1, "data": {**_reply(), "startTime": 1791665481}})   # stale
+    st.save_version(f"plan_path:{old['id']}:11:0", {"ts": 2, "area_id": 11, "type": 0, "session": "1:1792269955",
                                                     "clean_index": 40, "path": _stripes()})
-    st.save_version(f"plan_feedback:{seven['id']}", {"ts": 3, "data": {**_reply(edge_index=2, finished=[(11, 0)]),
+    st.save_version(f"plan_feedback:{new['id']}", {"ts": 3, "data": {**_reply(edge_index=2, finished=[(11, 0)]),
                                                                         "cleanPathProgress": _reply(edge_index=2)["cleanPathProgress"][:1]}})
-    got = pl.robot_plan(st, seven)
+    got = pl.robot_plan(st, new)
     parts = {(p["area_id"], p["type"]): p for p in got["parts"]}
     assert parts[(11, 1)]["start_index"] == 2 and parts[(11, 1)]["source"] == "the robot's own plan"
-    assert parts[(11, 0)]["start_index"] == 0 and f"run {six['id']}" in parts[(11, 0)]["source"]
+    assert parts[(11, 0)]["start_index"] == 0 and f"run {old['id']}" in parts[(11, 0)]["source"]
     assert got["done"] == {(11, 0)}
-    alone = pl.robot_plan(st, six)                       # its own reply was last week's plan: only the kept path
+    alone = pl.robot_plan(st, old)                       # its own reply was last week's plan: only the kept path
     assert [(p["type"], p["start_index"]) for p in alone["parts"]] == [(0, 40)] and alone["area_ids"] is None
 
 
@@ -242,7 +242,7 @@ def test_planned_vs_driven_uses_the_kept_path_without_asking_the_robot(tmp_path)
 
 
 def test_planned_vs_driven_compares_every_pass_and_leaves_out_what_was_done_before(tmp_path):
-    """Run 7 (2026-10-18) was compared with area 11's first entry only (its edge pass): 1.35 km of a 6.1 km plan."""
+    """A run used to be compared with area 11's first entry only (its edge pass), a small part of the plan."""
     import asyncio
 
     from app import geo, main
