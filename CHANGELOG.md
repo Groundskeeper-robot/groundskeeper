@@ -50,6 +50,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A head swap ends the run.** A run carried on through a swap from one head to the next, recorded as the head it
+  started with, so a mower run could take in a module change and the snow blower's driving after it. A head change
+  now ends the open run as "head changed", and the driving with the new head is a run of its own.
 - **A run is named after its plan.** A run's plan name (in `/api/runs` and the AI assistant's run tools) was the
   robot's status text at the start of the run, such as "Goal canceled" or a route error's advice, and never the plan.
   It now comes from the robot's plan list, matched on the plan in progress, so a run without a plan has none. Runs

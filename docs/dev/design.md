@@ -185,7 +185,10 @@ becomes NULL and a one-time warning, never a failed insert.
 Runs are plan sessions: the run follows the robot's own plan state (`on_going_planning`, `planning_paused`,
 `on_going_recharging`; codes in [`robot-states.md`](robot-states.md)), so a charging break mid-plan stays one run.
 A plan that stops showing for under 30 s while the robot was held mid-plan keeps the run open. Two runs can be
-joined by hand when one mow was split.
+joined by hand when one mow was split. A head change ends the open run ("head changed"): when a message names a head
+other than the one the run was recorded with (none counts; a message that names no head, or a value that is not a
+whole number, does not), the run so far ends and the next movement starts a new run with the new head. A plan session
+is only joined across runs of the same head, so the two never rejoin.
 
 **The robot's `StateMSG.stuck` flag is unreliable**: it has stayed 0 through a stuck spell of over ten minutes.
 The panel therefore runs its own stall rule: while the robot is mowing, between areas or heading home, staying
