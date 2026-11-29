@@ -161,10 +161,12 @@ or a change people must act on).
    (`tests/test_helm_chart.py` fails if they differ), and the next-version example in `docs/user/settings.md`.
 2. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z — YYYY-MM-DD` and start a new empty `## Unreleased`
    above it.
-3. Open a PR titled "Release X.Y.Z" and merge it once CI passes. Then tag the merge commit on `main` and push the
-   tag:
+3. Open a PR titled "Release X.Y.Z" and merge it once CI passes. Then tag that PR's merge commit (not whatever
+   `main` points to by then) and push the tag:
    ```bash
-   git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z
+   git fetch origin
+   git tag vX.Y.Z "$(gh pr view <number> --json mergeCommit -q .mergeCommit.oid)"
+   git push origin vX.Y.Z
    ```
 4. The release workflow checks that the tag, `app/version.py` and the changelog agree. It then publishes
    `ghcr.io/groundskeeper-robot/groundskeeper:X.Y.Z`, `:X.Y` and `:latest` for amd64 and arm64, and creates a GitHub
