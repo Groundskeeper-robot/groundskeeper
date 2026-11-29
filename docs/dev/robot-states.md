@@ -44,6 +44,14 @@ planning code with the same number (the app has none for −14), −24 low batte
 −101 linear actuator reset fault, −102 as for planning; with a dialog: −9 stuck at the docking station, −41 track
 slippage, −44 out of boundary, −48 vehicle on the recharge pathway.
 
+**−25: no throw or blow direction set.** Beyond the dialog names above, the app (3.19.10) has the matching text
+**[static read]** "No Snow Throwing Direction Set in %s. Please go to Modify and add directions for the area before
+starting the plan." (and a leaf-blowing version), an area's name filling the %s. **[observed]** once, in both fields
+at the same moment, with the snow blower attached: `plan_msg` read `NO_THROW_ZONE area_id:<id>_name:<area name>`,
+naming an area with no `snowPiles`, probably where the app keeps the directions drawn along an area's edge; another
+area on that map had some. `push_snow_dir` was 9999 on every area, the one with directions too, so it is not where the
+directions are kept.
+
 **`plan_msg`** is the robot's status text, not the plan's name: empty while a plan runs normally, `Goal canceled `
 after a stop, a route error's advice to the user (for example `Please make sure the map is drawn according to the
 guide. ` with −12), `NO_THROW_ZONE …` with the snow blower on. It outlives the state it came with: a −12's advice

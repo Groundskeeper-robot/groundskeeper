@@ -877,6 +877,12 @@ def test_every_pause_reason_reads_as_paused_and_keeps_the_plan_open():
     assert telemetry.code_label(telemetry.PLAN_ERRORS, 1) is None
 
 
+def test_error_minus_25_reads_as_no_throw_direction_for_the_plan_and_the_trip_home():
+    from app import telemetry
+    assert telemetry.code_label(telemetry.PLAN_ERRORS, -25) == "No throw or blow direction set"
+    assert telemetry.code_label(telemetry.RECHARGE_ERRORS, -25) == "No throw or blow direction set"
+
+
 def test_the_robots_own_stuck_pause_and_plan_errors_alert(tmp_path):
     o = _alert_ops(tmp_path)
     o.rec.t["planning_paused"] = 6
