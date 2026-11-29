@@ -34,7 +34,7 @@ kubectl -n groundskeeper port-forward svc/groundskeeper 8425:8425
 | `image.tag` | `""` (chart `appVersion`) | Image tag |
 | `port` | `8425` | Panel HTTP port (container + service) |
 | `puid` / `pgid` | `1000` | uid/gid the panel runs as; owns `/data` |
-| `env` | `{}` | Extra plain env vars (secrets go via `envFrom`) |
+| `env` | `{}` | Extra plain env vars (secrets go via `envFrom`). `TZ` is the scheduler's clock (see below) |
 | `envFrom` | `[]` | Env from Secrets/ConfigMaps (e.g. a Home Assistant token) |
 | `persistence.enabled` | `true` | Create a PVC for `/data` |
 | `persistence.storageClass` | `""` | `""` = cluster default |
@@ -48,6 +48,9 @@ kubectl -n groundskeeper port-forward svc/groundskeeper 8425:8425
 | `resources` | `{}` | Container resources |
 | `podSecurityContext` / `securityContext` | `{}` | See below |
 | `nodeSelector` / `tolerations` / `affinity` | — | Scheduling |
+
+Schedule windows use the container's clock, which is UTC unless you set `TZ`, for example
+`--set env.TZ=America/Chicago`.
 
 ## Running non-root
 

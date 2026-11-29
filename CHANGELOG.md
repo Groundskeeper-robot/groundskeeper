@@ -18,7 +18,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **Set an area's heads in Map Studio.** The selected area shows which heads it is for, as toggles (lawn mower,
   snow blower, blower, Smart Cover). A change is a draft edit sent like a rename: the robot's own area record with
-  only its `labels` changed, read back, and undone on a mismatch. It has not been replayed on a robot yet.
+  only its `labels` changed, read back, and undone on a mismatch. Replayed on a robot: the change was kept and
+  read back, and putting it back restored the area as it was.
 - **A plan for another head is refused.** A new hard start check, **Plan is for the attached head**, reads each
   area's head labels (set in the Yarbo app) and refuses a plan none of whose labelled areas is for the head on the
   robot, such as a mow plan with the snow blower on, and any start while the head isn't known. Where the map can't
@@ -163,6 +164,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **The schedule's time zone.** Window times are in the panel's time zone: `TZ`, or the machine's local time (UTC in
+  the Docker image). The Schedule page and the Helm chart now say so, with `--set env.TZ=...` for a chart install.
 - **Developer docs: static-read leads for #131 and #51 (app 3.19.7).** `docs/dev/map-writes.md` now lists what the
   snow blower area settings page sends in `save_area_params` (fields, ranges, units, the missing
   `rotate_push_pod_place`) and where the app sets the dead-reckoning limits, with `save_low_cfd_config`. It warns that
