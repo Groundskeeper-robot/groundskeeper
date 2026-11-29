@@ -816,7 +816,7 @@ class Recorder:
         """A firmware update report: keep the version, progress and state it carries, each as the last valid value
         (a field missing or not understood leaves the last one). A different version starts a new record, but not a
         new hold: the last in-progress report of any version holds starts (ota_in_progress) until its own record
-        reports a progress outside 0..OTA_DONE or OTA_RECENT_S pass. Events, once per version per panel run (the
+        reports OTA_DONE or OTA_RECENT_S pass. Events, once per version per panel run (the
         latest OTA_VERSIONS_NOTED versions remembered): when it is first reported, when its progress first appears
         and when it reaches OTA_DONE, so a robot that flips between two versions does not flood Events."""
         if not isinstance(data, dict):
@@ -842,8 +842,10 @@ class Recorder:
         hold = self._ota_hold
         if 0 < progress < OTA_DONE:
             self._ota_hold = {"rec": o, "version": o["version"], "progress": progress, "at": ts}
-        elif hold is not None and hold["rec"] is o:
-            self._ota_hold = None                # this update's own report says it is no longer under way
+        elif progress == OTA_DONE and hold is not None and (
+                hold["rec"] is o or (hold["version"] is not None and hold["version"] == o["version"])):
+            self._ota_hold = None                # the held update itself reports it finished
+        # Any other progress (0, below 0, above OTA_DONE) leaves a hold as it is: its end is not known (fail closed).
         noted = self._ota_noted(o["version"])
         what = f"firmware update to {o['version']}" if o["version"] else "firmware update"
         if progress >= OTA_DONE and "end" not in noted:
@@ -1066,6 +1068,8 @@ class Recorder:
         """Another robot from now on: nothing the last one reported may stand for it. Its open run is closed, the
         checks before a command see no snapshot (unknown state blocks) until the new robot reports, and its map is
         read at once."""
+        self.ota, self._ota_hold = None, None    # its firmware update is not the next robot's
+        self.__dict__.pop("_ota_seen", None)
         if self.run_id is not None:
             finished, stats = self.run_id, self.run_stats or RunStats()
             self.store.end_run(finished, max(self.detector.last_moving, self.run_started), "robot changed", stats)

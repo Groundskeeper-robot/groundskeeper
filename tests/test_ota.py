@@ -168,6 +168,32 @@ def test_an_end_report_of_the_same_update_lifts_the_hold(tmp_path):
     assert r.ota_in_progress(1011.0) is None
 
 
+@pytest.mark.parametrize("progress", [-5, 0, 150, 999])
+def test_a_progress_outside_the_range_keeps_the_hold(tmp_path, progress):
+    """CodeRabbit on #245: a value outside 1..99 that isn't the end says nothing about the update: fail closed."""
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=42), 1000.0)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=progress), 1010.0)
+    assert r.ota_in_progress(1011.0) == {"version": "9.9.1", "progress": 42}
+
+
+def test_the_held_version_finishing_after_another_report_lifts_the_hold(tmp_path):
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=50), 1000.0)
+    r._handle(TOPIC, ota(update_version="9.9.2"), 1005.0)            # another version named, no progress
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=100), 1010.0)
+    assert r.ota_in_progress(1011.0) is None
+
+
+def test_another_robot_does_not_inherit_the_update(tmp_path):
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=50), 1000.0)
+    r._forget_robot_state()
+    assert r.ota is None and r.ota_in_progress(1001.0) is None
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=60), 1002.0)  # the next robot's own report is news
+    assert [k for k, _ in kinds(r)].count("firmware_update_reported") == 2
+
+
 def test_a_flapping_version_writes_a_handful_of_events(tmp_path):
     r = _recorder(tmp_path)
     for i in range(50):
