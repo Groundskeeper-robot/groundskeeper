@@ -148,3 +148,39 @@ def test_nothing_about_updates_is_ever_sent():
     from app import commands
     names = set(commands.READ_ONLY_COMMANDS) | set(control.CATALOGUE)
     assert not any("ota" in n.lower() for n in names)
+
+
+def test_a_new_version_keeps_the_hold_of_one_under_way(tmp_path):
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=50), 1000.0)
+    r._handle(TOPIC, ota(update_version="9.9.2"), 1010.0)
+    assert r.ota_in_progress(1011.0) == {"version": "9.9.1", "progress": 50}
+    assert r.ota_view(1011.0)["in_progress"] is False             # the record shown is 9.9.2's, not the held one
+    assert r.ota_in_progress(1000.0 + 600) is None                # 10 minutes after the last in-progress report
+    r._handle(TOPIC, ota(update_version="9.9.2", progress=100), 1020.0)
+    assert r.ota_in_progress(1021.0) is not None                  # another version's end does not end 9.9.1's hold
+
+
+def test_an_end_report_of_the_same_update_lifts_the_hold(tmp_path):
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=50), 1000.0)
+    r._handle(TOPIC, ota(update_version="9.9.1", progress=100), 1010.0)
+    assert r.ota_in_progress(1011.0) is None
+
+
+def test_a_flapping_version_writes_a_handful_of_events(tmp_path):
+    r = _recorder(tmp_path)
+    for i in range(50):
+        r._handle(TOPIC, ota(update_version="9.9.1" if i % 2 else "9.9.2", progress=40 + i), 1000.0 + i)
+    assert len(kinds(r)) == 4                                     # reported and started, once per version
+
+
+def test_a_huge_version_string_is_cut_short(tmp_path):
+    r = _recorder(tmp_path)
+    r._handle(TOPIC, ota(update_version="\x00" * 10_000 + "9.9.1", progress=1), 1000.0)
+    assert r.ota["version"] is None                               # only the first part is looked at
+
+
+def test_an_app_edit_recording_masks_the_deployment_id():
+    from app.codec import MASK, redact
+    assert redact(ota(update_version="9.9.1")) == {"deployment_id": MASK, "start_time": 1000, "update_version": "9.9.1"}

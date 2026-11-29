@@ -84,6 +84,7 @@ FIX_HOLD_S = 10           # after waiting for an RTK fix, the fix must hold this
 # its meanings are not known. deployment_id is never read: it may identify the robot or the account.
 OTA_RECENT_S = 600
 OTA_DONE = 100
+OTA_VERSIONS_NOTED = 8    # versions whose events are remembered (a flapping report writes each line once)
 STALL_GAP_S = 60          # a longer gap in the data starts a fresh comparison (no stall measured across an outage)
 LOST_CONTACT_S = 120      # no data at all this long during a run = lost contact
 _NO_HEAD = object()       # telemetry.get default: this message names no head
@@ -132,7 +133,7 @@ def _ota_text(v, limit: int) -> str | None:
     """A short printable string from a firmware update report, or None (anything but a non-empty string)."""
     if not isinstance(v, str):
         return None
-    v = "".join(ch for ch in v if ch.isprintable()).strip()[:limit]
+    v = "".join(ch for ch in v[:limit * 4] if ch.isprintable()).strip()[:limit]     # never scan a huge string whole
     return v or None
 
 class Recorder:
@@ -813,8 +814,11 @@ class Recorder:
 
     def _on_ota(self, data, ts: float) -> None:
         """A firmware update report: keep the version, progress and state it carries, each as the last valid value
-        (a field missing or not understood leaves the last one). A different version starts a new record. Events: when
-        a version is first reported, when its progress first appears and when it reaches OTA_DONE."""
+        (a field missing or not understood leaves the last one). A different version starts a new record, but not a
+        new hold: the last in-progress report of any version holds starts (ota_in_progress) until its own record
+        reports a progress outside 0..OTA_DONE or OTA_RECENT_S pass. Events, once per version per panel run (the
+        latest OTA_VERSIONS_NOTED versions remembered): when it is first reported, when its progress first appears
+        and when it reaches OTA_DONE, so a robot that flips between two versions does not flood Events."""
         if not isinstance(data, dict):
             return
         version = _ota_text(data.get("update_version"), 40)
@@ -823,44 +827,63 @@ class Recorder:
         state = raw_state if type(raw_state) is int else _ota_text(raw_state, 20)
         o = self.ota
         if o is None or (version is not None and o["version"] is not None and version != o["version"]):
-            o = self.ota = {"version": None, "progress": None, "progress_at": None, "state": None, "at": ts,
-                            "noted": set()}
+            o = self.ota = {"version": None, "progress": None, "progress_at": None, "state": None, "at": ts}
         o["at"] = ts
         if version is not None and o["version"] is None:
             o["version"] = version
-            self.store.event("firmware_update_reported", f"the robot reports a firmware update to {version}")
+            if "reported" not in self._ota_noted(version):
+                self._ota_noted(version).add("reported")
+                self.store.event("firmware_update_reported", f"the robot reports a firmware update to {version}")
         if state is not None:
             o["state"] = state
         if progress is None:
             return
         o["progress"], o["progress_at"] = progress, ts
+        hold = self._ota_hold
+        if 0 < progress < OTA_DONE:
+            self._ota_hold = {"rec": o, "version": o["version"], "progress": progress, "at": ts}
+        elif hold is not None and hold["rec"] is o:
+            self._ota_hold = None                # this update's own report says it is no longer under way
+        noted = self._ota_noted(o["version"])
         what = f"firmware update to {o['version']}" if o["version"] else "firmware update"
-        if progress >= OTA_DONE and "end" not in o["noted"]:
-            o["noted"].update(("start", "end"))
+        if progress >= OTA_DONE and "end" not in noted:
+            noted.update(("start", "end"))
             self.store.event("firmware_update_progress", f"{what}: {progress:g}%")
-        elif "start" not in o["noted"]:
-            o["noted"].add("start")
+        elif "start" not in noted:
+            noted.add("start")
             self.store.event("firmware_update_progress", f"{what} started: {progress:g}%")
 
+    def _ota_noted(self, version: str | None) -> set:
+        """Which events were written for this version (None: a report that named none), oldest versions forgotten."""
+        seen = self.__dict__.setdefault("_ota_seen", {})
+        if version not in seen:
+            seen[version] = set()
+            while len(seen) > OTA_VERSIONS_NOTED:
+                seen.pop(next(iter(seen)))
+        return seen[version]
+
+    _ota_hold: dict | None = None    # the last in-progress report, of whichever version (see _on_ota)
+
     def ota_in_progress(self, now: float | None = None) -> dict | None:
-        """The firmware update the robot reported progress on within OTA_RECENT_S, while that progress is strictly
-        between 0 and OTA_DONE; None otherwise. A report from the future (the server's clock went back) counts as
-        recent: this only ever holds a start back."""
-        o = self.ota
+        """The firmware update the robot last reported as under way (progress strictly between 0 and OTA_DONE),
+        within OTA_RECENT_S, of whichever version; None otherwise. A report from the future (the server's clock went
+        back) counts as recent: this only ever holds a start back."""
+        hold = self._ota_hold
         now = time.time() if now is None else now
-        if not o or o["progress_at"] is None or now - o["progress_at"] >= OTA_RECENT_S:
+        if hold is None or now - hold["at"] >= OTA_RECENT_S:
             return None
-        if not 0 < o["progress"] < OTA_DONE:
-            return None
-        return {"version": o["version"], "progress": o["progress"]}
+        return {"version": hold["version"], "progress": hold["progress"]}
 
     def ota_view(self, now: float) -> dict | None:
-        """The latest firmware update report for the status payload (never its deployment_id)."""
+        """The latest firmware update report for the status payload (never its deployment_id). in_progress: this
+        report's own update is the one holding starts."""
         o = self.ota
         if not o:
             return None
+        hold = self._ota_hold
         return {"version": o["version"], "progress": o["progress"], "state": o["state"], "at": o["at"],
-                "progress_at": o["progress_at"], "in_progress": self.ota_in_progress(now) is not None}
+                "progress_at": o["progress_at"],
+                "in_progress": self.ota_in_progress(now) is not None and hold is not None and hold["rec"] is o}
 
     def plan_active(self, ts: float | None = None) -> bool | None:
         """Is a plan in progress? The robot's flags decide; a "no plan working" reply that is newer than the last

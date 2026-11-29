@@ -79,7 +79,9 @@ measures the percent (area or route length) and what it reports as plan progress
   progress dialog from it. What each `state` value means, the range and unit of `progress` and `start_time`, and how
   often the robot sends it are not known: no robot has been seen sending it yet. The panel keeps the latest version,
   progress (taken as 0–100) and state, never `deployment_id`, and holds starts while progress is strictly between 0
-  and 100 (`app/recorder.py` `_on_ota`). It sends nothing about updates (`set_ota_config` stays unsent).
+  and 100 (`app/recorder.py` `_on_ota`). It sends nothing about updates (`set_ota_config` stays unsent). A progress
+  the panel can't read (not a number, or outside 0–100) gives no hold, and the report is kept in memory only, so a
+  panel restart during an update loses the hold until the robot reports again.
 - The official app no longer sends a `get_controller` handshake (recordings of 2026-10-21: lights, sound,
   undocking, manual driving and return to dock, none with a handshake). It sends `set_working_state` every few seconds
   while open, apparently a keep-awake. Read requests and plan/map saves never needed a handshake.
