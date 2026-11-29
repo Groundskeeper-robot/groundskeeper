@@ -99,7 +99,8 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 ## Components
 
 Build from these; a one-off button, card or dialog is a bug. Sizes are the CSS's; on a phone (≤ 700 px) every
-target is at least 32 px tall.
+target is at least 32 px tall. Type, spacing and radius come from the scale variables (`brand/GUIDELINES.md` →
+Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not `style:`.
 
 | Part | Class or helper | Use |
 |---|---|---|
