@@ -56,6 +56,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **OIDC sign-in copes with a straight swap of a provider's `kid`-less signing key** (#209). When the ID token's
+  signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30 seconds)
+  and tries again, instead of refusing everyone until the hourly refresh. A provider that publishes the old and new
+  `kid`-less keys side by side is not covered.
 - **OIDC sign-in no longer asks a provider that is down on every attempt** (#207). A failed read of the provider's
   configuration is remembered for 5 seconds, so a burst of sign-in starts during an outage makes one outbound request
   instead of one each.
