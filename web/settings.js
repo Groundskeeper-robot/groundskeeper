@@ -1081,7 +1081,7 @@ const metricsRow = (d) => srow("Metrics",
        () => saveSetting("metrics_enabled", !d.st.metrics_enabled,
                          d.st.metrics_enabled ? "Metrics are off." : "Metrics are on."), "btn"));
 function secAccess(d) {
-  const a = d.access || {};
+  const a = d.access || { people: null };               // a failed fetch: the sessions list is unavailable
   if (a.disabled) {
     return [scard("Sign-in", srow("Off", ["PANEL_AUTH=off is set, so anyone who can reach this panel can use it, robot control included. ",
                                            "Only for a panel behind a reverse proxy that signs people in."], sstate(CORAL, "Off"))),
