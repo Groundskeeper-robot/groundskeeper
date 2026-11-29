@@ -53,6 +53,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **OIDC sign-in no longer asks a provider that is down on every attempt** (#207). A failed read of the provider's
+  configuration is remembered for 5 seconds, so a burst of sign-in starts during an outage makes one outbound request
+  instead of one each.
+- **A malformed OIDC endpoint is a refusal, not a crash.** A provider endpoint such as `https://[` is now refused as
+  a provider error instead of a 500, and a malformed `OIDC_ISSUER` gives a clean configuration error instead of a
+  traceback.
 - **Signing in to another Yarbo account can no longer change the robot's serial in the middle of a map or settings
   write** (#213). The check that drops a serial the new account doesn't list now waits until the write has
   finished, as it already did while a run is open. The serial is dropped on the same event loop the writer's lock is
