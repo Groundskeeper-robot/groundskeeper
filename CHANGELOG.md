@@ -122,6 +122,16 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   latitude was not a finite number was kept, and a non-finite tilt, speed or heading went out as a bare `NaN` or
   `Infinity`, which is not JSON: the browser dropped that whole `pose` event of `/api/stream`. Such a sample is now no
   position, the other values go out as null, and the `status` event is cleaned the same way.
+- **Developer docs corrected from a static read of the official app (3.19.10).** A patrol line's own `head_type` is
+  4, not 8 (8 is how the app's compiled code stores 4), and a no-vision zone's `by_pass_level` 1 is Gentle contact,
+  2 Moderate and 3 Sensitive bypass (`docs/dev/map-writes.md`). Added there: what `snowPiles`, `leaf_piles`,
+  `trimming_edges`, `push_snow_dir` and `slope_degrees` mean, the overlap tiers, `turn_type`, speed levels,
+  `sensor_switch` bits, the blade-height tables and that a pathway's `start_id` 0 means not connected. In
+  `docs/dev/robot-states.md`: what the app shows for an error and in what order, the `clear_plan_state` it sends when a
+  dialog is confirmed, `charging_status` 3–5, the 609/613 texts, `machine_controller`, and that "L2" is not
+  `heading_multi`. In `docs/dev/protocol.md`: how the app picks its broker against what the panel does, its
+  subscription, zlib from firmware 3.9.0, reply waits, the saved-network Wi-Fi rejoin, `wireless_charging_cmd`
+  values, restart and shutdown, and Yarbo's own 28-topic read-only set. The panel's behaviour is unchanged.
 
 ### Documented
 
