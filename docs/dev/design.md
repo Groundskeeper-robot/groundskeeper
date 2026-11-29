@@ -10,14 +10,16 @@ the section changes in the same PR.
 Companion documents in this folder:
 
 - [`protocol.md`](protocol.md): the robot's MQTT protocol, access rules and every known read command.
-- [`map-writes.md`](map-writes.md): the map, area, plan and schedule write commands, as captured from the official app.
+- [`map-writes.md`](map-writes.md): the map, area, plan and schedule write commands, as captured from the official app or
+  read statically from its code.
 - [`robot-states.md`](robot-states.md): state codes, pause reasons, error codes and the thresholds the panel uses.
 - [`ui-design.md`](ui-design.md): navigation, the colour tokens and the chart rules.
 - [`imagery-catalog.md`](imagery-catalog.md): the aerial imagery source catalog.
 - [`decisions/`](decisions/): why the panel is the way it is, one decision per record.
 
 Groundskeeper is not affiliated with Yarbo. It uses the commands Yarbo's own SDK documents, read commands the
-community has documented, and write commands only as they were captured from the official app.
+community has documented, and write commands only as they were captured from the official app or read statically
+from its code (ADR 0014), each replayed against a test object before use.
 
 ---
 
@@ -605,9 +607,9 @@ run), H.264 only, the browser SDK's decryption with a bytes salt, and any cap on
 - **Decoder:** zlib/JSON/binary detection; known commands annotated.
 - **Command explorer:** every command seen or documented, its payloads, replies, route, and safety class
   (read / control / write / blocked).
-- **Replay rule:** reads replay freely. A write is used by the panel only after it has been captured from the app
-  and replayed against a harmless test object (create and delete a small test feature), with read-back
-  ([ADR 0004](decisions/0004-writes-from-captures-read-back.md)).
+- **Replay rule:** reads replay freely. A write is used by the panel only after it has been captured from the app or
+  read statically from its code, and replayed against a harmless test object (create and delete a small test
+  feature), with read-back ([ADR 0014](decisions/0014-commands-from-captures-or-static-reads.md)).
 
 One capture per change type, one change per save, so each field can be matched to its meaning. The captures behind
 the panel's write support are summarised in [`map-writes.md`](map-writes.md).
