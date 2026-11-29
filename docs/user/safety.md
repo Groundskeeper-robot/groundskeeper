@@ -51,7 +51,7 @@ read the map, that start is refused and the map is read again, so the next start
 Where the map itself can't say (a head with no label of its own such as the Plower, or no area of the plan
 labelled) the check is listed as not known and doesn't block. A sidewalk in a plan counts as the snow blower's (a
 Smart Cover patrol line as the Smart Cover's, a path memory as the trimmer's), and a plan with sidewalks needs their
-head attached, whatever its areas are for.
+head attached.
 Every attempt, sent or refused, is in [Events](#events) with the checks it passed or failed.
 
 ## Guards during a run
