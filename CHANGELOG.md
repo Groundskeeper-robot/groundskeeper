@@ -135,6 +135,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **Developer docs: static-read leads for #131 and #51 (app 3.19.7).** `docs/dev/map-writes.md` now lists what the
+  snow blower area settings page sends in `save_area_params` (fields, ranges, units, the missing
+  `rotate_push_pod_place`) and where the app sets the dead-reckoning limits, with `save_low_cfd_config`. It warns that
+  the page's two sliders send live motor commands the panel must not send, and that a partial `save_area_params` may
+  merge or replace. Nothing is sent; both issues stay open until a replay on a test object.
 - **Behind a TLS proxy, send `X-Forwarded-Proto: https`** (#205). Without it the password sign-in cookie isn't
   Secure. The reverse-proxy note in Settings help and `.env.example` now say so, and a test pins the behaviour.
 

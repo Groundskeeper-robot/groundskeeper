@@ -175,6 +175,103 @@ show whether 0 is on the scale (the app's tables list it as 4.0 in); the panel k
 published cutting range is 0.8–4.0 in (20–102 mm); the SDK's `mower_target_cmd` takes 20–100 mm. Yarbo advises not
 cutting below 2.7 in.
 
+### Snow blower area settings: `save_area_params` (#131)
+
+What the official app's snow blower area settings page reads and saves. **[static read]** (Yarbo app 3.19.7; 3.19.10
+was not read for this, so check a later app before relying on a value). Nothing was run or sent. It adds to the
+captured `read_area_params` / `save_area_params` payloads in #131. The app's small integers follow the doubling rule
+described under the patrol line's `head_type` (Not yet known, below).
+
+- **Which commands.** The page reads with `read_area_params {id}` and saves with `save_area_params`. The pairs
+  `read_blower_area_params` / `save_blower_area_params` belong to the Blower head's (leaf blower) page, not this one.
+  A third pair, `read_ps_area_params` / `save_ps_area_params`, belongs to a separate push-snow (plowing) area manager.
+- **What the save sends.** The app builds the record from its own model of the reply, not by echoing the reply:
+  - always `id`, `gap`, `clean_times`;
+  - when the read had them, `first_clean_params`, `double_clean_params`, `edge_circles`, `route_offset_enable`,
+    `edge_direction_mode`, `contract_dis`, `mapping_module_type` and the patrol keys (`patrol_level`,
+    `patrol_turn_mode`, `patrol_custom_push_freq`, `patrol_ped_or_ani`, `custom_app_title`, `patrol_photo`,
+    `single_alert_or_five_sec`, `detected_abnormal_push_options`, `turning_mode`);
+  - each pass has `roller_speed`, `chute_0_angle`, `chute_180_angle`, `pitch_0_angle`, `pitch_45_angle`,
+    `land_push_pod_place`, `plan_speed` and `heavy_snow_mode`, plus `obs_avoid` only when the read had it.
+- **`rotate_push_pod_place` is never sent.** It is not in the snow blower page's model; only the push-snow model knows
+  the key. That fits the captured save leaving it out of both passes. Whether the robot keeps its old value is not
+  shown.
+- **The `id` sent is the area's id from the map**, not the one in the reply, which matters for the capture's "read
+  for id 1, reply says id 0" case. If the area itself changed on the same screen, the app also saves the area.
+  **Inferred**: that routine's command was not traced; the capture shows `save_clean_area` right after.
+
+Per pass (the Work Twice box repeats the same controls for `double_clean_params`):
+
+- `roller_speed` is the **Auger Speed Mode** (Quiet, Balanced, Power, Turbo). First pass on the body the app calls
+  EssentialCore: 1600, 1700, 1800, 1900. First pass on other bodies: 1250, 1400, 1600, 1800. Second pass on any body:
+  1300, 1600, 1800, 1900. On opening, the app highlights the option within 50 of the stored value. The app shows no
+  unit; **inferred** rpm.
+- `land_push_pod_place` is the **Auger Minimum Height** slider (High and Low ends), 10 to 64, a push-rod position. A
+  larger number is a lower auger: 10 shows 5.1 cm (about 2.0 in), 60 shows 0.35 cm, 64 shows 0. The height table runs
+  6.1 cm at 0 down by about 0.1 cm per step to 0.0 cm at 64. Its keys are stored doubled in the app, and halved they
+  are exactly 0 to 64 with no gaps, which supports the doubling rule.
+- `pitch_0_angle` and `pitch_45_angle` are the **Deflector Angle**, a two-handle slider. `pitch_0_angle` is the upper
+  end (the app's max snow distance), `pitch_45_angle` the lower. Each runs 0 to 42, or 0 to 55 on a body the app calls
+  "Snow24" (which robot that is, is not shown). The title shows 71 minus the value (50 minus it for Snow24) in degrees:
+  the captured 42 / 10 reads 29° to 61°.
+- `chute_0_angle` and `chute_180_angle` have no control on this page and are sent back as read; **inferred** degrees.
+- `heavy_snow_mode` is the **Cleaning Mode**: Thin Snow (under 2 in) is false, Heavy Snow (over 2 in) true.
+- `plan_speed` is the **Moving Speed**, the five levels above (the capture's 0.4 is Slow). The Y40Series body shows a
+  slider instead; its range was not traced.
+- `obs_avoid` has no control on this page; it is sent only if the read had it.
+
+Top-level fields:
+
+- `gap` is the **Overlap**, three options, sent as 0.6 minus the overlap, with overlap 0, 0.15 or 0.30 m, so `gap`
+  0.60, 0.45 or 0.30. The captured 0.3 is the most overlap. A push-snow area uses overlaps 0, 0.2 and 0.4. These are
+  not the mower tiers above.
+- `clean_times` is **Work Twice**: 1 or 2. Turning it on starts the second-pass editor from the stored
+  `double_clean_params`.
+- `route_offset_enable` is the **Offset** switch in the Work Twice box: the second pass is shifted by half the gap.
+- `edge_circles`, `edge_direction_mode`, `contract_dis`, `mapping_module_type` and the patrol keys were not traced and
+  are sent back when present.
+
+**The two sliders send live motor commands.** Releasing Auger Minimum Height pauses a running plan, takes the
+controller (**inferred** to be only when needed) and sends `push_rod_target {"push_rod_target": <value>}`, which moves
+the auger. Releasing Deflector Angle does the same with `chute_streeing_engine_cmd {"angle": <value>}` (the app's
+spelling), which moves the deflector. These are motor commands like `cmd_roller`; the panel must not send them. The
+settings themselves are only the `save_area_params` record.
+
+Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
+what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces
+(next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs
+the test-object replay on a real robot.
+
+### Dead-reckoning limits (#51)
+
+**[static read]** (Yarbo app 3.19.7, not 3.19.10). The reply keys and default distances of `read_low_cfd_config` are
+in `protocol.md`.
+
+- **Where the app sets them.** A "PPVS (Beta)" screen under Yarbo Lab in the device settings (PPVS is the app's
+  Precise Positioning Vision System), and a per-area page reached from it. That is why #51 found no setting next to
+  the area mow settings. Whether Yarbo Lab is hidden on some accounts or robots was not checked.
+- **Labels.** `area_max_low_cfd_dis` In-Area Travel Distance (without GPS, inside the working area);
+  `path_max_low_cfd_dis` Boundary Travel Distance (along the boundary); `draw_path_max_low_cfd_dis` Drawing Max Travel
+  Distance (during mapping); `use_global_low_cfd_dis` Global Apply (a change on the Area Settings page applies to
+  every area in the current map); `enable_advanced_fusion` the PPVS (Beta) switch.
+- **`save_low_cfd_config`** takes one object with whichever the screen holds: `use_global_low_cfd_dis`,
+  `enable_advanced_fusion`, the three distances (metres) and `area_low_cfd_configs`. That table is the per-area list as
+  last read, keyed by the area id as a string, each entry `{area, area_max_low_cfd_dis, path_max_low_cfd_dis, name}`;
+  it is sent whole and left out when empty. It is a whole-config save shaped like the read's reply. It pairs with
+  `read_low_cfd_config`, sent with no parameters, which the screen loads from.
+- **Per area**, the page saves with `save_area_params {"path_max_low_cfd_dis": <m>, "area_max_low_cfd_dis": <m>,
+  "id": <area id>}`: the snow area command above with only these keys, and nothing is sent if neither value is set.
+  With Global Apply on, the app sends one such save per area of the current map and updates its table to match. So
+  both exist: global values in `save_low_cfd_config`, per-area values in `save_area_params`. What the robot does with
+  `use_global_low_cfd_dis` is **inferred** from its label only.
+- **Range.** Each distance is a slider from 0 to 100 m, shown in m or ft by the unit setting. Before the first read
+  the screen starts at Boundary 10 m, In-Area 50 m and Drawing 5 m, the robot's reported defaults.
+- **Open risk: a partial `save_area_params` may merge or replace.** A replace would drop a snow area's settings
+  (above) or a mower area's. The test-object replay must read the area back before and after (`read_area_params`, and
+  `read_mower_area_params` for a mower area) as well as `read_low_cfd_config`, and put the old record back on a change.
+- **Not settled.** Whether the robot accepts `save_low_cfd_config` over the cloud and keeps each key; which of
+  `area_low_cfd_configs` and the per-area save wins if they disagree.
+
 ## No-go zones
 
 | Command | Payload |
