@@ -45,6 +45,13 @@ Do **not** send back the robot-computed keys (`area`, `mapping_module_type`, `mu
 - `labels` are the app's head labels in app order (e.g. `[3]` = Lawn Mower, `[1]` = Snow Blower). **[static read]**
   (Yarbo app 3.19.10): 1 Snow Blower, 2 Blower, 3 Lawn Mower, 4 SAM (Smart Cover, offered on some robot bodies only),
   the robot's head numbers (`robot-states.md`).
+- **Changing the labels** (which heads the area is for) is this same save with only `labels` changed: Map Studio's
+  head toggles (op `labels`) put one or more of 1–4 in the robot's own record, and the map read back must show them
+  (a read back without labels counts as a mismatch and is undone). The app's area page edits the same field.
+  **Replayed on a robot** (a snow blower area `[1]`: the lawn mower added, then removed): both saves were read back
+  and verified. After the first, the robot's map and its own area record (`read_all_clean_area`) both showed
+  `[1, 3]`; after the second, `[1]` again, with the same points and `push_snow_dir`. The reply to `save_clean_area`
+  carries no labels of its own; the map read back is what confirms them.
 
 **What the other area keys mean** **[static read]** (Yarbo app 3.19.10):
 
