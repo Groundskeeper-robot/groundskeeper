@@ -82,15 +82,6 @@ const studio = {
 };
 function setTol(cm) { studio.tol = Math.max(2, Math.min(30, Math.round(cm))); savePref("tol", studio.tol); }
 
-async function sendJSON(method, url, body) {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw Object.assign(new Error((data && (data.detail || data.refused)) || `${r.status} ${text}`), { status: r.status, data });
-  return data;
-}
-
 const fmtM2 = (v) => (v == null ? "—" : `${Math.round(v).toLocaleString()} m²`);
 const fmtM = (v) => (v == null ? "—" : `${v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString()} m`);
 const featName = (f) => f.name || `${(f.label || f.kind).toLowerCase()} ${f.id}`;
@@ -1100,7 +1091,7 @@ async function refreshStudio() {
 }
 
 async function renderStudio() {
-  if (!studio.data) fill($("#p-studio"), h("p", { class: "muted pad" }, "Loading the map…"));
+  if (!studio.data) fill($("#p-studio"), stateLine("loading", "Loading the map…", null, "pad"));
   await refreshStudio();
 }
 
@@ -1146,7 +1137,6 @@ const ibtn = (name, title, onclick, extra = {}) =>
   h("button", { type: "button", class: "ibtn", title, "aria-label": title, onclick, ...extra }, icon(name));
 // An explanation, kept out of the way: hover (or focus) the ⓘ to read it.
 const tip = (text, name = "info") => h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, icon(name));
-const btn = (label, onclick, cls = "btn slim", extra = {}) => h("button", { type: "button", class: cls, onclick, ...extra }, label);
 const swatch = (kind) => h("span", { class: "swatch", style: `background:${KIND_COLOR[kind] || MUTED}` });
 
 /* ----------------------------------------------------- renaming in place */
@@ -1702,8 +1692,7 @@ function shapesCard() {
       ibtn("x", "Close the suggestions", () => { studio.review = null; clearTidy(); renderStudioPanel(); }));
   }
   return h("div", { class: "card" },
-    h("div", { class: "cardhead" },
-      h("p", { class: "label m-0" }, `Shapes · ${feats.length}`),
+    cardHead(`Shapes · ${feats.length}`,
       h("span", { class: "row gap" },
         tolChip("list", () => (rv ? findCleanups() : renderStudioPanel())),
         rv || (studio.review && studio.review.loading) ? null
@@ -1812,7 +1801,7 @@ function draftSection() {
   const fresh = d.issues.filter((i) => i.level === "error" || i.level === "warning"), existing = d.issues.filter((i) => i.level === "existing");
   const exp = (fmt) => h("a", { class: "btn slim", href: `/api/studio/export?ref=draft&fmt=${fmt}` }, fmt.toUpperCase());
   return [lastWriteCard(), h("div", { class: "card attention", id: "draftcard" },
-    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, `Draft · ${n} change${n === 1 ? "" : "s"}`),
+    cardHead(`Draft · ${n} change${n === 1 ? "" : "s"}`,
       h("span", { class: "row gap" }, btn("Undo", undoEdit, "btn slim", { disabled: !m.undo || null, title: "Undo the last edit (Ctrl+Z)" }), btn("Discard", discardDraft, "btn slim", { title: "Throw the draft away" }))),
     h("p", { class: "muted tiny m-0 mb-6" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
     m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
@@ -1903,7 +1892,7 @@ function compareCard() {
   if (!c) return null;
   const d = c.diff;
   return h("div", { class: "card attention" },
-    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Comparing ", tip("Dashed red = before · orange = after · green = new")),
+    cardHead(["Comparing ", tip("Dashed red = before · orange = after · green = new")],
       ibtn("x", "Stop comparing", () => { studio.compare = null; syncStudioMap(); selectFeature(studio.sel); })),
     h("p", { class: "small m-0 mb-4" }, `${c.a_label} → ${c.b_label}`),
     h("p", { class: "muted tiny m-0 mb-6" }, `${d.added.length} added · ${d.removed.length} removed · ${d.changed.length} changed · ${d.unchanged} unchanged`),
@@ -1946,7 +1935,7 @@ function historyTab() {
       h("p", { class: "label" }, "This panel's versions ", tip("A new version is recorded each time the robot's map changes, and before every change the panel sends; there is no limit. Draft starts a draft from one: sending it puts those shapes back on the robot (areas in place, after asking).")),
       ours.length ? shortList("versions", ours) : h("p", { class: "muted small" }, "None yet.")),
     h("div", { class: "card" },
-      h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")),
+      cardHead(["Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")],
         h("span", { class: "row gap" }, btn("Save now", (e) => saveBackup(e.target), "btn slim", { title: "Make a backup of the robot's map as it is now (the app's Save Current Map)", disabled: manual >= slots || studio.busy || null }),
           btn("Refresh", (e) => refreshBackups(e.target), "btn slim", { title: "Ask the robot for its backup list" }),
           btn("Read map now", async (e) => { e.target.disabled = true; await draftAction("POST", "/api/studio/reload", undefined, "Map read from the robot."); await refreshStudio(); },

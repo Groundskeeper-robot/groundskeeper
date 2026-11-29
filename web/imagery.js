@@ -5,15 +5,7 @@
 
 const pick = { data: null, checking: false, editingKey: null };
 
-async function send(method, url, body) {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" },
-                               body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw new Error((data && data.detail) || `${r.status} ${text}`);
-  return data;
-}
+const send = sendJSON;   // app.js
 
 const fmtRes = (m) => { const cm = m * 100; return cm < 10 ? `${cm.toFixed(1)} cm` : cm < 100 ? `${Math.round(cm)} cm` : `${+m.toFixed(1)} m`; };
 /* The number on every card is metres of ground per pixel; people rarely know what 15 cm looks like, so each
