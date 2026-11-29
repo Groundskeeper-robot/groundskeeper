@@ -148,7 +148,7 @@ it. Five of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `re
 | `get_all_map_backup` | `data` is a JSON string: a list of `{id, name, timestamp (s), is_auto_backup}` |
 | `get_map_buckup_from_id {id}` | One backup's map (**sic, the robot's spelling**) |
 | `get_wifi_list` | `{"wifi_list": [...]}`: about 20 networks, strongest first |
-| `get_connect_wifi_name` | The connected network; no answer when none is connected |
+| `get_connect_wifi_name` | The connected network, `{ip, name, signal}` [static read]; no answer when there is none |
 | `read_clean_area` | `state: -2` "An error occurred while reading the area data"; use `read_all_clean_area` |
 
 Compute-only requests (the robot calculates and answers; nothing on it changes):
@@ -183,8 +183,11 @@ weak link the answer can take 30–60 s, and a request sent after a timeout can 
 (two answers about 0.1 s apart), so a client should use long timeouts, drop repeats and not place late answers on a
 map.
 
-The shape of the `get_connect_wifi_name` answer has not been recorded; the panel accepts a plain name or a dict with
-`wifi_name`, and reads no answer as "no network".
+The `get_connect_wifi_name` answer has not been captured. **[static read]** (3.19.10): the app reads it as
+`{"ip": "<robot's LAN address>", "name": "<SSID>", "signal": "<signal>"}`, with `signal` `"-1"` when it is missing;
+the unit of `signal` is not known (the scan's is 0–100). The panel takes the name from `name` (or `wifi_name`,
+`ssid`, or a plain string), shows the signal from the latest scan only, does not show the address, and reads no
+answer as "no network".
 
 ### Wi-Fi writes
 
