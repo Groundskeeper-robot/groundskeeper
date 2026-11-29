@@ -958,6 +958,44 @@ function toast(text) {
   toast.t = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
+/** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm(): a title, one
+ *  sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true for the
+ *  action, false for Cancel, Esc or a click outside. The page behind is inert while it is open; focus starts on
+ *  Cancel, so a stray Enter never confirms, and goes back to the control that opened it. One at a time: opening
+ *  another answers the first with false. */
+function confirmDialog({ title, text, action, danger = false }) {
+  confirmDialog.open?.(false);
+  return new Promise((resolve) => {
+    const opener = document.activeElement;
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+    const done = (yes) => {
+      if (confirmDialog.open !== done) return;
+      confirmDialog.open = null;
+      overlay.remove();
+      document.removeEventListener("keydown", onKey, true);
+      if (!$(".imgdialog")) $(".shell")?.removeAttribute("inert");
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+      resolve(yes);
+    };
+    const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(false) },
+                     "Cancel");
+    const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true",
+                           "aria-labelledby": "dialog-title", "aria-describedby": text ? "dialog-text" : null },
+      h("h3", { id: "dialog-title" }, title),
+      text ? h("p", { class: "dialogtext", id: "dialog-text" }, text) : null,
+      h("div", { class: "row gap wrap dialogbtns" },
+        h("button", { type: "button", class: danger ? "btn danger" : "btn pri", "data-key": "dialog-action",
+                      onclick: () => done(true) }, action),
+        cancel));
+    const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(false); } }, box);
+    confirmDialog.open = done;
+    $(".shell")?.setAttribute("inert", "");
+    document.body.append(overlay);
+    document.addEventListener("keydown", onKey, true);
+    cancel.focus();
+  });
+}
+
 /* The clipboard API needs a secure context, and a panel opened at http://<lan address> is not one: there
    navigator.clipboard is missing, so fall back to a selected textarea and the old copy command. */
 async function copyText(text) {

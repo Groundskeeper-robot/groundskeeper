@@ -400,6 +400,8 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: 12px/1.4 var(--mono)
 .imgdialogbox { width: 100%; max-width: 900px; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-wrap: wrap; gap: 20px; padding: 18px; border-radius: 14px; background: var(--card); border: 1px solid var(--line2); }
 .imgdialogbox.confirmbox { max-width: 480px; display: block; }
 .confirmbox h3 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+.confirmbox .dialogtext { margin: 0; line-height: 1.5; }
+.confirmbox .dialogbtns { margin-top: 12px; }
 .imgdialogbox.wide { max-width: 1040px; flex-direction: column; flex-wrap: nowrap; gap: 12px; }
 .imgdialogimg { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .imgdialogimg img { display: block; width: 100%; border-radius: 9px; }
@@ -1008,3 +1010,16 @@ button.subtab { border: 0; background: none; font: inherit; font-size: 13px; cur
 .headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); }
 .headtag[aria-pressed="true"] { border-color: var(--hc); color: var(--text); }
 .headtag[aria-pressed="true"] { background: color-mix(in srgb, var(--hc) 22%, transparent); }
+/* Map Studio → Plans: the plan list and editor. */
+.plans .cardhead .label { margin: 0; }
+.plans .plansec { margin: 10px 0 4px; }
+.plans .planwhy { margin: 6px 0 0; }
+.plans .planwarn { margin: 6px 0 0; color: var(--warn); }
+.plans .planbad { margin: 0 0 8px; color: var(--bad); }
+.plans .planbtns { margin-top: 8px; }
+.plans .planend { margin-left: auto; }
+.plans .planrow { flex-wrap: wrap; }
+.plans .planrow.off { color: var(--muted); }
+.plans .planname { flex: 1; min-width: 0; }
+.plans .planareas { display: block; }
+.plans .headtags .headtag { padding: 1px 8px; font-size: 11px; }

@@ -356,6 +356,12 @@ Plans are not part of the map: no map change, no `save_clean_area` or cloud back
   **[static read]** (app 3.19.10, the plan editor's sidewalk list). A sidewalk's `head_type` says which head it is
   for (1 sidewalk: snow blower and plower; 4 patrol line: Smart Cover; 99 path memory: trimmer), so the panel counts
   it as that head in a plan. Not yet seen in a capture of a plan with a sidewalk.
+- The panel's `save_plan` accepts a sidewalk's id in `areaIds` (`mapwrite.plan_payload`, ids checked against the map's
+  areas and sidewalks). It refuses an id that is both an area and a sidewalk (the robot reuses ids across kinds, so
+  the plan can't say which), and a plan that names a sidewalk together with an area whose labels are known and leave
+  out the snow blower (1). That snow-only rule is the panel's own, not the app's: the static read doesn't say what
+  the app allows. An area with no labels, or labels not read, is let through and left to the start check
+  (`control.head_check`). The read-back compares the set of ids, the name and self-order, sidewalks included.
 - Not yet known: plans with more fields (per-plan settings), and what happens when `areaIds` names a deleted area.
 
 ## Schedules

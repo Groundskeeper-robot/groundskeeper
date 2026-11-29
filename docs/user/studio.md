@@ -7,9 +7,13 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 
 - **Yard:** your draft on top once you have edited something (the changes, the checks, and Send), then the selected
   shape with its tools, and every shape in one list. The pencil or F2 renames in place.
-- **Plans:** the robot's plans and their areas. **New plan** or **Edit** sets a name and the areas, in mowing order,
-  and saves straight to the robot (map writing has to be on and the robot idle); the panel reads the plans back to
-  check. **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
+- **Plans:** the robot's plans and their areas. **New plan** or **Edit** sets a name and the areas, in mowing order;
+  each area shows the heads it is for. When the robot's map has sidewalks they are listed too: a plan with a sidewalk
+  is a snow plan, so while one is picked the areas that aren't for the snow blower are switched off (and a picked
+  mow area switches the sidewalks off), with the reason in a line above them. An area with no heads set stays
+  allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
+  on and the robot idle); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
+  **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
   for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
   amber at the end) with the time it expects; driving between areas is not included.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or

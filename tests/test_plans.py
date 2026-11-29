@@ -202,3 +202,68 @@ def test_backup_rename_refuses_bad_names_and_unknown_ids(tmp_path):
     with pytest.raises(mw.WriteRefused):
         asyncio.run(b.rename(999, "x"))
     assert [c for c, _ in robot.sent if c == "rename_map_backup"] == []
+
+
+# -- sidewalks: the app puts a sidewalk's id in a plan's areaIds ([static read] app 3.19.10); a plan with one is a snow
+# plan (the panel's rule). Synthetic: areas 11 (lawn mower), 12 (snow blower), 13 (no labels), sidewalk 40.
+WALKS = [40]
+LABELS = {11: [3], 12: [1], 13: [], 14: None, 40: [1]}
+AREAS_W = [11, 12, 13, 14]
+
+
+def _walk_plan(ids, pid=None):
+    return mw.plan_payload(PLANS, AREAS_W, {"name": "Snow walk", "areaIds": ids}, pid, WALKS, LABELS)
+
+
+def test_a_sidewalk_id_is_accepted():
+    assert _walk_plan([40])["areaIds"] == [40]
+
+
+def test_a_sidewalk_with_a_snow_area_or_an_unlabelled_one_is_accepted():
+    assert _walk_plan([12, 40])["areaIds"] == [12, 40]
+    assert _walk_plan([13, 40, 14])["areaIds"] == [13, 40, 14]      # no labels, or none read: the start check decides
+
+
+def test_a_sidewalk_with_a_mow_area_is_refused():
+    with pytest.raises(ValueError, match="a plan with a sidewalk is a snow plan: area 11"):
+        _walk_plan([11, 40])
+
+
+def test_a_mow_area_alone_still_saves():
+    assert _walk_plan([11])["areaIds"] == [11]
+
+
+def test_an_id_that_is_both_an_area_and_a_sidewalk_is_refused():
+    with pytest.raises(ValueError, match="both an area and a sidewalk"):
+        mw.plan_payload(PLANS, [11, 40], {"name": "Snow walk", "areaIds": [40]}, None, WALKS, LABELS)
+
+
+def test_an_unknown_id_is_refused_with_sidewalks_too():
+    with pytest.raises(ValueError, match="no area 99"):
+        _walk_plan([40, 99])
+
+
+def test_a_plan_with_a_sidewalk_is_sent_and_read_back(tmp_path):
+    robot = PlanRobot()
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS_W, {"name": "Snow walk", "areaIds": [12, 40]},
+                                  sidewalk_ids=WALKS, labels=LABELS))
+    assert r["ok"] and r["created"] and r["plan"]["areaIds"] == [12, 40]
+    assert robot.sent == [("save_plan", {"id": 3, "areaIds": [12, 40], "name": "Snow walk", "enable_self_order": True})]
+    again = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS_W, {"name": "Snow walk", "areaIds": [12, 40]}, 3,
+                                      sidewalk_ids=WALKS, labels=LABELS))
+    assert again["ok"] and again["unchanged"] and len(robot.sent) == 1
+
+
+def test_the_plan_editor_lists_sidewalks_with_their_heads():
+    from app import main
+    raw = {"areas": [{"id": 11, "name": "Back lawn", "labels": [3]}, {"id": 12, "name": "Drive"}],
+           "sidewalks": [{"id": 40, "name": "Front walk", "head_type": 1}, {"id": 41, "head_type": 4},
+                         {"id": 42, "name": "Hedge line", "head_type": 99}, {"id": "x"}]}
+    areas, walks = main._plan_features(raw)
+    assert areas == [{"id": 11, "name": "Back lawn", "labels": [3], "heads": ["lawn mower"]},
+                     {"id": 12, "name": "Drive", "labels": None, "heads": []}]
+    assert walks == [{"id": 40, "name": "Front walk", "labels": [1], "heads": ["snow blower"], "head_type": 1},
+                     {"id": 41, "name": "Sidewalk 41", "labels": [4], "heads": ["Smart Cover"], "head_type": 4},
+                     {"id": 42, "name": "Hedge line", "labels": [], "heads": [], "head_type": 99}]
+    assert main._plan_features(None) == ([], [])

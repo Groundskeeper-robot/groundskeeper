@@ -597,9 +597,25 @@ async def plans(request: Request, fresh: bool = False):
             await r.reload_plans()
         except Exception as exc:
             raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
-    areas = [{"id": a["id"], "name": a.get("name") or f"Area {a['id']}"}
-             for a in (r.map_raw or {}).get("areas") or [] if isinstance(a.get("id"), int)]
-    return {"plans": _with_heads(r.plans, r.map_raw), "areas": areas, "blocked": _pathway_write_block(request)}
+    areas, sidewalks = _plan_features(r.map_raw)
+    return {"plans": _with_heads(r.plans, r.map_raw), "areas": areas, "sidewalks": sidewalks,
+            "blocked": _pathway_write_block(request)}
+
+
+def _plan_features(map_raw) -> tuple:
+    """What a plan can name, for the plan editor: the areas and the sidewalks (a sidewalk's id goes in a plan's areaIds
+    too), each with `labels` (head numbers, None where not known; control.area_labels) and `heads` (their names)."""
+    labels = control.area_labels(map_raw)
+
+    def row(f, kind):
+        lab = labels.get(f["id"])
+        return {"id": f["id"], "name": f.get("name") or f"{kind} {f['id']}", "labels": lab,
+                "heads": [control.AREA_LABELS.get(x, f"head {x}") for x in lab or []]}
+    areas = [row(a, "Area") for a in (map_raw or {}).get("areas") or []
+             if isinstance(a, dict) and type(a.get("id")) is int]
+    walks = [{**row(s, "Sidewalk"), "head_type": s.get("head_type")} for s in (map_raw or {}).get("sidewalks") or []
+             if isinstance(s, dict) and type(s.get("id")) is int]
+    return areas, walks
 
 
 def _with_heads(plans, map_raw) -> list:
@@ -618,7 +634,9 @@ async def _save_plan(request: Request, body: dict, pid: int | None):
     area_ids = [a.get("id") for a in (r.map_raw or {}).get("areas") or []]
     try:
         return await mapwrite.write_plan(ops(request).map_writer, r.reload_plans, area_ids, body, pid,
-                                         check=lambda: _pathway_write_block(request))
+                                         check=lambda: _pathway_write_block(request),
+                                         sidewalk_ids=control.sidewalk_ids(r.map_raw),
+                                         labels=control.area_labels(r.map_raw))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:

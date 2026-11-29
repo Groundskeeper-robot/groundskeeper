@@ -16,6 +16,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Sidewalks in plans.** Map Studio → Plans lists the robot's sidewalks beside the areas, each row with the heads it
+  is for. A plan with a sidewalk is a snow plan: while a sidewalk is picked, areas not for the snow blower are
+  switched off with the reason shown, and the panel refuses such a plan too. **Send to robot…** now asks first, and
+  deleting a plan asks in the panel's own dialog instead of the browser's.
 - **Areas are coloured by head on the map.** Lawn mower green, snow blower ice blue (blower amber, Smart Cover violet),
   from each area's labels; an area for two heads shows both, one with no heads set a dashed line. Live fades the areas
   that aren't for the head on the robot, so with the snow blower on the snow areas stand out. The legend says Mow area
