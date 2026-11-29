@@ -1,8 +1,11 @@
-# UI design: navigation, colours and charts
+# UI design: navigation, colours, charts and components
 
-The rules behind the panel's navigation, top bar, palette and charts. The palette lives as tokens on `:root` in
-`web/style.css`; the JavaScript reads the same CSS variables, so the map, legends, chips and charts never hard-code a
-colour.
+The rules behind the panel's navigation, top bar, palette, charts and the parts every page is built from. The palette
+lives as tokens on `:root` in `web/style.css`; the JavaScript reads the same CSS variables, so the map, legends, chips
+and charts never hard-code a colour. Type, spacing, radius and voice are in `brand/GUIDELINES.md`; the token values
+in `brand/tokens.json`, which `tests/test_guards.py` keeps equal to `style.css` in both themes.
+
+Older code doesn't follow every rule below yet. Don't copy a departure; bring code you touch in line.
 
 ## Navigation
 
@@ -40,7 +43,11 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--nogo` | red `#E5484D`, hatched fill | no-go zones |
 | | `--novis` | sky `#79B8F0`, dashed | no-vision zones |
 | | `--fence` | yellow `#E8D44D` | electric fence |
-| | `--path` | grey road | pathways |
+| | `--road` | grey `#69736E` road | pathways |
+| | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
+| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | green, ice blue, amber, violet | an area's head |
+| Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
+| On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |
 | Track | `--trk-fixed` / `--trk-float` | green / amber | RTK fixed / float |
 | | `--trk-single` | red-orange `#F2784B` | single-point track (weak, not an error) |
 | Analysis | `--gap` | pink `#FF5FA2`, dashed | gaps |
@@ -57,7 +64,16 @@ Problems these rules prevent, all seen in an earlier palette:
 4. **Status colours on neutral data** (one blade motor in amber, the other in coral, read as "bad").
 
 The robot marker is sky blue with a pulsing ring while it works and amber when held mid-plan. The Problem areas
-overlay keeps its own five colours, because it is shown on its own.
+overlay keeps its own five colours (`--prob-*`), because it is shown on its own. The 3D map's robot model has its own
+`--robot-body`, `-frame`, `-track`, `-trim`, `-stop` and `-light`, used nowhere else.
+
+**Selection and edits are states, not shapes.** Hover, selection, a shape being drawn, and a draft's added or removed
+parts must not reuse a shape's, the robot's or a status colour: a selected no-vision zone has to look different from
+an unselected one. Give them their own tokens when that code is next changed (Map Studio still draws selection in
+sky, the no-vision and robot colour).
+
+**Live and Map Studio draw a shape the same way**, swatches and legends included: the `.sw` classes are the legend
+for every map.
 
 **Light theme:** follows from the tokens (`prefers-color-scheme`, plus a switch in Settings → This panel and a
 sun/moon button), with darker variants of the same hues for contrast on white. Text contrast on the dark background
@@ -73,3 +89,107 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 - neutral series in the data colours; status colours only where the value itself is good or bad;
 - no two series with different units on one axis;
 - long tables (such as firmware history) folded behind "Show history" so they do not push the useful cards down.
+
+## Components
+
+Build from these; a one-off button, card or dialog is a bug. Sizes are the CSS's; on a phone (≤ 700 px) every
+target is at least 32 px tall.
+
+| Part | Class or helper | Use |
+|---|---|---|
+| Button | `.btn` (40 px) | any action; `.slim` (32 px) inside lists and rows |
+| Primary | `.btn.pri` (`ok` fill) | the one action a card or dialog is for; at most one per group, placed first |
+| Danger | `.btn.danger` (`bad` fill) | Pause in the emergency card; a destructive confirm |
+| Stop | `.btn.stopbtn` (`bad` outline) | Stop, beside Pause |
+| Big | `.btn.huge` (76 px) | the emergency card only |
+| Text action | `.linkbtn` | an action inside a sentence ("check again") |
+| Choice of a few | `.seg` (buttons with `.on` and `aria-pressed`) | one-of-n views and ranges |
+| Map tool | `.tool` in `.maptools` | map overlays; less used ones go behind More on a phone |
+| Page tab | `.subtab` (`aria-current`) | Robot's Health · Maintenance · Events, Live's Map · Camera |
+| Icon button | `.ibtn` + `aria-label` | an action with an outline icon and no word |
+| On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
+| Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
+| Badge | `.badge` | a short tag on a row (free, key, sharp) |
+| Card | `.card`, `.cardhead` + `.label` | every block of content; header row is `.cardhead`, not a hand-built row |
+| Stat | `.stat` | a value with its name, in a grid |
+| Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
+| Message | `toast()` | the result of an action; the only floating element |
+| Dialog | `.imgdialog` + `.confirmbox` | a confirmation or a short form; labelled, Esc closes, focus moves in |
+| Settings row | `srow(name, help, control)` | every setting |
+| Help | `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
+
+- **Disabled** buttons say why in a line next to them, not only in `title` (a disabled button gets no tap or hover).
+- **Selected or on** is shown by the class and by the matching ARIA state (`aria-pressed`, `aria-current` or
+  `aria-selected`), never by colour alone.
+- **Icons** are outline SVG on the 24 grid (`brand/GUIDELINES.md` → Iconography). Text glyphs (▶ ■ ▾ ✓) are a
+  departure; replace them when the control is touched.
+
+## Confirming
+
+- **Moving the robot or writing its map never happens on one click.** The emergency card's Pause, Resume, Stop and
+  Return to dock are two taps on the same button (`.armed`, 4 s); the Control card's commands open a confirm dialog
+  with the checks. Saving, undoing or restoring the robot's map, and saving a plan to it, confirm the same way. The
+  server's checks decide either way; the JS shows the reason it returns and keeps no copy of the rules.
+- **Switching Control or Map writing on** asks for the typed word ENABLE, in one dialog used everywhere. A wrong word
+  says so. Switching off is one click.
+- **Destructive panel actions** (delete a backup, revoke a token, forget a network) confirm in the dialog with a
+  `.btn.danger`, not the browser's `confirm()`. One sentence: what goes, and whether it can be undone.
+- Nothing else confirms. A change that can be undone in one step is not asked about.
+
+## States
+
+Every card that loads something has four states, worded the same way everywhere:
+
+- **Loading:** the card's frame with "Loading…" in `muted`. No spinners.
+- **Empty:** what isn't there yet, and what will fill it.
+- **Error:** "Could not load *X*: *reason*." in `bad`, with **Try again**. A failed request never shows as an empty
+  card or a chart that is still "collecting".
+- **Stale:** a value older than its refresh says how old ("12 min ago") in `muted`.
+
+## Saving
+
+- A setting saves when it changes and the toast says "Saved." A refused value says why and keeps what the user typed.
+- A form whose fields only make sense together (a schedule window, an integration address and token) has a Save
+  button and saves nothing until it is pressed.
+- A change that reaches the robot goes through Confirming above.
+
+## Words
+
+The panel's nouns are in `brand/GUIDELINES.md` → Voice. One verb per action:
+
+| Action | Say | Not |
+|---|---|---|
+| Put something on the robot | Send to robot | Save to robot, push |
+| Read again from the robot or a source | Refresh | Reload, Fetch, Read now |
+| Take away something the panel holds | Delete | Remove, Clear (except clearing a field) |
+| End a token's access | Revoke | Delete |
+| Turn a switch | Switch on / Switch off | Enable, Disable, ON |
+| What must pass before a command | checks | gates, interlocks, start rules (in UI copy) |
+| After a failure | Try again | Retry, Again |
+
+A button that opens a dialog ends in "…"; one that acts at once doesn't. Sentence case; "on" and "off" lower case.
+
+## Layout and screen sizes
+
+| Width | Layout |
+|---|---|
+| > 900 px | side nav, one- or two-row top bar, Live's map beside a 420 px panel |
+| 701–900 px, or a phone on its side | nav row at the top, one-row top bar; "Links ok" until a link isn't |
+| ≤ 700 px | bottom nav (always in view), top bar of at most two rows, everything stacked |
+
+- No sideways page scroll at 375 px. A row that may not fit (chips, map tools) either wraps or folds behind More;
+  a sideways scroller needs a visible fade.
+- On a phone the thing you came for leads: Live's run controls, the section you opened in Settings.
+- Information in a `title` doesn't exist on a touch screen. Anything a user needs to act is on screen or a tap away.
+- Map editing works with touch as well as a mouse: every right-click, Shift-drag or key has a button too.
+
+## Accessibility
+
+- Focus: the 2 px `info` outline on every interactive part (`brand/GUIDELINES.md` → Colour).
+- Every control has a name a screen reader can say: the visible word, or an `aria-label` that names the item
+  ("Show Back lawn on the map", not "Show"). Never the setting's key.
+- Status is a word as well as a colour. A live region announces changes, not every redraw.
+- Tabs that switch content are `role="tab"` with `aria-selected` and arrow keys, or links with `aria-current`.
+- Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
+- Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No
+  smooth scrolling, nothing slides in.

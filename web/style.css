@@ -163,7 +163,7 @@ a { color: var(--link); }
 .sw.float { background: var(--trk-float); height: 5px; }
 .sw.single { background: var(--trk-single); height: 5px; }
 .sw.gap { background: color-mix(in srgb, var(--gap) 25%, transparent); border: 2px dashed var(--gap); }
-.zlabel { font: 600 12px var(--sans); color: var(--onmap); text-shadow: 0 0 3px #0E1311, 0 0 3px #0E1311, 0 0 6px var(--bg); white-space: nowrap; pointer-events: none; }
+.zlabel { font: 600 12px var(--sans); color: var(--onmap); text-shadow: 0 0 3px var(--map-ink), 0 0 3px var(--map-ink), 0 0 6px var(--bg); white-space: nowrap; pointer-events: none; }
 .zlabel.nogo { color: var(--nogo-label); }
 .zlabel.cam { color: var(--cam-label); font-style: italic; }
 .zlabel.path { font-size: 11px; font-weight: 500; color: var(--onmap); }
@@ -1004,7 +1004,7 @@ button.subtab { border: 0; background: none; font: inherit; font-size: 13px; cur
 
 /* Map Studio: an area's head labels (studio.js areaHeads). Lawn mower green, snow blower ice blue, as on the map. */
 .headtag { font-size: 12px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line2); color: var(--muted); }
-.headtag[aria-pressed="true"].h3 { background: rgba(99, 153, 34, .22); border-color: #639922; color: var(--text); }
-.headtag[aria-pressed="true"].h1 { background: rgba(55, 138, 221, .22); border-color: #378ADD; color: var(--text); }
-.headtag[aria-pressed="true"].h2 { background: rgba(186, 117, 23, .22); border-color: #BA7517; color: var(--text); }
-.headtag[aria-pressed="true"].h4 { background: rgba(127, 119, 221, .22); border-color: #7F77DD; color: var(--text); }
+.headtag.h3 { --hc: var(--head-mower-fill); } .headtag.h1 { --hc: var(--head-snow-fill); }
+.headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); }
+.headtag[aria-pressed="true"] { border-color: var(--hc); color: var(--text); }
+.headtag[aria-pressed="true"] { background: color-mix(in srgb, var(--hc) 22%, transparent); }

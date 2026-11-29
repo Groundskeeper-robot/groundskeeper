@@ -77,9 +77,10 @@ theme; light follows the device or Settings → This panel → Theme.
   with a word, never colour alone. `ok` is also the primary button fill, with `on-accent` text.
 - **Charts:** neutral data uses `series-1` to `series-4`; an ordered scale uses `ramp-1` to `ramp-4`. Never draw a
   neutral measurement (satellites, voltage, temperature) in status colours.
-- **The map:** `area`, `nogo`, `novis`, `fence`, `road`, the `trk-*` track colours, `gap`, `offplan`, `edge` and
-  the `robot*` colours are fixed in both themes because they sit on the aerial photo. One colour, one meaning: a
-  shape never shares a colour with a measurement, and Live and Map Studio draw the same thing the same way.
+- **The map:** `area`, `nogo`, `novis`, `fence`, `road`, the `head-*` colours, the `trk-*` track colours, `gap`,
+  `offplan`, `edge` and the `robot*` colours are fixed in both themes because they sit on the aerial photo.
+  One colour, one meaning: a shape never shares a colour with a measurement, and Live and Map Studio draw the same
+  thing the same way.
 - **Focus:** a solid 2 px `info` outline, offset 2 px (inset 2 px inside tabs and icon buttons).
 
 ## Type

@@ -1,6 +1,7 @@
 # web/: the front end
 
-Local rules for the UI. The top-level `AGENTS.md` comes first; the design rules are in `docs/dev/ui-design.md`, and
+Local rules for the UI. The top-level `AGENTS.md` comes first; the design rules (palette, charts, components,
+confirming, states, saving, words, screen sizes, accessibility) are in `docs/dev/ui-design.md`, and
 the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tokens.json`, kept equal to `style.css`).
 
 - **Plain JS, no build step, no framework.** Files are served as they are. `web/vendor/` (MapLibre, three.js) is
@@ -10,7 +11,8 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   `outerHTML`, `insertAdjacentHTML` or `document.write`: robot and map names are user data.
 - **Colours through tokens.** Define them in `style.css` (`:root`, plus the light theme block) and read them with
   `tok("--name", "#fallback")`; map colours via `MAP`, chart series via `SERIES`. Map colours are the same in both
-  themes. `tests/test_guards.py` fails if a file gains a hard-coded colour.
+  themes. `tests/test_guards.py` fails if a JS, HTML or CSS file gains a hard-coded colour,
+  or if `brand/tokens.json` and `style.css` disagree in either theme.
 - **Less text, more tooltips.** Labels are short; the explanation goes in a `title` tooltip or the Help pages
   (`docs/user/`). A paragraph on screen won't be read.
 - **Settings rows** are `srow(name, help, control)` inside the right `sec*` function in `settings.js`; every
