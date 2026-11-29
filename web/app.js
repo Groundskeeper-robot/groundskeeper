@@ -23,6 +23,28 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const tok = (name, fallback) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; } };
 const GREEN = tok("--ok", "#8BD49A"), AMBER = tok("--warn", "#F0B955"), CORAL = tok("--bad", "#F08A6E"), SKY = tok("--info", "#79B8F0"),
       MUTED = tok("--muted", "#A3B1AA");
+// The map's colour for each head an area can be for (labels: 1 snow, 2 blower, 3 lawn mower, 4 Smart Cover).
+const HEAD_COLOURS = Object.fromEntries(["mower", "snow", "blower", "cover"].map((k) =>
+  [k, { line: tok(`--head-${k}`), fill: tok(`--head-${k}-fill`) }]));
+const HEAD_BY_LABEL = [[3, "mower"], [1, "snow"], [2, "blower"], [4, "cover"]];
+const HEAD_OF_TYPE = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };      // HeadMsg.head_type → the area label it is for
+
+// Live dims the areas that aren't for the head on the robot (a mow area with the snow blower on); Map Studio, where
+// every area is edited, never does. An area with no heads set, or a head the panel can't place, stays as it is.
+function applyHeadDim(s) {
+  const map = state.map;
+  if (!map || !map.getLayer("areas-fill")) return;
+  const want = state.view === "studio" ? null : HEAD_OF_TYPE[s && s.robot && s.robot.head_type] ?? null;
+  if (state.headDim === want) return;
+  state.headDim = want;
+  const dim = (on, off) => (want === null ? on
+    : ["case", ["any", ["==", ["get", "head"], "none"], ["in", want, ["get", "heads"]]], on, off]);
+  map.setPaintProperty("areas-fill", "fill-opacity", dim(0.12, 0.03));
+  for (const id of ["areas-line", "areas-line-multi", "areas-line-none"]) {
+    map.setPaintProperty(id, "line-opacity", dim(1, 0.3));
+  }
+}
+
 const MAP = {
   area: tok("--area", "#E8EEEA"), nogo: tok("--nogo", "#E5484D"), novis: tok("--novis", "#79B8F0"), fence: tok("--fence", "#E8D44D"),
   fixed: tok("--trk-fixed", "#8BD49A"), float: tok("--trk-float", "#F0B955"), single: tok("--trk-single", "#F2784B"),
@@ -415,9 +437,23 @@ async function loadZones() {
   const px22 = (m) => m / ((156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** 22);
   const wide = (m, least) => ["interpolate", ["exponential", 2], ["zoom"], 16, least, 19, Math.max(least + 1, px22(m) / 8), 22, px22(m)];
   const roads = ["in", ["get", "kind"], ["literal", ["pathways", "deadends"]]];
+  // Areas take the colour of the head they are for (their labels: lawn mower green, snow blower ice blue); one for two
+  // heads gets the first head's line with the next head's dashed over it; one with no heads set, a dashed grey line.
+  const headIs = (k) => ["all", kind("areas"), ["==", ["get", "head"], k]];
+  const colour = (part) => ["match", ["get", "head"], ...Object.entries(HEAD_COLOURS).flatMap(([k, c]) => [k, c[part]]),
+    "multi", ["match", ["at", 0, ["get", "heads"]], ...HEAD_BY_LABEL.flatMap(([n, k]) => [n, HEAD_COLOURS[k][part]]),
+              MAP.area], MAP.area];
   const layers = [
-    { id: "areas-fill", type: "fill", filter: kind("areas"), paint: { "fill-color": MAP.area, "fill-opacity": 0.08 } },
-    { id: "areas-line", type: "line", filter: kind("areas"), paint: { "line-color": MAP.area, "line-width": 2.5 } },
+    { id: "areas-fill", type: "fill", filter: kind("areas"),
+      paint: { "fill-color": colour("fill"), "fill-opacity": 0.12 } },
+    { id: "areas-line", type: "line", filter: ["all", kind("areas"), ["!=", ["get", "head"], "none"]],
+      paint: { "line-color": colour("line"), "line-width": 2.5 } },
+    { id: "areas-line-multi", type: "line", filter: headIs("multi"),
+      paint: { "line-color": ["match", ["at", 1, ["get", "heads"]],
+                              ...HEAD_BY_LABEL.flatMap(([n, k]) => [n, HEAD_COLOURS[k].line]), MAP.area],
+               "line-width": 2.5, "line-dasharray": [3, 3] } },
+    { id: "areas-line-none", type: "line", filter: headIs("none"),
+      paint: { "line-color": MAP.area, "line-width": 2, "line-dasharray": [2, 2] } },
     { id: "snow-fill", type: "fill", filter: kind("snowpiles"), paint: { "fill-color": "#E6ECE8", "fill-opacity": 0.18 } },
     { id: "snow-line", type: "line", filter: kind("snowpiles"), paint: { "line-color": "#E6ECE8", "line-width": 1.5, "line-dasharray": [2, 2] } },
     { id: "nogo-fill", type: "fill", filter: kind("nogozones"), paint: { "fill-pattern": hatch(map, MAP.nogo), "fill-opacity": 0.9 } },
@@ -438,6 +474,8 @@ async function loadZones() {
   map.addLayer({ ...layers[0], source: "zones" }, "swath-line");
   for (const l of layers.slice(1)) map.addLayer({ ...l, source: "zones" }, "track-line");
   if (map.getLayer("yard")) map.moveLayer("yard", "areas-fill");
+  state.headDim = undefined;                   // new layers: the dimming is drawn again
+  applyHeadDim(state.status);
   raiseGroundShade();
   addZoneLabels(data.geojson);
   applyLayerVisibility();
@@ -580,8 +618,10 @@ function applyLayerVisibility() {
   set("yard", state.layers.imagery);
   set("world", state.layers.imagery);
   set("ctx", state.layers.imagery);
-  for (const id of ["areas-fill", "areas-line", "snow-fill", "snow-line", "nogo-fill", "nogo-line", "novis-line",
+  for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-fill", "snow-line",
+                    "nogo-fill", "nogo-line", "novis-line",
                     "fence-line", "sidewalks", "paths-edge", "paths-road", "paths", "charging"]) set(id, state.layers.zones);
+  applyHeadDim(state.status);                  // Live dims other heads' areas; Map Studio shows every area alike
   // Map Studio shows the shapes: the run layers step aside there (their tools are hidden too).
   const studioOn = state.view === "studio";
   const on = (key) => state.layers[key] && !(studioOn && ["track", "trouble", "signal"].includes(key));
@@ -2520,6 +2560,7 @@ function connectStream() {
     setRobot(s.robot.position);
     robot3dLive(s.robot);
     styleRobot(s);
+    applyHeadDim(s);
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (Date.now() - lastRender > 5000) {

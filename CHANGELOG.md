@@ -16,6 +16,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Areas are coloured by head on the map.** Lawn mower green, snow blower ice blue (blower amber, Smart Cover violet),
+  from each area's labels; an area for two heads shows both, one with no heads set a dashed line. Live fades the areas
+  that aren't for the head on the robot, so with the snow blower on the snow areas stand out. The legend says Mow area
+  and Snow area.
 - **Set an area's heads in Map Studio.** The selected area shows which heads it is for, as toggles (lawn mower,
   snow blower, blower, Smart Cover). A change is a draft edit sent like a rename: the robot's own area record with
   only its `labels` changed, read back, and undone on a mismatch. It has not been replayed on a robot yet.

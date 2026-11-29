@@ -31,6 +31,18 @@ def _ring(ref, points) -> list[list[float]]:
     return coords
 
 
+# An area's one head, as the map colours it (its labels: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover).
+HEAD_KEYS = {1: "snow", 2: "blower", 3: "mower", 4: "cover"}
+
+
+def area_head_props(labels) -> dict:
+    """{heads, head} for an area feature: the valid head labels, sorted, and "snow"/"mower"/…, "multi" or "none"."""
+    ok = isinstance(labels, list) and all(type(x) is int and x in HEAD_KEYS for x in labels)
+    ok = ok and len(set(labels)) == len(labels)
+    heads = sorted(labels) if ok else []
+    return {"heads": heads, "head": HEAD_KEYS[heads[0]] if len(heads) == 1 else "multi" if heads else "none"}
+
+
 def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
     features = []
 
@@ -44,7 +56,7 @@ def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
             if ref and len(points) >= 3:
                 add({"type": "Polygon", "coordinates": [_ring(ref, points)]},
                     kind=kind, id=f.get("id"), name=f.get("name") or "", enable=f.get("enable", True),
-                    points=len(points))
+                    points=len(points), **(area_head_props(f.get("labels")) if kind == "areas" else {}))
             for pile in f.get("snowPiles") or []:
                 pref = ref_of(pile, ref)
                 if pref and len(pile.get("range") or []) >= 3:
