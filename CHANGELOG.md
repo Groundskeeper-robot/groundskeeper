@@ -63,6 +63,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   "track slippage" instead of "stuck", in the panel and in the Home Assistant attribute. Runs and Live name the Lawn
   Mini, Plower and Trimmer heads. A no-vision zone's obstacle bypass shows the app's names: 1 is Gentle contact (it
   read Moderate bypass), 2 Moderate, 3 Sensitive, 0 not set.
+- **A new area drawn in Map Studio no longer takes another area's plowing direction.** It copied the first area's
+  `push_snow_dir` (or, on a map with no area, wrote 0.0, a real direction); it is now 9999, "not set", for both
+  `push_snow_dir` and `slope_degrees`, as the official app makes a new area (a static read of app 3.19.10). The
+  slope value shows as the direction it is (0–360°, drawn in the Yarbo app), not as a slope angle.
 - **OIDC sign-in copes with a straight swap of a provider's `kid`-less signing key** (#209). When the ID token's
   signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30 seconds)
   and tries again, instead of refusing everyone until the hourly refresh. A provider that publishes the old and new

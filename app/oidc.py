@@ -311,8 +311,10 @@ class OIDC:
                 (s.allowed_groups and s.groups_claim not in claims)
                 or (s.allowed_domains and ("email" not in claims or "email_verified" not in claims))):
             info = self._merge(claims, await self._userinfo(tokens.get("access_token"), claims["sub"]))
-        user = next((str(info[k]) for k in ("preferred_username", "email", "sub") if info.get(k)), claims["sub"])
-        user = "".join(ch for ch in user if ch.isprintable())[:60]
+        # The name shown for the account. A token with neither claim gets a generic label, never the subject: the
+        # subject is the provider's id, kept for telling accounts apart, and must not appear as someone's name.
+        user = next((str(info[k]) for k in ("preferred_username", "email") if info.get(k)), "")
+        user = "".join(ch for ch in user if ch.isprintable())[:60] or "an account with no name"
         if not self._allowed(info):
             raise NotAllowed(user, str(claims["sub"])[:120])
         # `subject` is the whole thing, for telling accounts apart (a session's person id); `sub` is the short form to show.
