@@ -116,11 +116,20 @@ CHARGING_STATUS = {3: ("Charging failed", "put Yarbo at the centre of the dock")
                    5: ("Charging delayed", "the battery is overheating")}
 
 
+def whole_number(value) -> int | None:
+    """A finite whole number as an int, else None: the robot's JSON can carry NaN or Infinity (json.loads takes
+    them), and int() of those raises; 3.9 is not 3; a bool is not a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and (not math.isfinite(value) or value != int(value)):
+        return None
+    return int(value)
+
+
 def charging_status(code) -> tuple[str, str] | None:
     """(label, meaning) for charging_status 3, 4 or 5; None for any other value or none."""
-    if not isinstance(code, (int, float)) or isinstance(code, bool):
-        return None
-    return CHARGING_STATUS.get(int(code))
+    code = whole_number(code)
+    return None if code is None else CHARGING_STATUS.get(code)
 
 
 def code_label(table: dict, code) -> str | None:

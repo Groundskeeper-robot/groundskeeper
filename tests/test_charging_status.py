@@ -31,8 +31,22 @@ def test_only_3_4_and_5_get_a_label():
     assert telemetry.charging_status(3) == ("Charging failed", "put Yarbo at the centre of the dock")
     assert telemetry.charging_status(4)[0] == "No-charging period"
     assert telemetry.charging_status(5) == ("Charging delayed", "the battery is overheating")
-    for code in (0, 1, 2, 6, None, "3", True):
+    assert telemetry.charging_status(3.0)[0] == "Charging failed"
+    for code in (0, 1, 2, 6, None, "3", True, 3.9, float("nan"), float("inf"), float("-inf")):
         assert telemetry.charging_status(code) is None
+
+
+def test_a_value_that_is_not_a_whole_number_breaks_neither_the_status_nor_the_alerts(tmp_path):
+    r = _recorder(tmp_path)
+    for i, bad in enumerate((float("nan"), float("inf"), 3.9, True)):
+        r._ingest({"StateMSG": {"charging_status": bad}}, 1000.0 + i, full=True)
+        assert r.status()["robot"]["charging_label"] is None
+    o = _ops(tmp_path)
+    _see(o, 2)
+    for bad in (float("nan"), float("inf"), 3.9, True):
+        _see(o, bad)                                    # not a value: no crash, no change
+    _see(o, 3)
+    assert len(o.notifier.msgs) == 1 and o._charge_code == 3
 
 
 def test_the_status_carries_the_label_and_its_meaning(tmp_path):

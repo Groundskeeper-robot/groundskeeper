@@ -875,10 +875,10 @@ class Ops:
         notification for 3, charging failed, since a robot that does not charge is not ready for the next window.
         Once per episode: the value must leave and come back to be said again. After a restart the current value is
         learnt, not announced (as for the plan and recharge errors). No data says nothing, so it is not a change."""
-        code = self.rec.t.get("charging")
-        if not isinstance(code, (int, float)) or isinstance(code, bool):
+        code = telemetry.whole_number(self.rec.t.get("charging"))
+        if code is None:
             return
-        code, prev = int(code), self._charge_code
+        prev = self._charge_code
         self._charge_code = code
         known = telemetry.charging_status(code)
         if prev is _UNSEEN or code == prev or not known:

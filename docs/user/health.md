@@ -28,8 +28,9 @@ The top bar's connections pill shows the same as **signal bars**: HaLow (4 bars 
 level), Wi-Fi when the robot is on it (from the latest scan), and GPS (RTK fixed 4, or 3 with a high heading DOP;
 float 2; single 1; no fix 0).
 - **Power:** charge, voltage, cell temperatures. A charging problem the robot reports shows here, on Live's status
-  card and in the top bar: **Charging failed** in red (put Yarbo at the centre of the dock), and in amber
-  **No-charging period** (a scheduled period in which it does not charge) or **Charging delayed** (the battery is
-  overheating). Each is an event (*charging*) when the robot enters it; Charging failed is also a notification.
+  card and in the top bar: **Charging failed** in red (put Yarbo at the centre of the dock) and **Charging delayed**
+  in amber (the battery is overheating). A **No-charging period** you scheduled (the robot does not charge then)
+  is plain text here and on the status card, with no chip. Each is an event (*charging*) when the robot enters it;
+  Charging failed is also a notification.
 - **Deck and CPU.**
 - **Firmware history** and **error codes**, with a dictionary of the robot's status codes.
