@@ -167,6 +167,27 @@ def test_problems_the_robot_already_has_do_not_block_a_draft():
     assert any(i["id"] == 45 and i["level"] == "error" for i in ms.validate_draft(base, worse, REF))
 
 
+def test_a_new_area_has_no_plowing_or_slope_direction():
+    """The app makes a new area with push_snow_dir and slope_degrees 9999, "not set" ([static read] app 3.19.10). A
+    direction belongs to the area it was drawn for, so a new area never copies another's, and 0.0 is a real one."""
+    coords = [lonlat(50, 0), lonlat(60, 0), lonlat(60, 10), lonlat(50, 10)]
+    m = sample_map()
+    m["areas"][0].update(push_snow_dir=1.2, slope_degrees=135.0)
+    a = ms.apply_edit(m, {"op": "add", "kind": "areas", "coords": coords}, REF)[0]["areas"][-1]
+    assert a["push_snow_dir"] == 9999 and a["slope_degrees"] == 9999
+    empty = {**sample_map(), "areas": []}
+    a = ms.apply_edit(empty, {"op": "add", "kind": "areas", "coords": coords}, REF)[0]["areas"][-1]
+    assert a["push_snow_dir"] == 9999 and a["slope_degrees"] == 9999
+
+
+def test_a_slope_direction_shows_over_its_whole_range():
+    m = sample_map()
+    m["areas"][0]["slope_degrees"] = 270.0
+    m["areas"][1]["slope_degrees"] = 9999.0
+    rows = {r["id"]: r for r in ms.summary(m, REF) if r["kind"] == "areas"}
+    assert rows[1]["slope_deg"] == 270.0 and rows[11]["slope_deg"] is None
+
+
 def test_new_ids_skip_ids_the_robot_used_before():
     m2, _ = ms.apply_edit(sample_map(), {"op": "add", "kind": "nogozones",
                                          "coords": [lonlat(1, 1), lonlat(3, 1), lonlat(3, 3)]}, REF, id_floor=767)

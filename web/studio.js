@@ -1237,7 +1237,7 @@ function selectedCard() {
       row.area_m2 != null ? stat(row.robot_area_m2 != null && Math.abs(row.robot_area_m2 - row.area_m2) >= 1 ? `${fmtM2(row.area_m2)} (robot ${fmtM2(row.robot_area_m2)})` : fmtM2(row.area_m2),
                                "Area; the robot measures a little inside the drawn edge") : null,
       stat(fmtM(row.length_m), row.area_m2 != null ? "Perimeter" : "Length"),
-      row.slope_deg != null ? stat(`${row.slope_deg}°`, "Slope") : null,
+      row.slope_deg != null ? stat(`slope dir ${Math.round(row.slope_deg)}°`, "Slope direction, drawn in the Yarbo app (0–360°)") : null,
       cfd ? stat("low-cfd", `Low-confidence limits: area ${cfd.area_max_low_cfd_dis ?? "—"} · path ${cfd.path_max_low_cfd_dis ?? "—"}`) : null),
     row.start_id !== undefined ? h("p", { class: "small", style: "margin:8px 0 0" }, h("span", { class: "muted" }, "Joins "), pathJoins(row)) : null,
     canEdit && !studio.pts.size ? h("p", { class: "muted small", style: "margin:8px 0 0" },
