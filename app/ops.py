@@ -321,6 +321,7 @@ class Ops:
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
             "head_type": r.head_type,
+            "area_labels": control.area_labels(r.map_raw),     # which heads each area is for (the plan's head check)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
         }
 

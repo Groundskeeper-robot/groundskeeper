@@ -76,6 +76,47 @@ NOT_FOR_SNOW = "not for the snow blower"
 START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 would be a start with nothing left
 
 
+# An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
+# 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
+# left out, so a plan for them is "not known", never refused: Mower Pro (5) is a lawn mower.
+AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover"}
+HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3}
+
+
+def plan_heads(plan: dict, area_labels: dict) -> set:
+    """The head labels of a plan's areas (the union; an area with no labels adds none)."""
+    out = set()
+    for aid in (plan or {}).get("areaIds") or []:
+        out.update(x for x in area_labels.get(aid) or () if type(x) is int)
+    return out
+
+
+def area_labels(map_raw: dict | None) -> dict:
+    """{area id: [labels]} from the robot's map; areas without an int id or a list of labels are left out."""
+    return {a["id"]: list(a["labels"]) for a in (map_raw or {}).get("areas") or []
+            if isinstance(a, dict) and type(a.get("id")) is int and isinstance(a.get("labels"), list)}
+
+
+def head_check(plan: dict | None, labels: dict, head_type, head_age_s) -> tuple:
+    """(ok, detail, hard) for "Plan is for the attached head". Hard when it can tell: the plan's areas are labelled
+    and none carries the attached head's label is a refusal, so a mow plan never starts with the snow blower on.
+    Listed as not known (and not blocking) when the head isn't known, is stale, has no label, or no area of the plan is
+    labelled."""
+    heads = plan_heads(plan, labels)
+    age_ok = isinstance(head_age_s, (int, float)) and not isinstance(head_age_s, bool) and 0 <= head_age_s < ONLINE_S
+    fresh = type(head_type) is int and age_ok
+    want = HEAD_LABEL.get(head_type) if fresh else None
+    if want is None or not heads:
+        why = ("the attached head is not known" if not fresh else "the attached head has no area label"
+               if want is None else "none of the plan's areas is labelled for a head")
+        return None, f"not known: {why}", False
+    names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
+    attached = AREA_LABELS[want]
+    if want in heads:
+        return True, f"{attached} attached; the plan is for {names}", True
+    return False, f"{attached} attached, but the plan's areas are for {names}", True
+
+
 def snow_blower(head_type, snapshot_age_s) -> bool:
     """ADR 0009: is the snow blower attached, by a report that is still fresh? Only then is Lawn dry left unchecked and
     the rain guard held to a notification. head_type and its age come from the last message that itself named a head
@@ -202,6 +243,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
     plan_ids = {p.get("id") for p in ctx["plans"]}
     pid = plan_id_of(args)
     add("Plan exists", pid is not None and pid in plan_ids, f"plan {args.get('plan_id')}")
+    plan = next((p for p in ctx["plans"] if p.get("id") == pid), None)
+    ok, detail, hard = head_check(plan, ctx.get("area_labels") or {}, ctx.get("head_type"), ctx.get("head_age_s"))
+    add("Plan is for the attached head", ok, detail, hard=hard)
     if args.get("start_percent") is not None:
         # Listed only when a start point was asked for. Anything but a whole number in range is refused, never
         # rounded or clamped into one: the robot would start somewhere nobody chose.

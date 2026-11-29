@@ -599,7 +599,15 @@ async def plans(request: Request, fresh: bool = False):
             raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
     areas = [{"id": a["id"], "name": a.get("name") or f"Area {a['id']}"}
              for a in (r.map_raw or {}).get("areas") or [] if isinstance(a.get("id"), int)]
-    return {"plans": r.plans, "areas": areas, "blocked": _pathway_write_block(request)}
+    return {"plans": _with_heads(r.plans, r.map_raw), "areas": areas, "blocked": _pathway_write_block(request)}
+
+
+def _with_heads(plans, map_raw) -> list:
+    """The robot's plans, each with `heads`: the heads its areas are labelled for (control.AREA_LABELS), for the
+    plan pickers. The stored plans are not changed."""
+    labels = control.area_labels(map_raw)
+    return [{**p, "heads": [control.AREA_LABELS.get(x, f"head {x}") for x in sorted(control.plan_heads(p, labels))]}
+            for p in plans or [] if isinstance(p, dict)]
 
 
 async def _save_plan(request: Request, body: dict, pid: int | None):
@@ -1889,7 +1897,8 @@ async def schedule(request: Request):
     o = ops(request)
     return {"windows": o.scheduler.windows(), "upcoming": o.scheduler.upcoming(datetime.now()),
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
-            "plans": rec(request).plans, "robot_schedules": rec(request).robot_schedules}
+            "plans": _with_heads(rec(request).plans, rec(request).map_raw),
+            "robot_schedules": rec(request).robot_schedules}
 
 
 @app.put("/api/schedule/windows")
