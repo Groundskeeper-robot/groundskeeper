@@ -72,6 +72,7 @@ const studio = {
   pwUndo: {},        // "kind:id" -> the values from before the last settings save there
   advanced: loadPref("advanced", false, (v) => typeof v === "boolean"),   // mow settings: Fine control (finer steps, every value)
   appAdvOpen: loadPref("appAdvOpen", true, (v) => typeof v === "boolean"), // the app's "Advanced settings" section unfolded
+  headTab: null,     // the settings tab picked (a head label: 3 mow, 2 blow, 1 snow, 4 Smart Cover); null follows the head
   route: null,       // { id, source, route, points, length_m, total_time_s } of a route preview on the map
   routeBusy: false,
   pts: new Set(),    // corners of the selected shape picked for nudging (indexes into edit.coords)
@@ -1258,8 +1259,8 @@ function selectedCard() {
       "Changes to these stay in the draft: the panel cannot send them yet. ",
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("more"); } }, "Record an app edit")) : null,
     canEdit ? tidySection(row) : null,
-    (row.kind === "pathways" || row.kind === "deadends") && onRobot(row.kind, row.id)
-      || (row.kind === "areas" && onRobot("areas", row.id)) ? mowSettings(row) : null,
+    row.kind === "deadends" && onRobot(row.kind, row.id) ? mowSettings(row) : null,
+    (row.kind === "areas" || row.kind === "pathways") && onRobot(row.kind, row.id) ? headSettings(row) : null,
     studio.compare ? h("p", { class: "muted tiny", style: "margin:8px 0 0" }, "Stop comparing to edit.") : null);
 }
 
@@ -1506,6 +1507,39 @@ function areaHeads(row, canEdit) {
                         : `Not for the ${name.toLowerCase()}: click to add`, onclick: () => set(id) }, name)
       : h("span", { class: `headtag h${id}`, "aria-pressed": "true" }, name))
       : h("span", { class: "muted small" }, "No heads set in the app"));
+}
+
+// Settings per head: the robot keeps each head's settings in a record of its own, so a feature shows a tab for each
+// head it can be used with, Mow / Blow / Snow (one head: no tab bar). An area's heads are its labels; lawn mower (3),
+// no labels, or labels the map leaves out (the server then reads the area's record and keeps it read-only for another
+// head's area) is the mow settings editor. A pathway can be used with any of them. The open tab follows the head on
+// the robot when it is one of them. Only the mow settings are read by the panel yet; the others say so.
+const HEAD_TABS = {
+  3: ["Mow", null],
+  2: ["Blow", "Set in the Yarbo app: the panel doesn't read the blower's settings yet."],
+  1: ["Snow", "Set in the Yarbo app for now. The panel shows them once its snow reads are checked on the robot."],
+  4: ["Smart Cover", "Set in the Yarbo app: the panel doesn't read the Smart Cover's settings yet."],
+};
+const TAB_ORDER = [3, 2, 1, 4];
+const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };     // HeadMsg.head_type → the area label it is for
+function featureHeads(row) {
+  if (row.kind === "pathways") return [3, 2, 1];
+  const labels = Array.isArray(row.labels) ? row.labels.filter((x) => HEAD_TABS[x]) : null;
+  return labels && labels.length ? TAB_ORDER.filter((x) => labels.includes(x)) : [3];
+}
+function headSettings(row) {
+  const heads = featureHeads(row);
+  const attached = ATTACHED_LABEL[(((typeof state !== "undefined" && state.status) || {}).robot || {}).head_type];
+  const picked = heads.includes(studio.headTab) ? studio.headTab : heads.includes(attached) ? attached : heads[0];
+  const body = picked === 3 ? mowSettings(row)
+    : h("div", { class: "tidybox", "data-key": `headnote-${picked}` },
+        h("p", { class: "label", style: "margin:0" }, `${HEAD_TABS[picked][0]} settings`),
+        h("p", { class: "muted small", style: "margin:0" }, HEAD_TABS[picked][1]));
+  if (heads.length === 1) return body;
+  return [h("div", { class: "row gap headtabs", role: "tablist", style: "margin:8px 0 0" },
+    heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`,
+      "aria-selected": String(id === picked), "aria-pressed": String(id === picked), "data-key": `headtab-${id}`,
+      onclick: () => { studio.headTab = id; renderStudioPanel(); } }, HEAD_TABS[id][0]))), body];
 }
 
 function mowSettings(row) {

@@ -54,6 +54,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Map Studio's settings come per head, Mow / Blow / Snow.** An area shows the settings of the heads it is for only
+  (a snow blower area no longer opens the mow settings and shows them locked); a pathway, which any head can use,
+  has them all. With more than one there is a tab each, opening on the head on the robot. Only the mow settings are
+  read by the panel yet; the other tabs say they are set in the Yarbo app for now.
 - **Live on a phone, tidied** (an audit of the phone layout). The pinned run controls sit above the page bar instead
   of over it, and the camera layout pins them too. Docked or idle there are no emergency buttons (none would do
   anything) and no status card (the state and battery are in the top bar and the Control card's header). During a
