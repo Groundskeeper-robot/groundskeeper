@@ -16,6 +16,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Set an area's heads in Map Studio.** The selected area shows which heads it is for, as toggles (lawn mower,
+  snow blower, blower, Smart Cover). A change is a draft edit sent like a rename: the robot's own area record with
+  only its `labels` changed, read back, and undone on a mismatch. It has not been replayed on a robot yet.
 - **Charging problems the robot reports** (#231): *Charging failed* and *Charging delayed* (battery overheating),
   from the official app's own messages, show in the top bar, on Live's status card and in Health → Power; a scheduled
   *No-charging period* shows as plain text on the status card and in Health. Each is an event when the robot enters

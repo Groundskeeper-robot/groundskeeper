@@ -344,7 +344,15 @@ def area_payload(record: dict, feature: dict, gps_ref) -> dict:
     pts = [p for p in feature.get("range") or [] if "x" in p and "y" in p]
     out["range"] = [{"x": round(p["x"], 4), "y": round(p["y"], 4), "phi": p.get("phi", 0.0)} for p in pts]
     out["name"] = feature.get("name") or record.get("name") or ""
+    heads = mapstudio.area_heads(feature.get("labels"))
+    if heads is not None:                    # the draft's head labels (op "labels"); else the robot's stay as they are
+        out["labels"] = heads
     return out
+
+
+def _heads_text(labels) -> str:
+    """An area's head labels in words, for a step's label ("snow blower/lawn mower", or "none")."""
+    return "/".join(mapstudio.AREA_HEADS.get(x, str(x)).lower() for x in (labels or [])) or "none"
 
 
 def _pathway_breaks(current: dict, draft: dict, area_id, gps_ref) -> list[str]:
@@ -423,8 +431,14 @@ def plan(current: dict, draft: dict, gps_ref) -> dict:
             old_pts, new_pts = mapstudio.local(old_f, gps_ref), mapstudio.local(new_f, gps_ref)
             reshaped = mapstudio.max_move(old_pts, new_pts, True) > 0.001 or len(old_pts) != len(new_pts)
             renamed = (old_f.get("name") or "") != (new_f.get("name") or "")
-            if not (reshaped or renamed):
-                blocked.append({**r, "why": "only an area's shape and name can be sent"})
+            new_heads = mapstudio.area_heads(new_f.get("labels")) if "labels" in new_f else None
+            if "labels" in new_f and new_f.get("labels") != old_f.get("labels") and new_heads is None:
+                blocked.append({**r, "why": "an area's head labels must be one or more of "
+                                + ", ".join(f"{k} {v.lower()}" for k, v in mapstudio.AREA_HEADS.items())})
+                continue
+            relabelled = new_heads is not None and new_heads != mapstudio.area_heads(old_f.get("labels"))
+            if not (reshaped or renamed or relabelled):
+                blocked.append({**r, "why": "only an area's shape, name and head labels can be sent"})
                 continue
             if not _same_ref(old_f.get("ref"), new_f.get("ref")):
                 blocked.append({**r, "why": "the draft's copy has a different reference point than the robot's; "
@@ -449,7 +463,10 @@ def plan(current: dict, draft: dict, gps_ref) -> dict:
                 continue
             a0, a1 = mapstudio.ring_area(old_pts), mapstudio.ring_area(new_pts)
             big = a0 > 0 and abs(a1 - a0) / a0 > BIG_CHANGE
-            what = f"{a0:.0f} → {a1:.0f} m², {len(old_pts)} → {len(new_pts)} points" if reshaped else "rename"
+            what = ", ".join(w for w in (
+                f"{a0:.0f} → {a1:.0f} m², {len(old_pts)} → {len(new_pts)} points" if reshaped else None,
+                "rename" if renamed else None,
+                f"for {_heads_text(old_f.get('labels'))} → {_heads_text(new_heads)}" if relabelled else None) if w)
             updates.append({"op": "update", "kind": r["kind"], "robot_id": r["id"], "draft_id": r["id"],
                             "cmd": AREA_SAVE, "payload": None, "big": big, "area_before": round(a0, 1),
                             "area_after": round(a1, 1),
@@ -494,6 +511,10 @@ def verify(before: dict, after: dict, draft: dict, steps: list, new_ids: dict, g
                 problems.append(f"{s['label']}: the robot's copy is {moved:.2f} m off")
             if (got.get("name") or "") != (want.get("name") or ""):
                 problems.append(f"{s['label']}: saved as “{got.get('name')}”")
+            want_heads = mapstudio.area_heads(want.get("labels")) if s["kind"] == "areas" else None
+            if want_heads is not None and mapstudio.area_heads(got.get("labels")) != want_heads:
+                # A map read back without labels can't confirm them: that is a mismatch too (fail closed, undone)
+                problems.append(f"{s['label']}: head labels saved as {got.get('labels')!r}")
             if s["kind"] == "novisionzones":
                 if bool(got.get("enable", True)) != bool(want.get("enable", True)):
                     problems.append(f"{s['label']}: saved {'on' if got.get('enable') else 'off'}")

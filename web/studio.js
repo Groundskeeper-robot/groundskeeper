@@ -1232,6 +1232,7 @@ function selectedCard() {
         canEdit ? ibtn("trash", "Delete (Del)", deleteSelected) : null,
         ibtn("x", "Deselect (Esc)", () => selectFeature(null)))),
     h("p", { class: "muted tiny selsub" }, `${row.label} · id ${row.id}`, row.enable === false ? colored(AMBER, " · off") : null),
+    row.kind === "areas" ? areaHeads(row, canEdit) : null,
     h("div", { class: "stats2" },
       stat(`${row.points} / ${max} pts`, row.points > max ? `Over the ${max} points the robot accepts` : `Points; the robot accepts up to ${max}`, row.points > max ? CORAL : null),
       row.area_m2 != null ? stat(row.robot_area_m2 != null && Math.abs(row.robot_area_m2 - row.area_m2) >= 1 ? `${fmtM2(row.area_m2)} (robot ${fmtM2(row.robot_area_m2)})` : fmtM2(row.area_m2),
@@ -1479,6 +1480,27 @@ function settingRow(f, ctx) {
   return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack ? " stack" : ""}`,
                     title: ro ? `${f.help} ${locks[f.key] ? `Read-only: ${locks[f.key]}.` : "Read-only for now."}` : f.help },
     h("span", { class: "small" }, f.label), ctl);
+}
+
+// An area's head labels (which heads it is for, in the robot's head numbers; app/mapstudio.py AREA_HEADS): a toggle
+// each when editing (a draft edit, sent with the area like a rename), tags otherwise. At least one stays on.
+const AREA_HEADS = [[3, "Lawn mower"], [1, "Snow blower"], [2, "Blower"], [4, "Smart Cover"]];
+function areaHeads(row, canEdit) {
+  const on = Array.isArray(row.labels) ? row.labels : null;
+  if (on === null) return h("p", { class: "muted small", style: "margin:4px 0 0" }, "Heads: not in the robot's map");
+  const set = (id) => {
+    const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id];
+    if (!next.length) { toast("An area is for at least one head"); return; }
+    draftEdit({ op: "labels", kind: "areas", id: row.id, labels: next });
+  };
+  const shown = canEdit ? AREA_HEADS : AREA_HEADS.filter(([id]) => on.includes(id));
+  return h("div", { class: "row gap headtags", style: "flex-wrap:wrap;margin:6px 0 0" },
+    shown.length ? shown.map(([id, name]) => canEdit
+      ? h("button", { type: "button", class: `btn slim headtag h${id}`, "aria-pressed": String(on.includes(id)),
+                      "data-key": `head-${id}`, title: on.includes(id) ? `For the ${name.toLowerCase()}: click to remove`
+                        : `Not for the ${name.toLowerCase()}: click to add`, onclick: () => set(id) }, name)
+      : h("span", { class: `headtag h${id}`, "aria-pressed": "true" }, name))
+      : h("span", { class: "muted small" }, "No heads set in the app"));
 }
 
 function mowSettings(row) {
