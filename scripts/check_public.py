@@ -1,6 +1,6 @@
 """Check the tracked files for things that must never be published: private LAN addresses, personal email
 addresses, anything shaped like a real Yarbo serial, databases and captures, and a specific run cited by its number
-("run 4": describe the behaviour instead, AGENTS.md → Privacy). CI runs it on every pull request.
+("run 23": describe the behaviour instead, AGENTS.md → Privacy). CI runs it on every pull request.
 
     python scripts/check_public.py
 
@@ -21,11 +21,12 @@ SERIAL = re.compile(r"\b\d{8}[A-Z0-9]{4}\d{4}\b")          # the robot's 16-char
 DATA_FILES = re.compile(r"\.(?:db|sqlite3?|db-wal|db-shm|pcap|pcapng)$|(?:^|/)\.env$|(?:^|/)data/", re.I)
 IMAGES = re.compile(r"\.(?:png|jpe?g|webp|gif)$", re.I)
 IMAGES_OK = ("brand/", "web/", "docs/screenshots/")
-# "run 4", "runs 6 and 7": how a maintainer's own runs get cited. CHANGELOG.md keeps its released history as written.
-RUN_CITE = re.compile(r"\b[Rr]uns? \d{1,3}(?:\s*(?:and|\+|/|,|-)\s*\d{1,3})*\b"
-                      # not "runs 30 s after", "runs 1× to 300×", "run 0..100"
-                      r"(?!\s*(?:s|ms|min|h|to|seconds?|minutes?|hours?|times)\b|\s*[×x%]|\.\.)")
-RUN_CITE_SKIP = ("CHANGELOG.md", "tests/test_check_public.py")
+# "run 23", "runs 41 and 42": how a maintainer's own runs get cited. CHANGELOG.md keeps its released history as written.
+RUN_CITE = re.compile(r"\bruns?(?:\s*#\s*|\s+|-)\d{1,3}(?:\s*(?:and|\+|/|,|-)\s*\d{1,3})*\b"
+                      # not "runs 30 s after", "runs 1× to 300×", "run 0..100", "runs 0 to 42"
+                      r"(?!\s*(?:s|ms|min|h|seconds?|minutes?|hours?|times)\b|\s*[×x%]|\.\.\d|\s*to\s*\d)",
+                      re.I)
+RUN_CITE_SKIP = ("CHANGELOG.md",)
 SKIP_TEXT = re.compile(r"\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|pdf)$|^catalog/coverage/", re.I)
 
 

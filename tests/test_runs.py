@@ -29,7 +29,7 @@ DOCKING = {**RETURNING, "recharging": 3, "speed_l": 0, "speed_r": 0}
 FEEDBACK = {"state": 0, "msg": "", "topic": "get_plan_feedback", "data": {
     "actualCleanArea": 1146.4, "areaIds": [11, 34], "cleanAreaId": 11, "duration": 14206, "finishCleanArea": 1130.0,
     "finishIds": [{"clean_times": 1, "id": 11, "move_type": 1}], "leftTime": 6339.0, "planId": 1,
-    "startTime": 1791211895, "state": 1, "totalCleanArea": 1749.2, "totalTime": 18395.0,
+    "startTime": 1756632875, "state": 1, "totalCleanArea": 1749.2, "totalTime": 18395.0,
     "cleanPathProgress": [{"id": 11, "clean_index": 428, "path": [{"x": 0, "y": 0}] * 400}]}}
 
 
@@ -77,7 +77,7 @@ def test_without_plan_flags_the_old_movement_rule_applies():
 
 def test_plan_feedback_parsing():
     p = parse_plan_feedback(FEEDBACK)
-    assert p.active and p.session == "1:1791211895" and p.plan_id == 1 and p.current_area == 11
+    assert p.active and p.session == "1:1756632875" and p.plan_id == 1 and p.current_area == 11
     assert p.finished_areas == [11] and p.progress_pct == pytest.approx(64.6, abs=0.1) and not p.complete
     assert "path" not in str(p.view())
     done = parse_plan_feedback({**FEEDBACK, "data": {**FEEDBACK["data"], "finishIds": [{"id": 11}, {"id": 34}],
@@ -137,16 +137,16 @@ def test_a_run_is_named_after_its_plan_from_the_plan_reply(tmp_path):
 
 def test_a_resume_rejoins_the_previous_run_of_the_same_plan_session(tmp_path):
     st = Store(str(tmp_path))
-    first = _stored_run(st, 1791211895, 1791218054, "1:1791211895", 50, 1800.0)
+    first = _stored_run(st, 1756632875, 1756639034, "1:1756632875", 50, 1800.0)
     r = _bare_recorder(st)
-    r.run_id, r.run_started = st.start_run(1791218882, 5, None), 1791218882
+    r.run_id, r.run_started = st.start_run(1756639862, 5, None), 1756639862
     r.run_stats = RunStats()
     for i, row in enumerate(({"x": 0.0, "y": 0.0, "rtk_status": 4, "battery": 70},
                              {"x": 3.0, "y": 0.0, "rtk_status": 4, "battery": 69})):
         r.run_stats.add(row)
-        st.add_telemetry({**row, "ts": 1791218883 + i, "run_id": r.run_id})     # rows are stored as they come
-    r._on_plan(parse_plan_feedback(FEEDBACK), 1791218890)
-    assert r.run_id == first and r.run_started == 1791211895
+        st.add_telemetry({**row, "ts": 1756639863 + i, "run_id": r.run_id})     # rows are stored as they come
+    r._on_plan(parse_plan_feedback(FEEDBACK), 1756639870)
+    assert r.run_id == first and r.run_started == 1756632875
     run = st.run(first)
     assert run["ended"] is None and run["end_reason"] is None and run["points"] == 52
     # counted from the rows: 49 m, the hop back to x=0 left out as a jump, then 3 m
@@ -154,12 +154,12 @@ def test_a_resume_rejoins_the_previous_run_of_the_same_plan_session(tmp_path):
 
 
 def test_a_resume_the_next_morning_still_joins_its_plan_session(tmp_path):
-    """A run paused in the afternoon and was closed by the pause cap; the plan was resumed the next morning (same
+    """A run paused one day and was closed by the pause cap; the plan was resumed the next morning (same
     plan session, many hours after the last movement) and stayed a run of its own."""
     st = Store(str(tmp_path))
-    first = _stored_run(st, 1791211895, 1791218054, "1:1791211895", 50, 1800.0)
+    first = _stored_run(st, 1756632875, 1756639034, "1:1756632875", 50, 1800.0)
     r = _bare_recorder(st)
-    r.run_started = 1791218054 + 55570
+    r.run_started = 1756639034 + 54000
     r.run_id, r.run_stats = st.start_run(r.run_started, 5, None), RunStats()
     r._on_plan(parse_plan_feedback(FEEDBACK), r.run_started + 5)
     assert r.run_id == first and len(st.runs()) == 1
@@ -170,9 +170,9 @@ def test_a_stale_or_finished_reply_of_an_old_plan_never_joins(tmp_path):
     for gap, data in ((2 * 86400, FEEDBACK["data"]),
                       (3600, {**FEEDBACK["data"], "finishCleanArea": 1745.7, "state": 5})):
         st = Store(str(tmp_path / str(gap)))
-        first = _stored_run(st, 1791211895, 1791218054, "1:1791211895", 50, 1800.0)
+        first = _stored_run(st, 1756632875, 1756639034, "1:1756632875", 50, 1800.0)
         r = _bare_recorder(st)
-        r.run_started = 1791218054 + gap
+        r.run_started = 1756639034 + gap
         r.run_id, r.run_stats = st.start_run(r.run_started, 5, None), RunStats()
         own = r.run_id
         r._on_plan(parse_plan_feedback({**FEEDBACK, "data": data}), r.run_started + 5)
@@ -186,7 +186,7 @@ def test_a_different_plan_session_starts_its_own_run(tmp_path):
     r.run_id, r.run_started, r.run_stats = st.start_run(2100, 5, None), 2100, RunStats()
     own = r.run_id
     r._on_plan(parse_plan_feedback(FEEDBACK), 2110)
-    assert r.run_id == own and st.run(own)["plan_session"] == "1:1791211895" and len(st.runs()) == 2
+    assert r.run_id == own and st.run(own)["plan_session"] == "1:1756632875" and len(st.runs()) == 2
 
 
 def test_a_no_plan_reply_newer_than_the_flags_ends_the_plan(tmp_path):

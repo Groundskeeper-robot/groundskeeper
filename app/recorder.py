@@ -1007,7 +1007,7 @@ class Recorder:
         onto the previous run when that one was the same plan session (a resume after a pause or a charging break
         that outlasted the run, or a panel restart mid-plan), up to PLAN_JOIN_MAX_S after it. That was PAUSE_CAP_S,
         which a run closed by that very cap can never meet (its end is its last movement, PAUSE_CAP_S before it
-        closed): a run paused in the evening and its resume the next morning stayed apart. Never on a reply
+        closed): a run paused one day and its resume the next morning stayed apart. Never on a reply
         that says the plan is (nearly) done: a new run's first reply can be the last plan's, finished (even the
         week before's), and must not pull the new run into that one."""
         if plan is None:

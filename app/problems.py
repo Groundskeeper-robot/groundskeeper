@@ -10,7 +10,7 @@ Built on the 2026-10-06 research (docs/dev/robot-states.md) and recorded mows:
               position, docking) and error_code 902 (tilted), pinned at the last known position. Other codes (low
               battery, plan not found...) are listed as events but not drawn on the map.
 * steep     — the 90th percentile of max(|pitch|, |roll|) per cell. Rated 35°; adaptive slope from 5°; a stuck
-              spot can be on ground far gentler than the rating.
+              spot can be on ground far gentler than the rating, so the cause counts from STEEP_DEG (12°).
 * position  — RTK not fixed, heading DOP >= 2 (the robot falls back to IMU/odometry) or position confidence < 0.5
               (dead reckoning). Yarbo's rule of thumb: half an area poor = split or avoid it. The evidence names the
               link when it is weak there too (HaLow at or below -77 dBm, corrections late or missing), so a weak

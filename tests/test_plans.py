@@ -156,7 +156,7 @@ class BackupRobot(PlanRobot):
     """get_all_map_backup lists; rename_map_backup renames unless `ignore`."""
 
     def __init__(self, ignore=False):
-        self.list = [{"id": 254, "name": "Auto Saved", "timestamp": 1782566833, "is_auto_backup": False}]
+        self.list = [{"id": 254, "name": "Auto Saved", "timestamp": 1747987813, "is_auto_backup": False}]
         self.ignore, self.sent, self.pending = ignore, [], {}
 
     def expect(self, cmd):

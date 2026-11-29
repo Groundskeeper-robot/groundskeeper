@@ -119,7 +119,7 @@ PATHWAY_FIELDS = [
      "help": "How far each trip shifts (as for areas: 3.9-19.7 in)."},
 ]
 PATHWAY_EDITABLE = {f["key"]: f for f in PATHWAY_FIELDS if f["editable"]}
-# sensor_switch moves with obstacle sensing: 11 with it on, 10 with it off (Pathway 10, changed in the app). Only
+# sensor_switch moves with obstacle sensing: 11 with it on, 10 with it off (a pathway, changed in the app). Only
 # that observed pair is ever rewritten; any other combination leaves obstacle sensing read-only.
 OBSTACLE_PAIRS = {True: 11, False: 10}
 # Keys a settings read must carry (route_angle / route_dis are save-only) and the extra keys a read may carry.

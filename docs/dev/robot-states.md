@@ -206,7 +206,8 @@ The app's diagnosis page **[static read]**: "Quality" is `combined_odom_confiden
   bypasses: worth watching, not necessarily a problem.
 - Samples on the charger (RTK single, corrections late) look like a weak-positioning spot; the panel skips docked and
   charging samples.
-- Link and position: RTK loses its fix more often at HaLow ≤ −82 dBm than above it, and least above −77.
+- Link and position: RTK loses its fix most often at HaLow ≤ −82 dBm, less between −82 and
+  −77, and least above −77.
   Corrections are almost always only seconds old. Most gaps of more than 3 s in the robot's data start at
   HaLow ≤ −82 dBm, the 4G-fallback level.
 - A low-battery dock mid-plan is a charging break: the plan stays open (`planning_paused` 2) and the robot drives
