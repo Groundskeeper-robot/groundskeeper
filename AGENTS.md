@@ -110,8 +110,8 @@ with a comment saying why nothing on the robot changes) and describe its reply i
 `app/recorder.py` or `app/telemetry.py`, tolerating missing fields. Test with a fake reply.
 
 **Send a new command to the robot** (a map write, a setting, a run command). Only from a capture of the official app
-or a documented static read of its code (ADR 0014); link the capture or the `docs/dev/` lines in the PR. Document the payload and its source (the capture, or the static
-read with the app version) in `docs/dev/map-writes.md` (writes) or
+or a documented static read of its code (ADR 0014); link the capture or the `docs/dev/` lines in the PR. Document the
+payload and its source (the capture, or the static read with the app version) in `docs/dev/map-writes.md` (writes) or
 `docs/dev/protocol.md` (run commands) first. Writes go through `app/mapwrite.py` (`WRITE_COMMANDS`) or
 `app/areasettings.py`, are serialised, read back, compared and put back on a mismatch. Run commands go in
 `control.CATALOGUE` and through `control.check`, with any new interlock failing closed. Remove the line from
