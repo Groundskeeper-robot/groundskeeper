@@ -1,6 +1,6 @@
 """Writing a Map Studio draft to the robot (spec §7.4).
 
-Only commands captured from the Yarbo app in session C2 (2026-10-01) are used, with the payloads the app sent:
+Only commands captured from the Yarbo app (2026-10-01) are used, with the payloads the app sent:
 save_nogozone / del_nogozone, save_pathway / del_pathway, save_mower_pathway_params and upload_cloud_map_backup.
 The robot assigns ids itself and returns the saved feature in its reply.
 
@@ -14,17 +14,17 @@ The robot assigns ids itself and returns the saved feature in its reply.
   version stays restorable from Map Studio → History. Adding or deleting an area is not offered: both change ids
   (plans and settings are keyed by them), so they stay in the app.
 * No-vision zones are changed IN PLACE with `save_novisionzone` carrying the zone's id and its whole record (range,
-  ref, name, id, enable, by_pass_level), as the app sent it on 2026-10-10 (capture app-edit-1791655059): switching one
+  ref, name, id, enable, by_pass_level), as the app sent it (a capture of the app, 2026-10-10): switching one
   on or off, reshaping and renaming. The robot answers with the saved zone. A new zone is the same command with
-  "id": -1 (the robot assigns one) and `del_novisionzone` {id} deletes one (app, 2026-10-10 22:29, captures 221-235).
+  "id": -1 (the robot assigns one) and `del_novisionzone` {id} deletes one (a capture of the app, 2026-10-10).
   Adding one always needs the explicit OK (the robot ignores its cameras there). Obstacle bypass (by_pass_level) is
   shown, not changed, until the app's modes are matched (0, 1 and 3 seen).
-* Plans are saved with `save_plan` {id, areaIds, name, enable_self_order}, as the app sent it on 2026-10-10 (capture
-  app-edit-1791687834, a new plan): the app picks the id itself, the next one up. Editing one sends the same command
-  with its id (app-edit-1791688547: a rename). `del_plan` {id} deletes one (same capture). See write_plan() and
+* Plans are saved with `save_plan` {id, areaIds, name, enable_self_order}, as the app sent it on 2026-10-10 (a
+  capture of a new plan): the app picks the id itself, the next one up. Editing one sends the same command
+  with its id (a rename in the app). `del_plan` {id} deletes one (same capture). See write_plan() and
   delete_plan().
 * Dead ends are written like pathways (add; change = add the new, delete the old; delete) with `save_deadend` /
-  `del_deadend`, as the app sent them on 2026-10-11 (capture app-edit-1791752041). A dead end's own settings
+  `del_deadend`, as the app sent them (a capture of the app, 2026-10-11). A dead end's own settings
   (`read_deadend_params` / `save_deadend_params`) are carried over to its replacement when they were ever set (a dead
   end never configured reads back as id 0, the robot's defaults) and edited with write_deadend_params().
 * Sidewalks and fences cannot be written (commands not captured); those changes stay in the draft.
@@ -58,7 +58,7 @@ DEL_CMD = {**DELETE, "novisionzones": NOVIS_DELETE}
 NOVIS_SENT = ("range", "ref", "name", "id", "enable", "by_pass_level")     # the record the app saves
 NOVIS_NEW_M2 = 0.5        # a no-vision zone taking in more new ground than this (or 5 %) needs the explicit OK
 PLAN_SAVE = "save_plan"
-PLAN_DELETE = "del_plan"                 # {"id": N}, captured 2026-10-10 (app-edit-1791688547)
+PLAN_DELETE = "del_plan"                 # {"id": N}, captured from the app (2026-10-10)
 PLAN_KEYS = ("id", "areaIds", "name", "enable_self_order")                 # what the app sends
 PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
@@ -81,7 +81,7 @@ OFFSET_MAX_M = 1.0       # the app's own limit for a pathway: -39.4 to 39.4 in (
 # The app moves offsets in 0.1 m (every value seen: -0.5, 0.5, 0.7, 0.1, 0.2): the sliders step 0.1 m, shown in inches,
 # and the panel rounds to 0.1 m before checking and sending.
 _OFF = {**_IN, "step": round(0.1 / INCH, 3), "adv_step": round(0.1 / INCH, 3), "fine": round(0.1 / INCH, 3)}
-# A pathway's mowing settings as read_mower_pathway_params reports them (2026-10-06, all 6 pathways), in display
+# A pathway's mowing settings as read_mower_pathway_params reports them (2026-10-06, every pathway), in display
 # order. Editable only where the meaning is clear from the robot's own data; the rest are shown as the robot reports
 # them until their units are matched to the Yarbo app (a capture of a change made in the app settles each one).
 PATHWAY_FIELDS = [
@@ -102,7 +102,7 @@ PATHWAY_FIELDS = [
      "help": "The robot's raw value, probably percent."},
     {"key": "turn_type", "label": "Turn type", "type": "number", "editable": False, "simple": False, "help": "Meaning not known yet."},
     # The area's Transit path offset controls (app, 2026-10-10: "the same settings as areas"), matched from the app on
-    # Pathway 9 (offset on/off, range -0.5..0.5 -> -0.5..0.7 m, step 0.1 -> 0.2 m). The app's sliders run -39.4 to
+    # one pathway (offset on/off, range -0.5..0.5 -> -0.5..0.7 m, step 0.1 -> 0.2 m). The app's sliders run -39.4 to
     # 39.4 in for the range and 3.9 to 19.7 in for the step (screenshot of the app's Pathway Settings, 2026-10-11).
     {"key": "offset_enable", "label": "Transit path offset", "control": "bool", "type": "bool", "editable": True,
      "help": "Spreads the robot's trips across parallel tracks to prevent ruts."},
@@ -119,7 +119,7 @@ PATHWAY_FIELDS = [
      "help": "How far each trip shifts (as for areas: 3.9-19.7 in)."},
 ]
 PATHWAY_EDITABLE = {f["key"]: f for f in PATHWAY_FIELDS if f["editable"]}
-# sensor_switch moves with obstacle sensing: 11 with it on, 10 with it off (Pathway 10, changed in the app). Only
+# sensor_switch moves with obstacle sensing: 11 with it on, 10 with it off (a pathway, changed in the app). Only
 # that observed pair is ever rewritten; any other combination leaves obstacle sensing read-only.
 OBSTACLE_PAIRS = {True: 11, False: 10}
 # Keys a settings read must carry (route_angle / route_dis are save-only) and the extra keys a read may carry.

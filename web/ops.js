@@ -316,11 +316,16 @@ function reportSend(r, label) {
 // The heads a plan is for, from its areas' labels (server: control.AREA_LABELS, /api/plans `heads`), and whether the
 // attached head is one of them: true, false, or null when the panel can't tell. The start check decides; this only
 // says so beside the plan. Head numbers to label names as control.HEAD_LABEL (Mower Pro counts as a lawn mower).
-const HEAD_LABEL_NAME = { 1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 5: "lawn mower" };
+const HEAD_LABEL_NAME = { 1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 5: "lawn mower",
+                          10: "lawn mower" };
 const planOption = (p) => (p.heads && p.heads.length ? `${p.name} · ${p.heads.join(", ")}` : p.name);
+// true / false, or null when it can't be told. A plan runs with a head only when every labelled feature is for it
+// (`runs_with`, ADR 0015): a plan mixing lawn and snow areas is for neither. Older servers send only `heads`.
 function planFitsHead(p, headType) {
   const want = HEAD_LABEL_NAME[headType];
-  if (!p || !want || !p.heads || !p.heads.length) return null;
+  if (!p || !want) return null;
+  if (Array.isArray(p.runs_with)) return p.runs_with.includes(want);
+  if (p.runs_with === null || !p.heads || !p.heads.length) return null;
   return p.heads.includes(want);
 }
 

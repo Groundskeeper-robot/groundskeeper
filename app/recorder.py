@@ -73,7 +73,7 @@ OWN_LOG_EVERY = 50        # log what the matching has seen every this many credi
 # Commands that mean a person (phone app, another client) is steering the robot: a guard gives up its pause.
 PEOPLE_COMMANDS = {"start_plan", "pause", "resume", "stop", "cmd_recharge", "cmd_vel"}
 # While doing one of these the robot should be getting somewhere; standing still for minutes means it is stuck
-# (2026-10-05 10:07-10:19: "mowing", wheels at 0, position frozen, and the robot's own stuck flag stayed 0).
+# (seen while mowing: "mowing", wheels at 0, position frozen for minutes, and the robot's own stuck flag stayed 0).
 # (PROGRESSING / progressing() live in runs.py; "planning route" is left out: it can stand still while it computes.)
 STALL_RADIUS_M = 1.0
 STALL_ALERT_S = 180       # progressing but within STALL_RADIUS_M this long = probably stuck
@@ -95,8 +95,8 @@ WIFI_MODES = ("off", "next", "on")    # off · next run only (then off by itself
 WIFI_SAVE_S = 60          # the open run's survey counters are kept in the database this often (a restart loses no more)
 WIFI_TEST_MIN_S = 600     # a "next run" survey with less moving time than this (a short drive) does not use up the test
 WIFI_TIMEOUT_S = 120      # an ask unanswered this long counts as unanswered; only then is the next one sent
-# Run 4 (2026-10-10 13:15): while mowing the robot often took 30-60 s to answer, and an ask sent after a 60 s timeout
-# was answered together with the old one (two answers ~0.1 s apart). So: a longer timeout, a repeat inside WIFI_DUP_S
+# While mowing the robot often takes 30-60 s to answer, and an ask sent after a 60 s timeout can be answered
+# together with the old one (two answers a split second apart). So: a longer timeout, a repeat inside WIFI_DUP_S
 # is dropped, and only an answer within WIFI_FRESH_S of our ask is placed on the map (later, the robot has moved on).
 WIFI_FRESH_S = 12
 WIFI_DUP_S = 3
@@ -214,6 +214,7 @@ class Recorder:
         self._pathway_lock = asyncio.Lock()
         self._deadend_timeouts: list[float] = []      # reads of dead-end settings that timed out (a late answer may come)
         self._area_lock = asyncio.Lock()
+        self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
         self._preview_lock = asyncio.Lock()
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
@@ -486,9 +487,11 @@ class Recorder:
         self.map_fetched = time.time()
         return raw
 
-    async def read_area_records(self) -> dict:
-        """{id: full area record} from read_all_clean_area (the robot's own copy, incl. keys get_map leaves out)."""
-        reply = await self.request("read_all_clean_area", timeout=15)
+    async def read_area_records(self, timeout: float = 15) -> dict:
+        """{id: full area record} from read_all_clean_area (the robot's own copy, incl. keys get_map leaves out).
+        Serialised: replies are matched by topic only, so two reads in flight would share one answer."""
+        async with self._records_lock:
+            reply = await self.request("read_all_clean_area", timeout=timeout)
         data = reply.get("data")
         items = data.get("data") if isinstance(data, dict) else data
         if reply.get("state") != 0 or not isinstance(items, list):
@@ -793,7 +796,7 @@ class Recorder:
 
     def _track_firmware(self, ts: float) -> None:
         """A component's version counts once the robot has reported it for FIRMWARE_SETTLE_S without a break: the
-        chassis read 74.10.180 for ~15 s between two 2.1.46 readings (2026-10-18 11:54) and that was two
+        chassis read 74.10.180 for ~15 s between two 2.1.46 readings once, and that was two
         firmware_changed events. A component never seen before is taken at once (nothing to compare with)."""
         pending = self._fw_pending
         for component, version in telemetry.firmware(self.snapshot).items():
@@ -975,7 +978,7 @@ class Recorder:
 
     def _keep_plan_reply(self, data: dict, ts: float) -> None:
         """The run's first full plan reply, to learn the robot's own plan from; again when the kept one carried no
-        paths or was of another plan session and this one has paths (run 6's first reply was the week before's
+        paths or was of another plan session and this one has paths (a run's first reply can be the week before's
         finished plan), at most PLAN_REPLIES_KEPT in all."""
         key = f"plan_feedback:{self.run_id}"
         kept = self.store.latest_version(key)
@@ -986,10 +989,10 @@ class Recorder:
 
     def _keep_plan_paths(self, data: dict, ts: float) -> None:
         """The robot's path for each pass of each area of the plan (the edge, type 1, and the fill, type 0: see
-        app/planned.py), the first time a reply carries it this run (run 4's first reply had none: the path appears
+        app/planned.py), the first time a reply carries it this run (a run's first reply can have none: the path appears
         once the robot starts the area), with where the robot stood on it (clean_index) and the plan session. Kept
         per run, area and pass for planned-vs-driven. Until 2026-10-19 only an area's first entry was kept
-        (plan_path:<run>:<area>), so run 7 was compared with 1.35 km of its 6.1 km plan."""
+        (plan_path:<run>:<area>), so a run was compared with only part of its plan."""
         session = planned_mod.reply_session(data)
         for item in data.get("cleanPathProgress") or []:
             if not isinstance(item, dict) or not isinstance(item.get("id"), int):
@@ -1007,8 +1010,8 @@ class Recorder:
         onto the previous run when that one was the same plan session (a resume after a pause or a charging break
         that outlasted the run, or a panel restart mid-plan), up to PLAN_JOIN_MAX_S after it. That was PAUSE_CAP_S,
         which a run closed by that very cap can never meet (its end is its last movement, PAUSE_CAP_S before it
-        closed): run 6 (paused 2026-10-17 16:40) and its resume the next morning, run 7, stayed apart. Never on a reply
-        that says the plan is (nearly) done: a new run's first reply can be the last plan's, finished (run 6's was the
+        closed): a run paused one day and its resume the next morning stayed apart. Never on a reply
+        that says the plan is (nearly) done: a new run's first reply can be the last plan's, finished (even the
         week before's), and must not pull the new run into that one."""
         if plan is None:
             return
@@ -1093,6 +1096,10 @@ class Recorder:
         self.detector = RunDetector(self.cfg.run_idle_end_s)
         self.app_stream_at, self._stall_anchor = 0.0, None
         self.received, self.last_message_at = 0, 0.0     # nothing heard from the next robot yet
+        self._map_wake.set()
+
+    def wake_map(self) -> None:
+        """Read the map now rather than at the next refresh."""
         self._map_wake.set()
 
     def forget_account_sn(self, sn: str) -> bool:
@@ -1313,8 +1320,8 @@ class Recorder:
         s["scans"] += 1
 
     def _save_survey(self) -> None:
-        """Keep the open run's survey counters in the database (they were in memory only: run 4's verdict covered
-        the 17 min after its last restart)."""
+        """Keep the open run's survey counters in the database (they were in memory only: a run's verdict covered
+        only the time since its last restart)."""
         if self.wifi_survey is not None and self.run_id is not None:
             self.store.set_setting(f"wifi_survey_run:{self.run_id}",
                                    {k: v for k, v in self.wifi_survey.items() if not k.startswith("_")})
@@ -1786,8 +1793,8 @@ class Recorder:
     def trouble(self, now: float | None = None) -> dict:
         """Stuck / lost-contact signals, shared by the status payload and the alerts so they always agree. Standing
         still without an RTK fix and with the blades stopped is the robot waiting for its fix, not stuck
-        (rtk_wait): it did that 2026-10-17 16:15-16:21 and 2026-10-18 08:54-09:05 on float, and drove on as soon
-        as the fix came back. With the blades turning, or a fix, standing still is stuck."""
+        (rtk_wait): it can stand like that for several minutes on float, and drives on as soon
+        as the fix comes back. With the blades turning, or a fix, standing still is stuck."""
         now = now or time.time()
         fresh = self.update_at and now - self.update_at <= STALL_GAP_S
         stalled_s = round(self.stalled_s) if fresh else 0

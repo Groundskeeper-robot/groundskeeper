@@ -619,11 +619,18 @@ def _plan_features(map_raw) -> tuple:
 
 
 def _with_heads(plans, map_raw) -> list:
-    """The robot's plans, each with `heads`: the heads its areas are labelled for (control.AREA_LABELS), for the
-    plan pickers. The stored plans are not changed."""
+    """The robot's plans, each with `heads`: the heads its areas are labelled for (control.AREA_LABELS), and
+    `runs_with`: the heads it can start with, those every labelled feature carries (ADR 0015; null when none is
+    labelled), for the plan pickers. The stored plans are not changed."""
     labels = control.area_labels(map_raw)
-    return [{**p, "heads": [control.AREA_LABELS.get(x, f"head {x}") for x in sorted(control.plan_heads(p, labels))]}
-            for p in plans or [] if isinstance(p, dict)]
+    names = lambda xs: [control.AREA_LABELS.get(x, f"head {x}") for x in sorted(xs)]      # noqa: E731
+    out = []
+    for p in plans or []:
+        if isinstance(p, dict):
+            runs = control.plan_runs_with(p, labels)
+            out.append({**p, "heads": names(control.plan_heads(p, labels)),
+                        "runs_with": None if runs is None else names(runs)})
+    return out
 
 
 async def _save_plan(request: Request, body: dict, pid: int | None):
