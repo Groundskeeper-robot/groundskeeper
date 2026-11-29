@@ -14,6 +14,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   comes only from Settings; the guard's own resume keeps its longer one, held on the server. Starts from the panel,
   the scheduler and an AI assistant never sent `yard_minutes` and work as before.
 
+### Fixed
+
+- **OIDC sign-in no longer asks a provider that is down on every attempt** (#207). A failed read of the provider's
+  configuration is remembered for 5 seconds, so a burst of sign-in starts during an outage makes one outbound request
+  instead of one each.
+
 ### Added
 
 - **Events note who opened the robot video** (#211): *robot video: front camera opened by …*, at most once per
