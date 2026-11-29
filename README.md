@@ -186,8 +186,8 @@ and can change in any release, patch releases included, so pin the version you d
   keeping it awake for the Cameras tile (people only, cloud only, never off). Manual driving (`cmd_vel`) is blocked for
   good.
 - Every start passes hard interlocks that can't be overridden: the robot is online and the panel has a route to it
-  through the Yarbo cloud, the plan is for the attached head, it has no active error and enough battery, the phone
-  app isn't driving it, and the yard is clear. Soft checks, such as a wet lawn, need a person to override them.
+  through the Yarbo cloud, the plan is not labelled for another head, it has no active error and enough battery,
+  the phone app isn't driving it, and the yard is clear. Soft checks, such as a wet lawn, need a person to override them.
 - Guards that resume a paused robot on their own are opt-in.
 - Commands go through the Yarbo cloud (the official SDK's route), the only route since firmware V3.14.4x closed the
   robot's own broker. They pass the same checks and are logged.
