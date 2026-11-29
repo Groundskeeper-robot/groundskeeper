@@ -302,6 +302,9 @@ class Ops:
 
     async def context(self, args: dict) -> dict:
         r = self.rec
+        # Awaited first: the head and its age below are read together, with no await between them (a head report
+        # arriving during a read must not pair one report's head with another's time).
+        area_labels = await self._plan_area_labels(args)
         g = control.gates(self.store)
         t = r.t
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
@@ -321,7 +324,7 @@ class Ops:
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
             "head_type": r.head_type,
-            "area_labels": await self._plan_area_labels(args),  # which heads each area is for (the plan's head check)
+            "area_labels": area_labels,         # which heads each area is for (the plan's head check)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
         }
 
