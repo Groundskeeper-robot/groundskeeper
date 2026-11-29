@@ -1208,7 +1208,7 @@ function tolChip(id, onSet) {
     return h("button", { type: "button", class: "chipbtn", title: rule, "aria-label": rule, "data-key": `chip:${id}`,
       onclick: () => { studio.tolOpen = id; renderStudioPanel(); } }, `${studio.tol} cm ▾`);
   }
-  return h("span", { class: "tolpop row gap" }, h("span", { style: "flex:1" }, tolSlider(() => { studio.tolOpen = null; onSet(); })),
+  return h("span", { class: "tolpop row gap" }, h("span", { class: "grow" }, tolSlider(() => { studio.tolOpen = null; onSet(); })),
     ibtn("x", "Close", () => { studio.tolOpen = null; renderStudioPanel(); }, { "data-key": `chip:${id}` }));
 }
 
@@ -1243,14 +1243,14 @@ function selectedCard() {
       row.slope_deg != null
         ? stat(`slope dir ${Math.round(row.slope_deg)}°`, "Slope direction (0–360°), drawn in the app") : null,
       cfd ? stat("low-cfd", `Low-confidence limits: area ${cfd.area_max_low_cfd_dis ?? "—"} · path ${cfd.path_max_low_cfd_dis ?? "—"}`) : null),
-    row.start_id !== undefined ? h("p", { class: "small", style: "margin:8px 0 0" }, h("span", { class: "muted" }, "Joins "), pathJoins(row)) : null,
-    canEdit && !studio.pts.size ? h("p", { class: "muted small", style: "margin:8px 0 0" },
+    row.start_id !== undefined ? h("p", { class: "small m-0 mt-8" }, h("span", { class: "muted" }, "Joins "), pathJoins(row)) : null,
+    canEdit && !studio.pts.size ? h("p", { class: "muted small m-0 mt-8" },
       h("b", null, "Tip: "), "hold Shift and drag a box over the corners to pick many at once (Ctrl+Shift adds more); then drag one of them, or use the arrow keys, to move them all.") : null,
-    canEdit && row.points > max ? h("div", { style: "margin-top:8px" },
+    canEdit && row.points > max ? h("div", { class: "mt-8" },
       btn(`Simplify to ${max} points`, () => draftEdit({ op: "simplify", kind: row.kind, id: row.id, target: max }), "btn slim pri")) : null,
-    row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small", style: "margin:8px 0 0" }, "Reshaping and renaming are sent in place ",
+    row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small m-0 mt-8" }, "Reshaping and renaming are sent in place ",
       tip("The area keeps its id, so plans, pathway links and its mow settings stay attached. The map and area records are kept here first (History), without using the robot's backup slots; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
-    row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small", style: "margin:8px 0 0" },
+    row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small m-0 mt-8" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
       row.bypass ? h("span", null, h("br"), h("span", { title: "The app's obstacle bypass for this zone; changed in the app for now" }, `Obstacle bypass: ${row.bypass}`)) : null) : null,
@@ -1262,7 +1262,7 @@ function selectedCard() {
     canEdit ? tidySection(row) : null,
     row.kind === "deadends" && onRobot(row.kind, row.id) ? mowSettings(row) : null,
     (row.kind === "areas" || row.kind === "pathways") && onRobot(row.kind, row.id) ? headSettings(row) : null,
-    studio.compare ? h("p", { class: "muted tiny", style: "margin:8px 0 0" }, "Stop comparing to edit.") : null);
+    studio.compare ? h("p", { class: "muted tiny m-0 mt-8" }, "Stop comparing to edit.") : null);
 }
 
 /* ------------------------------------------------------- pathway mow settings */
@@ -1364,12 +1364,12 @@ async function previewPlan(p) {
 function planRouteLine(pl, p) {
   const r = pl.route && pl.route.id === p.id ? pl.route : null;
   if (!r) return null;
-  return h("p", { class: "small", style: "margin:4px 0 0" },
+  return h("p", { class: "small m-0 mt-4" },
     h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km of mowing `,
     tip("The robot's route for each area in the plan's order, with each area's saved mow settings. Driving between the areas is not included."),
-    h("span", { class: "muted tiny", style: "display:block" },
+    h("span", { class: "muted tiny block" },
       r.areas.map((a) => `${a.name}: ${a.total_time_s ? dur(a.total_time_s) : "?"}`).join(" → "), " · sky blue is the start, amber the end"),
-    btn("Hide", hideRoute, "btn slim", { style: "margin-top:4px" }));
+    btn("Hide", hideRoute, "btn slim", { class: "mt-4" }));
 }
 
 function routeSection(row, edited) {
@@ -1382,11 +1382,11 @@ function routeSection(row, edited) {
       draftChanged ? btn("Preview the draft's outline", () => previewRoute(row.id, "draft"), "btn slim",
           { disabled: studio.routeBusy || null, "data-key": "route:draft", title: "The same, for the outline in your draft (before it is sent)" }) : null,
       r ? btn("Hide", hideRoute, "btn slim", { "data-key": "route:hide" }) : null),
-    r ? h("p", { class: "small", style: "margin:6px 0 0" },
+    r ? h("p", { class: "small m-0 mt-6" },
       h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km of driving · `,
       h("span", { class: "muted" }, r.source === "draft" ? "the draft's outline, saved settings" : "as on the robot"),
-      h("span", { class: "muted tiny", style: "display:block" }, "Sky blue is where it starts, amber where it ends.")) : null,
-    edited ? h("p", { class: "muted tiny", style: "margin:4px 0 0" }, "The preview uses the settings saved on the robot: save first to see your changes in it.") : null);
+      h("span", { class: "muted tiny block" }, "Sky blue is where it starts, amber where it ends.")) : null,
+    edited ? h("p", { class: "muted tiny m-0 mt-4" }, "The preview uses the settings saved on the robot: save first to see your changes in it.") : null);
 }
 
 // One setting row, drawn the way the app draws it (levels, choices, sliders, -/+). `fine` (Fine control) swaps in finer
@@ -1415,7 +1415,7 @@ function settingRow(f, ctx) {
   const step = show ? (fine ? show.fine ?? show.adv_step ?? show.step : show.step) : (fine ? f.fine ?? f.step : f.step);
   const numberBox = () => {
     const lo = shown(f.min), hi = shown(f.max);
-    return h("span", { class: "row gap", style: "align-items:center" },
+    return h("span", { class: "row gap items-center" },
       h("input", { class: "field pwnum", type: "number", min: lo, max: hi, step, value: tidy(shown(v)), "data-key": `pw:${f.key}`,
                    "aria-label": f.label, title: f.help, disabled: off,
                    onchange: (e) => {
@@ -1465,12 +1465,12 @@ function settingRow(f, ctx) {
       const n = Math.min(f.max, Math.max(f.min, Number(((typeof v === "number" ? v : 0) + d).toFixed(4))));
       setEdit(f.key, f.integer ? Math.round(n) : n);
     };
-    ctl = ro ? h("span", { class: "row gap", style: "align-items:center" },
+    ctl = ro ? h("span", { class: "row gap items-center" },
                 h("button", { type: "button", class: "ibtn stepbtn", disabled: true, title: f.help, "aria-label": `Lower ${f.label}` }, "−"),
                 h("span", { class: "mono small", title: f.help }, text(v)),
                 h("button", { type: "button", class: "ibtn stepbtn", disabled: true, title: f.help, "aria-label": `Raise ${f.label}` }, "+"))
       : fine ? numberBox()
-      : h("span", { class: "row gap", style: "align-items:center" },
+      : h("span", { class: "row gap items-center" },
           h("button", { type: "button", class: "ibtn stepbtn", disabled: off || v <= f.min || null, "aria-label": `Lower ${f.label}`,
                         "data-key": `pw:${f.key}:-`, onclick: () => move(-f.step) }, "−"),
           h("span", { class: "mono small stepval" }, text(v)),
@@ -1489,7 +1489,7 @@ function settingRow(f, ctx) {
 const AREA_HEADS = [[3, "Lawn mower"], [1, "Snow blower"], [2, "Blower"], [4, "Smart Cover"]];
 function areaHeads(row, canEdit) {
   const on = Array.isArray(row.labels) ? row.labels : null;
-  if (on === null) return h("p", { class: "muted small", style: "margin:4px 0 0" }, "Heads: not in the robot's map");
+  if (on === null) return h("p", { class: "muted small m-0 mt-4" }, "Heads: not in the robot's map");
   // A second click before the first edit lands builds on that one, not on what was on screen (edits run in order).
   const set = (id) => {
     const p = studio.headPending;
@@ -1534,10 +1534,10 @@ function headSettings(row) {
   const picked = heads.includes(studio.headTab) ? studio.headTab : heads.includes(attached) ? attached : heads[0];
   const body = picked === 3 ? mowSettings(row)
     : h("div", { class: "tidybox", "data-key": `headnote-${picked}` },
-        h("p", { class: "label", style: "margin:0" }, `${HEAD_TABS[picked][0]} settings`),
-        h("p", { class: "muted small", style: "margin:0" }, HEAD_TABS[picked][1]));
+        h("p", { class: "label m-0" }, `${HEAD_TABS[picked][0]} settings`),
+        h("p", { class: "muted small m-0" }, HEAD_TABS[picked][1]));
   if (heads.length === 1) return body;
-  return [h("div", { class: "row gap headtabs", role: "tablist", style: "margin:8px 0 0" },
+  return [h("div", { class: "row gap headtabs m-0 mt-8", role: "tablist" },
     heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`,
       "aria-selected": String(id === picked), "aria-pressed": String(id === picked), "data-key": `headtab-${id}`,
       onclick: () => { studio.headTab = id; renderStudioPanel(); } }, HEAD_TABS[id][0]))), body];
@@ -1546,20 +1546,20 @@ function headSettings(row) {
 function mowSettings(row) {
   const kind = row.kind;
   if (!onRobot(kind, row.id)) {
-    return h("div", { class: "tidybox" }, h("p", { class: "label", style: "margin:0" }, "Mow settings"),
-      h("p", { class: "muted small", style: "margin:0" }, "Send the draft first: a new pathway gets its settings once it is on the robot."));
+    return h("div", { class: "tidybox" }, h("p", { class: "label m-0" }, "Mow settings"),
+      h("p", { class: "muted small m-0" }, "Send the draft first: a new pathway gets its settings once it is on the robot."));
   }
   const pw = studio.pw, fine = studio.advanced;
   if (!pw || pw.id !== row.id || pw.kind !== kind) { loadSettings(kind, row.id); return h("div", { class: "tidybox" }, h("p", { class: "muted small" }, "Reading the settings…")); }
   const head = h("div", { class: "row gap", style: "justify-content:space-between;align-items:center" },
-    h("p", { class: "label", style: "margin:0" }, "Mow settings ", tip("Read from the robot just now, laid out as in the Yarbo app. Saving writes to the robot straight away (not to the draft) and reads it back to check; a mismatch puts the old settings back. Fine control adds finer steps and the robot's other values.")),
-    h("span", { class: "row gap", style: "align-items:center" },
+    h("p", { class: "label m-0" }, "Mow settings ", tip("Read from the robot just now, laid out as in the Yarbo app. Saving writes to the robot straight away (not to the draft) and reads it back to check; a mismatch puts the old settings back. Fine control adds finer steps and the robot's other values.")),
+    h("span", { class: "row gap items-center" },
       h("label", { class: "switch small", title: "Finer steps than the app, and the robot's values the app does not show" },
         h("input", { type: "checkbox", role: "switch", "aria-label": "Fine control", "data-key": "pw:advanced", checked: fine || null,
                      onchange: (e) => { studio.advanced = e.target.checked; savePref("advanced", studio.advanced); renderStudioPanel(); } }),
         h("span", { class: "track", "aria-hidden": "true" }), h("span", { class: "muted small" }, "Fine control")),
       btn("Reload", () => loadSettings(kind, row.id), "btn slim", { disabled: pw.loading || pw.saving || null, title: "Read the settings from the robot again" })));
-  if (pw.loading) return h("div", { class: "tidybox" }, head, h("p", { class: "muted small", style: "margin:0" }, "Reading the settings…"));
+  if (pw.loading) return h("div", { class: "tidybox" }, head, h("p", { class: "muted small m-0" }, "Reading the settings…"));
   if (pw.error) return h("div", { class: "tidybox" }, head, h("p", { class: "small", style: `margin:0;color:${AMBER}` }, `Could not read them: ${pw.error}`));
   const { settings: cur, blocked, locks = {} } = pw.data;
   const same = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-4 : a === b);
@@ -1588,7 +1588,7 @@ function mowSettings(row) {
   });
   const n = Object.keys(pw.edits).length, undo = studio.pwUndo[`${kind}:${row.id}`];
   return h("div", { class: "tidybox" }, head,
-    pw.data.defaults ? h("p", { class: "muted small", style: "margin:0" }, `On the robot's defaults: these were never set for this ${pw.kind === "deadends" ? "dead end" : "area"}.`) : null,
+    pw.data.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: these were never set for this ${pw.kind === "deadends" ? "dead end" : "area"}.`) : null,
     body,
     blocked ? h("p", { class: "small", style: `margin:0;color:${AMBER}` }, `Read-only now: ${blocked}.`) : null,
     h("div", { class: "row gap wrap" },
@@ -1607,10 +1607,10 @@ function tidySection(row) {
   const tools = TIDY_TOOLS.filter(([id]) => !LINE_KINDS.has(row.kind) || (id !== "round" && id !== "square"));
   const res = t && t.result, rule = BIAS_NOTE[row.kind];
   let body = null;
-  if (t && t.loading) body = h("p", { class: "muted small", style: "margin:0" }, "Working it out…");
+  if (t && t.loading) body = h("p", { class: "muted small m-0" }, "Working it out…");
   else if (res && res.ok) {
     body = h("div", { class: "tidyres row gap wrap" },
-      h("span", { class: "small", style: "flex:1", title: "The dashed blue outline on the map is the result" },
+      h("span", { class: "small grow", title: "The dashed blue outline on the map is the result" },
         `${TOOL_LABEL[t.tool]}: ${res.before} → ${res.after} pts · moves ≤ ${Math.round(res.max_move * 100)} cm`),
       btn("Apply", () => draftEdit({ op: "tidy", kind: row.kind, id: row.id, tool: t.tool, tol: t.tol }), "btn slim pri",
           { disabled: studio.busy || null, title: "Put the result in the draft" }),
@@ -1624,7 +1624,7 @@ function tidySection(row) {
   }
   return h("div", { class: "tidybox" },
     h("div", { class: "row gap wrap" },
-      h("span", { class: "label", style: "margin:0", title: rule }, "Tidy"),
+      h("span", { class: "label m-0", title: rule }, "Tidy"),
       tools.map(([id, label, title]) => h("button", { type: "button", class: `btn slim${t && t.tool === id ? " on" : ""}`,
         title: `${title}. ${rule}`, disabled: studio.busy || null, onclick: () => previewTidy(row, id) }, label)),
       tolChip("sel", () => (t ? previewTidy(row, t.tool) : renderStudioPanel()))),
@@ -1686,19 +1686,19 @@ function shapesCard() {
   };
 
   let reviewBar = null;
-  if (studio.review && studio.review.loading) reviewBar = h("p", { class: "muted small", style: "margin:0 0 6px" }, "Checking every shape…");
+  if (studio.review && studio.review.loading) reviewBar = h("p", { class: "muted small m-0 mb-6" }, "Checking every shape…");
   else if (rv) {
     const okRows = rv.rows.filter((x) => x.ok), picked = okRows.filter((x) => rv.picked.has(keyOf(x)));
     const more = rv.rows.length - okRows.length;
     reviewBar = h("div", { class: "reviewbar" },
-      h("span", { class: "small", style: "flex:1" }, rv.rows.length ? `${okRows.length} to tidy${more ? ` · ${more} need more tolerance` : ""}` : `Nothing to tidy at ${Math.round(rv.tol * 100)} cm`),
+      h("span", { class: "small grow" }, rv.rows.length ? `${okRows.length} to tidy${more ? ` · ${more} need more tolerance` : ""}` : `Nothing to tidy at ${Math.round(rv.tol * 100)} cm`),
       okRows.length ? btn(`Apply ${picked.length}`, () => draftEdit({ op: "tidy_many", tol: rv.tol, items: picked.map((x) => ({ kind: x.kind, id: x.id, tool: x.tool })) }),
         "btn slim pri", { disabled: locked || studio.busy || !picked.length || null, title: "Put the ticked cleanups in the draft as one edit (one Undo)" }) : null,
       ibtn("x", "Close the suggestions", () => { studio.review = null; clearTidy(); renderStudioPanel(); }));
   }
   return h("div", { class: "card" },
     h("div", { class: "cardhead" },
-      h("p", { class: "label", style: "margin:0" }, `Shapes · ${feats.length}`),
+      h("p", { class: "label m-0" }, `Shapes · ${feats.length}`),
       h("span", { class: "row gap" },
         tolChip("list", () => (rv ? findCleanups() : renderStudioPanel())),
         rv || (studio.review && studio.review.loading) ? null
@@ -1807,9 +1807,9 @@ function draftSection() {
   const fresh = d.issues.filter((i) => i.level === "error" || i.level === "warning"), existing = d.issues.filter((i) => i.level === "existing");
   const exp = (fmt) => h("a", { class: "btn slim", href: `/api/studio/export?ref=draft&fmt=${fmt}` }, fmt.toUpperCase());
   return [lastWriteCard(), h("div", { class: "card attention", id: "draftcard" },
-    h("div", { class: "cardhead" }, h("p", { class: "label", style: "margin:0" }, `Draft · ${n} change${n === 1 ? "" : "s"}`),
+    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, `Draft · ${n} change${n === 1 ? "" : "s"}`),
       h("span", { class: "row gap" }, btn("Undo", undoEdit, "btn slim", { disabled: !m.undo || null, title: "Undo the last edit (Ctrl+Z)" }), btn("Discard", discardDraft, "btn slim", { title: "Throw the draft away" }))),
-    h("p", { class: "muted tiny", style: "margin:0 0 6px" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
+    h("p", { class: "muted tiny m-0 mb-6" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
     m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
     changeList(d.diff, (r) => focusChange(r, d.overlay)),
     sendSection(d, fresh),
@@ -1817,7 +1817,7 @@ function draftSection() {
       h("div", { class: "linklist" }, existing.map(issueRow))) : null,
     h("details", null, h("summary", { class: "muted small" }, "Edit log and export"),
       h("ol", { class: "small log" }, m.log.map((l) => h("li", null, l))),
-      h("div", { class: "row gap wrap", style: "margin-top:6px" }, exp("geojson"), exp("kml"), exp("json"))))];
+      h("div", { class: "row gap wrap mt-6" }, exp("geojson"), exp("kml"), exp("json"))))];
 }
 
 function sendSection(d, fresh) {
@@ -1834,7 +1834,7 @@ function sendSection(d, fresh) {
     send.steps.length ? h("ol", { class: "small log", title: "Sent in this order" }, send.steps.map((st) => h("li", { title: st.cmd }, st.label))) : null,
     checkList(d.checks),
     fresh.length ? h("div", { class: "linklist" }, fresh.map(issueRow)) : null,
-    h("div", { class: "row gap wrap", style: "margin-top:8px" },
+    h("div", { class: "row gap wrap mt-8" },
       btn("Send to robot", sendDraft, "btn pri", { disabled: !ready || studio.busy || null, title: "Asks to confirm first; then reads the map back and undoes anything that does not match" }),
       send.enabled ? btn("Map writing off", () => setMapWriting(false), "btn slim", { title: "Stop the panel from changing the robot's map" })
                    : btn("Map writing on…", () => setMapWriting(true), "btn slim", { title: "Let the panel change the robot's map (asks you to type ENABLE)" })));
@@ -1893,12 +1893,12 @@ function compareCard() {
   if (!c) return null;
   const d = c.diff;
   return h("div", { class: "card attention" },
-    h("div", { class: "cardhead" }, h("p", { class: "label", style: "margin:0" }, "Comparing ", tip("Dashed red = before · orange = after · green = new")),
+    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Comparing ", tip("Dashed red = before · orange = after · green = new")),
       ibtn("x", "Stop comparing", () => { studio.compare = null; syncStudioMap(); selectFeature(studio.sel); })),
-    h("p", { class: "small", style: "margin:0 0 4px" }, `${c.a_label} → ${c.b_label}`),
-    h("p", { class: "muted tiny", style: "margin:0 0 6px" }, `${d.added.length} added · ${d.removed.length} removed · ${d.changed.length} changed · ${d.unchanged} unchanged`),
+    h("p", { class: "small m-0 mb-4" }, `${c.a_label} → ${c.b_label}`),
+    h("p", { class: "muted tiny m-0 mb-6" }, `${d.added.length} added · ${d.removed.length} removed · ${d.changed.length} changed · ${d.unchanged} unchanged`),
     changeList(d, (r) => { const f = (c.overlay.features || []).find((x) => x.properties.kind === r.kind && x.properties.id === r.id); if (f) studioFit(coordsOf(f)); }),
-    h("div", { class: "row gap", style: "margin-top:8px" }, btn("Restore as a draft", () => startDraft(c.a), "btn slim pri", { title: "Start a draft from this version" })));
+    h("div", { class: "row gap mt-8" }, btn("Restore as a draft", () => startDraft(c.a), "btn slim pri", { title: "Start a draft from this version" })));
 }
 
 /* ---------------------------------------------------- history and more */
@@ -1936,7 +1936,7 @@ function historyTab() {
       h("p", { class: "label" }, "This panel's versions ", tip("A new version is recorded each time the robot's map changes, and before every change the panel sends; there is no limit. Draft starts a draft from one: sending it puts those shapes back on the robot (areas in place, after asking).")),
       ours.length ? shortList("versions", ours) : h("p", { class: "muted small" }, "None yet.")),
     h("div", { class: "card" },
-      h("div", { class: "cardhead" }, h("p", { class: "label", style: "margin:0" }, "Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")),
+      h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")),
         h("span", { class: "row gap" }, btn("Save now", (e) => saveBackup(e.target), "btn slim", { title: "Make a backup of the robot's map as it is now (the app's Save Current Map)", disabled: manual >= slots || studio.busy || null }),
           btn("Refresh", (e) => refreshBackups(e.target), "btn slim", { title: "Ask the robot for its backup list" }),
           btn("Read map now", async (e) => { e.target.disabled = true; await draftAction("POST", "/api/studio/reload", undefined, "Map read from the robot."); await refreshStudio(); },
@@ -1955,12 +1955,12 @@ function toolsCard() {
   const file = h("input", { type: "file", accept: ".geojson,.json,.kml", hidden: true, onchange: (e) => e.target.files[0] && importOverlay(e.target.files[0]) });
   return card("Import and export",
     h("div", { class: "row gap wrap" }, h("span", { class: "muted small" }, "The robot's map:"), exp("geojson"), exp("kml"), exp("json")),
-    h("div", { class: "row gap wrap", style: "margin-top:8px" },
+    h("div", { class: "row gap wrap mt-8" },
       file, btn(hasOv ? "Replace reference" : "Import reference…", () => file.click(), "btn slim",
         { title: "Show a GeoJSON or KML file (a survey, an old export) under the map for tracing. Display only; it never reaches the robot." }),
       hasOv ? btn(studio.overlayOn ? "Hide" : "Show", () => { studio.overlayOn = !studio.overlayOn; setStudioLayers(true); renderStudioPanel(); }) : null,
       hasOv ? btn("Remove", async () => { await draftAction("DELETE", "/api/studio/overlay"); studio.overlay = EMPTY; syncStudioMap(); renderStudioPanel(); }) : null),
-    hasOv ? h("p", { class: "muted tiny", style: "margin:6px 0 0" }, `${ov.name || "imported"} · ${ov.features.length} shapes, white dotted`) : null);
+    hasOv ? h("p", { class: "muted tiny m-0 mt-6" }, `${ov.name || "imported"} · ${ov.features.length} shapes, white dotted`) : null);
 }
 
 /* Plans: make one or change its name, areas and sidewalks (save_plan, captured 2026-10-10; a sidewalk's id goes in
@@ -2206,9 +2206,9 @@ function appEditCard() {
     const changes = s && s.map_changes;
     return h("div", { class: "card" }, head,
       s ? h("div", { class: "small" },
-        h("p", { style: "margin:0 0 4px" }, `Last recording: ${Object.values(s.kept).reduce((a, b) => a + b, 0)} messages kept`),
-        Object.keys(s.kept).length ? h("p", { class: "muted tiny", style: "margin:0 0 4px" }, Object.entries(s.kept).map(([k, n]) => `${k} ×${n}`).join(" · ")) : null,
-        changes ? h("p", { style: "margin:0 0 6px" }, changes.length
+        h("p", { class: "m-0 mb-4" }, `Last recording: ${Object.values(s.kept).reduce((a, b) => a + b, 0)} messages kept`),
+        Object.keys(s.kept).length ? h("p", { class: "muted tiny m-0 mb-4" }, Object.entries(s.kept).map(([k, n]) => `${k} ×${n}`).join(" · ")) : null,
+        changes ? h("p", { class: "m-0 mb-6" }, changes.length
           ? ["Map changes: ", changes.map((c) => `${c.what} ${c.kind.replace(/s$/, "")} “${c.name || c.id}”${c.changes ? ` (${c.changes.join(", ")})` : ""}`).join("; ")]
           : "The map did not change.") : null,
         settingsSaves(s),
@@ -2218,10 +2218,10 @@ function appEditCard() {
   const left = Math.max(0, Math.round((s.until - Date.now() / 1000) / 60));
   const kept = Object.entries(s.kept);
   return h("div", { class: "card attention" }, head,
-    h("p", { class: "small", style: "margin:0 0 6px" }, h("b", null, "Recording"), ` · ${left} min left. Do the edit in the Yarbo app now, then stop.`),
+    h("p", { class: "small m-0 mb-6" }, h("b", null, "Recording"), ` · ${left} min left. Do the edit in the Yarbo app now, then stop.`),
     settingsSaves(s),
-    kept.length ? h("p", { class: "muted tiny", style: "margin:0 0 6px" }, kept.map(([k, n]) => `${k} ×${n}`).join(" · "))
-                : h("p", { class: "muted tiny", style: "margin:0 0 6px" }, "Nothing from the app yet."),
+    kept.length ? h("p", { class: "muted tiny m-0 mb-6" }, kept.map(([k, n]) => `${k} ×${n}`).join(" · "))
+                : h("p", { class: "muted tiny m-0 mb-6" }, "Nothing from the app yet."),
     btn("Stop and compare the map", () => appEdit("stop"), "btn slim pri", { "data-key": "appedit:stop" }));
 }
 
@@ -2230,7 +2230,7 @@ function appEditCard() {
 function settingsSaves(s) {
   const saves = (s && s.settings_changes) || [];
   if (!saves.length) return null;
-  return h("div", { class: "small", style: "margin:0 0 6px" }, h("b", null, "Settings saved in the app"),
+  return h("div", { class: "small m-0 mb-6" }, h("b", null, "Settings saved in the app"),
     h("ul", { class: "log" }, saves.map((c) => h("li", null,
       h("span", { class: "muted" }, `${clock(c.ts)} ${c.name || `area ${c.id}`}: `),
       !c.baseline ? "saved (no earlier copy to compare with)"

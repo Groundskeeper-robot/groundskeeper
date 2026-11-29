@@ -31,7 +31,7 @@ Each one is checked, in order:
    running, no firmware update in progress, the yard is clear on the cameras, the phone app is not driving it, the
    lawn is dry, and someone is home.
    A start part-way through the plan (**Start at** in the start confirmation) faces the same checks, plus one: the
-   start point is a whole number from 0 to 99, or the start is refused.
+   start point is a whole number from 0 to 99 (0 is the beginning), or the start is refused.
 5. For a start or a resume: no map, settings or Wi-Fi change is being written to the robot (a Wi-Fi join can take
    a minute). Pause, stop and return to dock never wait.
 
@@ -42,13 +42,14 @@ override it.
 With the snow blower attached the lawn is not checked at all, for anyone: the list shows **Lawn dry** as "not for
 the snow blower". That holds only while the robot has named the snow blower as its head within the last 2 minutes
 (see Guards during a run). Every other check applies to every head.
-**Plan is for the attached head** is hard. Each area carries labels in the Yarbo app saying which heads it is for;
-a plan whose areas are labelled, none of them for the head on the robot (a mow plan with the snow blower on), is
-refused, and so is any start while the head isn't known (none reported in the last 2 minutes) or while an area's
-labels can't be read (they are read from the robot's area records when the map leaves them out). Where the map itself
-can't say (a head with no label of its own such as the Lawn Mini, or no area of the plan labelled) the check is
-listed as not known and doesn't block. A sidewalk in a plan counts as the snow blower's (a Smart Cover patrol line as
-the Smart Cover's).
+**Plan is for the attached head** is hard. Each area carries labels saying which heads it is for, set in the Yarbo app
+or in [Map Studio](#help/studio); a plan whose areas are labelled, none of them for the head on the robot (a mow plan
+with the snow blower on), is refused, and so is any start while the head isn't known (none reported in the last 2
+minutes) or while an area's labels can't be read (they are read from the robot's area records when the map leaves them
+out). Where the map itself can't say (a head with no label of its own such as the Lawn Mini, or no area of the plan
+labelled) the check is listed as not known and doesn't block. A sidewalk in a plan counts as the snow blower's (a
+Smart Cover patrol line as the Smart Cover's, a path memory as the trimmer's), and a plan with sidewalks needs their
+head attached, whatever its areas are for.
 Every attempt, sent or refused, is in [Events](#events) with the checks it passed or failed.
 
 ## Guards during a run

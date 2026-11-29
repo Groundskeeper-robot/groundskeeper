@@ -25,7 +25,8 @@
 
 ## What wasn't verified
 
-<!-- e.g. "not tried on a real robot", "not looked at on a phone". Say it here rather than leave it for review. -->
+<!-- e.g. "not tried on a real robot", "not looked at on a phone", "tried with the mower head only". Say it here
+rather than leave it for review. -->
 
 ## AI assistance
 

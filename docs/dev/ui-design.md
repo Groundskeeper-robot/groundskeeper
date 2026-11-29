@@ -16,12 +16,14 @@ Six items: **Live · Runs · Map Studio · Schedule · Robot · Settings**.
   after something happened, usually from a link (an alert, a refused command, a run).
 - **Help** is not a nav item: a **?** beside every page title opens that page's help, and a Help link sits at the
   foot of the side nav (and in the phone menu's overflow).
-- Old addresses (`#health`, `#maintenance`) keep working.
+- Old addresses keep working: `#insights` opens Runs and `#data` Settings → Raw data (`MOVED` in `web/app.js`).
+  `#health`, `#maintenance` and `#events` are the Robot tabs' own addresses.
 - Fewer items matter most on a phone, where a long nav row scrolls sideways and hides its last items.
 
 ## Top bar
 
-- **Problems first**, tinted in their colour: a robot error, a guard, a run waiting for the user.
+- **Problems first**, tinted in their colour: a robot error, a charging problem, the robot not moving or waiting
+  for an RTK fix, no data, a guard, a run waiting for the user.
 - **Switches, not status chips:** Control (and Map writing while Map Studio is open) are buttons. Off → on asks the
   user to type ENABLE, the same confirmation as Settings → Safety; on → off is one click.
 - **Status chips are links** to where the user can act: Cloud and broker → Settings → Robot; battery and RTK →
@@ -97,7 +99,8 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 ## Components
 
 Build from these; a one-off button, card or dialog is a bug. Sizes are the CSS's; on a phone (≤ 700 px) every
-target is at least 32 px tall.
+target is at least 32 px tall. Type, spacing and radius come from the scale variables (`brand/GUIDELINES.md` →
+Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not `style:`.
 
 | Part | Class or helper | Use |
 |---|---|---|

@@ -10,7 +10,7 @@ It is open when you go to Settings and closes once you choose a section.
 | Section | What it holds |
 |---|---|
 | [Set up](#settings/setup) | The first-run guide: every step below in order, with what each is for ([more](#help/setup)) |
-| [Robot](#settings/robot) | The Yarbo cloud sign-in and the robot's serial; the Wi-Fi survey |
+| [Robot](#settings/robot) | The Yarbo cloud sign-in and the robot's serial; the Wi-Fi survey; robot video (the robot's cameras on Live) |
 | [Safety](#settings/safety) | The control and map writing switches ([more](#help/safety)) |
 | [Run rules](#settings/rules) | What must be true to start, and what each guard does during a run |
 | [Lawn conditions](#settings/lawn) | Weather from the Tempest and/or Home Assistant, soil moisture, units, the dry / damp / wet rules and the last 24 h |
@@ -19,7 +19,7 @@ It is open when you go to Settings and closes once you choose a section.
 | [Home Assistant](#settings/ha) | Address and token, presence, the entities the panel publishes |
 | [Notifications](#settings/alerts) | The HA notify service and/or a webhook |
 | [AI assistant](#settings/assistant) | Optional: a token and connect snippets so an assistant can read the panel and help by conversation ([more](#help/mcp)) |
-| [Access](#settings/access) | The admin password, signing out, and API tokens for programs such as Home Assistant |
+| [Access](#settings/access) | The admin password, signing out, who is signed in (and ending one person's sessions), and API tokens for programs such as Home Assistant |
 | [This panel](#settings/panel) | Polling, retention, version, data directory, API, theme |
 | [Raw data](#settings/data) | Every field the robot and the panel report |
 
