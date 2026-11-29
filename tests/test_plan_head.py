@@ -14,8 +14,9 @@ PLANS = [{"id": 1, "name": "Mow All", "areaIds": [11, 34]}, {"id": 2, "name": "D
          {"id": 7, "name": "No-head walk", "areaIds": [9]}, {"id": 8, "name": "Ambiguous", "areaIds": [11]}]
 
 
-def ctx(head, age=5.0, labels=LABELS):
-    return good_ctx(plans=PLANS, head_type=head, head_age_s=age, area_labels=labels, conditions="Dry")
+def ctx(head, age=5.0, labels=LABELS, walks=(3, 5, 7, 9)):
+    return good_ctx(plans=PLANS, head_type=head, head_age_s=age, area_labels=labels, conditions="Dry",
+                    sidewalk_ids=walks)
 
 
 def head_check(head, plan_id, **kw):
@@ -142,7 +143,7 @@ WALK_MAP = {"areas": [{"id": 1, "labels": [SNOW]}, {"id": 11, "labels": [MOW]}],
 
 def test_a_sidewalk_counts_as_the_head_it_is_for():
     labels = control.area_labels(WALK_MAP)
-    assert labels[3] == [SNOW] and labels[5] == [4] and labels[7] == []
+    assert labels[3] == [SNOW] and labels[5] == [4] and labels[7] == [99]
     assert labels[9] is None                                     # no head_type: not known
     assert labels[11] is None                                    # an id both an area and a sidewalk: can't tell
 
@@ -176,3 +177,25 @@ def test_the_plan_lists_name_a_sidewalks_head():
     from app import main
     got = main._with_heads([{"id": 5, "name": "Driveway and walk", "areaIds": [1, 3]}], WALK_MAP)
     assert got[0]["heads"] == ["snow blower"]
+
+
+def test_a_path_memory_plan_is_the_trimmers_and_refused_with_another_head():
+    """Review on #257: a path memory (head_type 99) counted as no head and let any head start it."""
+    plans = PLANS + [{"id": 9, "name": "Trim", "areaIds": [7]}]
+    labels = control.area_labels(WALK_MAP)
+    checks = control.check("start_plan", {"plan_id": 9}, {**ctx(SNOW, labels=labels), "plans": plans},
+                           dict(control.GATE_DEFAULTS), "user")
+    c = next(c for c in checks if c["name"] == "Plan is for the attached head")
+    assert c["ok"] is False and c["hard"] is True and "trimmer" in c["detail"]
+
+
+def test_a_plan_with_a_sidewalk_needs_the_sidewalks_head_whatever_its_areas_say():
+    """Review on #257: a mower area plus a snow sidewalk (made in the app) passed with the mower on."""
+    plans = PLANS + [{"id": 10, "name": "Mixed", "areaIds": [20, 3]}]
+    labels = {**control.area_labels(WALK_MAP), 20: [MOW]}        # (11 is the ambiguous id in WALK_MAP)
+    def check(head):
+        out = control.check("start_plan", {"plan_id": 10}, {**ctx(head, labels=labels), "plans": plans},
+                            dict(control.GATE_DEFAULTS), "user")
+        return next(c for c in out if c["name"] == "Plan is for the attached head")
+    assert check(MOW)["ok"] is False and "sidewalks are for snow blower" in check(MOW)["detail"]
+    assert check(SNOW)["ok"] is True

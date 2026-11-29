@@ -325,6 +325,7 @@ class Ops:
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
             "head_type": r.head_type,
             "area_labels": area_labels,         # which heads each area is for (the plan's head check)
+            "sidewalk_ids": control.sidewalk_ids(r.map_raw),   # which of them are sidewalks (their head is the plan's)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
         }
 
