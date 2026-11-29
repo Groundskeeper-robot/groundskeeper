@@ -87,6 +87,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A scheduled no-charging period shows on Live while the robot is docked** (#248). The status card left it out at
+  rest, though Health and these docs said it was there; the card now stays for anything charging has to say.
 - **Events recorded in the same instant show in the order they happened.** The Events list sorted by time
   alone, so two events with the same timestamp could swap places.
 - **Robot codes read as the official Yarbo app names them** (from a read of app 3.19.10's code; nothing new is sent
