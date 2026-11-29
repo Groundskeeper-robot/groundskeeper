@@ -160,8 +160,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
-- **The schedule's time zone.** Window times are in the panel's time zone (`TZ`, UTC if unset). The Schedule page
-  and the Helm chart now say so, with `--set env.TZ=...` for a chart install.
+- **The schedule's time zone.** Window times are in the panel's time zone: `TZ`, or the machine's local time (UTC in
+  the Docker image). The Schedule page and the Helm chart now say so, with `--set env.TZ=...` for a chart install.
 - **Developer docs: static-read leads for #131 and #51 (app 3.19.7).** `docs/dev/map-writes.md` now lists what the
   snow blower area settings page sends in `save_area_params` (fields, ranges, units, the missing
   `rotate_push_pod_place`) and where the app sets the dead-reckoning limits, with `save_low_cfd_config`. It warns that

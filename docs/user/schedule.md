@@ -7,7 +7,8 @@ makes them; when the robot has one, this page shows it under **On the robot itse
 in the app to let the panel decide.
 
 - A **window** is days, a start and end time, a plan, and a head (mower, snow, or any). Times are in the panel's
-  time zone (`TZ`; UTC if it isn't set).
+  time zone: `TZ` if it is set, otherwise the local time of the machine or container that runs the panel (UTC in
+  the Docker image).
 - Inside a window the checks run every minute. When they all pass the panel raises **one** confirmation (valid
   30 minutes) and notifies you with a link and a camera snapshot. Confirm or dismiss on Live or here.
 - **Auto-start** skips your confirmation but not the checks.
