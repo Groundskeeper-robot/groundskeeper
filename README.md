@@ -163,8 +163,8 @@ set those to your own user if you want to edit `./data` by hand. It runs on amd6
 Pi 4 or 5.
 
 **As a Python package.** `pyproject.toml` lets another Python tool depend on Groundskeeper (`pip install .` or
-`uv sync` in a checkout). An installed copy is the library only: the panel's `catalog/`, `web/` and `docs/` folders
-are not in it, so running the panel needs a checkout or the image. `app.codec` and `app.cloud` are not a stable API
+`uv sync` in a checkout). An installed copy carries the panel's `catalog/`, `web/` and Help pages too, under
+`app/_data/` (`PANEL_DATA_ROOT` can point at another copy). `app.codec` and `app.cloud` are not a stable API
 and can change in any release, patch releases included, so pin the version you depend on.
 
 **On Unraid,** use the Docker template: copy [`deploy/unraid/groundskeeper.xml`](deploy/unraid/groundskeeper.xml) to
