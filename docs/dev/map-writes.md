@@ -246,6 +246,18 @@ the auger. Releasing Deflector Angle does the same with `chute_streeing_engine_c
 spelling), which moves the deflector. These are motor commands like `cmd_roller`; the panel must not send them. The
 settings themselves are only the `save_area_params` record.
 
+**The reads, as the panel uses them** **[static read]** (Yarbo app 3.19.10, the command table): the same record is read
+for a snow blower area with `read_area_params {id}`, for a pathway with `read_pathway_params {id}` and for a sidewalk
+(and the Smart Cover's patrol line) with `read_sidewalk_params {id}`; each waits 15 s for its `data_feedback`. The
+plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Studio's Snow tab
+(`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
+labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. No answer
+has been captured yet, so the panel takes `data` as a dict or JSON text, accepts the id asked for or 0 (the defaults,
+as the mow settings answer), refuses any other id or a `state` other than 0, and shows a missing key as "—". The
+Auger speed mode is named only when every body's table that applies puts the stored value within 50 of the same mode
+(the second pass has one table); the deflector's degrees are the app's 71 − value, shown as approximate since the
+body is not known; the auger height is the table above, interpolated between 0, 10, 60 and 64.
+
 Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
 what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces
 (next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs

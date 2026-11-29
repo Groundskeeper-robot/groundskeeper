@@ -215,6 +215,7 @@ class Recorder:
         self._deadend_timeouts: list[float] = []      # reads of dead-end settings that timed out (a late answer may come)
         self._area_lock = asyncio.Lock()
         self._preview_lock = asyncio.Lock()
+        self._snow_lock = asyncio.Lock()
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
 
@@ -500,6 +501,14 @@ class Recorder:
         (the settings editor and a backup restore both make them)."""
         async with self._area_lock:
             return await self.request("read_mower_area_params", timeout=10, payload={"id": int(aid)})
+
+    async def request_snow_params(self, cmd: str, fid: int) -> dict:
+        """The raw reply to one of the snow blower's settings reads (app.snowsettings.READS), which the app waits 15 s
+        for. Serialised: replies are matched by topic only, so the caller checks the id the answer carries."""
+        if cmd not in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
+            raise ValueError(f"not a snow settings read: {cmd}")
+        async with self._snow_lock:
+            return await self.request(cmd, timeout=15, payload={"id": int(fid)})
 
     async def preview_area_path(self, payload: dict) -> dict | None:
         """The robot's planned route for an area outline with that area's saved mow settings: {path: [{x, y, phi}],

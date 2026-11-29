@@ -20,7 +20,7 @@ def r() -> dict:
 
 
 def test_one_head_has_no_tabs_and_shows_only_its_settings(r):
-    assert r["snow"] == {"tabs": [], "open": "headnote-1"}          # a snow blower area: no mow settings
+    assert r["snow"] == {"tabs": [], "open": "snow"}                # a snow blower area: its snow settings, no mow ones
     assert r["mower"] == {"tabs": [], "open": "mow"}
     assert r["cover"] == {"tabs": [], "open": "headnote-4"}
 
@@ -32,10 +32,30 @@ def test_no_labels_or_labels_not_read_keep_the_mow_settings(r):
 
 def test_an_area_for_several_heads_has_a_tab_each_and_opens_the_attached_ones(r):
     assert r["mowAndBlow"] == {"tabs": ["Mow", "Blow"], "open": "mow"}      # snow attached, not one of them: first
-    assert r["allThree"] == {"tabs": ["Mow", "Blow", "Snow"], "open": "headnote-1"}
+    assert r["allThree"] == {"tabs": ["Mow", "Blow", "Snow"], "open": "snow"}
 
 
 def test_a_pathway_has_every_tab_and_a_picked_one_stays(r):
-    assert r["pathway"] == {"tabs": ["Mow", "Blow", "Snow"], "open": "headnote-1"}
+    assert r["pathway"] == {"tabs": ["Mow", "Blow", "Snow"], "open": "snow"}
     assert r["pathwayAfterMow"] == "mow"
     assert r["pathwayMowerPro"] == "mow"                             # Mower Pro is a lawn mower
+
+
+def test_a_snow_blower_sidewalk_shows_the_snow_settings_and_a_patrol_line_none(r):
+    assert r["walk"] == {"tabs": [], "open": "snow"}
+    assert r["patrol"] is None
+
+
+def test_the_tabs_are_a_tablist_with_one_tab_in_the_tab_order(r):
+    # Mow, Blow, Snow with the snow blower attached: Snow is open, the only tab reached with Tab, and no toggle state
+    assert r["tabAttrs"] == [["false", "-1", None], ["false", "-1", None], ["true", "0", None]]
+    assert r["panel"] == "headtab-1"
+
+
+def test_arrow_keys_move_between_the_tabs_and_open_the_one_moved_to(r):
+    assert r["right"] == {"focused": '[data-key="headtab-3"]', "prevented": True}     # from the last: round to Mow
+    assert r["afterRight"] == "mow"
+    assert r["wrapRight"] == '[data-key="headtab-2"]' and r["afterWrap"] == "headnote-2"
+    assert r["left"] == '[data-key="headtab-3"]'
+    assert r["end"] == '[data-key="headtab-1"]'
+    assert r["other"] == {"focused": None, "prevented": False}                        # other keys are left alone

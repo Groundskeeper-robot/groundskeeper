@@ -217,6 +217,8 @@ def summary(raw: dict, gps_ref, cfd: dict | None = None) -> list[dict]:
                "length_m": round(path_length(pts, closed), 1), "enable": f.get("enable")}
         if kind in LINES:
             row["start_id"], row["end_id"] = f.get("start_id"), f.get("end_id")
+        if kind == "sidewalks":
+            row["head_type"] = f.get("head_type")        # 1 the snow blower's; 4 a patrol line, 99 path memory
         if kind == "novisionzones":
             level = f.get("by_pass_level")
             row["bypass"] = next((name for v, name in NOVIS_BYPASS_OPTIONS if v == level), None) or \

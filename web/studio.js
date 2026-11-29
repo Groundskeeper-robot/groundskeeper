@@ -73,6 +73,7 @@ const studio = {
   advanced: loadPref("advanced", false, (v) => typeof v === "boolean"),   // mow settings: Fine control (finer steps, every value)
   appAdvOpen: loadPref("appAdvOpen", true, (v) => typeof v === "boolean"), // the app's "Advanced settings" section unfolded
   headTab: null,     // the settings tab picked (a head label: 3 mow, 2 blow, 1 snow, 4 Smart Cover); null follows the head
+  snow: null,        // { kind, id, loading, data, error }: the selected feature's snow settings (read only)
   route: null,       // { id, source, route, points, length_m, total_time_s } of a route preview on the map
   routeBusy: false,
   pts: new Set(),    // corners of the selected shape picked for nudging (indexes into edit.coords)
@@ -1249,7 +1250,7 @@ function selectedCard() {
     canEdit && row.points > max ? h("div", { class: "mt-8" },
       btn(`Simplify to ${max} points`, () => draftEdit({ op: "simplify", kind: row.kind, id: row.id, target: max }), "btn slim pri")) : null,
     row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small m-0 mt-8" }, "Reshaping and renaming are sent in place ",
-      tip("The area keeps its id, so plans, pathway links and its mow settings stay attached. The map and area records are kept here first (History), without using the robot's backup slots; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
+      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), without using the robot's backup slots; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
     row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small m-0 mt-8" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
@@ -1261,7 +1262,7 @@ function selectedCard() {
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("more"); } }, "Record an app edit")) : null,
     canEdit ? tidySection(row) : null,
     row.kind === "deadends" && onRobot(row.kind, row.id) ? mowSettings(row) : null,
-    (row.kind === "areas" || row.kind === "pathways") && onRobot(row.kind, row.id) ? headSettings(row) : null,
+    ["areas", "pathways", "sidewalks"].includes(row.kind) && onRobot(row.kind, row.id) ? headSettings(row) : null,
     studio.compare ? h("p", { class: "muted tiny m-0 mt-8" }, "Stop comparing to edit.") : null);
 }
 
@@ -1365,8 +1366,8 @@ function planRouteLine(pl, p) {
   const r = pl.route && pl.route.id === p.id ? pl.route : null;
   if (!r) return null;
   return h("p", { class: "small m-0 mt-4" },
-    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km of mowing `,
-    tip("The robot's route for each area in the plan's order, with each area's saved mow settings. Driving between the areas is not included."),
+    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km to cover `,
+    tip("The robot's route for each area in the plan's order, with each area's saved settings. Driving between the areas is not included."),
     h("span", { class: "muted tiny block" },
       r.areas.map((a) => `${a.name}: ${a.total_time_s ? dur(a.total_time_s) : "?"}`).join(" → "), " · sky blue is the start, amber the end"),
     btn("Hide", hideRoute, "btn slim", { class: "mt-4" }));
@@ -1513,34 +1514,51 @@ function areaHeads(row, canEdit) {
 // Settings per head: the robot keeps each head's settings in a record of its own, so a feature shows a tab for each
 // head it can be used with, Mow / Blow / Snow (one head: no tab bar). An area's heads are its labels; lawn mower (3),
 // no labels, or labels the map leaves out (the server then reads the area's record and keeps it read-only for another
-// head's area) is the mow settings editor. A pathway can be used with any of them. The open tab follows the head on
-// the robot when it is one of them. Only the mow settings are read by the panel yet; the others say so.
+// head's area) is the mow settings editor. A pathway can be used with any of them; a sidewalk of head type 1 is the snow
+// blower's. The open tab follows the head on the robot when it is one of them. The mow settings are edited here, the
+// snow blower's are shown read-only (snowSettings), the others say they are set in the app.
 const HEAD_TABS = {
   3: ["Mow", null],
   2: ["Blow", "Set in the Yarbo app: the panel doesn't read the blower's settings yet."],
-  1: ["Snow", "Set in the Yarbo app for now. The panel shows them once its snow reads are checked on the robot."],
+  1: ["Snow", null],
   4: ["Smart Cover", "Set in the Yarbo app: the panel doesn't read the Smart Cover's settings yet."],
 };
 const TAB_ORDER = [3, 2, 1, 4];
 const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };     // HeadMsg.head_type → the area label it is for
 function featureHeads(row) {
   if (row.kind === "pathways") return [3, 2, 1];
+  if (row.kind === "sidewalks") return row.head_type === 1 ? [1] : [];
   const labels = Array.isArray(row.labels) ? row.labels.filter((x) => HEAD_TABS[x]) : null;
   return labels && labels.length ? TAB_ORDER.filter((x) => labels.includes(x)) : [3];
 }
+// The tabs are a tablist: one tab in the Tab order (the open one), Left/Right (and Home/End) move between them and open
+// the one moved to, as docs/dev/ui-design.md → Accessibility asks.
+function headTabKey(e, heads, picked) {
+  const i = heads.indexOf(picked), last = heads.length - 1;
+  const next = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  const tab = e.currentTarget.querySelector && e.currentTarget.querySelector(`[data-key="headtab-${heads[next]}"]`);
+  if (tab) tab.focus();                       // focused first, so the redraw hands focus back to the tab it opened
+  studio.headTab = heads[next];
+  renderStudioPanel();
+}
 function headSettings(row) {
   const heads = featureHeads(row);
+  if (!heads.length) return null;
   const attached = ATTACHED_LABEL[(((typeof state !== "undefined" && state.status) || {}).robot || {}).head_type];
   const picked = heads.includes(studio.headTab) ? studio.headTab : heads.includes(attached) ? attached : heads[0];
-  const body = picked === 3 ? mowSettings(row)
+  const body = picked === 3 ? mowSettings(row) : picked === 1 ? snowSettings(row)
     : h("div", { class: "tidybox", "data-key": `headnote-${picked}` },
         h("p", { class: "label m-0" }, `${HEAD_TABS[picked][0]} settings`),
         h("p", { class: "muted small m-0" }, HEAD_TABS[picked][1]));
   if (heads.length === 1) return body;
-  return [h("div", { class: "row gap headtabs m-0 mt-8", role: "tablist" },
-    heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`,
-      "aria-selected": String(id === picked), "aria-pressed": String(id === picked), "data-key": `headtab-${id}`,
-      onclick: () => { studio.headTab = id; renderStudioPanel(); } }, HEAD_TABS[id][0]))), body];
+  return [h("div", { class: "row gap headtabs m-0 mt-8", role: "tablist", "aria-label": "Settings for each head",
+                     onkeydown: (e) => headTabKey(e, heads, picked) },
+    heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`, id: `headtab-${id}`,
+      "aria-selected": String(id === picked), "aria-controls": "headpanel", tabindex: id === picked ? "0" : "-1",
+      "data-key": `headtab-${id}`, onclick: () => { studio.headTab = id; renderStudioPanel(); } }, HEAD_TABS[id][0]))),
+    h("div", { role: "tabpanel", id: "headpanel", "aria-labelledby": `headtab-${picked}` }, body)];
 }
 
 function mowSettings(row) {
@@ -1599,6 +1617,62 @@ function mowSettings(row) {
       undo && !n ? btn("Undo last save", () => saveSettings(kind, row.id, undo, "Undone"), "btn slim",
                        { disabled: ctx.locked || null, title: "Put back the values from before your last save", "data-key": "pw:undo" }) : null),
     kind === "areas" ? routeSection(row, n > 0) : null);
+}
+
+/* Snow settings: a snow blower area's, pathway's or sidewalk's (read_area_params / read_pathway_params /
+   read_sidewalk_params, from a static read of the app: docs/dev/map-writes.md). Read only; they are changed in the app.
+   The server gives each row its section, the app's label and the value as shown (the stored number first); Fine control
+   adds the robot's other values. */
+function loadSnow(kind, id) {
+  const sn = { kind, id, loading: true, data: null, error: null };
+  studio.snow = sn;
+  sendJSON("GET", `/api/snow-settings/${kind}/${id}`)
+    .then((d) => { sn.data = d; }, (e) => { sn.error = (e && e.message) || "no answer"; })
+    .finally(() => { sn.loading = false; if (studio.snow === sn) renderStudioPanel(); });
+  return sn;
+}
+const SNOW_NOUN = { areas: "area", pathways: "pathway", sidewalks: "sidewalk" };
+function snowSettings(row) {
+  const kind = row.kind, fine = studio.advanced;
+  const mine = studio.snow && studio.snow.id === row.id && studio.snow.kind === kind;
+  const sn = mine ? studio.snow : loadSnow(kind, row.id);
+  const again = (label) => btn(label, () => { loadSnow(kind, row.id); renderStudioPanel(); }, "btn slim",
+    { disabled: sn.loading || null, "data-key": `snow:${label === "Refresh" ? "refresh" : "retry"}`,
+      title: "Read the settings from the robot again" });
+  const fineSwitch = h("label", { class: "switch small", title: "Show the robot's values the app does not show" },
+    h("input", { type: "checkbox", role: "switch", "aria-label": "Fine control", "data-key": "snow:advanced",
+                 checked: fine || null,
+                 onchange: (e) => {
+                   studio.advanced = e.target.checked;
+                   savePref("advanced", studio.advanced);
+                   renderStudioPanel();
+                 } }),
+    h("span", { class: "track", "aria-hidden": "true" }), h("span", { class: "muted small" }, "Fine control"));
+  const head = h("div", { class: "row gap between items-center" },
+    h("p", { class: "label m-0" }, "Snow settings ",
+      tip("Read from the robot and laid out as in the Yarbo app, where they are changed. Each value is the number the "
+          + "robot stores, with the app's name for it where the panel can tell.")),
+    sn.error ? null : h("span", { class: "row gap items-center" }, fineSwitch, again("Refresh")));
+  const box = (...kids) => h("div", { class: "tidybox", "data-key": "snow" }, head, ...kids);
+  if (sn.loading) return box(h("p", { class: "muted small m-0" }, "Loading…"));
+  if (sn.error) {
+    const why = String(sn.error).replace(/\.$/, "");
+    return box(h("p", { class: "small snowbad" }, `Could not load the snow settings: ${why}.`),
+               h("div", { class: "row gap" }, again("Try again")));
+  }
+  const fields = (sn.data.fields || []).filter((f) => fine || f.section !== "Not in the app");
+  const sections = [];
+  for (const f of fields) {
+    const last = sections[sections.length - 1];
+    if (!last || last.name !== f.section) sections.push({ name: f.section, rows: [] });
+    sections[sections.length - 1].rows.push(h("div", { class: "pwrow ro", title: f.help },
+      h("span", { class: "small" }, f.label),
+      h("span", { class: /^[\d−-]/.test(f.shown || "") ? "muted small mono" : "muted small" }, f.shown ?? "—")));
+  }
+  return box(
+    sn.data.defaults ? h("p", { class: "muted small m-0" },
+      `On the robot's defaults: these were never set for this ${SNOW_NOUN[kind]}.`) : null,
+    sections.map((sec) => [h("p", { class: "muted tiny pwgroup" }, sec.name), sec.rows]));
 }
 
 function tidySection(row) {
@@ -2165,7 +2239,7 @@ function plansTab() {
         planRouteLine(pl, p)),
       h("span", { class: "row gap" },
         btn(pl.routeBusy === p.id ? "Planning…" : "Preview", () => previewPlan(p), "btn slim",
-            { disabled: pl.routeBusy != null || null, title: "Ask the robot to plan this plan's mowing route and show it on the map (about 10 s per area). It only computes; nothing moves." }),
+            { disabled: pl.routeBusy != null || null, title: "Ask the robot to plan this plan's route and show it on the map (about 10 s per area). It only computes; nothing moves." }),
         btn("Edit", () => editPlan(p), "btn slim", { disabled: pl.saving || null }))))
       : h("p", { class: "muted small" }, "No plans on the robot yet. New plan makes one."),
     h("div", { class: "row gap wrap planbtns" },

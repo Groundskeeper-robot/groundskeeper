@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
+from . import snowsettings
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
@@ -1167,6 +1168,36 @@ async def deadend_settings(request: Request, did: int):
     return {"id": did, "name": d.get("name") or "", "settings": settings, "fields": mapwrite.DEADEND_FIELDS, "locks": {},
             "defaults": settings.get("id") == 0,
             "blocked": _pathway_write_block(request) or (f"the robot's settings lack {', '.join(missing)}" if missing else None)}
+
+
+@app.get("/api/snow-settings/{kind}/{fid}")
+async def snow_settings(request: Request, kind: str, fid: int):
+    """A snow blower area's, pathway's or sidewalk's settings as the robot has them, read only (app.snowsettings).
+    Only for a feature the snow blower is used on: an area labelled for it, a sidewalk of head type 1, any pathway."""
+    if kind not in snowsettings.READS:
+        raise HTTPException(404, "snow settings are read for areas, pathways and sidewalks")
+    r = rec(request)
+    f = next((x for x in (r.map_raw or {}).get(kind) or [] if x.get("id") == fid), None)
+    if f is None:
+        raise HTTPException(404, f"no such {snowsettings.NOUN[kind]} on the robot")
+    if kind == "areas":
+        labels, err = await _area_labels(r, f)
+        if err:
+            raise HTTPException(503, err)
+        if not (isinstance(labels, list) and 1 in labels):
+            raise HTTPException(400, "this area is not for the snow blower (its heads are set in the app)")
+    if kind == "sidewalks" and f.get("head_type") != 1:
+        what = {4: "a patrol line", 99: "a path memory"}.get(f.get("head_type"), "not marked for the snow blower")
+        raise HTTPException(400, f"only a snow blower sidewalk has snow settings; this one is {what}")
+    try:
+        reply = await r.request_snow_params(snowsettings.READS[kind], fid)
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    try:
+        record = snowsettings.record_of(reply, fid)
+    except snowsettings.SnowReadError as exc:
+        raise HTTPException(503, str(exc))
+    return snowsettings.view(kind, fid, f.get("name") or "", record)
 
 
 @app.put("/api/deadends/{did}/settings")
