@@ -44,6 +44,12 @@ planning code with the same number (the app has none for −14), −24 low batte
 −101 linear actuator reset fault, −102 as for planning; with a dialog: −9 stuck at the docking station, −41 track
 slippage, −44 out of boundary, −48 vehicle on the recharge pathway.
 
+**`plan_msg`** is the robot's status text, not the plan's name: empty while a plan runs normally, `Goal canceled `
+after a stop, a route error's advice to the user (for example `Please make sure the map is drawn according to the
+guide. ` with −12), `NO_THROW_ZONE …` with the snow blower on. It outlives the state it came with: a −12's advice
+stayed for days until the robot restarted. The plan's name comes from `read_all_plan`, matched on
+`get_plan_feedback`'s `planId`.
+
 **`planning_paused`:** 0 none, 1 manual, 2 low-battery recharge, 3 power restart, 4 emergency stop, 5 bumper,
 6 stuck, 7 fault, 9 rain.
 

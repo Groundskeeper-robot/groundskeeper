@@ -461,7 +461,7 @@ class DemoRobot:
                          "on_going_recharging": recharging if not working or mode in (RETURN, DOCKING) else 0,
                          "planning_paused": 0, "car_controller": working, "error_code": 0, "stuck": 0,
                          "obstacle": 0, "pedestrian": 0, "schedule_id": -1,
-                         "plan_msg": self.plan["name"] if working and self.plan else ""},
+                         "plan_msg": ""},              # status text, not the plan's name (robot-states.md)
             "WheelSpeedMSG": {"left": round(speed + (0.02 * r.random() if speed else 0), 3),
                               "right": round(speed + (0.02 * r.random() if speed else 0), 3),
                               "dist_left": round(self.odo, 2), "dist_right": round(self.odo + 0.7, 2)},
