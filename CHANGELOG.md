@@ -186,7 +186,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   go, and that no specific run is cited in the repo. The developer and user docs list every start check (Route, No
   write in progress, Plan is for the attached head, No firmware update in progress).
 - **Two decisions recorded.** ADR 0015 records the head check shipped in #249 and #257 (a plan must be for the
-  attached head; the robot's map labels decide; unknown fails closed). ADR 0016 proposes the snow blower's start
+  attached head; the robot's map labels decide; an unknown head or unreadable labels refuse the start, while an
+  unlabelled plan or a head with no label of its own passes as not known). ADR 0016 proposes the snow blower's start
   rules (#126, #154, #156): only a fresh measured snow depth may start the robot by itself, and no condition loosens a
   check.
 - **The schedule's time zone.** Window times are in the panel's time zone: `TZ`, or the machine's local time (UTC in
