@@ -99,7 +99,7 @@ function switchChip(key, label, on, what) {
   return h("button", { type: "button", class: `chip switchchip${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
                        title: on ? `${label} is on: click to switch it off` : `Switch ${label.toLowerCase()} on…`,
     onclick: async () => {
-      if (!on && prompt(`Type ENABLE to ${what}.`) !== "ENABLE") return;
+      if (!on && !(await askEnable(label.toLowerCase(), what))) return;
       try { await putJSON(`/api/settings/${key}`, !on); toast(`${label} ${on ? "off" : "on"}.`); }
       catch (e) { toast(e.message); return; }
       try { state.status = await getJSON("/api/status"); renderChips(state.status); } catch { /* the stream catches up */ }
@@ -874,7 +874,10 @@ async function renderSchedule() {
       h("div", { class: "row gap" },
         h("button", { type: "button", class: "btn slim", onclick: () => { ops.editing = { ...w }; renderSchedule(); } }, "Edit"),
         h("button", { type: "button", class: "btn slim", onclick: () => save(d.windows.map((x) => (x.id === w.id ? { ...x, enabled: !x.enabled } : x))) }, w.enabled ? "Disable" : "Enable"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { if (confirm(`Delete this window?`)) save(d.windows.filter((x) => x.id !== w.id)); } }, "Delete")));
+        h("button", { type: "button", class: "btn slim", onclick: async () => {
+          if (await confirmDialog({ title: "Delete this window?", action: "Delete", danger: true }))
+            save(d.windows.filter((x) => x.id !== w.id));
+        } }, "Delete")));
   });
   fill(panel,
     h("div", { class: "healthbar" },
@@ -968,7 +971,10 @@ async function renderMaintenance() {
           onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
       h("div", { class: "row gap" },
         h("button", { type: "button", class: "btn slim", onclick: async () => { await postJSON(`/api/maintenance/${it.id}/done`, {}); toast(`${it.name}: marked done.`); renderMaintenance(); } }, "Mark done"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { if (confirm(`Remove “${it.name}”?`)) saveItems(raw.filter((x) => x.id !== it.id)); } }, "Remove"))))),
+        h("button", { type: "button", class: "btn slim", onclick: async () => {
+          if (await confirmDialog({ title: `Remove “${it.name}”?`, action: "Remove", danger: true }))
+            saveItems(raw.filter((x) => x.id !== it.id));
+        } }, "Remove"))))),
     h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "Add an item"),
       h("div", { class: "formgrid" },
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Name"), h("input", { class: "field", id: "mnew" })),

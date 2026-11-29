@@ -959,23 +959,71 @@ function toast(text) {
   toast.t = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
-/** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm(): a title, one
- *  sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true for the
- *  action, false for Cancel, Esc or a click outside. The page behind is inert while it is open and no key reaches it
- *  (the page's own shortcuts check `confirmDialog.open` too); focus starts on Cancel, so a stray Enter never
+/* A bigger modal (imagery's sample, catalog and export dialogs): the page behind is inert, Escape or a click outside
+   closes it, and focus goes back to what opened it (or to `fallback` when that is gone). Returns close(). A question
+   is confirmDialog, below. */
+function openDialog(box, labelId, { fallback = null } = {}) {
+  const opener = document.activeElement;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+    if (!$(".imgdialog")) $(".shell")?.removeAttribute("inert");
+    const back = opener && opener.isConnected ? opener : fallback && $(fallback);
+    if (back && back.focus) back.focus();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) close(); } });
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", labelId);
+  overlay.append(box);
+  $(".shell")?.setAttribute("inert", "");
+  document.body.append(overlay);
+  document.addEventListener("keydown", onKey);
+  return close;
+}
+
+/** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm() and prompt(): a
+ *  title, one sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true
+ *  for the action, false for Cancel, Esc or a click outside. The page behind is inert while it is open and no key
+ *  reaches it (the page's own shortcuts check `confirmDialog.open` too); focus starts on Cancel, so a stray Enter never
  *  confirms. On close focus goes back to the control that opened it, or, when that is gone or switched off, to the
  *  control with its data-key, else to `returnTo` (an element or a selector), never to the page itself. One at a
- *  time: opening another answers the first with false. */
-function confirmDialog({ title, text, action, danger = false, returnTo = null }) {
+ *  time: opening another answers the first with false.
+ *  Options: `items`, a list under the sentence (what a send or a restore will do); `word`, a word to type before the
+ *  action works (ENABLE: askEnable below), a wrong one says so and keeps the dialog open; `input: { label, value }`, a
+ *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits. */
+function confirmDialog({ title, text = null, action, danger = false, returnTo = null, items = null, word = null,
+                         input = null }) {
   confirmDialog.open?.(false);
   return new Promise((resolve) => {
     const opener = document.activeElement, openerKey = opener?.dataset?.key || null;
     const usable = (el) => !!el && el !== document.body && el.isConnected && !el.disabled && !!el.focus;
+    const no = input ? null : false;
+    const field = word || input
+      ? h("input", { class: "field", type: "text", autocomplete: "off", spellcheck: "false", "data-key": "dialog-field",
+                     "aria-describedby": "dialog-err", value: input ? input.value || "" : null,
+                     placeholder: word || null })
+      : null;
+    const err = field ? h("p", { class: "dialogerr", id: "dialog-err", role: "alert" }) : null;
+    const submit = () => {
+      if (!field) { done(true); return; }
+      if (word && field.value.trim() !== word) {
+        err.textContent = `Type ${word} to go on.`;
+        field.focus();
+        return;
+      }
+      done(input ? field.value.trim() : true);
+    };
     const onKey = (e) => {
-      if (e.key === "Escape") { e.preventDefault(); done(false); }
+      if (e.key === "Escape") { e.preventDefault(); done(no); }
+      else if (e.key === "Enter" && field && e.target === field) { e.preventDefault(); submit(); }
       e.stopImmediatePropagation();          // the dialog's own buttons still get Tab, Enter and Space by default
     };
-    const done = (yes) => {
+    const done = (answer) => {
       if (confirmDialog.open !== done) return;
       confirmDialog.open = null;
       overlay.remove();
@@ -984,27 +1032,33 @@ function confirmDialog({ title, text, action, danger = false, returnTo = null })
       const back = [opener, openerKey && $(`[data-key="${openerKey}"]`),
                     typeof returnTo === "string" ? $(returnTo) : returnTo].find(usable);
       if (back) back.focus();
-      resolve(yes);
+      resolve(answer === false ? no : answer);
     };
-    const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(false) },
+    const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(no) },
                      "Cancel");
     const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true",
                            "aria-labelledby": "dialog-title", "aria-describedby": text ? "dialog-text" : null },
       h("h3", { id: "dialog-title" }, title),
       text ? h("p", { class: "dialogtext", id: "dialog-text" }, text) : null,
+      items && items.length ? h("ul", { class: "dialoglist" }, items.map((x) => h("li", null, x))) : null,
+      field ? h("label", { class: "dialogfield" }, word ? `Type ${word} to go on` : input.label, field) : null,
+      err,
       h("div", { class: "row gap wrap dialogbtns" },
         h("button", { type: "button", class: danger ? "btn danger" : "btn pri", "data-key": "dialog-action",
-                      onclick: () => done(true) }, action),
+                      onclick: submit }, action),
         cancel));
-    const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(false); } }, box);
+    const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(no); } }, box);
     confirmDialog.open = done;
     $(".shell")?.setAttribute("inert", "");
     document.body.append(overlay);
     document.addEventListener("keydown", onKey, true);
-    cancel.focus();
+    (field || cancel).focus();
   });
 }
 
+// The typed ENABLE for a switch that lets the panel (or an assistant) act on the robot. One wording everywhere.
+const askEnable = (name, what) => confirmDialog({ title: `Switch ${name} on`, word: "ENABLE", action: "Switch on",
+                                                  text: `This lets ${what}. Switching it off is one click.` });
 /* The clipboard API needs a secure context, and a panel opened at http://<lan address> is not one: there
    navigator.clipboard is missing, so fall back to a selected textarea and the old copy command. */
 async function copyText(text) {
@@ -1778,7 +1832,10 @@ function joinBar() {
     h("button", { type: "button", class: "btn slim",
       title: "Treat both as one run: the tracks, distance and samples are combined and coverage is worked out again.",
       onclick: async (e) => {
-        if (!confirm("Join this run onto the run before it? This cannot be undone.")) return;
+        if (!(await confirmDialog({ title: "Join this run onto the one before it?", action: "Join", danger: true,
+                                text: "The tracks, distance and samples are combined. This cannot be undone." }))) {
+          return;
+        }
         e.target.disabled = true;
         try {
           await postJSON(`/api/runs/${state.run.id}/join-previous`, {});
@@ -2380,8 +2437,10 @@ function drawNetwork() {
             onclick: () => { net.joining = { name: n.name, pw: "" }; drawNetwork(); } }, "Join"),
           n.saved || here ? h("button", { type: "button", class: "btn slim", disabled: block || net.busy || null,
             title: block || (here ? "Forget it: the robot leaves this network now" : "Forget it on the robot"),
-            onclick: () => { if (confirm(`Forget ${n.name} on the robot?${here ? " It leaves this network now." : ""} Joining again needs the password.`))
-              netAct("forget", "/api/network/wifi/forget", { name: n.name }); } }, "Forget") : null)),
+            onclick: async () => {
+              const text = `${here ? "It leaves this network now. " : ""}Joining again needs the password.`;
+              if (await confirmDialog({ title: `Forget ${n.name} on the robot?`, action: "Forget", danger: true, text }))
+                netAct("forget", "/api/network/wifi/forget", { name: n.name }); } }, "Forget") : null)),
       joining ? h("div", { class: "row gap m-0 mt-4 mb-8" },
         h("input", { class: "field slim netpw", type: "password", autocomplete: "off", placeholder: "Password",
           value: net.joining.pw, "aria-label": `Password for ${n.name}`, oninput: (e) => { net.joining.pw = e.target.value; } }),

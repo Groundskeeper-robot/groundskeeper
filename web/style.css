@@ -66,6 +66,10 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: var(--fs-body)/1.45 var(--sans); }
 button, input, select { font: inherit; color: inherit; }
 a { color: var(--link); }
+/* Focus: one outline for every control (brand/GUIDELINES.md → Colour); inset where a row or pill would clip it */
+:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.tool:focus-visible, .seg button:focus-visible, .subtab:focus-visible, .nav:focus-visible,
+.chipgroup > .chip:focus-visible { outline-offset: -2px; }
 .ico { width: 22px; height: 22px; fill: none; stroke: var(--ok); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .dim, .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
@@ -410,6 +414,12 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .confirmbox h3 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
 .confirmbox .dialogtext { margin: 0; line-height: 1.5; }
 .confirmbox .dialogbtns { margin-top: var(--space-12); }
+/* confirmDialog (app.js): a list of what will happen, a field for a typed word or a name, why it refused */
+.dialoglist { margin: var(--space-8) 0 0; padding-left: 20px; display: grid; gap: var(--space-4); }
+.dialogfield { display: grid; gap: var(--space-4); margin-top: var(--space-12); font-size: var(--fs-small); }
+.dialogfield { color: var(--muted); }
+.dialogerr { margin: var(--space-6) 0 0; font-size: var(--fs-small); color: var(--bad); }
+.dialogerr:empty { display: none; }
 .imgdialogbox.wide { max-width: 1040px; flex-direction: column; flex-wrap: nowrap; gap: var(--space-12); }
 .imgdialogimg { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-6); }
 .imgdialogimg img { display: block; width: 100%; border-radius: var(--radius-9); }
