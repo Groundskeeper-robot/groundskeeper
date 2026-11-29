@@ -91,11 +91,29 @@ def plan_heads(plan: dict, area_labels: dict) -> set:
     return out
 
 
+# A sidewalk's `head_type` as the area label it counts as in a plan ([static read] app 3.19.10: 1 sidewalk, for the
+# snow blower; 4 patrol line, the Smart Cover's; 99 path memory, the trimmer's, which has no label of its own).
+SIDEWALK_LABEL = {1: [1], 4: [4], 99: []}
+
+
+def sidewalk_ids(map_raw: dict | None) -> set:
+    return {s["id"] for s in (map_raw or {}).get("sidewalks") or [] if isinstance(s, dict) and type(s.get("id")) is int}
+
+
 def area_labels(map_raw: dict | None) -> dict:
-    """{area id: [labels], or None where the map leaves them out or holds something else} from the robot's map; an
-    area without an int id is left out. None is "not read yet", never "no labels" ([] is that)."""
-    return {a["id"]: (list(a["labels"]) if isinstance(a.get("labels"), list) else None)
-            for a in (map_raw or {}).get("areas") or [] if isinstance(a, dict) and type(a.get("id")) is int}
+    """{feature id: [labels], or None where they aren't known} for what a plan's `areaIds` can name: areas (their
+    labels; None where the map leaves them out) and sidewalks (by their head_type, SIDEWALK_LABEL). The app puts a
+    sidewalk's id in a plan's areaIds ([static read] app 3.19.10). An id without an int is left out; an id that names
+    both an area and a sidewalk is None (which one the plan means can't be told: the check fails closed). None is
+    "not known", never "no labels" ([] is that)."""
+    out = {a["id"]: (list(a["labels"]) if isinstance(a.get("labels"), list) else None)
+           for a in (map_raw or {}).get("areas") or [] if isinstance(a, dict) and type(a.get("id")) is int}
+    for s in (map_raw or {}).get("sidewalks") or []:
+        if not isinstance(s, dict) or type(s.get("id")) is not int:
+            continue
+        label = SIDEWALK_LABEL.get(s.get("head_type")) if type(s.get("head_type")) is int else None
+        out[s["id"]] = None if s["id"] in out else (list(label) if label is not None else None)
+    return out
 
 
 def unread_areas(plan: dict | None, labels: dict) -> list:
@@ -120,7 +138,7 @@ def head_check(plan: dict | None, labels: dict, head_type, head_age_s) -> tuple:
         return None, "not known: the attached head has no area label", False
     unread = unread_areas(plan, labels)
     if unread:                               # fail closed: an area whose labels could not be read may be another head's
-        return None, f"the labels of area {', '.join(map(str, unread))} could not be read", True
+        return None, f"the heads of area or sidewalk {', '.join(map(str, unread))} could not be read", True
     if not heads:
         return None, "not known: none of the plan's areas is labelled for a head", False
     names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))

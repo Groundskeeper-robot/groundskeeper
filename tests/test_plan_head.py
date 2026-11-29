@@ -9,7 +9,9 @@ from tests.test_phase2 import good_ctx, make_controller, run
 MOW, SNOW = 3, 1
 LABELS = {1: [SNOW], 11: [MOW], 34: [MOW], 50: []}
 PLANS = [{"id": 1, "name": "Mow All", "areaIds": [11, 34]}, {"id": 2, "name": "Driveway", "areaIds": [1]},
-         {"id": 3, "name": "Both", "areaIds": [1, 34]}, {"id": 4, "name": "Unlabelled", "areaIds": [50]}]
+         {"id": 3, "name": "Both", "areaIds": [1, 34]}, {"id": 4, "name": "Unlabelled", "areaIds": [50]},
+         {"id": 5, "name": "Driveway and walk", "areaIds": [1, 3]}, {"id": 6, "name": "Walk", "areaIds": [3]},
+         {"id": 7, "name": "No-head walk", "areaIds": [9]}, {"id": 8, "name": "Ambiguous", "areaIds": [11]}]
 
 
 def ctx(head, age=5.0, labels=LABELS):
@@ -77,7 +79,7 @@ def test_the_reason_is_explained():
 def test_the_plan_lists_name_each_plans_heads():
     from app import main
     raw = {"areas": [{"id": a, "labels": l} for a, l in LABELS.items()]}
-    got = {p["id"]: p["heads"] for p in main._with_heads(PLANS, raw)}
+    got = {p["id"]: p["heads"] for p in main._with_heads(PLANS[:4], raw)}
     assert got == {1: ["lawn mower"], 2: ["snow blower"], 3: ["snow blower", "lawn mower"], 4: []}
     assert "heads" not in PLANS[0]                                # the robot's plans are not changed
 
@@ -95,7 +97,7 @@ def test_an_area_whose_labels_could_not_be_read_fails_closed(labels):
     """CodeRabbit on #249: labels left out of the map (and not read from the records), or an area not on the map,
     may be another head's: refused."""
     c = head_check(SNOW, 1, labels=labels)
-    assert c["ok"] is None and c["hard"] is True and "area 34" in c["detail"]
+    assert c["ok"] is None and c["hard"] is True and "sidewalk 34 could not be read" in c["detail"]
 
 
 def test_a_head_with_no_label_is_not_blocked_by_unread_labels():
@@ -130,3 +132,47 @@ def test_a_failed_record_read_leaves_the_labels_unknown():
     o, _ = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34}], fail=True)
     got = run(o._plan_area_labels(o, {"plan_id": 1}))
     assert got[34] is None and head_check(MOW, 1, labels=got)["hard"] is True
+
+
+# -- sidewalks in a plan: the app puts a sidewalk's id in a plan's areaIds ([static read] app 3.19.10) ----------------
+WALK_MAP = {"areas": [{"id": 1, "labels": [SNOW]}, {"id": 11, "labels": [MOW]}],
+            "sidewalks": [{"id": 3, "head_type": 1}, {"id": 5, "head_type": 4}, {"id": 7, "head_type": 99},
+                          {"id": 9}, {"id": 11, "head_type": 1}]}
+
+
+def test_a_sidewalk_counts_as_the_head_it_is_for():
+    labels = control.area_labels(WALK_MAP)
+    assert labels[3] == [SNOW] and labels[5] == [4] and labels[7] == []
+    assert labels[9] is None                                     # no head_type: not known
+    assert labels[11] is None                                    # an id both an area and a sidewalk: can't tell
+
+
+def test_a_snow_plan_with_a_sidewalk_passes_with_the_snow_blower_on():
+    labels = control.area_labels(WALK_MAP)
+    c = head_check(SNOW, 5, labels=labels)
+    assert c["ok"] is True and c["hard"] is True
+
+
+def test_a_sidewalk_only_plan_is_refused_with_the_mower_on():
+    c = head_check(MOW, 6, labels=control.area_labels(WALK_MAP))
+    assert c["ok"] is False and "snow blower" in c["detail"]
+
+
+def test_a_sidewalk_without_a_head_or_an_ambiguous_id_fails_closed():
+    labels = control.area_labels(WALK_MAP)
+    assert head_check(SNOW, 7, labels=labels)["hard"] is True and head_check(SNOW, 7, labels=labels)["ok"] is None
+    assert head_check(SNOW, 8, labels=labels)["ok"] is None and head_check(SNOW, 8, labels=labels)["hard"] is True
+
+
+def test_the_area_record_read_skips_sidewalks():
+    o, reader = _ops_with([{"id": 1, "labels": [SNOW]}], records={})
+    o.rec.map_raw["sidewalks"] = [{"id": 3, "head_type": 1}]
+    o.rec.plans = [{"id": 5, "areaIds": [1, 3]}]
+    got = run(o._plan_area_labels(o, {"plan_id": 5}))
+    assert got[3] == [SNOW] and reader.calls == 0
+
+
+def test_the_plan_lists_name_a_sidewalks_head():
+    from app import main
+    got = main._with_heads([{"id": 5, "name": "Driveway and walk", "areaIds": [1, 3]}], WALK_MAP)
+    assert got[0]["heads"] == ["snow blower"]
