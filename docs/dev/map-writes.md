@@ -42,7 +42,23 @@ Do **not** send back the robot-computed keys (`area`, `mapping_module_type`, `mu
   Counter-clockwise order is recommended (the edge-lap direction follows vertex order).
 - Traps (from community projects): a bare record whose id is not an area's creates a NEW area;
   `{areas: [...]}` wrapping is acknowledged and ignored.
-- `labels` are the app's head labels in app order (e.g. `[3]` = Lawn Mower, `[1]` = Snow Blower).
+- `labels` are the app's head labels in app order (e.g. `[3]` = Lawn Mower, `[1]` = Snow Blower). **[static read]**
+  (Yarbo app 3.19.10): 1 Snow Blower, 2 Blower, 3 Lawn Mower, 4 SAM (Smart Cover, offered on some robot bodies only),
+  the robot's head numbers (`robot-states.md`).
+
+**What the other area keys mean** **[static read]** (Yarbo app 3.19.10):
+
+- `snowPiles` are the snow-throwing direction lines drawn along the edge of an area, pathway or sidewalk: where the
+  snow is thrown. Each line is at least 1 m long.
+- `leaf_piles` is the leaf-blowing direction: one line per area and one per pathway, at least 3 m long.
+- `trimming_edges` are the trimmer's edge lines (areas, no-go zones, dead ends, path memory).
+- All three are lists of `{range, ref, id}` and are saved by sending the whole area (`save_clean_area`) or pathway
+  (`save_pathway`) again. Areas carry all three; pathways too; sidewalks `snowPiles` and `trimming_edges`; dead ends
+  and no-go zones `trimming_edges` only.
+- `push_snow_dir` is the plowing (push-snow) direction the user drags, in radians in (−π, π]. **9999 = not set**;
+  the app's Redraw puts it back to 9999. 0.0 is a real direction.
+- `slope_degrees` is a slope direction the user draws on the app's slope page, in degrees 0–360. **9999 = not set.**
+  Whether the robot also writes it is not shown by the app's code.
 
 **Safe procedure, as the panel implements it:** docked, no plan; read `get_map`, `read_all_clean_area` and the plans
 and keep them locally; change only `range` and/or `name`; send one `save_clean_area` with the same id; verify the
@@ -103,12 +119,12 @@ Matched by changing one setting in the app per save.
 
 | App (section) | Robot field | Status |
 |---|---|---|
-| Moving Speed: Slowest/Slow/Medium/Fast/Fastest | `first_clean_params.plan_speed` (m/s); Fastest = 0.7, default 0.5 | 0.7 matched; levels 0.3–0.7 inferred |
+| Moving Speed: Slowest/Slow/Medium/Fast/Fastest | `first_clean_params.plan_speed` (m/s); Fastest = 0.7, default 0.5 | 0.7 matched; levels 0.3/0.4/0.5/0.6/0.7 **[static read]** |
 | Route Angle | `first_clean_params.route_angle` (degrees) | matched |
-| Turning Mode: Smart Turn / U-Turn / Zero Turn | `turn_type`: 1 = Smart Turn | others not yet known |
-| Obstacle Avoidance Mode | `avoidance_level`: 1 = Moderate bypass | others not yet known |
+| Turning Mode: Smart Turn / U-Turn / Zero Turn | `turn_type`: 1 = Smart Turn | 1 matched; rest below **[static read]** |
+| Obstacle Avoidance Mode | `avoidance_level`: 1 = Moderate bypass | 1 matched; 0, 2 below **[static read]** |
 | Perimeter Direction: Follow Original Path / CCW / CW | `edge_direction_mode`: 0 = Follow Original Path | others not yet known |
-| Overlap 0/4/8 in | `gap` = 0.5 m − overlap (8 in → 0.30; default 0.40) | matched (0.5 inferred) |
+| Overlap 0/4/8 in | `gap` = 0.5 m − overlap (8 in → 0.30; default 0.40) | matched (0.5 inferred); tiers below |
 | Transit Path Offset, Range 0–78.7 in, Step 3.9–19.7 in | `move2area_offset_enable`, `move2area_max_offset` (m), `move2area_step_offset` (m) | matched |
 | No-Go Zone Edges | `mower_ngz_edge_sw` | matched |
 | Perimeter Mowing Laps 2/3/4 | `edge_circles` | matched |
@@ -124,9 +140,37 @@ Matched by changing one setting in the app per save.
 | Boundary Obstacle Avoidance | `edge_bypass_sw`? `m1pro_sensor_switch` bits? | Not yet known |
 | Target Height (max → mowing height over N sessions) | `mower_target_height_count`, `enable_clean_times_dis`? | Not yet known |
 
+What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
+
+- **`turn_type`** on an area: 0 Zero turn, 1 the option the app keys `THREE_POINT_TURN` (its display text is not in
+  the app's code; the capture showed 1 as Smart Turn), 2 U-turn, 3 Curve turn. A pathway offers Smart turn (1) and
+  Zero turn (0).
+- **`plan_speed`**: the five levels are 0.3, 0.4, 0.5, 0.6 and 0.7 m/s. A second table, used by one robot body's
+  plan-speed card, stops the top level at 0.65 for mower and blower areas.
+- **Overlap (`gap`, metres)**: four tiers, Efficient 0.45 ("no overlap"), Standard 0.40 (the default, "approx. 1–2
+  in"), Thorough 0.35 ("3–4 in") and Intensive 0.30 ("5–6 in"). The app's descriptions fit about 0.45 m − overlap,
+  not the 0.5 m inferred above from an app version that showed 0/4/8 in. The values sent agree: 0.40 by default,
+  0.30 for the most overlap.
+- **`sensor_switch`** (area) is a bit field: bits 0–1 area ultrasonic, bits 2–3 area vision level, bits 4–5 edge
+  ultrasonic, bits 6–7 edge (boundary) vision level. On the Mower Pro the same bits are in `m1pro_sensor_switch`.
+  A vision level is 1 Gentle contact, 2 Moderate bypass or 3 Sensitive bypass. The captured defaults fit: 8 is area
+  vision 2 (Moderate), and `m1pro_sensor_switch` 136 is area and edge vision 2. On a pathway, bit 0 is the front
+  ultrasonic, which is the captured 10/11 off/on pair.
+- **`avoidance_level`**, derived from the app's level → `sensor_switch` tables (mower 0 → 12, 1 → 8, 2 → 4; Mower
+  Pro 13, 9, 5): 0 Sensitive bypass, 1 Moderate bypass, 2 Gentle contact. This numbering is not `by_pass_level`'s
+  (No-vision zones, below).
+- **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is 4.0 in, a point on the scale,
+  not a separate "up" position. The app has one table per mower, in 0.1 in steps:
+  - Mower Pro, 0.8 to 4.0 in: 100, 97, 94, 91, 88, 85, 82, 79, 76, 73, 70, 67, 64, 61, 58, 55, 52, 49, 46, 43, 40,
+    37, 34, 31, 28, 25, 22, 19, 14, 10, 6, 3, 0. The captured 25 = 3.3 in is on this table.
+  - Other mower heads, 1.2 to 4.0 in: 100, 95, 92, 88, 85, 81, 78, 74, 70, 67, 63, 60, 56, 53, 49, 45, 42, 38, 35,
+    31, 28, 24, 20, 17, 13, 10, 6, 3, 0.
+  - Each height also has a range of lift positions (Mower Pro 3.3 in = 22–25), which the app uses to turn a
+    measured `lift_motor_place` back into a height. The app warns below 2.7 in.
+
 **Mowing height:** `blade_height` matches the deck's `mower_head_info01.lift_motor_place` while mowing (50 when
-parked or in transit). Known pairs: 25 = 3.3 in, and 0 = blades up / 4.0 in on pathways. Whether 0 is a point on a
-linear scale or a special "up" position is not yet known, so the panel keeps mowing height read-only. Yarbo's
+parked or in transit). Known pairs: 25 = 3.3 in, and 0 = blades up / 4.0 in on pathways. The captures alone did not
+show whether 0 is on the scale (the app's tables above say it is); the panel keeps mowing height read-only. Yarbo's
 published cutting range is 0.8–4.0 in (20–102 mm); the SDK's `mower_target_cmd` takes 20–100 mm. Yarbo advises not
 cutting below 2.7 in.
 
@@ -158,6 +202,9 @@ en_trimmer, offset_range ([-0.5, 0.5]), offset_step (0.1)`.
   slider runs ±1.0 m (−39.4 to 39.4 in) and Step Offset 0.1–0.5 m (3.9–19.7 in). A read-only `current_offset`
   moves to the start of the range when the offset is switched on.
 - `blade_height` and `blade_speed` are not yet matched to the app (one save with blades on carried `blade_height` 3).
+- **Links** **[static read]** (Yarbo app 3.19.10): the app takes a pathway's or dead end's links from `connectids`
+  when the record has them, else from `start_id` then `end_id`, leaving out 0: **`start_id`/`end_id` 0 = not
+  connected**. Whether it also leaves out −1 is not shown. The app never writes `start_id` or `end_id`.
 
 ## Dead ends
 
@@ -178,9 +225,12 @@ Reshape in place is not captured; the panel sends add-new then delete-old and ca
 | `save_novisionzone` | `{range, ref, name, id, enable, by_pass_level}`: an existing id changes the zone in place; `id: -1` creates one. Reply = the saved zone |
 | `del_novisionzone` | `{"id": N}` |
 
-`by_pass_level` is the app's obstacle bypass and follows the area's obstacle avoidance modes: 1 = Moderate bypass.
-Values 0 and 3 have been seen; their app names are not yet known. Inside a no-vision zone the robot ignores its
-cameras, so the panel asks for an explicit confirmation before adding one.
+`by_pass_level` is the app's obstacle bypass for the zone. **[static read]** (Yarbo app 3.19.10, the option list of
+the zone's settings sheet): **1 Gentle contact, 2 Moderate bypass, 3 Sensitive bypass**, 0 not set (a new zone's
+default until the sheet sets one). Values 0 and 3 have been seen on robots. This page used to give 1 as Moderate
+bypass, by analogy with the area's `avoidance_level`, where 1 is Moderate (captured); the two fields number the
+levels differently. Inside a no-vision zone the robot ignores its cameras, so the panel asks for an explicit
+confirmation before adding one.
 
 ## Plans
 
@@ -247,9 +297,17 @@ before firmware V3.14.4x).
 ## Not yet known
 
 - Sidewalks and electric fences: no write command captured. A static read of the official app (not a capture; see
-  the label in `protocol.md`) names the sidewalk commands `save_sidewalk` and `del_sidewalk` `{id}`, and shows a
-  patrol line as a sidewalk whose own `head_type` field is 8 (not `HeadMsg.head_type`). The app makes one from a
-  drawn pathway and lists it only when the SAM module is present. A capture would settle the payloads (#16).
+  the label in `protocol.md`) names the sidewalk commands `save_sidewalk` and `del_sidewalk` `{id}`. **[static
+  read]** (Yarbo app 3.19.10): sidewalks, patrol lines and path memory are all saved with `save_sidewalk`, told apart
+  by the record's own `head_type` field (not `HeadMsg.head_type`, though it uses the same head numbers): **1
+  sidewalk, 4 patrol line, 99 path memory**. 4 is the Smart Cover (SAM) head's number and 99 the trimmer's. The app
+  makes a patrol line from a drawn pathway and lists it only when the SAM module is present. A capture would settle
+  the payloads (#16).
+  - An earlier version of this page gave a patrol line's `head_type` as 8 (path memory would have been 198). That
+    was the integer as written in the app's compiled code, read at face value. In that code a small integer stored
+    straight into a map slot is kept in a tagged form, which doubles it, so 8 is the stored form of 4. The rule is
+    proven against captures: the app's code stores 2 for `set_auto_mapping_state`'s `dir` where the captured payload
+    is `{"dir": 1}`, and 2 for `read_global_params`'s `id` where the capture has `{"id": 1}`.
 - Reshaping a no-go zone, pathway or dead end in place.
 - How area m² is recomputed and how a running plan resumes after an area save.
 - Validation rules on the robot side (point limits beyond the 252 seen, self-intersection).

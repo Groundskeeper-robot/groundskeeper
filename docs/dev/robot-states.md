@@ -56,7 +56,8 @@ directions are kept.
 after a stop, a route error's advice to the user (for example `Please make sure the map is drawn according to the
 guide. ` with −12), `NO_THROW_ZONE …` with the snow blower on. It outlives the state it came with: a −12's advice
 stayed for days until the robot restarted. The plan's name comes from `read_all_plan`, matched on
-`get_plan_feedback`'s `planId`.
+`get_plan_feedback`'s `planId`. **[static read]** The app stores `plan_msg` but none of its code reads it: it shows
+none of it, and `NO_THROW_ZONE` is not a string in the app.
 
 **`planning_paused`:** 0 none, 1 manual, 2 low-battery recharge, 3 power restart, 4 emergency stop, 5 bumper,
 6 stuck, 7 fault, 9 rain.
@@ -79,6 +80,32 @@ five (2; 1 or 4; 3; 13; above 4, in that order) are inferred from the values the
 returning when recharging is above 0 and not 4; paused when `planning_paused` is above 0; calculating a route when
 planning or recharging is 2; verifying the charging spot at recharging 99; at waypoints when `on_mul_points` is 1.
 
+**What the app shows for an error, in order** **[static read]**, on every `StateMSG`, first match wins:
+
+1. `on_going_planning` below 0 and not −1: the planning code's text or dialog.
+2. Else `on_going_recharging` below 0 and not −1: the recharge code's text or dialog.
+3. Else `planning_paused` not 0, 1 or 7: that value's pause dialog, if it has one.
+4. Else `planning_paused` 7 with `error_code` not 0: the `error_code` text (with the number) or dialog.
+5. Else recharging or planning −1: the same, without the number. So −1 in either field means the reason is in
+   `error_code`.
+
+A planning or recharge code with a text in the app's table gets a toast and nothing is sent; a code without one gets
+its dialog if it has one; anything else shows nothing. The same code is not shown twice in a row: that memory is
+reset when the field goes back to 0 or above, or when `planning_paused` leaves 7.
+
+**Confirming a dialog sends `clear_plan_state`** **[static read]**. When the user confirms a planning-error,
+recharge-error or pause dialog, the app sends `clear_plan_state {"state": <code>}` with the code that opened it: the
+negative planning code (for example `{"state": -41}`), the negative recharge code (−9, −41, −44, −48), or the
+`planning_paused` value (5, 6, 8, 9, 11, 12, 14–17). It waits for no reply; dismissing the dialog sends nothing.
+46 dialogs do this: 32 for planning errors, 4 for recharge errors and 10 for pauses. −25's dialog sends nothing.
+−12 (WP005) has no dialog: the app shows its text as a toast and sends nothing. −52 and −102 have dialogs too, never
+reached because their texts come first. −33's dialog says tow mode allows at most 2 no-go zones in the area, more
+exact than "more than two tow zones" above. What the robot does with `clear_plan_state` has not been captured.
+
+**`charging_status`** **[static read]**, when it takes the value: 3 charging failed, put Yarbo at the centre of the
+dock; 4 inside a scheduled no-charging period, and the app asks whether to charge anyway: Start Charging sends
+`wireless_charging_cmd {"cmd": 2}`, any other answer `{"cmd": 0}`; 5 charging delayed, battery overheating.
+
 **`runningState`** in `plan_feedback` and `recharge_feedback` is the status line under the app's plan card **[static
 read]**: 2 adjusting the path on uneven ground, 3 trying to get unstuck, 4 communication error, waiting to recover,
 5 move to an open area for GPS, 6 waiting for GPS, 7 waiting for the chute position, 8 camera error, waiting to
@@ -92,13 +119,16 @@ active, 27 exploration mode, 50 blades not deployed, 51 blade speed setting, 70 
 More from the app's error texts **[static read]**: 301–308 cameras (left 301/302, right 303/304, front 305/306, rear
 307/308; blocked or disconnected), 401–403 motherboard, rover RTK and RTCM disconnected, 501–506 over-current on
 the left and right drive motors, push rod, auger, chute and deflector, 601–608 module missing or overheating and
-chute and deflector drive faults, 610–617 "restart Yarbo" (auger motor), 621 auger overheating, 701/702 left / right
+chute and deflector drive faults, 609 and 613 "check the auger for ice or debris", then Clear Error (auger motor),
+610–612, 616, 617 "restart Yarbo" (auger motor; no 614 or 615), 621 auger overheating, 701/702 left / right
 wheel blocked, 703–705 linear actuator, 706 and 903 module loose, 801 track slippage, 901 module lifted, 904–912
 mower cutting-height and cutting-disc faults. The docking station has its own codes, 3–9: overheating, network,
 over-voltage, over-current and surge.
 
-**Other fields** **[static read]**: `machine_controller` 1 means the physical controller has taken over, and the app
-stops its own joystick commands. `working_state` 0 is standby or asleep, 1 awake or working. `HeadMsg.head_type`:
+**Other fields** **[static read]**: when `machine_controller` changes from 1 to any other value, the app stops its
+own roller and joystick controllers. What 1 itself means is not shown by the app's code (this page used to say 1
+means the physical controller has taken over and the app stops then). `working_state` 0 is standby or asleep,
+1 awake or working. `HeadMsg.head_type`:
 0 none, 1 snow blower, 2 leaf blower, 3 mower, 4 smart cover, 5 mower pro, 10 Lawn Mini, 11 plower, 99 trimmer
 (`app/telemetry.py` names 0–5).
 
@@ -110,7 +140,7 @@ between areas or heading home, but within 1 m for 3 minutes) catches what it mis
 
 | # | Problem | Typical triggers | Signals | Place-bound? |
 |---|---|---|---|---|
-| 1 | **Positioning degrades** (RTK float/loss, multipath, dead reckoning): the most common | trees, eaves, walls; one antenna shaded near a wall | `RTKMSG.status` ≠ 4; `heading_dop` ≥ 1.5 warn, ≥ 2 the robot falls back to IMU/odometry; `combined_odom_confidence` < 0.5 = dead reckoning; shared satellites (`heading_multi`, probably the app's "L2") < 10 | yes |
+| 1 | **Positioning degrades** (RTK float/loss, multipath, dead reckoning): the most common | trees, eaves, walls; one antenna shaded near a wall | `RTKMSG.status` ≠ 4; `heading_dop` ≥ 1.5 warn, ≥ 2 the robot falls back to IMU/odometry; `combined_odom_confidence` < 0.5 = dead reckoning; shared satellites (`heading_multi`) < 10 | yes |
 | 2 | **Boundary / out-of-map pauses** (some false) | position jumps; pinched or jagged boundaries, overlapping areas; routes hugging no-go corners | plan codes −42/−44/−47/−92/−20 with the pose at the time; healthy RTK at the time ⇒ a geometry or software cause | yes |
 | 3 | **Correction link failures** (Data Center, HaLow, RTCM) | base antenna obstructed, network flapping; HaLow ≤ −82 dBm switches to 4G, back at ≥ −77 dBm | `rtcm_age` (−1 none; > 10–15 s interrupted), `halow_status.strength`, `abnormal_msg.rtcm_state` | only where the signal is weak |
 | 4 | **Stuck / slip / high-centring**: high severity, needs a person | slopes (reversing uphill, wheelies), loose or wet soil, roots, ruts, walkway drops, ditches | `planning_paused` 6, `on_going_recharging` −9, `StateMSG.stuck`; **wheels turning without progress**; wheel current up, left/right asymmetry. The app's own alert is coarse (1 m in 10 min) | yes |
@@ -134,9 +164,13 @@ between areas or heading home, but within 1 m for 3 minutes) catches what it mis
 - Wiki rule of thumb: if half an area has poor positioning quality, split or avoid it.
 - No official slip threshold or minimum passage width exists.
 
-Thin evidence: WP013 has no explanation anywhere; the "L2" ↔ `heading_multi` and "Quality" ↔
-`combined_odom_confidence` mappings are inferred; `rtcm_age` units are ambiguous; frequencies come from single-owner
+Thin evidence: WP013 has no explanation anywhere; `rtcm_age` units are ambiguous; frequencies come from single-owner
 reports; several issues are firmware-specific (the panel records firmware with events).
+
+The app's diagnosis page **[static read]**: "Quality" is `combined_odom_confidence`, as this page had inferred.
+"L2" is not `heading_multi`: it is comma-separated field 21 (counting from 0) of the rover's raw heading sentence
+(`rtk_base_data.rover.heading`), "--" when the sentence is shorter. The app never reads `heading_multi` or
+`heading_obs`; the numbers may coincide, but the app does not take L2 from there.
 
 ## 4. Observations from recorded runs
 
