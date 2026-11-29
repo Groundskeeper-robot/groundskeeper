@@ -408,6 +408,8 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .imgdialogbox { width: 100%; max-width: 900px; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-wrap: wrap; gap: 20px; padding: 18px; border-radius: var(--radius-12); background: var(--card); border: 1px solid var(--line2); }
 .imgdialogbox.confirmbox { max-width: 480px; display: block; }
 .confirmbox h3 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+.confirmbox .dialogtext { margin: 0; line-height: 1.5; }
+.confirmbox .dialogbtns { margin-top: var(--space-12); }
 .imgdialogbox.wide { max-width: 1040px; flex-direction: column; flex-wrap: nowrap; gap: var(--space-12); }
 .imgdialogimg { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-6); }
 .imgdialogimg img { display: block; width: 100%; border-radius: var(--radius-9); }
@@ -1015,9 +1017,22 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 .headtags { gap: var(--space-6); }   /* four heads fit one row in the 360 px panel */
 .btn.slim.headtag { padding: 0 var(--space-8); }
 .headtag.h3 { --hc: var(--head-mower-fill); } .headtag.h1 { --hc: var(--head-snow-fill); }
-.headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); }
-.headtag[aria-pressed="true"] { border-color: var(--hc); color: var(--text); }
-.headtag[aria-pressed="true"] { background: color-mix(in srgb, var(--hc) 22%, transparent); }
+.headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); } .headtag.h99 { --hc: var(--line3); }
+.headtag[aria-pressed="true"], .headtag.on { border-color: var(--hc); color: var(--text); }
+.headtag[aria-pressed="true"], .headtag.on { background: color-mix(in srgb, var(--hc) 22%, transparent); }
+/* Map Studio → Plans: the plan list and editor. */
+.plans .cardhead .label { margin: 0; }
+.plans .plansec { margin: var(--space-10) 0 var(--space-4); }
+.plans .planwhy { margin: var(--space-6) 0 0; }
+.plans .planwarn { margin: var(--space-6) 0 0; color: var(--warn); }
+.plans .planbad { margin: 0 0 var(--space-8); color: var(--bad); }
+.plans .planbtns { margin-top: var(--space-8); }
+.plans .planend { margin-left: auto; }
+.plans .planrow { flex-wrap: wrap; }
+.plans .planname { flex: 1; min-width: 0; }
+.plans .planareas { display: block; }
+.plans .headtags .headtag { padding: 1px var(--space-8); font-size: var(--fs-tiny); }
+
 
 /* Utilities: one property each, from the spacing scale, for the small layout tweaks that used to be inline styles.
    !important so they win as an inline style did. A look (colour, type, border) gets a named class instead. */

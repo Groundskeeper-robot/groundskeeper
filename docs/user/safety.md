@@ -48,7 +48,8 @@ with the snow blower on), is refused, and so is any start while the head isn't k
 minutes) or while an area's labels can't be read (they are read from the robot's area records when the map leaves them
 out). Where the map itself can't say (a head with no label of its own such as the Lawn Mini, or no area of the plan
 labelled) the check is listed as not known and doesn't block. A sidewalk in a plan counts as the snow blower's (a
-Smart Cover patrol line as the Smart Cover's).
+Smart Cover patrol line as the Smart Cover's, a path memory as the trimmer's), and a plan with sidewalks needs their
+head attached, whatever its areas are for.
 Every attempt, sent or refused, is in [Events](#events) with the checks it passed or failed.
 
 ## Guards during a run

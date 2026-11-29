@@ -573,6 +573,7 @@ function setMode(mode) {
 }
 
 function onStudioKey(e) {
+  if (confirmDialog.open) return;                   // a dialog is open: its keys are its own (app.js confirmDialog)
   if (e.defaultPrevented || state.view !== "studio" || e.target.closest?.("input, textarea, select")) return;
   const undoKey = e.key === "z" && (e.ctrlKey || e.metaKey);
   if (studio.work?.pts && (e.key === "Backspace" || undoKey)) {
@@ -1962,7 +1963,8 @@ function toolsCard() {
     hasOv ? h("p", { class: "muted tiny m-0 mt-6" }, `${ov.name || "imported"} · ${ov.features.length} shapes, white dotted`) : null);
 }
 
-/* Plans: make one or change its name and areas (save_plan, captured 2026-10-10). Deleting stays in the app. */
+/* Plans: make one or change its name, areas and sidewalks (save_plan, captured 2026-10-10; a sidewalk's id goes in
+   areaIds too, [static read] app 3.19.10). Delete… in the editor removes one (del_plan). */
 async function loadPlans(fresh = true) {
   const pl = studio.plans = { ...(studio.plans || {}), loading: true, error: null };
   try { Object.assign(pl, await getJSON(`/api/plans${fresh ? "?fresh=true" : ""}`)); }
@@ -1976,34 +1978,93 @@ async function loadPlans(fresh = true) {
 
 function editPlan(p) {
   studio.plans.edit = p ? { id: p.id, name: p.name || "", areaIds: [...(p.areaIds || [])] } : { id: null, name: "", areaIds: [] };
+  checkPlan(0);
   renderStudioPanel();
   $('[data-key="plan:name"]')?.focus();
 }
 
+// The plan editor offers the snow blower's sidewalks (head_type 1) to pick: a patrol line or a path memory is another
+// head's, made and planned in the app. One already in the plan is listed too, so it can be taken out.
+const snowWalks = (pl) => (pl.sidewalks || []).filter((s) => s.head_type === 1);
+
+// Would the plan be saved? The server's own check (POST /api/plans/check, the same rules as a save), asked after each
+// change: its reason is shown under the list and Send waits for it. The panel keeps no copy of the rules here.
+// A check that fails to answer leaves Send on: the save checks again.
+function checkPlan(wait = 250) {
+  const pl = studio.plans, e = pl && pl.edit;
+  if (!e) return;
+  clearTimeout(checkPlan.t);
+  const seq = e.checkSeq = (e.checkSeq || 0) + 1;
+  e.check = { ...(e.check || {}), pending: true };
+  checkPlan.t = setTimeout(async () => {
+    let r;
+    try { r = await sendJSON("POST", "/api/plans/check", { id: e.id, name: e.name.trim(), areaIds: e.areaIds }); }
+    catch (err) { r = { ok: null, why: null }; }
+    if (pl.edit !== e || e.checkSeq !== seq) return;            // the editor moved on: a newer check is coming
+    const was = e.check;
+    e.check = { ok: r.ok, why: r.why || null, pending: false };
+    if (was.ok !== e.check.ok || was.why !== e.check.why) keepCaret(renderStudioPanel);
+  }, wait);
+}
+
+// An answer can land while the name is being typed: the redraw gives focus back (fill), and this keeps the caret where
+// it was instead of at the start of the field.
+function keepCaret(redraw) {
+  const f = document.activeElement, k = f?.dataset?.key;
+  const sel = k && typeof f.selectionStart === "number" ? [f.selectionStart, f.selectionEnd, f.selectionDirection] : null;
+  redraw();
+  const g = sel && $(`[data-key="${k}"]`);
+  if (g && g.setSelectionRange) { if (document.activeElement !== g) g.focus(); g.setSelectionRange(...sel); }
+}
+
+const planCount = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// After a send or a delete the control that was focused may be gone or switched off: land on the next thing to do.
+function planFocus() {
+  const at = document.activeElement;
+  if (at && at !== document.body && at.isConnected && !at.disabled) return;
+  for (const k of ["plan:send", "plans:new", "plans:refresh"]) {
+    const el = $(`[data-key="${k}"]`);
+    if (el && !el.disabled) { el.focus(); return; }
+  }
+}
+
 async function savePlan() {
   const pl = studio.plans, e = pl.edit;
+  const walks = new Set((pl.sidewalks || []).map((s) => s.id)), nWalk = e.areaIds.filter((id) => walks.has(id)).length;
+  const what = [e.areaIds.length > nWalk ? planCount(e.areaIds.length - nWalk, "area") : null,
+                nWalk ? planCount(nWalk, "sidewalk") : null].filter(Boolean).join(" and ");
+  const yes = await confirmDialog({
+    title: `Send “${e.name.trim() || "this plan"}” to the robot?`,
+    text: e.id == null ? `The robot gets the new plan with its ${what}; the panel reads the plans back to check it.`
+      : `The robot gets the plan with its ${what}; the panel reads it back and puts the old plan back if it doesn't match.`,
+    action: "Send to robot", returnTo: '[data-key="plan:name"]' });
+  if (!yes || pl.edit !== e) return;
   pl.saving = true;
   renderStudioPanel();
   try {
     const body = { name: e.name.trim(), areaIds: e.areaIds };
     const r = await sendJSON(e.id == null ? "POST" : "PUT", e.id == null ? "/api/plans" : `/api/plans/${e.id}`, body);
     if (r.ok) {
-      toast(r.unchanged ? "Nothing to change: the robot already has this plan." : `Saved “${r.plan.name}” (read back from the robot).`);
+      toast(r.unchanged ? "Nothing to change: the robot already has this plan." : `Sent “${r.plan.name}” (read back from the robot).`);
       pl.edit = null;
     } else {
-      toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous plan could NOT be put back; check in the app." : ""}`);
+      toast(`Not sent: ${r.error}.${r.rollback_ok === false ? " The previous plan could not be put back; check it in the app." : ""}`);
     }
     if (r.plans) pl.plans = r.plans;
   } catch (err) {
-    toast(`Not saved: ${err.message}`);
+    toast(`Not sent: ${err.message}`);
   }
   pl.saving = false;
   renderStudioPanel();
+  planFocus();
 }
 
 async function deletePlan() {
   const pl = studio.plans, e = pl.edit, p = (pl.plans || []).find((x) => x.id === e.id);
-  if (!p || !confirm(`Delete “${p.name}” from the robot? This cannot be undone from the panel; you can make it again with New plan.`)) return;
+  if (!p || !await confirmDialog({ title: `Delete “${p.name}”?`, danger: true, action: "Delete",
+    text: "The plan goes from the robot and can't be undone from the panel; New plan can make it again.",
+    returnTo: '[data-key="plan:name"]' })) return;
   pl.saving = true;
   renderStudioPanel();
   const del = (force) => sendJSON("DELETE", `/api/plans/${p.id}${force ? "?force=true" : ""}`);
@@ -2011,7 +2072,9 @@ async function deletePlan() {
     let r;
     try { r = await del(false); }
     catch (err) {
-      if (err.status !== 409 || !/schedule window/.test(err.message) || !confirm(`${capital(err.message)}.\n\nDelete it anyway?`)) throw err;
+      if (err.status !== 409 || !/schedule window/.test(err.message)
+          || !await confirmDialog({ title: `Delete “${p.name}” anyway?`, text: `${capital(err.message)}.`,
+                                    action: "Delete anyway", danger: true, returnTo: '[data-key="plan:name"]' })) throw err;
       r = await del(true);
     }
     if (r.ok) { toast(`Deleted “${p.name}” (read back: gone from the robot).`); pl.edit = null; }
@@ -2022,58 +2085,94 @@ async function deletePlan() {
   }
   pl.saving = false;
   renderStudioPanel();
+  planFocus();
+}
+
+// A feature's heads as read-only tags (the .headtag colours of Map Studio's areaHeads); nothing when none are known.
+const PLAN_HEADS = [...AREA_HEADS, [99, "Trimmer"]];          // a path memory is the trimmer's
+function planHeadTags(labels) {
+  const shown = PLAN_HEADS.filter(([id]) => (labels || []).includes(id));
+  return shown.length ? h("span", { class: "row gap wrap headtags" },
+    shown.map(([id, name]) => h("span", { class: `headtag on h${id}` }, name))) : null;
 }
 
 function planEditor(pl) {
-  const e = pl.edit, names = new Map(pl.areas.map((a) => [a.id, a.name]));
-  const toggle = (id, on) => { e.areaIds = on ? [...e.areaIds, id] : e.areaIds.filter((x) => x !== id); renderStudioPanel(); };
-  const ok = e.areaIds.length && !pl.blocked && !pl.saving;     // an empty name is refused by the server, with a message
-  return h("div", { class: "card" },
+  const e = pl.edit, all = [...pl.areas, ...(pl.sidewalks || [])], known = new Set(all.map((f) => f.id));
+  const toggle = (id, on) => {
+    e.areaIds = on ? [...e.areaIds, id] : e.areaIds.filter((x) => x !== id);
+    e.touched = true;
+    checkPlan();
+    renderStudioPanel();
+  };
+  const c = e.check || {};
+  const ok = e.areaIds.length && !pl.blocked && !pl.saving && c.ok !== false;   // the server's check decides
+  const pick = (f, kind) => {
+    const i = e.areaIds.indexOf(f.id);
+    return h("label", { class: "vrow planrow", onmouseenter: () => hoverShape({ kind, id: f.id }),
+                        onmouseleave: () => hoverShape(null) },
+      h("span", { class: "row gap wrap" },
+        h("input", { type: "checkbox", checked: i >= 0 || null, "data-key": `plan:${kind}:${f.id}`,
+                     onchange: (ev) => toggle(f.id, ev.target.checked) }),
+        f.name, planHeadTags(f.labels)),
+      i >= 0 ? h("span", { class: "muted tiny" }, `#${i + 1}`) : null);
+  };
+  const walks = (pl.sidewalks || []).filter((s) => s.head_type === 1 || e.areaIds.includes(s.id));
+  return h("div", { class: "card plans" },
     h("p", { class: "label" }, e.id == null ? "New plan" : `Edit plan ${e.id}`),
-    h("input", { type: "text", class: "field slim", style: "width:100%", maxlength: "40", autocomplete: "off", placeholder: "Plan name", value: e.name, "data-key": "plan:name",
-                 "aria-label": "Plan name", oninput: (ev) => { e.name = ev.target.value; } }),
-    h("p", { class: "muted small", style: "margin:10px 0 4px" }, "Areas, mowed in the order picked ",
+    h("input", { type: "text", class: "field slim", maxlength: "40", autocomplete: "off", placeholder: "Plan name", value: e.name, "data-key": "plan:name",
+                 "aria-label": "Plan name", oninput: (ev) => { e.name = ev.target.value; e.touched = true; checkPlan(400); } }),
+    h("p", { class: "muted small plansec" }, "Areas and sidewalks, in the order picked ",
       tip("The robot may reorder them itself (the app's “self order”, kept on as the app sends it).")),
-    pl.areas.map((a) => {
-      const i = e.areaIds.indexOf(a.id);
-      return h("label", { class: "vrow", onmouseenter: () => hoverShape({ kind: "areas", id: a.id }), onmouseleave: () => hoverShape(null) },
-        h("span", { class: "row gap" }, h("input", { type: "checkbox", checked: i >= 0 || null, "data-key": `plan:area:${a.id}`,
-                                                     onchange: (ev) => toggle(a.id, ev.target.checked) }), a.name),
-        i >= 0 ? h("span", { class: "muted tiny" }, `#${i + 1}`) : null);
-    }),
-    e.areaIds.some((id) => !names.has(id)) ? h("p", { class: "small", style: `color:${AMBER}` }, "This plan names an area that is no longer on the map.") : null,
-    pl.blocked ? h("p", { class: "muted small m-0 mt-8" }, `Saving is off: ${pl.blocked}.`) : null,
-    h("div", { class: "row gap wrap mt-8" },
-      btn(pl.saving ? "Saving…" : "Save to robot", savePlan, "btn pri", { disabled: !ok || null,
-        title: "Sends save_plan, then reads the plans back; a changed plan that does not match is put back" }),
-      btn("Cancel", () => { pl.edit = null; renderStudioPanel(); }, "btn slim", { disabled: pl.saving || null }),
-      e.id != null ? btn("Delete…", deletePlan, "btn slim", { style: "margin-left:auto", disabled: pl.saving || !!pl.blocked || null,
-                                                             title: "Delete this plan from the robot (asks first)" }) : null));
+    pl.areas.map((a) => pick(a, "areas")),
+    walks.length ? h("p", { class: "muted small plansec" }, "Sidewalks ",
+      tip("A sidewalk is cleared with the snow blower, so a plan with one is a snow plan. Patrol lines and path memory are planned in the app.")) : null,
+    walks.map((s) => pick(s, "sidewalks")),
+    e.areaIds.some((id) => !known.has(id)) ? h("p", { class: "small planwarn" }, "This plan names an area or sidewalk that is no longer on the map.") : null,
+    // a new plan says why only once something was picked or typed: "give the plan a name" first thing is noise
+    c.ok === false && c.why && (e.touched || e.id != null)
+      ? h("p", { class: "small planwarn", role: "status" }, `Can't send: ${c.why}.`) : null,
+    pl.blocked ? h("p", { class: "muted small planwhy" }, `Sending is off: ${pl.blocked}.`) : null,
+    h("div", { class: "row gap wrap planbtns" },
+      btn(pl.saving ? "Sending…" : "Send to robot…", savePlan, "btn pri", { disabled: !ok || null, "data-key": "plan:send",
+        title: "Asks first, then sends save_plan and reads the plans back; a changed plan that does not match is put back" }),
+      btn("Cancel", () => { pl.edit = null; renderStudioPanel(); planFocus(); }, "btn slim", { disabled: pl.saving || null }),
+      e.id != null ? btn("Delete…", deletePlan, "btn slim planend", { disabled: pl.saving || !!pl.blocked || null,
+                                                                     title: "Delete this plan from the robot (asks first)" }) : null));
 }
 
 function plansTab() {
   const pl = studio.plans;
-  if (!pl || (pl.loading && !pl.plans)) { if (!pl) loadPlans(); return h("p", { class: "muted pad" }, "Reading the plans from the robot…"); }
-  const names = new Map((pl.areas || []).map((a) => [a.id, a.name]));
-  const list = h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Plans on the robot ",
-        tip("A plan is a list of areas to mow in one go. Live's control card and Schedule windows start plans. Edit → Delete removes one.")),
-      btn(pl.loading ? "Reading…" : "Reload", () => loadPlans(), "btn slim", { disabled: pl.loading || null })),
-    pl.error ? h("p", { class: "small", style: `color:${AMBER}` }, `Could not read them fresh: ${pl.error}. Showing the last ones read.`) : null,
-    (pl.plans || []).length ? pl.plans.map((p) => h("div", { class: "vrow wrap" },
-      h("span", { style: "flex:1;min-width:0" }, h("b", null, p.name || `Plan ${p.id}`),
-        h("span", { class: "muted tiny block" }, (p.areaIds || []).map((id) => names.get(id) || `area ${id} (not on the map)`).join(" → ")),
+  const head = (busy) => h("div", { class: "cardhead" },
+    h("p", { class: "label" }, "Plans on the robot ",
+      tip("A plan is a list of areas (and, for the snow blower, sidewalks) to do in one go. Live's control card and Schedule windows start plans. Edit → Delete removes one.")),
+    btn(busy ? "Refreshing…" : "Refresh", () => loadPlans(), "btn slim", { disabled: busy || null, "data-key": "plans:refresh" }));
+  if (!pl || (pl.loading && !pl.plans)) {
+    if (!pl) loadPlans();
+    return h("div", { class: "card plans" }, head(true), h("p", { class: "muted small" }, "Loading…"));
+  }
+  if (!pl.plans) {                       // neither a fresh read nor the last one: the error state
+    return h("div", { class: "card plans" }, head(false),
+      h("p", { class: "small planbad" }, `Could not load the plans: ${pl.error || "no answer"}.`),
+      btn("Try again", () => loadPlans(), "btn slim", { "data-key": "plans:retry" }));
+  }
+  const names = new Map([...(pl.areas || []), ...(pl.sidewalks || [])].map((a) => [a.id, a.name]));
+  const list = h("div", { class: "card plans" },
+    head(pl.loading),
+    pl.error ? h("p", { class: "small planwarn" }, `Could not read them fresh: ${pl.error}. Showing the last ones read.`) : null,
+    pl.plans.length ? pl.plans.map((p) => h("div", { class: "vrow planrow" },
+      h("span", { class: "planname" }, h("b", null, p.name || `Plan ${p.id}`),
+        h("span", { class: "muted tiny planareas" }, (p.areaIds || []).map((id) => names.get(id) || `area ${id} (not on the map)`).join(" → ")),
         planRouteLine(pl, p)),
       h("span", { class: "row gap" },
         btn(pl.routeBusy === p.id ? "Planning…" : "Preview", () => previewPlan(p), "btn slim",
             { disabled: pl.routeBusy != null || null, title: "Ask the robot to plan this plan's mowing route and show it on the map (about 10 s per area). It only computes; nothing moves." }),
         btn("Edit", () => editPlan(p), "btn slim", { disabled: pl.saving || null }))))
-      : h("p", { class: "muted small" }, "No plans on the robot."),
-    h("div", { class: "row gap wrap mt-8" },
-      btn("New plan", () => editPlan(null), "btn slim", { disabled: pl.saving || !(pl.areas || []).length || null }),
+      : h("p", { class: "muted small" }, "No plans on the robot yet. New plan makes one."),
+    h("div", { class: "row gap wrap planbtns" },
+      btn("New plan", () => editPlan(null), "btn slim", { "data-key": "plans:new",
+        disabled: pl.saving || !((pl.areas || []).length || snowWalks(pl).length) || null }),
       pl.blocked && studio.data?.write && !studio.data.write.enabled ? btn("Map writing on…", () => setMapWriting(true), "btn slim") : null),
-    pl.blocked && !pl.edit ? h("p", { class: "muted small m-0 mt-8" }, `Saving is off: ${pl.blocked}.`) : null);
+    pl.blocked && !pl.edit ? h("p", { class: "muted small planwhy" }, `Sending is off: ${pl.blocked}.`) : null);
   return [pl.edit ? planEditor(pl) : null, list];
 }
 
