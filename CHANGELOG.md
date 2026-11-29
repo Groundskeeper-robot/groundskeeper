@@ -81,6 +81,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   `Infinity`, which is not JSON: the browser dropped that whole `pose` event of `/api/stream`. Such a sample is now no
   position, the other values go out as null, and the `status` event is cleaned the same way.
 
+### Documented
+
+- **Behind a TLS proxy, send `X-Forwarded-Proto: https`** (#205). Without it the password sign-in cookie isn't
+  Secure. The reverse-proxy note in Settings help and `.env.example` now say so, and a test pins the behaviour.
+
 ## 0.20.3 — 2026-11-23
 
 ### Security
