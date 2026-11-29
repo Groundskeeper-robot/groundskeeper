@@ -58,6 +58,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   finished, as it already did while a run is open. The serial is dropped on the same event loop the writer's lock is
   on, so a write that starts just as the check decides can no longer publish to the wrong topic, and the cloud refuses
   to publish when it has no serial.
+- **An installed copy (pip / uv) now has its bundled catalog, web UI and Help pages** (#215). The wheel carries
+  them under `app/_data/`; `PANEL_DATA_ROOT` can point at another copy. Checkouts and the container are unchanged.
+  The wheel leaves out `web/vendor/`, so the installed map needs MapLibre, three.js and the Agora SDK added to
+  `app/_data/web/vendor/` (or under `PANEL_DATA_ROOT`), fetched as the `Dockerfile` does, with their notices. The
+  panel logs which copy it reads at startup and warns when `PANEL_DATA_ROOT` has no `catalog/` or `docs/user/`.
+  A stray `app/_data/` in a checkout is now git- and Docker-ignored.
 - **A head swap ends the run.** A run carried on through a swap from one head to the next, recorded as the head it
   started with, so a mower run could take in a module change and the snow blower's driving after it. A head change
   now ends the open run as "head changed", and the driving with the new head is a run of its own.
