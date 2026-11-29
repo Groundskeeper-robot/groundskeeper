@@ -1226,13 +1226,16 @@ function statusCard(s) {
   const r = s.robot, run = s.run, p = (run && run.plan) || {};
   // At rest it would only repeat the state, said in the top bar and the Control card's header; it stays for a run, an
   // error, or a robot that is out of the dock and doing something.
-  if (!run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity)) return null;
+  // A charging problem keeps it too: the robot sits on the dock then, but is not charging.
+  const atRest = !run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
+  if (atRest && !r.charging_label) return null;
   const held = HELD.has(s.activity);
   return h("div", { class: "card" },
     h("div", { class: "row gap", style: "align-items:baseline;flex-wrap:wrap" },
       h("span", { class: "big", style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
       h("span", { class: "muted" }, `${num(r.battery)}% · ${r.head}`)),
     r.error_code ? kv("Error code", colored(CORAL, String(r.error_code))) : null,
+    r.charging_label ? kv("Charging", chargingNote(r)) : null,
     run ? [
       kv("Run started", when(run.started)),
       held && run.held_since ? kv(s.activity === "paused" ? "Paused since" : "Docked since", when(run.held_since)) : null,
@@ -1243,6 +1246,10 @@ function statusCard(s) {
         ? kv("Plan done", `${num(p.progress_pct)}%${p.left_s ? ` · about ${dur(p.left_s)} left` : ""}`) : null,
       h("p", { class: "small", style: "margin:8px 0 0" }, h("a", { href: `#runs/${encodeURIComponent(run.id)}` }, "Open this run"))] : null);
 }
+// charging_status 3 (charging failed) asks for a person; 4 and 5 are delays the robot reports (a no-charging period, a
+// hot battery).
+const chargingColor = (r) => (r.charging_status === 3 ? CORAL : AMBER);
+const chargingNote = (r) => titled(colored(chargingColor(r), r.charging_label), r.charging_hint);
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;
@@ -1275,6 +1282,8 @@ function renderChips(s, streamOk = true) {
   fill($("#chips"),
     s.demo ? titled(chip(SKY, ...(STACKED.matches ? [h("b", null, "Demo")] : [h("b", null, "Demo data"), " · synthetic robot"])), "Demo data · synthetic robot") : null,
     s.plan_error || s.recharge_error ? alertChip("#health", CORAL, h("b", null, "Robot error"), ` ${s.plan_error || s.recharge_error}`) : null,
+    r.charging_label
+      ? titled(alertChip("#health", chargingColor(r), h("b", null, r.charging_label)), r.charging_hint) : null,
     s.stalled ? alertChip("#live", CORAL, h("b", null, "Not moving"), ` for ${dur(s.stalled_s)}`) : null,
     s.rtk_wait ? alertChip("#live", AMBER, h("b", null, "Waiting for an RTK fix"), ` for ${dur(s.stalled_s)}`) : null,
     s.lost_contact ? alertChip("#health", CORAL, h("b", null, "No data"), ` for ${dur(s.data_age_s)}`) : null,
@@ -2184,6 +2193,7 @@ async function renderHealth() {
       networkCard(),
       card("Power",
         r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
+        r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
         r ? kv("Voltage · current", `${num(r.voltage_v, 1)} V · ${num(r.current_a, 2)} A`) : null,
         cells,
         chart("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),
