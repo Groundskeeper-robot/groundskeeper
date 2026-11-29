@@ -16,6 +16,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Charging problems the robot reports** (#231): *Charging failed* and *Charging delayed* (battery overheating),
+  from the official app's own messages, show in the top bar, on Live's status card and in Health → Power; a scheduled
+  *No-charging period* shows as plain text on the status card and in Health. Each is an event when the robot enters
+  it, and Charging failed sends a notification, once until the robot reports something else. Nothing new is sent to
+  the robot.
 - **Health names the cloud broker** (part of #233): Robot → Health → Link has a **Cloud broker** row, *new broker*
   or *legacy broker*, so a move by Yarbo from one to the other can be spotted. The panel still uses the broker
   Yarbo's SDK picks and switches nothing itself.
