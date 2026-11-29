@@ -205,19 +205,45 @@ const PROBLEM = {
 const problemColorExpr = () => ["match", ["get", "cause"], ...Object.entries(PROBLEM).flatMap(([k, v]) => [k, v.color]), MUTED];
 const TRACK_GAP_S = 5;   // a longer gap between samples is a break in the line (lost link, parked), not a straight jump
 
-async function getJSON(url) {
-  const r = await fetch(url, { cache: "no-store" });
+/* The one way to the panel's server: JSON in and out, never cached. A refusal throws an Error whose message is the
+   server's own reason (detail, error or refused) when it gives one, with .status and .data for callers that branch
+   on them. getJSON, putJSON and postJSON are the same call. */
+async function sendJSON(method, url, body, { headers = {} } = {}) {
+  const json = body === undefined ? {} : { "Content-Type": "application/json" };
+  const r = await fetch(url, { method, cache: "no-store", headers: { ...json, ...headers },
+                               body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!r.ok) {
-    let why = "";                                  // the server's own reason ({detail}) when it gives one
-    try { const d = await r.json(); why = d.detail || d.error || ""; } catch { /* not JSON */ }
-    throw Object.assign(new Error(typeof why === "string" && why ? why : `${url}: ${r.status}`), { status: r.status });
+    const why = data && [data.detail, data.error, data.refused].find((v) => typeof v === "string" && v);
+    const raw = !data && text ? `${r.status} ${text.slice(0, 200)}` : `${url}: ${r.status}`;
+    throw Object.assign(new Error(why || raw), { status: r.status, data });
   }
-  return r.json();
+  return data;
 }
-async function putJSON(url, body) {
-  const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${url}: ${r.status} ${await r.text()}`);
-  return r.json();
+function getJSON(url) { return sendJSON("GET", url); }
+function putJSON(url, body) { return sendJSON("PUT", url, body); }
+function postJSON(url, body) { return sendJSON("POST", url, body ?? {}); }
+
+// A button: the label, what it does, its classes ("btn slim" unless said), and any other attributes (title, data-key,
+// aria-label, disabled). Every plain button in the panel is made here.
+function btn(label, onclick, cls = "btn slim", extra = {}) {
+  return h("button", { type: "button", class: cls, onclick, ...extra }, label);
+}
+
+// A card's header row: its label (text, or an array with a tip) on the left, anything else (a count, a state, buttons)
+// on the right.
+function cardHead(title, ...aside) {
+  return h("div", { class: "cardhead" }, h("p", { class: "label" }, title), ...aside);
+}
+
+/* A card's loading, empty or error line (docs/dev/ui-design.md → States): `kind` is "loading", "empty" or "error".
+   Loading and empty are muted; an error is in `bad`, reads "Could not load X: why", and offers Try again when `retry`
+   is given. `cls` adds a class ("pad" for a whole panel). */
+function stateLine(kind, text, retry = null, cls = "") {
+  return h("p", { class: `stateline ${kind}${cls ? ` ${cls}` : ""}`, role: kind === "error" ? "alert" : null },
+    text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
 }
 
 /* ------------------------------------------------------------------ map */
@@ -551,7 +577,7 @@ function addZoneLabels(fc) {
 // works, a ring pulses out from it to draw the eye.
 // The ring is an HTML marker animated in CSS, so it costs nothing on the map canvas.
 // An arrowhead inside the dot points where the robot is heading (#19): CombinedOdom.phi, which matched the driven
-// direction on run 4 (telemetry.heading_deg). It turns with the map, so it stays true when the map is rotated.
+// direction on a recorded mow (telemetry.heading_deg). It turns with the map, so it stays true when the map is rotated.
 function addRobotLayers() {
   const map = state.map;
   map.addSource("robot", { type: "geojson", data: EMPTY });
@@ -955,13 +981,12 @@ function problemPopup(e) {
 
 function problemsCard() {
   const d = state.problems;
-  if (!d) return card("Problem areas", h("p", { class: "muted small" }, "Working them out…"));
-  if (d.error) return card("Problem areas", h("p", { class: "small", style: `color:${AMBER}` }, `Could not load them: ${d.error}`),
+  if (!d) return card("Problem areas", stateLine("loading", "Loading…"));
+  if (d.error) return card("Problem areas", stateLine("error", `Could not load the problem areas: ${d.error}`),
     h("button", { type: "button", class: "btn slim", onclick: loadProblems }, "Try again"));
   if (!d.spots.length) return card("Problem areas", h("p", { class: "muted small" }, "Nothing stands out in the recorded runs."));
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, d.runId !== null ? "Problems in this run" : "Problem areas"),
+    cardHead(d.runId !== null ? "Problems in this run" : "Problem areas",
       h("span", { class: "muted small" }, `${d.spots.length} spot${d.spots.length === 1 ? "" : "s"}`)),
     h("ol", { class: "problemlist" }, d.spots.slice(0, 12).map((p) =>
       h("li", null,
@@ -981,23 +1006,71 @@ function toast(text) {
   toast.t = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
-/** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm(): a title, one
- *  sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true for the
- *  action, false for Cancel, Esc or a click outside. The page behind is inert while it is open and no key reaches it
- *  (the page's own shortcuts check `confirmDialog.open` too); focus starts on Cancel, so a stray Enter never
+/* A bigger modal (imagery's sample, catalog and export dialogs): the page behind is inert, Escape or a click outside
+   closes it, and focus goes back to what opened it (or to `fallback` when that is gone). Returns close(). A question
+   is confirmDialog, below. */
+function openDialog(box, labelId, { fallback = null } = {}) {
+  const opener = document.activeElement;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+    if (!$(".imgdialog")) $(".shell")?.removeAttribute("inert");
+    const back = opener && opener.isConnected ? opener : fallback && $(fallback);
+    if (back && back.focus) back.focus();
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) close(); } });
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", labelId);
+  overlay.append(box);
+  $(".shell")?.setAttribute("inert", "");
+  document.body.append(overlay);
+  document.addEventListener("keydown", onKey);
+  return close;
+}
+
+/** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm() and prompt(): a
+ *  title, one sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true
+ *  for the action, false for Cancel, Esc or a click outside. The page behind is inert while it is open and no key
+ *  reaches it (the page's own shortcuts check `confirmDialog.open` too); focus starts on Cancel, so a stray Enter never
  *  confirms. On close focus goes back to the control that opened it, or, when that is gone or switched off, to the
  *  control with its data-key, else to `returnTo` (an element or a selector), never to the page itself. One at a
- *  time: opening another answers the first with false. */
-function confirmDialog({ title, text, action, danger = false, returnTo = null }) {
+ *  time: opening another answers the first with false.
+ *  Options: `items`, a list under the sentence (what a send or a restore will do); `word`, a word to type before the
+ *  action works (ENABLE: askEnable below), a wrong one says so and keeps the dialog open; `input: { label, value }`, a
+ *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits. */
+function confirmDialog({ title, text = null, action, danger = false, returnTo = null, items = null, word = null,
+                         input = null }) {
   confirmDialog.open?.(false);
   return new Promise((resolve) => {
     const opener = document.activeElement, openerKey = opener?.dataset?.key || null;
     const usable = (el) => !!el && el !== document.body && el.isConnected && !el.disabled && !!el.focus;
+    const no = input ? null : false;
+    const field = word || input
+      ? h("input", { class: "field", type: "text", autocomplete: "off", spellcheck: "false", "data-key": "dialog-field",
+                     "aria-describedby": "dialog-err", value: input ? input.value || "" : null,
+                     placeholder: word || null })
+      : null;
+    const err = field ? h("p", { class: "dialogerr", id: "dialog-err", role: "alert" }) : null;
+    const submit = () => {
+      if (!field) { done(true); return; }
+      if (word && field.value.trim() !== word) {
+        err.textContent = `Type ${word} to go on.`;
+        field.focus();
+        return;
+      }
+      done(input ? field.value.trim() : true);
+    };
     const onKey = (e) => {
-      if (e.key === "Escape") { e.preventDefault(); done(false); }
+      if (e.key === "Escape") { e.preventDefault(); done(no); }
+      else if (e.key === "Enter" && field && e.target === field) { e.preventDefault(); submit(); }
       e.stopImmediatePropagation();          // the dialog's own buttons still get Tab, Enter and Space by default
     };
-    const done = (yes) => {
+    const done = (answer) => {
       if (confirmDialog.open !== done) return;
       confirmDialog.open = null;
       overlay.remove();
@@ -1006,27 +1079,33 @@ function confirmDialog({ title, text, action, danger = false, returnTo = null })
       const back = [opener, openerKey && $(`[data-key="${openerKey}"]`),
                     typeof returnTo === "string" ? $(returnTo) : returnTo].find(usable);
       if (back) back.focus();
-      resolve(yes);
+      resolve(answer === false ? no : answer);
     };
-    const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(false) },
+    const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(no) },
                      "Cancel");
     const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true",
                            "aria-labelledby": "dialog-title", "aria-describedby": text ? "dialog-text" : null },
       h("h3", { id: "dialog-title" }, title),
       text ? h("p", { class: "dialogtext", id: "dialog-text" }, text) : null,
+      items && items.length ? h("ul", { class: "dialoglist" }, items.map((x) => h("li", null, x))) : null,
+      field ? h("label", { class: "dialogfield" }, word ? `Type ${word} to go on` : input.label, field) : null,
+      err,
       h("div", { class: "row gap wrap dialogbtns" },
         h("button", { type: "button", class: danger ? "btn danger" : "btn pri", "data-key": "dialog-action",
-                      onclick: () => done(true) }, action),
+                      onclick: submit }, action),
         cancel));
-    const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(false); } }, box);
+    const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(no); } }, box);
     confirmDialog.open = done;
     $(".shell")?.setAttribute("inert", "");
     document.body.append(overlay);
     document.addEventListener("keydown", onKey, true);
-    cancel.focus();
+    (field || cancel).focus();
   });
 }
 
+// The typed ENABLE for a switch that lets the panel (or an assistant) act on the robot. One wording everywhere.
+const askEnable = (name, what) => confirmDialog({ title: `Switch ${name} on`, word: "ENABLE", action: "Switch on",
+                                                  text: `This lets ${what}. Switching it off is one click.` });
 /* The clipboard API needs a secure context, and a panel opened at http://<lan address> is not one: there
    navigator.clipboard is missing, so fall back to a selected textarea and the old copy command. */
 async function copyText(text) {
@@ -1574,7 +1653,7 @@ async function conditionsCard() {
   // room, folded on a phone. A toggle holds for this page load.
   const open = conditionsCache.open ?? !STACKED.matches;
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" }, h("p", { class: "label m-0" }, "Lawn conditions"),
+    cardHead("Lawn conditions",
       h("span", { class: "muted small" }, `Tempest · ${dur(i.obs_age_s)} ago`)),
     h("details", { class: "condfold", open: open || null, ontoggle: (e) => { conditionsCache.open = e.target.open; } },
     h("summary", { class: "row gap items-baseline wrap mt-6", "data-key": "cond-summary" },
@@ -1664,7 +1743,7 @@ async function renderRunPanel() {
   const shown = state.run && String(state.run.id) === state.runsSub;
   fill(panel,
     h("div", { class: "runnav" }, h("a", { href: "#runs", class: "linkbtn" }, "← All runs")),
-    shown ? runDetail() : h("p", { class: "muted pad" }, "Loading the run…"),
+    shown ? runDetail() : stateLine("loading", "Loading the run…", null, "pad"),
     h("div", { class: "runlist" }, h("p", { class: "label" }, "Runs"), items));
 }
 
@@ -1712,7 +1791,8 @@ function drawRunsOverview(panel, runs, d) {
       h("td", { class: "narrowopt" }, m ? (m.problem_spots ? `${m.problem_spots}${m.stuck_spots ? ` (${m.stuck_spots} stuck)` : ""}` : "none") : "—"),
       h("td", { class: "muted opt" }, r.end_reason || (r.ended ? "—" : "in progress")));
   };
-  const waiting = h("p", { class: "muted small" }, d && d.error ? `Unavailable: ${d.error}` : "Adding up the mows… (the first visit works out each run's coverage once)");
+  const waiting = d && d.error ? stateLine("error", `Could not load the totals: ${d.error}`)
+    : stateLine("loading", "Adding up the mows… (the first visit works out each run's coverage once)");
   fill(panel,
     h("div", { class: "healthbar" },
       h("p", { class: "muted small m-0" },
@@ -1721,7 +1801,7 @@ function drawRunsOverview(panel, runs, d) {
         " · a run is one plan; pauses and charging breaks stay inside it")),
     h("div", { class: "card", style: "margin:12px 12px 0" },
       h("p", { class: "label" }, "Every run"),
-      runs && runs.error ? h("p", { class: "small", style: `color:${AMBER}` }, `Could not load the runs: ${runs.error}`)
+      runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
       : !list.length ? h("p", { class: "muted" }, "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
       : h("div", { class: "tablewrap" }, h("table", { class: "tbl" },
           h("thead", null, h("tr", null, ["Date", "Head", "Time", "Distance", "Coverage", "Gaps", "Pace", "Battery", "RTK fixed", "Problems", "Ended"]
@@ -1800,7 +1880,10 @@ function joinBar() {
     h("button", { type: "button", class: "btn slim",
       title: "Treat both as one run: the tracks, distance and samples are combined and coverage is worked out again.",
       onclick: async (e) => {
-        if (!confirm("Join this run onto the run before it? This cannot be undone.")) return;
+        if (!(await confirmDialog({ title: "Join this run onto the one before it?", action: "Join", danger: true,
+                                text: "The tracks, distance and samples are combined. This cannot be undone." }))) {
+          return;
+        }
         e.target.disabled = true;
         try {
           await postJSON(`/api/runs/${state.run.id}/join-previous`, {});
@@ -1821,8 +1904,7 @@ function runDetail() {
   const used = info.battery_start !== null && info.battery_end !== null ? info.battery_start - info.battery_end : null;
   const replay = rows[Math.min(state.replayIndex, rows.length - 1)];
   return h("div", { class: "card rundetail" },
-    h("div", { class: "row gap between wrap" },
-      h("p", { class: "label m-0" }, `Run · ${when(info.started)}`),
+    cardHead(`Run · ${when(info.started)}`,
       h("span", { class: "muted small" }, `${headName(info.head_type)} · ${info.end_reason || "in progress"}`)),
     state.run.endWhy ? whyList([state.run.endWhy]) : null,
     joinBar(),
@@ -1976,8 +2058,8 @@ function runProblems() {
   const pr = state.run.problems;
   const head = h("p", { class: "label mt-10" }, "Problems in this run ",
     h("span", { class: "tip", tabindex: "0", title: "Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them." }, "ⓘ"));
-  if (!pr) return [head, h("p", { class: "muted small" }, "Working them out…")];
-  if (pr.error) return [head, h("p", { class: "small", style: `color:${AMBER}` }, `Could not load them: ${pr.error}`)];
+  if (!pr) return [head, stateLine("loading", "Loading…")];
+  if (pr.error) return [head, stateLine("error", `Could not load the problem areas: ${pr.error}`)];
   if (!pr.spots.length) return [head, h("p", { class: "muted small" }, "Nothing stood out.")];
   const counts = {};
   pr.spots.forEach((p) => { counts[p.cause] = (counts[p.cause] || 0) + 1; });
@@ -2271,7 +2353,7 @@ function brokerText(broker) {
 async function renderHealth() {
   const panel = $("#p-health");
   const hours = state.healthHours;
-  fill(panel, h("p", { class: "muted pad" }, "Loading…"));
+  fill(panel, stateLine("loading", "Loading…", null, "pad"));
   const [hv, sats, dop, halow, battery, volt, cellmax, bladeL, bladeR, cpu] = await Promise.all([
     getJSON(`/api/health?hours=${hours}`).catch(() => null),
     series("sats", hours), series("heading_dop", hours), series("halow", hours), series("battery", hours),
@@ -2356,7 +2438,7 @@ const HALOW_COLOR = { good: GREEN, weak: AMBER, fallback: CORAL };
 const netAgo = (s) => (s === null || s === undefined ? "" : s < 90 ? ` · ${s} s ago` : ` · ${Math.round(s / 60)} min ago`);
 
 function networkCard() {
-  net.box = h("div", { class: "card" }, h("p", { class: "label" }, "Network"), h("p", { class: "muted small" }, "Loading…"));
+  net.box = h("div", { class: "card" }, h("p", { class: "label" }, "Network"), stateLine("loading", "Loading…"));
   getJSON("/api/network").then((d) => { net.d = d; drawNetwork(); })
     .catch((e) => fill(net.box, h("p", { class: "label" }, "Network"), h("p", { class: "muted small" }, e.message)));
   return net.box;
@@ -2402,8 +2484,10 @@ function drawNetwork() {
             onclick: () => { net.joining = { name: n.name, pw: "" }; drawNetwork(); } }, "Join"),
           n.saved || here ? h("button", { type: "button", class: "btn slim", disabled: block || net.busy || null,
             title: block || (here ? "Forget it: the robot leaves this network now" : "Forget it on the robot"),
-            onclick: () => { if (confirm(`Forget ${n.name} on the robot?${here ? " It leaves this network now." : ""} Joining again needs the password.`))
-              netAct("forget", "/api/network/wifi/forget", { name: n.name }); } }, "Forget") : null)),
+            onclick: async () => {
+              const text = `${here ? "It leaves this network now. " : ""}Joining again needs the password.`;
+              if (await confirmDialog({ title: `Forget ${n.name} on the robot?`, action: "Forget", danger: true, text }))
+                netAct("forget", "/api/network/wifi/forget", { name: n.name }); } }, "Forget") : null)),
       joining ? h("div", { class: "row gap m-0 mt-4 mb-8" },
         h("input", { class: "field slim netpw", type: "password", autocomplete: "off", placeholder: "Password",
           value: net.joining.pw, "aria-label": `Password for ${n.name}`, oninput: (e) => { net.joining.pw = e.target.value; } }),
@@ -2452,7 +2536,7 @@ function commandDetail(l) {
 async function renderEvents(sub) {
   if (sub && EVENT_GROUPS.some(([id]) => id === sub)) state.eventsGroup = sub;
   const panel = $("#p-events");
-  if (!state.eventsRows) fill(panel, h("p", { class: "muted pad" }, "Loading…"));
+  if (!state.eventsRows) fill(panel, stateLine("loading", "Loading…", null, "pad"));
   const [ev, log] = await Promise.all([
     getJSON("/api/events?limit=500").then((d) => d.events).catch(() => null),
     getJSON("/api/control/log?limit=300").then((d) => d.log).catch(() => null)]);

@@ -88,9 +88,9 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   compute only); the mowing track is compared with it — near the plan AND heading along it counts as on plan; the stretches off it
   are drawn pink and listed (across the stripes, or away from the plan). Older runs use today's outlines and settings.
 - **3D map** (`app/elevation.py`, map tool "3D"): MapLibre terrain from one ground made of the robot's own RTK
-  heights (telemetry `hgt` from 2026-10-08, the one-a-minute raw snapshots before) over the lawns and the USGS 3DEP
+  heights (telemetry `hgt`, or the one-a-minute raw snapshots for older runs) over the lawns and the USGS 3DEP
   1 m lidar (fetched once for the map plus 15 m, kept in `DATA_DIR/elevation/`) around them, shifted
-  to agree — the lidar is ~0.35 m off the robot (median; the yard was likely regraded). Served as Terrarium tiles
+  to agree (the lidar can be off the robot by a fraction of a metre, e.g. after regrading). Served as Terrarium tiles
   (`/api/elevation/ground/{z}/{x}/{y}.png`); the photo, zones, track and replay lie on it. (It replaced the flat
   Terrain layer, 2026-10-10.)
 - **Problem areas** (`app/problems.py`, map tool "Problem areas"): where the robot really has trouble, per 2 m cell

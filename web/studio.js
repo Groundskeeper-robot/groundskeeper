@@ -83,15 +83,6 @@ const studio = {
 };
 function setTol(cm) { studio.tol = Math.max(2, Math.min(30, Math.round(cm))); savePref("tol", studio.tol); }
 
-async function sendJSON(method, url, body) {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw Object.assign(new Error((data && (data.detail || data.refused)) || `${r.status} ${text}`), { status: r.status, data });
-  return data;
-}
-
 const fmtM2 = (v) => (v == null ? "—" : `${Math.round(v).toLocaleString()} m²`);
 const fmtM = (v) => (v == null ? "—" : `${v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString()} m`);
 const featName = (f) => f.name || `${(f.label || f.kind).toLowerCase()} ${f.id}`;
@@ -895,16 +886,18 @@ async function undoEdit() {
   renderBar();
 }
 
-function deleteSelected() {
+async function deleteSelected() {
   const row = findRow(studio.sel);
-  if (!row || !confirm(`Delete ${featName(row)} from the draft?`)) return;
+  if (!row || !(await confirmDialog({ title: `Delete ${featName(row)} from the draft?`, action: "Delete",
+                                  danger: true }))) return;
   const sel = studio.sel;
   selectFeature(null);
   draftEdit({ op: "delete", kind: sel.kind, id: sel.id });
 }
 
 async function startDraft(from) {
-  if (changeCount() && !confirm("Replace the current draft? Its edits will be lost.")) return;
+  if (changeCount() && !(await confirmDialog({ title: "Replace the current draft?", text: "Its edits will be lost.",
+                                           action: "Replace", danger: true }))) return;
   const v = await draftAction("POST", "/api/studio/draft", { from }, "Draft started.");
   if (!v) return;
   studio.draft = v;
@@ -913,7 +906,8 @@ async function startDraft(from) {
 }
 
 async function discardDraft() {
-  if (changeCount() && !confirm("Discard the draft and all its edits?")) return;
+  if (changeCount() && !(await confirmDialog({ title: "Discard the draft and all its edits?", action: "Discard",
+                                           danger: true }))) return;
   setMode("select");
   try {
     await sendJSON("DELETE", `/api/studio/draft${studio.draft ? `?base=${studio.draft.meta.updated}` : ""}`);
@@ -950,7 +944,8 @@ async function saveBackup(button) {
 }
 
 async function deleteBackup(b) {
-  if (!confirm(`Delete the robot's backup “${b.name || b.id}” (id ${b.id})? This cannot be undone.`)) return;
+  if (!(await confirmDialog({ title: `Delete the robot's backup “${b.name || b.id}” (id ${b.id})?`, action: "Delete",
+                          text: "This cannot be undone.", danger: true }))) return;
   try {
     const r = await sendJSON("POST", `/api/studio/backups/${b.id}/delete`, { confirm: true });
     toast(r.ok ? `Deleted “${b.name || b.id}”.` : `Not deleted: ${r.error}`);
@@ -959,7 +954,8 @@ async function deleteBackup(b) {
 }
 
 async function renameBackup(b) {
-  const name = prompt(`New name for the robot's backup “${b.name || b.id}” (id ${b.id}):`, b.name || "");
+  const name = await confirmDialog({ title: `Rename the robot's backup “${b.name || b.id}” (id ${b.id})`, action: "Rename",
+                                 input: { label: "New name", value: b.name || "" } });
   if (name == null || !name.trim() || name.trim() === b.name) return;
   try {
     const r = await sendJSON("POST", `/api/studio/backups/${b.id}/rename`, { name: name.trim() });
@@ -975,18 +971,18 @@ async function restoreBackup(b) {
   try { pv = await sendJSON("GET", `/api/studio/backups/${b.id}/preview`); } catch (e) { toast(e.message); return; }
   if (pv.blocked) { toast(`Cannot restore now: ${pv.blocked}.`); return; }
   const p = pv.preview, names = (list) => list.map((a) => `“${a.name}”`).join(", ");
-  const lines = [
-    `Replace the robot's map with the backup “${b.name || b.id}” from ${backupDate(b.timestamp)}?`, "",
-    p.plans_deleted.some((x) => x.remade) ? `• The robot deletes every plan; the panel makes these again afterwards (same name and areas): ${p.plans_deleted.filter((x) => x.remade).map((x) => x.name).join(", ")}.` : null,
-    p.plans_deleted.some((x) => !x.remade) ? `• These plans are LOST (the backup lacks some of their areas): ${p.plans_deleted.filter((x) => !x.remade).map((x) => x.name).join(", ")}.` : null,
-    p.plans_deleted.length ? null : "• There are no plans to lose.",
-    p.areas_removed.length ? `• These areas are not in the backup and will be gone, with their settings: ${names(p.areas_removed)}.` : null,
-    p.areas_added.length ? `• These areas come back from the backup with default settings: ${names(p.areas_added)}.` : null,
-    p.areas_kept.length ? `• Mow settings are put back for: ${names(p.areas_kept)} (once the restored map is confirmed).` : null,
-    ...p.areas_kept.filter((a) => a.was !== a.name).map((a) => `• “${a.was}” goes back to its name in the backup, “${a.name}”.`),
-    "• The map as it is now is kept in History for reference; areas the backup lacks and their settings cannot be put back automatically. For a full undo, Save now (a robot backup) first.",
-    "", "The robot must stay docked and idle; this can take a minute."].filter((x) => x !== null);
-  if (!confirm(lines.join("\n"))) return;
+  const items = [
+    p.plans_deleted.some((x) => x.remade) ? `The robot deletes every plan; the panel makes these again afterwards (same name and areas): ${p.plans_deleted.filter((x) => x.remade).map((x) => x.name).join(", ")}.` : null,
+    p.plans_deleted.some((x) => !x.remade) ? `These plans are lost (the backup lacks some of their areas): ${p.plans_deleted.filter((x) => !x.remade).map((x) => x.name).join(", ")}.` : null,
+    p.plans_deleted.length ? null : "There are no plans to lose.",
+    p.areas_removed.length ? `These areas are not in the backup and will be gone, with their settings: ${names(p.areas_removed)}.` : null,
+    p.areas_added.length ? `These areas come back from the backup with default settings: ${names(p.areas_added)}.` : null,
+    p.areas_kept.length ? `Mow settings are put back for: ${names(p.areas_kept)} (once the restored map is confirmed).` : null,
+    ...p.areas_kept.filter((a) => a.was !== a.name).map((a) => `“${a.was}” goes back to its name in the backup, “${a.name}”.`),
+    "The map as it is now is kept in History for reference; areas the backup lacks and their settings cannot be put back automatically. For a full undo, Save now (a robot backup) first."].filter((x) => x !== null);
+  const title = `Replace the robot's map with the backup “${b.name || b.id}” from ${backupDate(b.timestamp)}?`;
+  if (!(await confirmDialog({ title, items, text: "The robot must stay docked and idle; this can take a minute.",
+                          action: "Restore", danger: true }))) return;
   studio.busy = true;
   renderStudioPanel();
   toast("Restoring on the robot…");
@@ -1097,7 +1093,7 @@ async function refreshStudio() {
 }
 
 async function renderStudio() {
-  if (!studio.data) fill($("#p-studio"), h("p", { class: "muted pad" }, "Loading the map…"));
+  if (!studio.data) fill($("#p-studio"), stateLine("loading", "Loading the map…", null, "pad"));
   await refreshStudio();
 }
 
@@ -1143,7 +1139,6 @@ const ibtn = (name, title, onclick, extra = {}) =>
   h("button", { type: "button", class: "ibtn", title, "aria-label": title, onclick, ...extra }, icon(name));
 // An explanation, kept out of the way: hover (or focus) the ⓘ to read it.
 const tip = (text, name = "info") => h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, icon(name));
-const btn = (label, onclick, cls = "btn slim", extra = {}) => h("button", { type: "button", class: cls, onclick, ...extra }, label);
 const swatch = (kind) => h("span", { class: "swatch", style: `background:${KIND_COLOR[kind] || MUTED}` });
 
 /* ----------------------------------------------------- renaming in place */
@@ -1784,8 +1779,7 @@ function shapesCard() {
       ibtn("x", "Close the suggestions", () => { studio.review = null; clearTidy(); renderStudioPanel(); }));
   }
   return h("div", { class: "card" },
-    h("div", { class: "cardhead" },
-      h("p", { class: "label m-0" }, `Shapes · ${feats.length}`),
+    cardHead(`Shapes · ${feats.length}`,
       h("span", { class: "row gap" },
         tolChip("list", () => (rv ? findCleanups() : renderStudioPanel())),
         rv || (studio.review && studio.review.loading) ? null
@@ -1894,7 +1888,7 @@ function draftSection() {
   const fresh = d.issues.filter((i) => i.level === "error" || i.level === "warning"), existing = d.issues.filter((i) => i.level === "existing");
   const exp = (fmt) => h("a", { class: "btn slim", href: `/api/studio/export?ref=draft&fmt=${fmt}` }, fmt.toUpperCase());
   return [lastWriteCard(), h("div", { class: "card attention", id: "draftcard" },
-    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, `Draft · ${n} change${n === 1 ? "" : "s"}`),
+    cardHead(`Draft · ${n} change${n === 1 ? "" : "s"}`,
       h("span", { class: "row gap" }, btn("Undo", undoEdit, "btn slim", { disabled: !m.undo || null, title: "Undo the last edit (Ctrl+Z)" }), btn("Discard", discardDraft, "btn slim", { title: "Throw the draft away" }))),
     h("p", { class: "muted tiny m-0 mb-6" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
     m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
@@ -1928,7 +1922,7 @@ function sendSection(d, fresh) {
 }
 
 async function setMapWriting(on) {
-  if (on && prompt("Type ENABLE to let the panel change the robot's map (no-go zones, pathways, dead ends, area and no-vision zone edits, pathway and dead-end settings, plans).") !== "ENABLE") return;
+  if (on && !(await askEnable("map writing", "the panel change the robot's map (no-go zones, pathways, dead ends, area and no-vision zone edits, pathway and dead-end settings, plans)"))) return;
   try { await putJSON("/api/settings/map_write_enabled", on); toast(on ? "Map writing is on." : "Map writing is off."); }
   catch (e) { toast(e.message); }
   await refreshStudio();
@@ -1936,13 +1930,18 @@ async function setMapWriting(on) {
 
 async function sendDraft() {
   const d = studio.draft;
-  const lines = d.send.steps.map((st, i) => `${i + 1}. ${st.label}`).join("\n");
   const areas = d.send.steps.some((st) => st.cmd === "save_clean_area");
-  if (!confirm(`Send ${d.send.steps.length} command${d.send.steps.length === 1 ? "" : "s"} to the robot?\n\n${lines}\n\n` +
-               (areas ? "The map and area records are kept here first (Map Studio → History). " : "") +
-               "Afterwards the map is read back and compared with the draft; anything that does not match is undone.")) return;
+  const n = d.send.steps.length;
+  if (!(await confirmDialog({ title: `Send ${n} command${n === 1 ? "" : "s"} to the robot?`, action: "Send to robot",
+                          items: d.send.steps.map((st) => st.label),
+                          text: (areas ? "The map and area records are kept here first (Map Studio → History). " : "")
+                                + "Afterwards the map is read back and compared with the draft; anything that does not "
+                                + "match is undone." }))) return;
   const big = d.send.steps.filter((st) => st.big);
-  if (big.length && !confirm(`Please confirm these changes (an area's size changing by over a quarter, a no-vision zone added, switched on, grown or moved, or shapes put back from an older version):\n\n${big.map((st) => st.label).join("\n")}\n\nSend them?`)) return;
+  const why = "These are big ones: an area's size changing by over a quarter, a no-vision zone added, switched on, "
+              + "grown or moved, or shapes put back from an older version.";
+  if (big.length && !(await confirmDialog({ title: "Please confirm these changes", action: "Send to robot", danger: true,
+                                        items: big.map((st) => st.label), text: why }))) return;
   studio.busy = true;
   setMode("select");
   selectFeature(null);
@@ -1980,7 +1979,7 @@ function compareCard() {
   if (!c) return null;
   const d = c.diff;
   return h("div", { class: "card attention" },
-    h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Comparing ", tip("Dashed red = before · orange = after · green = new")),
+    cardHead(["Comparing ", tip("Dashed red = before · orange = after · green = new")],
       ibtn("x", "Stop comparing", () => { studio.compare = null; syncStudioMap(); selectFeature(studio.sel); })),
     h("p", { class: "small m-0 mb-4" }, `${c.a_label} → ${c.b_label}`),
     h("p", { class: "muted tiny m-0 mb-6" }, `${d.added.length} added · ${d.removed.length} removed · ${d.changed.length} changed · ${d.unchanged} unchanged`),
@@ -2023,7 +2022,7 @@ function historyTab() {
       h("p", { class: "label" }, "This panel's versions ", tip("A new version is recorded each time the robot's map changes, and before every change the panel sends; there is no limit. Draft starts a draft from one: sending it puts those shapes back on the robot (areas in place, after asking).")),
       ours.length ? shortList("versions", ours) : h("p", { class: "muted small" }, "None yet.")),
     h("div", { class: "card" },
-      h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")),
+      cardHead(["Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")],
         h("span", { class: "row gap" }, btn("Save now", (e) => saveBackup(e.target), "btn slim", { title: "Make a backup of the robot's map as it is now (the app's Save Current Map)", disabled: manual >= slots || studio.busy || null }),
           btn("Refresh", (e) => refreshBackups(e.target), "btn slim", { title: "Ask the robot for its backup list" }),
           btn("Read map now", async (e) => { e.target.disabled = true; await draftAction("POST", "/api/studio/reload", undefined, "Map read from the robot."); await refreshStudio(); },

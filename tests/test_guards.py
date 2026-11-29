@@ -266,10 +266,10 @@ def test_no_new_hard_coded_colours_in_css():
 # Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
-STYLE_BASELINE = {"web/app.js": 30, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 20,
+STYLE_BASELINE = {"web/app.js": 27, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 19,
                   "web/settings.js": 11, "web/studio.js": 19}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
-DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 9}
+DIALOG_BASELINE: dict[str, int] = {}   # none left: every question is confirmDialog (app.js)
 BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
 
 
@@ -287,6 +287,20 @@ def test_no_new_browser_dialogs(p):
     assert n <= allowed, (f"{rel(p)} has {n} confirm()/prompt() calls (allowed {allowed}). Use the panel's dialog "
                           "(docs/dev/ui-design.md → Confirming)")
     assert n == allowed, f"{rel(p)} is down to {n} browser dialogs: lower DIALOG_BASELINE to match, so it stays down"
+
+
+# One way to the server (docs/dev/ui-design.md → Components): sendJSON in app.js, and its sign-in check. login.html
+# has no app.js and makes its own two calls.
+FETCH_ALLOWED = {"web/app.js": 2, "web/login.js": 2}
+RAW_FETCH = re.compile(r"(?<![\w.])fetch\(")
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+def test_server_calls_go_through_send_json(p):
+    n, allowed = len(RAW_FETCH.findall(js_code(read(p)))), FETCH_ALLOWED.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} calls fetch() {n} times (allowed {allowed}). Use sendJSON, getJSON, putJSON or "
+                          "postJSON from app.js")
+    assert n == allowed, f"{rel(p)} is down to {n} fetch() calls: lower FETCH_ALLOWED to match"
 
 
 # Type, spacing and radius come from the brand scale: var(--fs-*), var(--space-*), var(--radius-*). What is left as

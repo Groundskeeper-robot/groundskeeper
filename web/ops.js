@@ -11,15 +11,6 @@ const NOT_DOCKABLE = new Set(["charging_break", "returning", "docking", "docked"
 const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, drawing: null, planId: null, watch: null,
               mode: savedLiveMode(), camAway: false, arm: null, sending: null, mini: null, feed: null };
 
-async function postJSON(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw new Error((data && (data.detail || data.error)) || `${r.status} ${text}`);
-  return data;
-}
-
 // A view opened straight from its URL can render before the first SSE status arrives.
 async function currentStatus() {
   if (!state.status) { try { state.status = await getJSON("/api/status"); } catch { /* the stream will fill it */ } }
@@ -99,7 +90,7 @@ function switchChip(key, label, on, what) {
   return h("button", { type: "button", class: `chip switchchip${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
                        title: on ? `${label} is on: click to switch it off` : `Switch ${label.toLowerCase()} on…`,
     onclick: async () => {
-      if (!on && prompt(`Type ENABLE to ${what}.`) !== "ENABLE") return;
+      if (!on && !(await askEnable(label.toLowerCase(), what))) return;
       try { await putJSON(`/api/settings/${key}`, !on); toast(`${label} ${on ? "off" : "on"}.`); }
       catch (e) { toast(e.message); return; }
       try { state.status = await getJSON("/api/status"); renderChips(state.status); } catch { /* the stream catches up */ }
@@ -190,8 +181,7 @@ function miniSlot() { return (ops.mini ||= h("div", { class: "minimap" })); }
 // Kept as one element across renders: it holds the live map while the camera layout is on.
 function miniMapCard() {
   ops.miniCard ||= h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Map"),
+    cardHead("Map",
       h("button", { type: "button", class: "linkbtn small", onclick: () => setLiveMode("map") }, "Map layout")),
     miniSlot(),
     // The imagery's credit, which its terms ask for: the big map's credit line stays in the big slot (#203).
@@ -204,8 +194,7 @@ function miniMapCard() {
 // In the camera layout while no camera sees the robot: why the map is big, and the chips to pin a camera anyway.
 function camAwayCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Follow-cam"),
+    cardHead("Follow-cam",
       d.yard ? yardLine(d.yard) : null),
     h("p", { class: "muted small m-0 mt-4 mb-4" }, d.cam
       ? "No camera sees the robot, so the map is shown. The camera comes back when the robot drives into view."
@@ -327,11 +316,16 @@ function reportSend(r, label) {
 // The heads a plan is for, from its areas' labels (server: control.AREA_LABELS, /api/plans `heads`), and whether the
 // attached head is one of them: true, false, or null when the panel can't tell. The start check decides; this only
 // says so beside the plan. Head numbers to label names as control.HEAD_LABEL (Mower Pro counts as a lawn mower).
-const HEAD_LABEL_NAME = { 1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 5: "lawn mower" };
+const HEAD_LABEL_NAME = { 1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 5: "lawn mower",
+                          10: "lawn mower" };
 const planOption = (p) => (p.heads && p.heads.length ? `${p.name} · ${p.heads.join(", ")}` : p.name);
+// true / false, or null when it can't be told. A plan runs with a head only when every labelled feature is for it
+// (`runs_with`, ADR 0015): a plan mixing lawn and snow areas is for neither. Older servers send only `heads`.
 function planFitsHead(p, headType) {
   const want = HEAD_LABEL_NAME[headType];
-  if (!p || !want || !p.heads || !p.heads.length) return null;
+  if (!p || !want) return null;
+  if (Array.isArray(p.runs_with)) return p.runs_with.includes(want);
+  if (p.runs_with === null || !p.heads || !p.heads.length) return null;
   return p.heads.includes(want);
 }
 
@@ -373,7 +367,7 @@ async function refreshReadiness(planId) {
 function drawReadiness(el, c, full, planId) {
   const again = h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0", onclick: () => refreshReadiness(planId) }, "check again");
   if (c.error) {
-    fill(el, h("p", { class: "small", style: `color:${AMBER};margin:0` }, `Could not check the start rules: ${c.error} · `, again));
+    fill(el, stateLine("error", `Could not check the start rules: ${c.error}`, () => refreshReadiness(planId)));
     return;
   }
   const r = c.r, hard = r.checks.some((x) => x.ok === false && x.hard);
@@ -438,8 +432,7 @@ const camChips = (d) => (d.cams.length > 1 ? h("div", { class: "camchips" },
 
 function followCamCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Follow-cam"),
+    cardHead("Follow-cam",
       d.yard ? yardLine(d.yard) : null),
     d.cam ? camFeed(d.cam, 360, "snap")
           : h("p", { class: "muted small" }, "Pick yard cameras in ", h("a", { href: "#settings/cameras" }, "Settings"), " to see the robot here."),
@@ -874,7 +867,10 @@ async function renderSchedule() {
       h("div", { class: "row gap" },
         h("button", { type: "button", class: "btn slim", onclick: () => { ops.editing = { ...w }; renderSchedule(); } }, "Edit"),
         h("button", { type: "button", class: "btn slim", onclick: () => save(d.windows.map((x) => (x.id === w.id ? { ...x, enabled: !x.enabled } : x))) }, w.enabled ? "Disable" : "Enable"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { if (confirm(`Delete this window?`)) save(d.windows.filter((x) => x.id !== w.id)); } }, "Delete")));
+        h("button", { type: "button", class: "btn slim", onclick: async () => {
+          if (await confirmDialog({ title: "Delete this window?", action: "Delete", danger: true }))
+            save(d.windows.filter((x) => x.id !== w.id));
+        } }, "Delete")));
   });
   fill(panel,
     h("div", { class: "healthbar" },
@@ -968,7 +964,10 @@ async function renderMaintenance() {
           onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
       h("div", { class: "row gap" },
         h("button", { type: "button", class: "btn slim", onclick: async () => { await postJSON(`/api/maintenance/${it.id}/done`, {}); toast(`${it.name}: marked done.`); renderMaintenance(); } }, "Mark done"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { if (confirm(`Remove “${it.name}”?`)) saveItems(raw.filter((x) => x.id !== it.id)); } }, "Remove"))))),
+        h("button", { type: "button", class: "btn slim", onclick: async () => {
+          if (await confirmDialog({ title: `Remove “${it.name}”?`, action: "Remove", danger: true }))
+            saveItems(raw.filter((x) => x.id !== it.id));
+        } }, "Remove"))))),
     h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "Add an item"),
       h("div", { class: "formgrid" },
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Name"), h("input", { class: "field", id: "mnew" })),

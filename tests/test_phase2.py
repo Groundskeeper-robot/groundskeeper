@@ -266,6 +266,34 @@ def test_snow_window_skips_while_the_mower_head_is_on(tmp_path):
     assert "head" in s.last_eval["s1:2026-10-06"]["reason"]
 
 
+def test_a_lawn_mini_runs_mower_windows(tmp_path):
+    store = Store(str(tmp_path))
+    s = scheduler.Scheduler(store)
+    s.save_windows([{"id": "m1", "days": [1], "start": "05:00", "end": "07:00", "plan_id": 1, "head": "mower"}])
+    seen = []
+
+    async def evaluate(w):
+        seen.append(w["id"])
+        return False, [], "held for the test"
+
+    async def noop(*a):
+        return None
+    run(s.tick(datetime(2026, 10, 6, 6, 0), 10, evaluate, noop, noop))
+    assert seen == ["m1"]
+
+
+def test_a_window_matches_the_head_the_robot_last_named():
+    """The message that named a head (Recorder.head_type), not the merged snapshot's head; an old report still
+    skips a window for another head quietly (a summer snow window sends nothing while the robot is asleep)."""
+    import time
+    from types import SimpleNamespace
+    from app.ops import Ops
+    o = SimpleNamespace(rec=SimpleNamespace(head_type=1, head_at=time.time() - 600, t={"head_type": "3"}))
+    assert Ops._window_head(o) == 1
+    o.rec.head_type = None
+    assert Ops._window_head(o) is None
+
+
 # -- maintenance and geometry ------------------------------------------------------------------------------------------
 def test_maintenance_progress():
     items = [{"id": "a", "name": "Blades", "unit": "blade_hours", "interval": 10, "baseline": 2, "done_at": 0},

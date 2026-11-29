@@ -5,15 +5,7 @@
 
 const pick = { data: null, checking: false, editingKey: null };
 
-async function send(method, url, body) {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" },
-                               body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw new Error((data && data.detail) || `${r.status} ${text}`);
-  return data;
-}
+const send = sendJSON;   // app.js
 
 const fmtRes = (m) => { const cm = m * 100; return cm < 10 ? `${cm.toFixed(1)} cm` : cm < 100 ? `${Math.round(cm)} cm` : `${+m.toFixed(1)} m`; };
 /* The number on every card is metres of ground per pixel; people rarely know what 15 cm looks like, so each
@@ -163,8 +155,10 @@ function sourceCard(c, d) {
           c.auth && c.has_key ? h("button", { type: "button", class: "linkbtn muted", onclick: (e) => act(e.target, "Removing…",
             () => send("PUT", "/api/imagery/key", { provider: c.id, key: "" }), "Key removed.") }, "Remove key") : null,
           c.origin !== "bundled" ? h("button", { type: "button", class: "linkbtn", onclick: () => openWizard(d, c) }, "Export") : null,
-          c.origin === "local" ? h("button", { type: "button", class: "linkbtn muted", onclick: (e) => {
-            if (confirm(`Remove ${c.name} from this server?`)) act(e.target, "Removing…", () => send("DELETE", `/api/imagery/sources/${c.id}`), `${c.name} removed.`);
+          c.origin === "local" ? h("button", { type: "button", class: "linkbtn muted", onclick: async (e) => {
+            const el = e.target;
+            if (await confirmDialog({ title: `Remove ${c.name} from this server?`, action: "Remove", danger: true }))
+              act(el, "Removing…", () => send("DELETE", `/api/imagery/sources/${c.id}`), `${c.name} removed.`);
           } }, "Remove") : null)) : null));
 }
 
@@ -266,27 +260,8 @@ function catalogSection(d) {
 }
 
 /* ------------------------------------------------------------ dialogs */
-function dialog(box, labelId) {
-  const opener = document.activeElement;
-  const shell = $(".shell");
-  const close = () => {
-    overlay.remove();
-    document.removeEventListener("keydown", onKey);
-    if (shell) shell.removeAttribute("inert");
-    const back = opener && opener.isConnected ? opener : $("#imgpicker");
-    if (back && back.focus) back.focus();
-  };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) close(); } });
-  box.setAttribute("role", "dialog");
-  box.setAttribute("aria-modal", "true");
-  box.setAttribute("aria-labelledby", labelId);
-  overlay.append(box);
-  if (shell) shell.setAttribute("inert", "");
-  document.body.append(overlay);
-  document.addEventListener("keydown", onKey);
-  return close;
-}
+// openDialog (app.js); focus goes back to the picker when what opened it is gone.
+const dialog = (box, labelId) => openDialog(box, labelId, { fallback: "#imgpicker" });
 
 const drow = (k, v) => h("div", { class: "dkv" }, h("span", null, k), h("span", null, v));
 

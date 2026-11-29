@@ -126,7 +126,7 @@ class Ops:
 
     def phone_app_active(self, quiet: float) -> bool | None:
         """Is the Yarbo app open on someone's phone? The robot streams DeviceMSG about once a second while the app is
-        connected (seen on the local broker, 2026-10-21; the panel's own reads come back on data_feedback), and the app's
+        connected (seen on the local broker; the panel's own reads come back on data_feedback), and the app's
         own keep-awake shows on the cloud. A stream is proof the app is open; its absence is not yet proof it is closed
         (not shown for every kind of app session), so without the cloud "no stream" is unknown, which still blocks the
         starts nobody watches (scheduler, assistant, guard resume). Right after the panel starts or a route comes up,
@@ -332,12 +332,27 @@ class Ops:
     async def _plan_area_labels(self, args: dict) -> dict:
         """The area labels for the head check, as the area settings route reads them (main._area_labels): from the
         map, and where get_map leaves a plan area's labels out, from the robot's own area records. A failed read leaves
-        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed."""
+        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed.
+
+        When a start is being sent (control.FRESH_LABELS) to a robot that is online, not running and not being written
+        to (each of those refuses the start anyway), every plan area is also read from the records. This runs inside
+        the controller's lock, so a Pause waits for it (the read's usual timeout: a shorter one would let a late reply
+        answer the next reader, as replies match by topic). An area whose record disagrees with the map, or has gone,
+        becomes None, so the start is refused until the map is read again, which is asked for at once (ADR 0015):
+        never the looser of the two, since a write that ended during the read can leave either one behind. If the read
+        fails, the map's labels stand."""
         labels = control.area_labels(self.rec.map_raw)
         plan = next((p for p in self.rec.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
         walks = control.sidewalk_ids(self.rec.map_raw)        # a sidewalk's head is on the map: no record to read
         missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels and aid not in walks]
-        if missing:
+        r = self.rec
+        online = bool(r.snapshot_at) and 0 <= time.time() - r.snapshot_at < control.ONLINE_S
+        writer = getattr(self, "map_writer", None)
+        writing = bool(writer and writer.lock.locked())
+        check_again = control.FRESH_LABELS.get() and online and not writing and not (r.run_id or r.plan_active())
+        fresh = [aid for aid in (plan or {}).get("areaIds") or []
+                 if aid in labels and aid not in walks and aid not in missing] if check_again else []
+        if missing or fresh:
             try:
                 records = await self.rec.read_area_records()
             except Exception as exc:
@@ -346,6 +361,18 @@ class Ops:
             for aid in missing:
                 got = (records.get(aid) or {}).get("labels")
                 labels[aid] = list(got) if isinstance(got, list) else None
+            changed = False
+            for aid in fresh:
+                if aid not in records:                             # gone from the robot since the map was read
+                    labels[aid], changed = None, True
+                    continue
+                got = records[aid].get("labels")
+                if isinstance(got, list) and sorted(map(repr, got)) != sorted(map(repr, labels[aid] or [])):
+                    log.info("area %s: labels %r on the robot, %r on the map; refusing this start and reading the "
+                             "map again", aid, got, labels[aid])
+                    labels[aid], changed = None, True              # relabelled since the map was read: refuse, re-read
+            if changed:
+                r.wake_map()
         return labels
 
     # -- scheduler ---------------------------------------------------------------------------------------------
@@ -442,10 +469,16 @@ class Ops:
             self.scheduler.clear_pending()
         return {"ok": True}
 
+    def _window_head(self):
+        """The head a schedule window is matched against: the last message that itself named a head (Recorder.head_type,
+        an int or None), not the merged snapshot's. Its age doesn't matter here: matching only ever skips a window
+        quietly, and a window that is judged still meets the start checks, whose head check needs a fresh report."""
+        return self.rec.head_type
+
     async def _scheduler_loop(self) -> None:
         while True:
             try:
-                await self.scheduler.tick(datetime.now(), self.rec.t.get("head_type"), self._evaluate_window,
+                await self.scheduler.tick(datetime.now(), self._window_head(), self._evaluate_window,
                                           self._raise_pending, self._auto_start, self._skipped)
             except Exception:
                 log.exception("scheduler tick failed")
@@ -480,7 +513,7 @@ class Ops:
 
     def _left_charger_after_dark(self) -> bool:
         """A plan that stopped to charge heads back out by itself when the battery is full, at any hour (seen on a
-        real mow at 20:36 in October). True from the moment it leaves the charger mid-plan while it is dark at the
+        real mow, after dark). True from the moment it leaves the charger mid-plan while it is dark at the
         yard, until sunrise, so a second try the same night is sent home too. Not when a person sent it out (their
         command came around the departure), not when it left before sunset, not without the yard's location. The
         armed state and the last charging time are kept in the database, so a panel restart mid-departure keeps it."""

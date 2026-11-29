@@ -104,7 +104,7 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 
 | Part | Class or helper | Use |
 |---|---|---|
-| Button | `.btn` (40 px) | any action; `.slim` (32 px) inside lists and rows |
+| Button | `btn(label, onclick, cls, extra)`, `.btn` (40 px) | any action; `.slim` (32 px) inside lists and rows |
 | Primary | `.btn.pri` (`ok` fill) | the one action a card or dialog is for; at most one per group, placed first |
 | Danger | `.btn.danger` (`bad` fill) | Pause in the emergency card; a destructive confirm |
 | Stop | `.btn.stopbtn` (`bad` outline) | Stop, beside Pause |
@@ -117,11 +117,13 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
 | Badge | `.badge` | a short tag on a row (free, key, sharp) |
-| Card | `.card`, `.cardhead` + `.label` | every block of content; header row is `.cardhead`, not a hand-built row |
+| Card | `.card`, `cardHead(title, ...aside)` | every block of content; its header row is `cardHead`, not hand-built |
+| State | `stateLine(kind, text, retry)` | a card's loading, empty or error line (States below) |
+| Server call | `sendJSON`, `getJSON`, `putJSON`, `postJSON` | every request; a refusal throws the reason |
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
-| Dialog | `.imgdialog` + `.confirmbox` | a confirmation or a short form; labelled, Esc closes, focus moves in |
+| Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
 | Help | `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
 
@@ -137,15 +139,17 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
   Return to dock are two taps on the same button (`.armed`, 4 s); the Control card's commands open a confirm dialog
   with the checks. Saving, undoing or restoring the robot's map, and saving a plan to it, confirm the same way. The
   server's checks decide either way; the JS shows the reason it returns and keeps no copy of the rules.
-- **Switching Control or Map writing on** asks for the typed word ENABLE, in one dialog used everywhere. A wrong word
-  says so. Switching off is one click.
+- **Switching Control or Map writing on** asks for the typed word ENABLE in one dialog used everywhere,
+  `askEnable(name, what)`. A wrong word says so and keeps the dialog open. Switching off is one click.
 - **Destructive panel actions** (delete a backup, revoke a token, forget a network) confirm in the dialog with a
-  `.btn.danger`, not the browser's `confirm()`. One sentence: what goes, and whether it can be undone.
+  `.btn.danger` (`confirmDialog({ danger: true })`; every question starts focus on Cancel, so Enter alone never
+  confirms), not the browser's `confirm()`. The title asks the question; one sentence under it says what goes and whether it can be
+  undone; a list says what a send or a restore will do.
 - Nothing else confirms. A change that can be undone in one step is not asked about.
 
 ## States
 
-Every card that loads something has four states, worded the same way everywhere:
+Every card that loads something has four states, worded the same way everywhere, drawn with `stateLine()`:
 
 - **Loading:** the card's frame with "Loading…" in `muted`. No spinners.
 - **Empty:** what isn't there yet, and what will fill it.

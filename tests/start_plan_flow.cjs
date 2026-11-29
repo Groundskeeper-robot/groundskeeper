@@ -64,4 +64,10 @@ sandbox.state.plansCache = [{ id: 1, name: "Mow All", heads: ["lawn mower"] },
                             { id: 4, name: "Mow Side", heads: ["lawn mower"] }];
 const none = sandbox.controlCard(snow);
 out.noneForHead = { picker: !!keyed(none, "ctl-plan"), start: !!keyed(none, "ctl-start_plan"), text: text(none) };
+// A plan mixing heads (runs_with empty) is offered for neither head; one with no labelled area for both.
+sandbox.state.plansCache = [{ id: 1, name: "Mow All", heads: ["lawn mower"], runs_with: ["lawn mower"] },
+                            { id: 3, name: "Both", heads: ["snow blower", "lawn mower"], runs_with: [] },
+                            { id: 5, name: "Unlabelled", heads: [], runs_with: null }];
+out.mixedSnow = options(sandbox.controlCard(snow));
+out.mixedMower = options(sandbox.controlCard({ ...docked, robot: { head_type: 3 } }));
 console.log(JSON.stringify(out));

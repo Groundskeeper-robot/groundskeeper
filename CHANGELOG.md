@@ -71,6 +71,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **A plan mixing heads is refused** (ADR 0015). "Plan is for the attached head" now refuses a plan with any area
+  labelled only for other heads, so a plan with lawn and snow areas starts with neither head; before, one area for
+  the attached head was enough and the others came along. Live no longer offers such a plan. Split it in the app.
+- **A start checks the plan's head labels with the robot** when it is sent: an area relabelled in the Yarbo app since
+  the panel last read the map refuses that start and the map is read again, so the next start judges the new labels
+  (if the robot doesn't answer that read, the map's labels stand).
+- **The Lawn Mini counts as a lawn mower**: mower schedule windows run with it, and a snow plan is refused with it
+  on. A window is matched against the last report that named the head, not an older head the panel still held.
 - **Map Studio's settings come per head, Mow / Blow / Snow.** An area shows the settings of the heads it is for only
   (a snow blower area no longer opens the mow settings and shows them locked); a pathway, which any head can use,
   has them all. With more than one there is a tab each, opening on the head on the robot. Only the mow settings are
@@ -194,6 +202,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **No specific run is cited in the code or docs any more.** Comments, tests and developer docs that named the
+  maintainer's runs by number, date or time, or quoted readings from one yard, now describe the behaviour instead, and
+  `scripts/check_public.py` refuses a run cited by its number.
 - **Robot commands may come from a static read of the official app** (ADR 0014, superseding ADR 0004). A command,
   payload or code read from the app's code counts as a source, as a capture does, marked **[static read]** with the
   app version; a write learned that way is still replayed on a test object before it is used, and a capture that

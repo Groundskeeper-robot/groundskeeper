@@ -7,6 +7,8 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
 - **Plain JS, no build step, no framework.** Files are served as they are. `web/vendor/` (MapLibre, three.js) is
   git-ignored and vendored by the Dockerfile with checksums; never load from a CDN.
   The Agora Web SDK is vendored there the same way.
+- **Shared helpers in `app.js`:** `btn()`, `cardHead()`, `stateLine()`, `confirmDialog()`, and `sendJSON()` for every
+  server call (the guard tests count raw `fetch()`). Use them; don't build a one-off.
 - **DOM through `h(tag, attrs, ...children)`** (`app.js`) or `createElement` + `textContent`. Never `innerHTML`,
   `outerHTML`, `insertAdjacentHTML` or `document.write`: robot and map names are user data.
 - **Colours through tokens.** Define them in `style.css` (`:root`, plus the light theme block) and read them with
@@ -28,8 +30,9 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   utility classes at the end of `style.css` (`m-0`, `mt-8`, `between`, `items-center`, `grow`, …). `style:` is for
   values computed at run time (a bar's width, a position). The guard tests hold today's counts of inline styles per
   file and of raw px sizes in `style.css`, and fail if either grows.
-- **No browser dialogs.** `confirm()` and `prompt()` are replaced by the panel's dialog; the guard tests fail if a
-  file gains one (`docs/dev/ui-design.md` → Confirming).
+- **No browser dialogs.** Ask with `confirmDialog()` (a yes or no, a typed word, a short text) or `askEnable()`
+  from `app.js`, never `confirm()` or `prompt()`; the guard tests fail if a file gains one (`docs/dev/ui-design.md` →
+  Confirming).
 - **Works on a phone.** Check at 375 px wide: no horizontal scroll, tap targets at least 32 px.
 - **Map interactions can't be tested in a hidden browser.** Use `scripts/e2e_studio.py` or `scripts/screenshots.py`
   (headless Edge or Chrome with Playwright) against the demo, never against a panel connected to a robot.
