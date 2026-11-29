@@ -204,8 +204,8 @@ class Ops:
                 if stop.is_set() or self.map_writer.lock.locked() or self.cloud.sn != sn:
                     answer.set_result(False)
                     return
+                self.rec.forget_account_sn(sn)              # if this raises, the serial stays set
                 self.cloud.sn = None
-                self.rec.forget_account_sn(sn)
                 answer.set_result(True)
             except BaseException as exc:
                 answer.set_exception(exc)

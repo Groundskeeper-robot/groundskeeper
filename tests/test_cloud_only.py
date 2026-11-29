@@ -440,6 +440,27 @@ def test_a_stopped_workers_forget_request_is_ignored(tmp_path, monkeypatch):
     assert c.sn == SN and _kept(store) != {}
 
 
+def test_a_failed_forget_keeps_the_serial_set(tmp_path, monkeypatch):
+    """If forgetting the kept serial raises, the cloud must still have its serial: clearing it first would leave the
+    panel publishing to snowbot/None/... with the serial still kept."""
+    o, env, store = _ops(tmp_path, monkeypatch)
+    o.cloud = c = cloud(tmp_path, FakeSDK([SN2]), sn=SN)
+    o.rec.keep_sn(SN)
+
+    def boom(sn):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(o.rec, "forget_account_sn", boom)
+
+    async def scenario():
+        o._loop = asyncio.get_running_loop()
+        with pytest.raises(OSError):
+            await asyncio.to_thread(o._cloud_forgot_sn, SN, threading.Event())
+
+    run(scenario())
+    assert c.sn == SN and _kept(store) != {}
+
+
 def test_the_cloud_never_publishes_without_a_serial(tmp_path):
     c = cloud(tmp_path, FakeSDK([]), sn=None)
     c._mqtt, c.connected = SimpleNamespace(publish=lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent"))), True
