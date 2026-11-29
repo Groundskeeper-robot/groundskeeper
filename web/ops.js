@@ -324,6 +324,17 @@ function reportSend(r, label) {
         : r.confirmed === false ? `${label}: sent, but ${r.confirm}` : `${label}: sent, checking that the robot follows…`);
 }
 
+// The heads a plan is for, from its areas' labels (server: control.AREA_LABELS, /api/plans `heads`), and whether the
+// attached head is one of them: true, false, or null when the panel can't tell. The start check decides; this only
+// says so beside the plan. Head numbers to label names as control.HEAD_LABEL (Mower Pro counts as a lawn mower).
+const HEAD_LABEL_NAME = { 1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 5: "lawn mower" };
+const planOption = (p) => (p.heads && p.heads.length ? `${p.name} · ${p.heads.join(", ")}` : p.name);
+function planFitsHead(p, headType) {
+  const want = HEAD_LABEL_NAME[headType];
+  if (!p || !want || !p.heads || !p.heads.length) return null;
+  return p.heads.includes(want);
+}
+
 function planAreas(p) {
   const names = {};
   for (const f of (state.mapData && state.mapData.geojson.features) || []) {
@@ -510,7 +521,12 @@ function startFollowTimer() {
 function controlCard(s) {
   const o = s.ops || {};
   const on = o.control_enabled;
-  const plans = state.plansCache || [];
+  // Only the plans that can run with the head on the robot: a plan for another head would only be refused by the
+  // start check (Plan is for the attached head). One the panel can't judge (no labels, head not known) stays listed.
+  const headType = s.robot && s.robot.head_type;
+  const allPlans = state.plansCache || [];
+  const plans = allPlans.filter((p) => planFitsHead(p, headType) !== false);
+  const otherHead = allPlans.length - plans.length;
   // Live re-renders on every status event, so the picked plan lives in ops.planId, not in the <select>.
   if (!plans.some((p) => p.id === ops.planId)) ops.planId = plans[0]?.id ?? null;
   const plan = plans.find((p) => p.id === ops.planId);
@@ -580,13 +596,18 @@ function controlCard(s) {
       h("label", { for: "ctlplan", class: "muted small" }, "Plan"),
       h("select", { id: "ctlplan", class: "field", "data-key": "ctl-plan",
         onchange: (e) => { ops.planId = Number(e.target.value); closeConfirm(); refreshLive(); } },
-        plans.map((p) => h("option", { value: p.id, selected: p.id === ops.planId || null }, p.name))),
-      h("p", { class: "muted small", style: "margin:-4px 0 8px" }, `Mows ${planAreas(plan) || "no areas"}`),
+        plans.map((p) => h("option", { value: p.id, selected: p.id === ops.planId || null }, planOption(p)))),
+      h("p", { class: "muted small", style: "margin:-4px 0 8px" }, `Covers ${planAreas(plan) || "no areas"}`,
+        otherHead ? ` · ${otherHead} more for other heads (not listed)` : null),
       h("button", { type: "button", class: "btn pri wide ctlstart", "data-key": "ctl-start_plan",
         disabled: disabled || !plan || !!idle.start_plan || null, title: idle.start_plan || null,
         onclick: startPicked }, plan ? `Start ${plan.name}…` : "Start plan…"),
       readinessView(plan.id)]
-      : h("p", { class: "muted small" }, "No plans on the robot. Make them in the Yarbo app; they appear here (",
+      : otherHead
+        ? h("p", { class: "muted small" }, `No plan on the robot is for the ${HEAD_LABEL_NAME[headType]}: `,
+            `${otherHead === 1 ? "its plan is" : `its ${otherHead} plans are`} for other heads. Make one in the Yarbo `,
+            `app with areas labelled for the ${HEAD_LABEL_NAME[headType]}; it appears here.`)
+        : h("p", { class: "muted small" }, "No plans on the robot. Make them in the Yarbo app; they appear here (",
           h("a", { href: "#help/not-yet" }, "the panel cannot make plans yet"), ").")) : null,
     runLine,
     runButtons ? h("div", { class: "ctlrunbtns" }, runButtons) : null,
@@ -894,7 +915,7 @@ function windowEditor(w, d, save) {
     h("div", { class: "formgrid" },
       field("Name (optional)", h("input", { class: "field", value: w.name || "", oninput: (e) => { w.name = e.target.value; } })),
       field("Plan", h("select", { class: "field", onchange: (e) => { w.plan_id = Number(e.target.value); } },
-        d.plans.map((p) => h("option", { value: p.id, selected: p.id === w.plan_id }, p.name)))),
+        d.plans.map((p) => h("option", { value: p.id, selected: p.id === w.plan_id }, planOption(p))))),
       field("From", h("input", { class: "field", type: "time", value: w.start, oninput: (e) => { w.start = e.target.value; } })),
       field("To", h("input", { class: "field", type: "time", value: w.end, oninput: (e) => { w.end = e.target.value; } })),
       field("Head", h("select", { class: "field", onchange: (e) => { w.head = e.target.value; } },
