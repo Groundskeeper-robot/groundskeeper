@@ -112,9 +112,9 @@ Settings page, so nobody who is signed in can widen who may sign in:
 - **Sessions** are the same 30-day sessions the password gives. Signing out ends the panel's session, not the
   provider's. The event log names who signed in, and anyone turned away.
 - **A provider that is down.** The panel reads the provider's configuration when someone starts a sign-in. If that
-  fails, it remembers the failure for 5 seconds and answers further attempts from memory (the sign-in page says the
-  provider is unavailable); the next attempt after that asks again, so sign-in works again soon after the provider
-  does.
+  fails, it remembers the failure for 5 seconds and answers further attempts from memory, with the same message the
+  first one got (`unavailable` for a network error, `provider` for a bad answer); the next attempt after that asks
+  again, so sign-in works again soon after the provider does.
 - **Locked out because the provider is down or wrong?** This can only happen once you turned the password off.
   Remove `PANEL_PASSWORD=off` from the panel's environment (or set it to anything else) and restart the panel: the
   password form is back, and your old password works again. If you never set one, the panel's log

@@ -271,6 +271,24 @@ def test_a_provider_that_is_down_is_asked_once_per_interval_not_once_per_start(p
     assert sign_in(p).status_code == 303 and signed_in(p)
 
 
+def test_concurrent_starts_during_an_outage_make_one_request(panel):
+    p = panel()
+    asked = []
+
+    async def slow_down(request):
+        asked.append(1)
+        await asyncio.sleep(0.05)                                     # long enough for every caller to be waiting
+        raise httpx.ConnectError("provider is down")
+    client = main.app.state.oidc
+    client._http = httpx.AsyncClient(transport=httpx.MockTransport(slow_down))
+
+    async def burst():
+        return await asyncio.gather(*(client.config() for _ in range(8)), return_exceptions=True)
+    results = asyncio.run(burst())
+    assert all(isinstance(r, oidc.OIDCError) and r.code == "unavailable" for r in results)
+    assert len(asked) == 1
+
+
 def test_a_discovery_with_an_unparseable_endpoint_is_a_provider_error_and_is_remembered(panel):
     p = panel()
     asked = []
