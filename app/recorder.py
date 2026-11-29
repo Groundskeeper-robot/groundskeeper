@@ -1000,15 +1000,16 @@ class Recorder:
         self.received, self.last_message_at = 0, 0.0     # nothing heard from the next robot yet
         self._map_wake.set()
 
-    def forget_account_sn(self, sn: str) -> None:
+    def forget_account_sn(self, sn: str) -> bool:
         """The signed-in Yarbo account has no robot with serial `sn`: forget it and its state; the cloud finds the
-        robot on this account again. A serial kept since (another robot chosen meanwhile) is left alone."""
+        robot on this account again. A serial kept since (another robot chosen meanwhile) is left alone. Returns False
+        when it kept `sn` because the robot is mowing, True otherwise."""
         if self.sn == sn and (self.run_id or self.plan_active() is True):
             # It started mowing after the cloud's check: keep it (the guards must go on watching) and send the
             # cloud back to it.
             if self.on_sn:
                 self.on_sn(sn)
-            return
+            return False
         kept = found_sn(self.store)
         if kept.get("sn") == sn:
             self.store.delete_setting(FOUND_SN)
@@ -1016,6 +1017,7 @@ class Recorder:
         if self.sn == sn:
             self._forget_robot_state()
             self.sn, self._state_sn = None, None
+        return True
 
     def keep_sn(self, sn: str, source: str = "account") -> bool:
         """Keep a found serial so a restart knows the robot without asking the account again. The Yarbo account is the
