@@ -1,7 +1,7 @@
-"""The panel's version. Bump it with each release that changes behaviour, move CHANGELOG.md's "Unreleased" entry
-under the new number in the same commit, and tag the commit `v<version>`. A release bumps the last number
-(0.19.0 → 0.19.1); the middle one only when a maintainer decides a release is a big step (CONTRIBUTING.md → Releases). The build (git commit) comes from the
-image: scripts/deploy.sh passes it as PANEL_BUILD."""
+"""The panel's version. A release bumps it, moves CHANGELOG.md's "Unreleased" entry under the new number in the
+same PR, and tags the merge commit `v<version>` (CONTRIBUTING.md → Releases). A release bumps the last number
+(0.19.0 → 0.19.1); the middle one only when a maintainer decides a release is a big step. The build (git commit)
+comes from the image: the release, pre-release and CI workflows pass it as PANEL_BUILD."""
 import os
 import re
 

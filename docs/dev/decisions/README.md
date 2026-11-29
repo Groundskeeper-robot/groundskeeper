@@ -23,6 +23,8 @@ Most PRs need none: a fix, a new read, a UI change, a setting with a safe defaul
 - **Never edit an accepted ADR's decision.** To change a decision, write a new ADR and mark the old one
   `Superseded by NNNN`. Fixing a typo or a broken link is fine.
 - **Proposed** means agreed in principle and not built yet; it becomes **Accepted** in the PR that builds it.
+  **Rejected** means it was tried or weighed and not taken; a record rejected after it was built may add an
+  `## Outcome` section saying what was removed and why.
 - Name the code or test that enforces the decision, so a reader can check it still holds without trusting the prose.
 - Keep it short: a page at most. No real robot data, dates of runs or readings (the privacy rules in `AGENTS.md`).
 - Number in order, four digits, and add a line to the index below. `tests/test_decisions.py` checks the format and

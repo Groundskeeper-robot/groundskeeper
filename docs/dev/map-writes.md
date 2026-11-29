@@ -2,8 +2,10 @@
 
 The write commands the panel uses, and the ones it knows but does not use, with their payload shapes. Yarbo's SDK
 has no map, plan or schedule writes at all. Everything here was **captured from the official app** (October 2026,
-firmware 3.x) with the panel's "Record an app edit", one change per save, or is cited from public community projects
-where noted, or is marked **[static read]** (read from the app's code, see `protocol.md`; ADR 0014). Locations are omitted from every payload below.
+firmware 3.x) with the panel's "Record an app edit", one change per save, or **read statically from it** and marked
+**[static read]** (read from the app's code, see [`protocol.md`](protocol.md);
+[ADR 0014](decisions/0014-commands-from-captures-or-static-reads.md)), or is cited from public community projects
+where noted. Locations are omitted from every payload below.
 
 All of these went over the **cloud** broker. Every reply was `data_feedback` with `state: 0` unless noted.
 
