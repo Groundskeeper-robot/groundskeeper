@@ -56,6 +56,18 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Six findings from a review of a fork's sync** (#203):
+  - The start confirmation no longer offers where the last run got to when that run ended because the robot or its
+    head changed: the progress was another robot's, or another head's.
+  - That offer finds the last run's own start among the start commands only (`/api/control/log?cmd=`), so a long
+    run's other commands can no longer push it out of the page and offer a point for a run that began part-way.
+  - When the route to the robot drops, the control card says so even if the start checks on screen were refused for
+    another reason (the battery, say).
+  - On screens 701–900 px wide the toast shows above the pinned run controls, so Pause, Stop and Dock answers can be
+    read during a run.
+  - The camera layout's small map shows the imagery's credit and MapLibre's attribution, which some sources' terms
+    require.
+  - Tests pin that `override` on `/api/control/send` must be a JSON true or false, and that nothing else is sent.
 - **OIDC sign-in copes with a straight swap of a provider's `kid`-less signing key** (#209). When the ID token's
   signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30 seconds)
   and tries again, instead of refusing everyone until the hourly refresh. A provider that publishes the old and new
