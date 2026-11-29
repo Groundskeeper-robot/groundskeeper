@@ -57,7 +57,7 @@ The code and tests that hold the decision in place.
 | [0001](0001-record-decisions.md) | Record decisions as ADRs | Accepted |
 | [0002](0002-no-manual-driving.md) | Never drive the robot by hand (`cmd_vel` blocked) | Accepted |
 | [0003](0003-panel-owns-scheduling.md) | The panel owns scheduling and never writes robot schedules | Accepted |
-| [0004](0004-writes-from-captures-read-back.md) | Robot writes only from captures, read back and undone on a mismatch | Superseded by [0014](0014-commands-from-captures-or-static-reads.md) |
+| [0004](0004-writes-from-captures-read-back.md) | Robot writes only from captures, read back and undone on a mismatch | Superseded by 0014 |
 | [0005](0005-guard-resume-opt-in.md) | Guards act by themselves; resuming after a guard is opt-in | Accepted |
 | [0006](0006-rtk-not-a-start-gate.md) | RTK is not a panel-side start gate | Accepted |
 | [0007](0007-yarbo-cloud-only.md) | Yarbo cloud only: no local route | Accepted |
