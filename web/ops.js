@@ -338,7 +338,7 @@ function planFitsHead(p, headType) {
 function planAreas(p) {
   const names = {};
   for (const f of (state.mapData && state.mapData.geojson.features) || []) {
-    if (f.properties.kind === "areas") names[f.properties.id] = f.properties.name;
+    if (f.properties.kind === "areas" || f.properties.kind === "sidewalks") names[f.properties.id] = f.properties.name;
   }
   return (p.areaIds || []).map((id) => names[id] || `area ${id}`).join(", ");
 }

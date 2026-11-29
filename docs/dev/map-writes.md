@@ -352,6 +352,10 @@ Plans are not part of the map: no map change, no `save_clean_area` or cloud back
   app's order (mowing order).
 - `enable_self_order` was true on every save (presumably the app's "optimise order" toggle).
 - The app re-reads after every save (not after a delete).
+- `areaIds` also holds a plan's **sidewalks**: the app marks a sidewalk as part of a plan when its id is in that list
+  **[static read]** (app 3.19.10, the plan editor's sidewalk list). A sidewalk's `head_type` says which head it is
+  for (1 sidewalk: snow blower and plower; 4 patrol line: Smart Cover; 99 path memory: trimmer), so the panel counts
+  it as that head in a plan. Not yet seen in a capture of a plan with a sidewalk.
 - Not yet known: plans with more fields (per-plan settings), and what happens when `areaIds` names a deleted area.
 
 ## Schedules
