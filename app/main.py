@@ -397,7 +397,7 @@ async def auth_signout_person(request: Request, body: dict = Body(...)):
     def _name(p: dict | None) -> str:
         if p is None:
             return "someone"
-        return "the password's sessions" if p["password"] else p["name"] or "an unnamed account"
+        return "the password" if p["password"] else p["name"] or "an unnamed account"
     target = next((p for p in listed if p["id"] == person), None)
     actor = next((p for p in listed if p["you"]), None)
     by = "themselves" if target is actor and actor else _name(actor)
