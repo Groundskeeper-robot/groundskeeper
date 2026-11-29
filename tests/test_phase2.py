@@ -282,16 +282,15 @@ def test_a_lawn_mini_runs_mower_windows(tmp_path):
     assert seen == ["m1"]
 
 
-def test_a_window_matches_only_a_fresh_named_head():
-    """ADR 0009: the head and age of the message that named it, not the merged snapshot's head."""
+def test_a_window_matches_the_head_the_robot_last_named():
+    """The message that named a head (Recorder.head_type), not the merged snapshot's head; an old report still
+    skips a window for another head quietly (a summer snow window sends nothing while the robot is asleep)."""
     import time
     from types import SimpleNamespace
     from app.ops import Ops
-    o = SimpleNamespace(rec=SimpleNamespace(head_type=1, head_at=time.time() - 5, t={"head_type": 3}))
+    o = SimpleNamespace(rec=SimpleNamespace(head_type=1, head_at=time.time() - 600, t={"head_type": "3"}))
     assert Ops._window_head(o) == 1
-    o.rec.head_at = time.time() - 600
-    assert Ops._window_head(o) is None
-    o.rec.head_at = None
+    o.rec.head_type = None
     assert Ops._window_head(o) is None
 
 

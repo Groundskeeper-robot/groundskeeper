@@ -46,8 +46,9 @@ the snow blower". That holds only while the robot has named the snow blower as i
 or in [Map Studio](#help/studio); a plan with an area labelled only for other heads than the one on the robot is
 refused (a mow plan with the snow blower on, or a plan mixing lawn and snow areas with either head: split it in the
 app). So is any start while the head isn't known (none reported in the last 2 minutes) or while an area's labels
-can't be read. A start reads the labels from the robot's own area records, so a change made in the app counts at once.
-Where the map itself can't say (a head with no label of its own such as the Lawn Mini, or no area of the plan
+can't be read. A start also checks the labels with the robot: if one was changed in the app since the panel last
+read the map, that start is refused and the map is read again, so the next start judges the new labels.
+Where the map itself can't say (a head with no label of its own such as the Plower, or no area of the plan
 labelled) the check is listed as not known and doesn't block. A sidewalk in a plan counts as the snow blower's (a
 Smart Cover patrol line as the Smart Cover's, a path memory as the trimmer's), and a plan with sidewalks needs their
 head attached, whatever its areas are for.

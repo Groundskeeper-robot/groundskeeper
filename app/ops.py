@@ -61,6 +61,8 @@ def point_in_ring(lon: float, lat: float, ring: list) -> bool:
     return inside
 
 
+FRESH_READ_S = 5                     # a start's own read of the area records (ADR 0015); the map's labels if it fails
+
 class Ops:
     def __init__(self, cfg, rec):
         self.cfg, self.rec, self.store = cfg, rec, rec.store
@@ -332,28 +334,42 @@ class Ops:
     async def _plan_area_labels(self, args: dict) -> dict:
         """The area labels for the head check, as the area settings route reads them (main._area_labels): from the
         map, and where get_map leaves a plan area's labels out, from the robot's own area records. A failed read leaves
-        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed. When
-        a start is being sent (control.FRESH_LABELS) every plan area is read from the records, so a relabel made in the
-        app since the last map read counts at once (ADR 0015); if that read fails, the map's labels stand."""
+        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed.
+
+        When a start is being sent (control.FRESH_LABELS) to a robot that is online and not running, every plan area
+        is also read from the records, briefly (FRESH_READ_S: this runs inside the controller's lock, ahead of a Pause).
+        An area whose record disagrees with the map, or has gone, becomes None, so the start is refused until the map
+        is read again, which is asked for at once (ADR 0015): never the looser of the two, since a write that ended
+        during the read can leave either one behind. If the read fails, the map's labels stand."""
         labels = control.area_labels(self.rec.map_raw)
         plan = next((p for p in self.rec.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
         walks = control.sidewalk_ids(self.rec.map_raw)        # a sidewalk's head is on the map: no record to read
         missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels and aid not in walks]
+        r = self.rec
+        online = bool(r.snapshot_at) and 0 <= time.time() - r.snapshot_at < control.ONLINE_S
+        check_again = control.FRESH_LABELS.get() and online and not (r.run_id or r.plan_active())
         fresh = [aid for aid in (plan or {}).get("areaIds") or []
-                 if aid in labels and aid not in walks and aid not in missing] if control.FRESH_LABELS.get() else []
+                 if aid in labels and aid not in walks and aid not in missing] if check_again else []
         if missing or fresh:
             try:
-                records = await self.rec.read_area_records()
+                records = await (self.rec.read_area_records(timeout=FRESH_READ_S) if not missing
+                                 else self.rec.read_area_records())
             except Exception as exc:
                 log.info("could not read the area records for the head check: %s", type(exc).__name__)
                 return labels
             for aid in missing:
                 got = (records.get(aid) or {}).get("labels")
                 labels[aid] = list(got) if isinstance(got, list) else None
-            for aid in fresh:                      # a newer answer only: a record without labels says nothing
-                got = (records.get(aid) or {}).get("labels")
-                if isinstance(got, list):
-                    labels[aid] = list(got)
+            changed = False
+            for aid in fresh:
+                if aid not in records:                             # gone from the robot since the map was read
+                    labels[aid], changed = None, True
+                    continue
+                got = records[aid].get("labels")
+                if isinstance(got, list) and sorted(map(repr, got)) != sorted(map(repr, labels[aid] or [])):
+                    labels[aid], changed = None, True              # relabelled since the map was read: refuse, re-read
+            if changed:
+                r.wake_map()
         return labels
 
     # -- scheduler ---------------------------------------------------------------------------------------------
@@ -451,12 +467,10 @@ class Ops:
         return {"ok": True}
 
     def _window_head(self):
-        """The head a schedule window is matched against: the last message that itself named a head, while it is
-        fresh (ADR 0009), not the merged snapshot's, which keeps an old head. None when not known: the window is then
-        judged by the start checks, whose head check fails closed."""
-        r = self.rec
-        age = time.time() - r.head_at if r.head_at else None
-        return r.head_type if age is not None and 0 <= age < control.ONLINE_S else None
+        """The head a schedule window is matched against: the last message that itself named a head (Recorder.head_type,
+        an int or None), not the merged snapshot's. Its age doesn't matter here: matching only ever skips a window
+        quietly, and a window that is judged still meets the start checks, whose head check needs a fresh report."""
+        return self.rec.head_type
 
     async def _scheduler_loop(self) -> None:
         while True:

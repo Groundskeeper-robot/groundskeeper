@@ -81,9 +81,9 @@ START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 
 
 # An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
 # 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
-# left out, so a plan for them is "not known", never refused: Mower Pro (5) is a lawn mower.
+# left out, so a plan for them is "not known", never refused: Mower Pro (5) and Lawn Mini (10) are lawn mowers.
 AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 99: "trimmer"}   # 99: path memory
-HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3}
+HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 10: 3}     # Mower Pro, Lawn Mini: lawn mower (inferred for the Lawn Mini)
 
 
 def plan_heads(plan: dict, area_labels: dict) -> set:
@@ -162,8 +162,8 @@ def head_check(plan: dict | None, labels: dict, head_type, head_age_s, walks=())
         names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(walk_heads))
         return False, f"{attached} attached, but the plan's sidewalks are for {names}", True
     names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
-    other = [aid for aid in (plan or {}).get("areaIds") or []
-             if labels.get(aid) and want not in labels[aid]]          # labelled, but not for the attached head
+    other = [aid for aid in (plan or {}).get("areaIds") or []          # labelled, but not for the attached head
+             if labels.get(aid) and want not in {x for x in labels[aid] if type(x) is int}]
     if not other:
         return True, f"{attached} attached; the plan is for {names}", True
     if want in heads:

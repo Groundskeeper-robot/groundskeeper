@@ -16,7 +16,8 @@ start itself; the panel does not rely on that. Since #250 the panel can also wri
 
 ## Decision
 - **A plan is for the heads of its features**: its areas' labels and its sidewalks' heads (a sidewalk counts as the
-  snow blower's, a patrol line as the Smart Cover's, a path memory as no head's). The Mower Pro counts as a lawn mower.
+  snow blower's, a patrol line as the Smart Cover's, a path memory as no head's). The Mower Pro and the Lawn Mini
+  count as a lawn mower (for the Lawn Mini this is inferred).
 - **"Plan is for the attached head" is a hard start check**, for every actor, and no override reaches it. It refuses
   a plan with any labelled feature whose labels leave out the head on the robot: a mow plan with the snow blower on,
   and a plan mixing lawn and snow areas with either. An area labelled for two heads is for both; an unlabelled feature
@@ -26,26 +27,30 @@ start itself; the panel does not rely on that. Since #250 the panel can also wri
 - **It does not block where the map cannot say**: a head with no label of its own, or a plan none of whose features
   is labelled. It is listed as not known. Blocking those would stop every start on such a robot or map.
 - **The robot's map is the source of truth.** The labels come from the map the panel last read, and from the robot's
-  area records where the map leaves them out. When a start is sent, every plan area is read again from the records,
-  so a relabel made in the app counts at once; if that read fails, the map's labels stand. The panel keeps no list of
-  its own of which plan is for which head. A
-  labels write from Map Studio is a map write like any other (ADR 0014): behind the map-writing switch, made by a
-  person, read back and put back on a mismatch.
+  area records where the map leaves them out. When a start is sent to a robot that is online and not running,
+  every plan area is also read from the records, one read at a time and briefly: an area whose record disagrees with
+  the map, or that has gone, refuses the start, and the map is read again at once. The stricter of the two always
+  wins, since a write that ends during the read can leave either one behind; if the read fails, the map's labels
+  stand. The panel keeps no list of its own of which plan is for which head. A labels write from Map Studio is a map
+  write like any other (ADR 0014): behind the map-writing switch, made by a person, read back and put back on a
+  mismatch.
 - It only ever refuses. It relaxes nothing that ADR 0009 keeps for other heads.
 
 ## Consequences
 - A plan with a feature labelled for another head never starts, so a plan mixing heads runs with neither: split it
   in the app. An unlabelled map gives no protection: the check says "not known".
-- A start costs one more read of the robot's area records. A preview, or the readiness line, uses the map the panel
-  last read, so it can differ from the send's answer after a relabel in the app.
+- A start costs one more read of the robot's area records (a few seconds at most, ahead of any other command).
+  After a relabel in the app the first start is refused, and the next one, once the map is read again, judges the new
+  labels. A preview or the readiness line uses the map the panel last read.
 - The panel now writes an input of one of its own interlocks. Relabelling an area lets a plan through, as it would
   in the app; the write is in the control log.
 - Live hides the plans that can't run with the attached head (the server's `runs_with`); Schedule lists every plan
   with its heads. A schedule window has its own head (mower = the lawn mower, Mower Pro or Lawn Mini; snow; any),
-  matched against the last message that named a head while it is fresh; a window for a head that isn't attached is
-  skipped without a notification. A Plower or trimmer runs only "any" windows.
-- A head with no label (Lawn Mini, Plower, trimmer) and no head at all pass this check as "not known", and under
-  ADR 0009 they get the full mower rules, the Plower included though it clears snow. Revisit once one of them is
+  matched against the last message that named a head, however old (matching only ever skips a window quietly; a
+  window that is judged still needs a fresh head report); a window for a head that isn't attached is skipped without a
+  notification. A Plower or trimmer runs only "any" windows.
+- A head with no label (Plower, trimmer) and no head at all pass this check as "not known", and under ADR 0009 they
+  get the full mower rules, the Plower included though it clears snow. Revisit once one of them, or the Lawn Mini, is
   seen on a robot.
 - Each rule that depends on the head is tested with the snow blower and with a head it doesn't relax (ADR 0009).
 

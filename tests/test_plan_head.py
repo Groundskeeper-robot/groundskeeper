@@ -69,7 +69,6 @@ def test_a_head_that_is_not_known_fails_closed(head, age):
 
 
 @pytest.mark.parametrize("head, plan_id, why_text", [
-    (10, 1, "the attached head has no area label"),              # Lawn Mini: no label of its own in the app
     (0, 1, "the attached head has no area label"),               # no head
     (11, 2, "the attached head has no area label"),              # Plower
     (99, 2, "the attached head has no area label"),              # trimmer
@@ -124,22 +123,42 @@ def test_an_area_whose_labels_could_not_be_read_fails_closed(labels):
     assert c["ok"] is None and c["hard"] is True and "sidewalk 34 could not be read" in c["detail"]
 
 
+def test_a_lawn_mini_counts_as_a_lawn_mower():
+    assert head_check(10, 1)["ok"] is True
+    assert head_check(10, 2)["ok"] is False                       # a snow plan with the Lawn Mini on
+
+
+def test_a_label_that_is_not_a_whole_number_is_not_the_head():
+    labels = {**LABELS, 60: [True]}                               # True == 1, but it is not the snow blower's label
+    plans = PLANS + [{"id": 9, "name": "Odd", "areaIds": [1, 60]}]
+    c = control.check("start_plan", {"plan_id": 9},
+                      good_ctx(plans=plans, head_type=SNOW, head_age_s=5.0, area_labels=labels, conditions="Dry"),
+                      dict(control.GATE_DEFAULTS), "user")
+    assert next(x for x in c if x["name"] == "Plan is for the attached head")["ok"] is False
+
+
 def test_a_head_with_no_label_is_not_blocked_by_unread_labels():
-    c = head_check(10, 1, labels={**LABELS, 34: None})          # Lawn Mini: the labels say nothing about it
+    c = head_check(11, 1, labels={**LABELS, 34: None})          # Plower: the labels say nothing about it
     assert c["ok"] is None and c["hard"] is False
 
 
-def _ops_with(map_areas, records=None, fail=False):
+def _ops_with(map_areas, records=None, fail=False, online=True, running=False):
+    import time
     from types import SimpleNamespace
     from app.ops import Ops
 
-    async def read_area_records():
+    async def read_area_records(timeout=15):
+        read_area_records.timeouts.append(timeout)
         if fail:
             raise TimeoutError()
         read_area_records.calls += 1
         return records or {}
-    read_area_records.calls = 0
-    rec = SimpleNamespace(map_raw={"areas": map_areas}, plans=PLANS, read_area_records=read_area_records)
+    read_area_records.calls, read_area_records.timeouts = 0, []
+    wakes = []
+    rec = SimpleNamespace(map_raw={"areas": map_areas}, plans=PLANS, read_area_records=read_area_records,
+                          snapshot_at=time.time() - (5 if online else 600), run_id="r1" if running else None,
+                          plan_active=lambda: None, wake_map=lambda: wakes.append(1))
+    read_area_records.wakes = wakes
     return SimpleNamespace(rec=rec, _plan_area_labels=Ops._plan_area_labels), read_area_records
 
 
@@ -224,48 +243,79 @@ def test_a_plan_with_a_sidewalk_needs_the_sidewalks_head_whatever_its_areas_say(
     assert check(SNOW)["ok"] is False and "area or sidewalk 20" in check(SNOW)["detail"]    # mixed: ADR 0015
 
 
-# -- labels read fresh when a start is sent (ADR 0015: a relabel in the app counts at once) --------------------------
-def test_a_start_reads_every_plan_area_from_the_records():
-    o, reader = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}],
-                          records={11: {"id": 11, "labels": [MOW]}, 34: {"id": 34, "labels": [SNOW]}})
+# -- labels read fresh when a start is sent (ADR 0015: a relabel since the map was read refuses) ----------------------
+def fresh(o, plan_id=1):
     token = control.FRESH_LABELS.set(True)
     try:
-        got = run(o._plan_area_labels(o, {"plan_id": 1}))
+        return run(o._plan_area_labels(o, {"plan_id": plan_id}))
     finally:
         control.FRESH_LABELS.reset(token)
-    assert got[34] == [SNOW] and reader.calls == 1                 # relabelled in the app: the record wins
-    assert head_check(MOW, 1, labels=got)["ok"] is False
+
+
+MOW_MAP = [{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}]
+
+
+def test_a_start_refuses_an_area_relabelled_since_the_map_was_read():
+    o, reader = _ops_with(MOW_MAP, records={11: {"id": 11, "labels": [MOW]}, 34: {"id": 34, "labels": [SNOW]}})
+    got = fresh(o)
+    assert got[11] == [MOW] and got[34] is None and reader.calls == 1 and reader.timeouts == [5]
+    assert reader.wakes == [1]                                    # the map is read again at once
+    c = head_check(MOW, 1, labels=got)
+    assert c["ok"] is None and c["hard"] is True                  # refused until the map agrees
+
+
+def test_a_start_refuses_an_area_gone_from_the_robot():
+    o, reader = _ops_with(MOW_MAP, records={11: {"id": 11, "labels": [MOW]}})
+    assert fresh(o)[34] is None and reader.wakes == [1]
+
+
+def test_records_that_agree_leave_the_labels_alone():
+    o, reader = _ops_with(MOW_MAP, records={11: {"id": 11, "labels": [MOW]}, 34: {"id": 34, "labels": [MOW]}})
+    got = fresh(o)
+    assert got[11] == [MOW] and got[34] == [MOW] and reader.wakes == []
 
 
 def test_a_failed_fresh_read_keeps_the_maps_labels():
-    o, _ = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}], fail=True)
-    token = control.FRESH_LABELS.set(True)
-    try:
-        got = run(o._plan_area_labels(o, {"plan_id": 1}))
-    finally:
-        control.FRESH_LABELS.reset(token)
+    o, _ = _ops_with(MOW_MAP, fail=True)
+    got = fresh(o)
     assert got[11] == [MOW] and got[34] == [MOW]
 
 
 def test_a_record_without_labels_does_not_clear_the_maps():
-    o, _ = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}], records={34: {"id": 34}})
-    token = control.FRESH_LABELS.set(True)
-    try:
-        got = run(o._plan_area_labels(o, {"plan_id": 1}))
-    finally:
-        control.FRESH_LABELS.reset(token)
-    assert got[34] == [MOW]
+    o, _ = _ops_with(MOW_MAP, records={11: {"id": 11, "labels": [MOW]}, 34: {"id": 34}})
+    assert fresh(o)[34] == [MOW]
+
+
+@pytest.mark.parametrize("kw", [{"online": False}, {"running": True}])
+def test_no_fresh_read_when_the_start_would_be_refused_anyway(kw):
+    o, reader = _ops_with(MOW_MAP, records={34: {"id": 34, "labels": [SNOW]}}, **kw)
+    assert fresh(o)[34] == [MOW] and reader.calls == 0           # offline or running: no read inside the lock
 
 
 def test_only_a_start_being_sent_asks_for_fresh_labels(tmp_path):
-    seen = []
+    """In one task, as the scheduler loop runs: the flag is set for a start's context read only, and is back to
+    False after it, even when that read raises."""
+    seen, fail = [], []
     store, cloud, c = make_controller(tmp_path, ctx=ctx(MOW), enabled=True)
 
     async def context(args):
         seen.append(control.FRESH_LABELS.get())
+        if fail:
+            raise RuntimeError("context failed")
         return ctx(MOW)
     c._context = context
-    run(c.preview("start_plan", {"plan_id": 1}))
-    run(c.send("start_plan", {"plan_id": 1}))
-    run(c.send("pause", {}))
-    assert seen == [False, True, False] and control.FRESH_LABELS.get() is False
+
+    async def scenario():
+        await c.preview("start_plan", {"plan_id": 1})
+        await c.send("start_plan", {"plan_id": 1})
+        after_start = control.FRESH_LABELS.get()
+        await c.send("pause", {})
+        fail.append(1)
+        try:
+            await c.send("start_plan", {"plan_id": 1})
+        except Exception:
+            pass
+        return after_start, control.FRESH_LABELS.get()
+    after_start, after_fail = run(scenario())
+    assert seen == [False, True, False, True]
+    assert after_start is False and after_fail is False
