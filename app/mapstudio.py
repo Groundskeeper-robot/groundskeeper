@@ -24,9 +24,9 @@ LINES = geo.LINE_KINDS
 # The app's obstacle avoidance modes for an area's avoidance_level. Only Moderate bypass is matched so far (captured);
 # the rest are added here as they are.
 AVOIDANCE_OPTIONS = [[1, "Moderate bypass"]]
-# A no-vision zone's by_pass_level numbers the same modes differently: the app's own option list (app 3.19.10, static
-# read, docs/dev/map-writes.md). 0 is a new zone's default, before a mode is picked. Labels only: the panel never
-# changes it.
+# A no-vision zone's by_pass_level numbers the same modes differently: the app's own option list ([static read]
+# app 3.19.10, docs/dev/map-writes.md). 0 is a new zone's default, before a mode is picked. Labels only: the panel
+# never changes it.
 NOVIS_BYPASS_OPTIONS = [[0, "not set"], [1, "Gentle contact"], [2, "Moderate bypass"], [3, "Sensitive bypass"]]
 KIND_LABELS = {"areas": "Area", "nogozones": "No-go zone", "novisionzones": "No-vision zone", "elec_fence": "Fence",
                "pathways": "Pathway", "sidewalks": "Sidewalk", "deadends": "Dead end"}

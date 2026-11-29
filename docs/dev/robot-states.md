@@ -22,38 +22,45 @@ failed, −42 out of boundary, −43 WP016 obstacle, −44 WP017 exceeded bounda
 of boundary by more than 1.5 m, −92 WP025.
 
 More from the app **[static read]**: 6 returning to the area, 30 attempting to recover (below). Errors it shows as a
-message: −51 paused, unstable GPS; −52 IMU data anomaly, plan stopped; −59 out of bounds, drive back and resume; −102
-a sidewalk or pathway end point inside a no-go zone. −46 is a collision while recharging (from the app's name for it).
-Errors it shows with a dialog of its own (meanings from the names of the app's dialogs; the dialogs' own text was not
-read): −9 stuck at the docking station, −13 module-switching reminder, −25 area has no throw or blow direction, −28
-tow-mode route failed, −29 tow mode needs manual action, −32 tow area under 1,000 sq ft, −33 more than two tow zones,
-−34 tow obstacle, −35 not a towing area, −41 track slippage, −48 obstacle while recharging, −49 vehicle on the
-pathway, −50 ultrasonic pause, −53 map connectivity error, −54 no-go zone error, −55 ultrasonic obstacle on a pathway,
-−56 ultrasonic obstacle on the recharge pathway, −57 point-cloud obstacle, −58 point-cloud obstacle while recharging,
-−96 start point within an area, −97 to −100 a pathway, sidewalk, patrol line or dead end crosses the start point, −101
-push-rod reset error, −103 trimmer arm limit, −104 trimmer disconnected, −105 trimmer line feed, −106 trimmer module
-loose. Titles only: −89 and −90 "Notification" (WP022, WP023), −91 "Yarbo in Dead Corner" (WP024), −92 "Yarbo Out of
-Bounds".
+message: −51 paused, unstable GPS; −52 IMU data anomaly, plan stopped; −59 out of bounds, drive back and resume; −102 a
+sidewalk or pathway end point inside a no-go zone. −46 is a collision while recharging (from the app's name for it).
+Errors it shows with a dialog of its own, from the dialogs' texts (app 3.19.10; where the names of the app's dialogs,
+read first, said something else, that name follows in brackets): −9 track slippage, Yarbo may be stuck, drive it onto
+the dock ("stuck at the docking station"), −13 module-switching reminder: the head does not support this plan, −25 area
+has no throw or blow direction, −28 tow route planning failed, −29 manual action needed near a pathway entrance, −32 tow
+mode needs at least 1,000 sq ft, −33 tow mode allows at most two no-go zones in the area ("more than two tow zones"),
+−34 obstacle in front in tow mode, −35 tow mode not available on a pathway or at the dock, −41 track slippage, −48
+charging failed: an obstacle on the way back, −49 pathway blocked by an obstacle, wait, then resume ("vehicle on the
+pathway"), −50 ultrasonic sensors: obstacle too close, −53 route calculation failed, with the WP005 advice ("map
+connectivity error"), −54 WP032 route cut off by a no-go zone, −55 ultrasonic obstacle on a pathway, −56 ultrasonic
+obstacle on the way to charge (the return is cancelled), −57 complex obstruction at a pathway intersection, Yarbo
+returns to the dock ("point-cloud obstacle"), −58 obstruction at a pathway connection, Yarbo cannot return to the dock
+("point-cloud obstacle while recharging"), −96 docking station within an area, −97 charging point on a pathway, −98 to
+−100 a sidewalk, patrol line or dead end crosses the docking station (−98's text reuses −96's), −101 L004 linear
+actuator (push rod) reset failed, −103 trimmer angle limit, −104 trimmer cable loose, −105 trimmer line feed error, −106
+TE001 trimmer lock loose. Titles only: −89 and −90 "Notification" (WP022, WP023), −91 "Yarbo in Dead Corner" (WP024),
+−92 "Yarbo Out of Bounds".
 
-**−44 is a collision to the app** **[static read] (app 3.19.10)**: its dialog for −44, in planning and in recharging,
-says a collision occurred and asks to remove any obstacle in front of the machine, titled "Plan Paused". The app has
-no WP017 and no boundary text for −44, so the Home Assistant integration's "WP017 exceeded boundary" disagrees with
-it. The panel shows the app's meaning.
+**−44 is a collision to the app** **[static read] (app 3.19.10)**: its dialog for −44, in planning and in
+recharging, says a collision occurred and asks to remove any obstacle in front of the machine, titled "Plan Paused".
+The app has no WP017 and no boundary text for −44, so the Home Assistant integration's "WP017 exceeded boundary"
+disagrees with it. The panel shows the app's meaning.
 
 **The panel's labels** for the codes above come from the app's own texts **[static read] (app 3.19.10)**, in
 `telemetry.PLAN_ERRORS` and `RECHARGE_ERRORS`. Codes and texts the lists above don't give: −27 the plan has no work
-area (in the app's text table; where it is shown was not found), −52 WP030, −54 WP032 a route cut off by a no-go
-zone, −89 WP022 the head would leave the boundary with an obstacle behind, −90 WP023 the rear would leave the
-boundary with an obstacle at the head, −91 WP024 obstacles front and rear, −101 L004, −106 TE001.
+area (in the app's text table; where it is shown was not found), −52 WP030, −89 WP022 the head would leave the
+boundary with an obstacle behind, −90 WP023 the rear would leave the boundary with an obstacle at the head, −91 WP024
+obstacles front and rear.
 
 **`on_going_recharging`:** 1 returning on a path, 2 returning in an area, 3 repositioning, 4 charging, 99 verifying.
 Errors: −2 server, −3 direction uninitialised, −4 dock uninitialised, −5 REC005, −6 failed to park, −8 docking
 connection failed, −9 stuck, −20 outside map.
 
-More from the app **[static read]**: 30 attempting to recover (below). Errors: −10 to −40 use the text of the
-planning code with the same number (the app has none for −14), −24 low battery, −25 no leaf-blowing direction,
+More from the app **[static read]**: 30 attempting to recover (below). Errors: −10, −11, −12, −20, −21, −22, −23, −26,
+−30, −31 and −40 use the text of the planning code with the same number, −24 low battery, −25 no leaf-blowing direction,
 −101 linear actuator reset fault, −102 as for planning; with a dialog: −9 stuck at the docking station, −41 track
-slippage, −44 a collision (above), −48 vehicle on the recharge pathway.
+slippage, −44 a collision (above), −48 charging failed: an obstacle blocks the way back ("vehicle on the recharge
+pathway").
 
 **−25: no throw or blow direction set.** Beyond the dialog names above, the app (3.19.10) has the matching text
 **[static read]** "No Snow Throwing Direction Set in %s. Please go to Modify and add directions for the area before
@@ -70,11 +77,12 @@ stayed for days until the robot restarted. The plan's name comes from `read_all_
 `get_plan_feedback`'s `planId`.
 
 **`planning_paused`:** 0 none, 1 manual, 2 low-battery recharge, 3 power restart, 4 emergency stop, 5 bumper,
-6 stuck, 7 fault, 9 rain.
+6 track slippage, 7 fault, 9 rain.
 
-More from the app's pause dialogs **[static read]**: 5 collision bar, 6 track slippage, 8 chute blocked, 11 push-rod
-reset error, 12 vehicle on the pathway, 14 trimmer module loose, 15 trimmer line feed, 16 trimmer disconnected,
-17 trimmer arm limit. 13 is waypoint navigation (from the plan title, below). The panel names 6, 8, 11, 12 and 14–17
+More from the app's pause dialogs **[static read]**: 5 collision bar, 6 track slippage, 8 chute blocked, 11 linear
+actuator (push rod) reset failed, 12 an obstacle blocked the path and Yarbo went back to the dock ("vehicle on the
+pathway", from the dialog's name), 14 trimmer lock loose, 15 trimmer line feed error, 16 trimmer cable loose,
+17 trimmer angle limit. 13 is waypoint navigation (from the plan title, below). The panel names 6, 8, 11, 12 and 14–17
 from these dialogs.
 
 **30 in `on_going_planning` or `on_going_recharging`: "The device is attempting to recover".** **[static read]** The
@@ -123,7 +131,7 @@ between areas or heading home, but within 1 m for 3 minutes) catches what it mis
 | # | Problem | Typical triggers | Signals | Place-bound? |
 |---|---|---|---|---|
 | 1 | **Positioning degrades** (RTK float/loss, multipath, dead reckoning): the most common | trees, eaves, walls; one antenna shaded near a wall | `RTKMSG.status` ≠ 4; `heading_dop` ≥ 1.5 warn, ≥ 2 the robot falls back to IMU/odometry; `combined_odom_confidence` < 0.5 = dead reckoning; shared satellites (`heading_multi`, probably the app's "L2") < 10 | yes |
-| 2 | **Boundary / out-of-map pauses** (some false) | position jumps; pinched or jagged boundaries, overlapping areas; routes hugging no-go corners | plan codes −42/−44/−47/−92/−20 with the pose at the time; healthy RTK at the time ⇒ a geometry or software cause | yes |
+| 2 | **Boundary / out-of-map pauses** (some false) | position jumps; pinched or jagged boundaries, overlapping areas; routes hugging no-go corners | plan codes −42/−47/−92/−20 with the pose at the time; healthy RTK at the time ⇒ a geometry or software cause | yes |
 | 3 | **Correction link failures** (Data Center, HaLow, RTCM) | base antenna obstructed, network flapping; HaLow ≤ −82 dBm switches to 4G, back at ≥ −77 dBm | `rtcm_age` (−1 none; > 10–15 s interrupted), `halow_status.strength`, `abnormal_msg.rtcm_state` | only where the signal is weak |
 | 4 | **Stuck / slip / high-centring**: high severity, needs a person | slopes (reversing uphill, wheelies), loose or wet soil, roots, ruts, walkway drops, ditches | `planning_paused` 6, `on_going_recharging` −9, `StateMSG.stuck`; **wheels turning without progress**; wheel current up, left/right asymmetry. The app's own alert is coarse (1 m in 10 min) | yes |
 | 5 | **Obstacle detection** (false positives, phantom obstacles, WP016) | dirty lens, low light, shadows (a firmware 3.13.15 bug) | `StateMSG.obstacle`, plan −43 (WP016), −40 | partly |

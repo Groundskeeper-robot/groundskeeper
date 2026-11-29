@@ -75,7 +75,7 @@ PLAN_ERRORS = {
     -43: ("WP016", "Unable to navigate obstacle"), -44: ("", "Collision: obstacle in front"),
     -47: ("", "Out of boundary by more than 1.5 m"), -92: ("WP025", "Out of boundary"),
     # app 3.19.10
-    -9: ("", "Track slippage: may be stuck"), -13: ("", "Head does not support this plan"),
+    -9: ("", "Track slippage: may be stuck at the dock"), -13: ("", "Head does not support this plan"),
     -27: ("", "Plan has no work area"), -28: ("", "Tow route planning failed"),
     -29: ("", "Manual action needed at a pathway entrance"), -32: ("", "Tow mode needs at least 1,000 sq ft"),
     -33: ("", "Tow mode allows at most 2 no-go zones"), -34: ("", "Obstacle in front (tow mode)"),
@@ -85,7 +85,7 @@ PLAN_ERRORS = {
     -51: ("", "Unstable GPS, positioning unavailable"), -52: ("WP030", "IMU data anomaly"),
     -53: ("", "Route calculation failed"), -54: ("WP032", "Route cut off by a no-go zone"),
     -55: ("", "Obstacle on the pathway (ultrasonic)"), -56: ("", "Obstacle on the way to charge (ultrasonic)"),
-    -57: ("", "Blocked at a pathway intersection"), -58: ("", "Blocked at a pathway connection"),
+    -57: ("", "Blocked at a pathway intersection"), -58: ("", "Blocked at a pathway connection, cannot reach the dock"),
     -59: ("", "Out of bounds"), -89: ("WP022", "Head would leave the boundary, obstacle behind"),
     -90: ("WP023", "Rear would leave the boundary, obstacle at the head"),
     -91: ("WP024", "Dead corner: obstacles front and rear"), -96: ("", "Docking station within an area"),
