@@ -204,8 +204,10 @@ class Ops:
                 if stop.is_set() or self.map_writer.lock.locked() or self.cloud.sn != sn:
                     answer.set_result(False)
                     return
-                self.cloud.sn = None
-                self.rec.forget_account_sn(sn)
+                if not self.rec.forget_account_sn(sn):      # a run or plan started since the cloud's check: it
+                    answer.set_result(False)                # keeps the robot, so the cloud keeps its route too
+                    return
+                self.cloud.sn = None                        # (if the forget raises, the serial stays set)
                 answer.set_result(True)
             except BaseException as exc:
                 answer.set_exception(exc)
