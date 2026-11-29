@@ -263,6 +263,32 @@ def test_no_new_hard_coded_colours_in_css():
     assert n == CSS_BASELINE, f"web/style.css is down to {n} hard-coded colours: lower CSS_BASELINE to match"
 
 
+# Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
+# Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
+# the numbers from growing: lower a count when you remove some.
+STYLE_BASELINE = {"web/app.js": 57, "web/cameras.js": 10, "web/imagery.js": 30, "web/ops.js": 45,
+                  "web/settings.js": 20, "web/studio.js": 83}
+INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
+DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 11}
+BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+def test_no_new_inline_styles(p):
+    n, allowed = len(INLINE_STYLE.findall(js_code(read(p)))), STYLE_BASELINE.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} has {n} inline style attributes (allowed {allowed}). Add a class in "
+                          "web/style.css with values from the brand scale (web/AGENTS.md)")
+    assert n == allowed, f"{rel(p)} is down to {n} inline styles: lower STYLE_BASELINE to match, so it stays down"
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+def test_no_new_browser_dialogs(p):
+    n, allowed = len(BROWSER_DIALOG.findall(js_code(read(p)))), DIALOG_BASELINE.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} has {n} confirm()/prompt() calls (allowed {allowed}). Use the panel's dialog "
+                          "(docs/dev/ui-design.md → Confirming)")
+    assert n == allowed, f"{rel(p)} is down to {n} browser dialogs: lower DIALOG_BASELINE to match, so it stays down"
+
+
 # -- Docs -----------------------------------------------------------------------------------------------------------
 
 AGENT_DOCS = [ROOT / "AGENTS.md", *sorted(ROOT.glob("*/AGENTS.md"))]

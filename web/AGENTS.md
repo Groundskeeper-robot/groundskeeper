@@ -23,7 +23,15 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   second tap.
 - **Robot-moving buttons** never act on one click: the server's interlocks decide, and the UI shows the reason it
   returns. Don't duplicate interlock logic in JS.
+- **No inline styles for a look.** Colour, font size, spacing and radius go in a class in `style.css`, with values
+  from the brand scale. `style:` is for values computed at run time (a bar's width, a position). The guard tests
+  hold today's count of inline styles per file and fail if it grows.
+- **No browser dialogs.** `confirm()` and `prompt()` are replaced by the panel's dialog; the guard tests fail if a
+  file gains one (`docs/dev/ui-design.md` → Confirming).
 - **Works on a phone.** Check at 375 px wide: no horizontal scroll, tap targets at least 32 px.
 - **Map interactions can't be tested in a hidden browser.** Use `scripts/e2e_studio.py` or `scripts/screenshots.py`
   (headless Edge or Chrome with Playwright) against the demo, never against a panel connected to a robot.
 - After a visible change, run `scripts/screenshots.py` and look at every image you affected.
+- **A new page, card or dialog is done when:** it is built from the components in `docs/dev/ui-design.md`; it was
+  looked at 375 px wide and in the light theme; every control works with a keyboard and with touch; its loading,
+  empty and error states are drawn; and the copy follows Copy, Formats and Words there.

@@ -39,13 +39,13 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--warn` | amber `#F0B955` | caution, held, RTK float |
 | | `--bad` | coral `#F08A6E` | error, refused, not moving |
 | | `--info` | sky `#79B8F0` | robot working, information |
-| Map shapes | `--area` | white `#E8EEEA` outline, 8 % fill | mowing areas |
+| Map shapes | `--area` | white `#E8EEEA`, dashed | an area with no head set (others take their head's colour) |
 | | `--nogo` | red `#E5484D`, hatched fill | no-go zones |
 | | `--novis` | sky `#79B8F0`, dashed | no-vision zones |
 | | `--fence` | yellow `#E8D44D` | electric fence |
 | | `--road` | grey `#69736E` road | pathways |
 | | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
-| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | green, ice blue, amber, violet | an area's head |
+| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | green, ice blue, amber, violet | areas by head |
 | Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
 | On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |
 | Track | `--trk-fixed` / `--trk-float` | green / amber | RTK fixed / float |
@@ -88,7 +88,11 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 - a hover (or touch) readout of value and time, with a crosshair;
 - neutral series in the data colours; status colours only where the value itself is good or bad;
 - no two series with different units on one axis;
-- long tables (such as firmware history) folded behind "Show history" so they do not push the useful cards down.
+- long tables (such as firmware history) folded behind a fold that gives the count ("History (5)") so they do not
+  push the useful cards down;
+- one set of time ranges, **24 h · 7 days · 30 days** (a `.seg`), wherever a chart can change its range;
+- no data in the range says so in the chart's place ("No samples in the last 24 h"); a failed request is the error
+  state (States), never an empty axis or "collecting".
 
 ## Components
 
@@ -152,6 +156,26 @@ Every card that loads something has four states, worded the same way everywhere:
 - A form whose fields only make sense together (a schedule window, an integration address and token) has a Save
   button and saves nothing until it is pressed.
 - A change that reaches the robot goes through Confirming above.
+
+## Copy
+
+- A label (button, tab, field, column) is one to three words. A button is a verb ("Send to robot"), not a noun.
+- Help under a setting or behind ⓘ is one sentence. More goes in the Help pages (`docs/user/`), linked.
+- An error says what failed, then why, then what to do: "Could not save the window: the end is before the start."
+  A refusal from the server is shown as it comes, since it already names the check and where to change it.
+- "Settings → *Section*" in copy is always a link to `#settings/<section>`; so is "Map Studio", "Health" or any other
+  page named as a place to go.
+- No capitals for emphasis ("could NOT"); say why it matters instead.
+
+## Formats
+
+- **Dates and times** go through the helpers in `app.js` (`when`, `clock`, `dur`), which follow the viewer's locale,
+  so 12 or 24 hours is the browser's choice. Don't call `toLocaleString` with options of your own.
+- **Today and yesterday** are words; older dates are "Nov 27"; a date in another year adds the year.
+- **Durations:** "45 s", "12 min", "2.4 h" (`dur`); a countdown or time left, "about 79 min left".
+- **Units** take a space ("15 cm", "2.4 km", "12.6 V", "410 m²"); **percent** doesn't ("72%").
+- **No value** is "—", not 0, "n/a" or blank.
+- **Measured values** (coordinates, voltages, raw readings) are set in `mono`; words and labels never are.
 
 ## Words
 
