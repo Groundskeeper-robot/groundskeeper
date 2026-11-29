@@ -63,6 +63,18 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   "track slippage" instead of "stuck", in the panel and in the Home Assistant attribute. Runs and Live name the Lawn
   Mini, Plower and Trimmer heads. A no-vision zone's obstacle bypass shows the app's names: 1 is Gentle contact (it
   read Moderate bypass), 2 Moderate, 3 Sensitive, 0 not set.
+- **Six findings from a review of a fork's sync** (#203):
+  - The start confirmation no longer offers where the last run got to when that run ended because the robot or its
+    head changed: the progress was another robot's, or another head's.
+  - That offer finds the last run's own start among the start commands only (`/api/control/log?cmd=`), so a long
+    run's other commands can no longer push it out of the page and offer a point for a run that began part-way.
+  - When the route to the robot drops, the control card says so even if the start checks on screen were refused for
+    another reason (the battery, say).
+  - On screens 701–900 px wide the toast shows above the pinned run controls, so Pause, Stop and Dock answers can be
+    read during a run.
+  - The camera layout's small map shows the imagery's credit and MapLibre's attribution, which some sources' terms
+    require.
+  - Tests pin that `override` on `/api/control/send` must be a JSON true or false, and that nothing else is sent.
 - **A new area drawn in Map Studio no longer takes another area's plowing direction.** It copied the first area's
   `push_snow_dir` (or, on a map with no area, wrote 0.0, a real direction); it is now 9999, "not set", for both
   `push_snow_dir` and `slope_degrees`, as the official app makes a new area (a static read of app 3.19.10). The

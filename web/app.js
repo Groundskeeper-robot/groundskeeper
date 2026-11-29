@@ -385,6 +385,9 @@ function imageryCredit(yard) {
     place.observe(wrap);                    // the phone layout moves the legend without always resizing it
   }
   const src = yard && yard.source;
+  state.imgCredit = (src ? src.attribution : yard?.attribution) || "";
+  const mini = $("#minicredit");            // the camera layout's small map (web/ops.js miniMapCard)
+  if (mini) mini.textContent = state.imgCredit;
   if (!src) { el.textContent = yard?.attribution || ""; return; }
   const cm = src.m_per_px * 100;
   fill(el, `${src.attribution} · ${cm < 10 ? cm.toFixed(1) : Math.round(cm)} cm/px · `,
