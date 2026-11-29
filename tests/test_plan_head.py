@@ -258,7 +258,7 @@ MOW_MAP = [{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}]
 def test_a_start_refuses_an_area_relabelled_since_the_map_was_read():
     o, reader = _ops_with(MOW_MAP, records={11: {"id": 11, "labels": [MOW]}, 34: {"id": 34, "labels": [SNOW]}})
     got = fresh(o)
-    assert got[11] == [MOW] and got[34] is None and reader.calls == 1 and reader.timeouts == [5]
+    assert got[11] == [MOW] and got[34] is None and reader.calls == 1 and reader.timeouts == [15]
     assert reader.wakes == [1]                                    # the map is read again at once
     c = head_check(MOW, 1, labels=got)
     assert c["ok"] is None and c["hard"] is True                  # refused until the map agrees
@@ -286,10 +286,17 @@ def test_a_record_without_labels_does_not_clear_the_maps():
     assert fresh(o)[34] == [MOW]
 
 
-@pytest.mark.parametrize("kw", [{"online": False}, {"running": True}])
+@pytest.mark.parametrize("kw", [{"online": False}, {"running": True}, {"writing": True}])
 def test_no_fresh_read_when_the_start_would_be_refused_anyway(kw):
+    writing = kw.pop("writing", False)
     o, reader = _ops_with(MOW_MAP, records={34: {"id": 34, "labels": [SNOW]}}, **kw)
-    assert fresh(o)[34] == [MOW] and reader.calls == 0           # offline or running: no read inside the lock
+    if writing:
+        import asyncio
+        from types import SimpleNamespace
+        lock = asyncio.Lock()
+        lock.locked = lambda: True
+        o.map_writer = SimpleNamespace(lock=lock)
+    assert fresh(o)[34] == [MOW] and reader.calls == 0           # offline, running or writing: no read in the lock
 
 
 def test_only_a_start_being_sent_asks_for_fresh_labels(tmp_path):

@@ -27,9 +27,9 @@ start itself; the panel does not rely on that. Since #250 the panel can also wri
 - **It does not block where the map cannot say**: a head with no label of its own, or a plan none of whose features
   is labelled. It is listed as not known. Blocking those would stop every start on such a robot or map.
 - **The robot's map is the source of truth.** The labels come from the map the panel last read, and from the robot's
-  area records where the map leaves them out. When a start is sent to a robot that is online and not running,
-  every plan area is also read from the records, one read at a time and briefly: an area whose record disagrees with
-  the map, or that has gone, refuses the start, and the map is read again at once. The stricter of the two always
+  area records where the map leaves them out. When a start is sent to a robot that is online, not running and not
+  being written to, every plan area is also read from the records, one read at a time: an area whose record
+  disagrees with the map, or that has gone, refuses the start, and the map is read again at once. The stricter of the two always
   wins, since a write that ends during the read can leave either one behind; if the read fails, the map's labels
   stand. The panel keeps no list of its own of which plan is for which head. A labels write from Map Studio is a map
   write like any other (ADR 0014): behind the map-writing switch, made by a person, read back and put back on a
@@ -39,7 +39,8 @@ start itself; the panel does not rely on that. Since #250 the panel can also wri
 ## Consequences
 - A plan with a feature labelled for another head never starts, so a plan mixing heads runs with neither: split it
   in the app. An unlabelled map gives no protection: the check says "not known".
-- A start costs one more read of the robot's area records (a few seconds at most, ahead of any other command).
+- A start costs one more read of the robot's area records, usually a second or two, up to the read's 15 s timeout;
+  a Pause or Dock pressed meanwhile waits for it.
   After a relabel in the app the first start is refused, and the next one, once the map is read again, judges the new
   labels. A preview or the readiness line uses the map the panel last read.
 - The panel now writes an input of one of its own interlocks. Relabelling an area lets a plan through, as it would
