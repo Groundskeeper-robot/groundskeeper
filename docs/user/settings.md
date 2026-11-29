@@ -111,6 +111,9 @@ Settings page, so nobody who is signed in can widen who may sign in:
   because that is where the provider sends you back.
 - **Sessions** are the same 30-day sessions the password gives. Signing out ends the panel's session, not the
   provider's. The event log names who signed in, and anyone turned away.
+- **A provider that rotates its signing key.** If the provider's key has no key ID (`kid`) and it rotates the key, the
+  panel notices a signature that no longer checks, re-reads the provider's keys and tries once more, so sign-in keeps
+  working. It does this at most once every 30 seconds.
 - **A provider that is down.** The panel reads the provider's configuration when someone starts a sign-in. If that
   fails, it remembers the failure for 5 seconds and answers further attempts from memory, with the same message the
   first one got (`unavailable` for a network error, `provider` for a bad answer); the next attempt after that asks
