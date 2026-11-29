@@ -24,8 +24,10 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
 - **Robot-moving buttons** never act on one click: the server's interlocks decide, and the UI shows the reason it
   returns. Don't duplicate interlock logic in JS.
 - **No inline styles for a look.** Colour, font size, spacing and radius go in a class in `style.css`, with values
-  from the brand scale. `style:` is for values computed at run time (a bar's width, a position). The guard tests
-  hold today's count of inline styles per file and fail if it grows.
+  from the scale variables (`var(--fs-*)`, `var(--space-*)`, `var(--radius-*)`). A margin or flex tweak uses the
+  utility classes at the end of `style.css` (`m-0`, `mt-8`, `between`, `items-center`, `grow`, …). `style:` is for
+  values computed at run time (a bar's width, a position). The guard tests hold today's counts of inline styles per
+  file and of raw px sizes in `style.css`, and fail if either grows.
 - **No browser dialogs.** `confirm()` and `prompt()` are replaced by the panel's dialog; the guard tests fail if a
   file gains one (`docs/dev/ui-design.md` → Confirming).
 - **Works on a phone.** Check at 375 px wide: no horizontal scroll, tap targets at least 32 px.

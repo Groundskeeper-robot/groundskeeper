@@ -266,8 +266,8 @@ def test_no_new_hard_coded_colours_in_css():
 # Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
-STYLE_BASELINE = {"web/app.js": 57, "web/cameras.js": 10, "web/imagery.js": 30, "web/ops.js": 45,
-                  "web/settings.js": 20, "web/studio.js": 83}
+STYLE_BASELINE = {"web/app.js": 30, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 20,
+                  "web/settings.js": 11, "web/studio.js": 25}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
 DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 11}
 BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
@@ -287,6 +287,21 @@ def test_no_new_browser_dialogs(p):
     assert n <= allowed, (f"{rel(p)} has {n} confirm()/prompt() calls (allowed {allowed}). Use the panel's dialog "
                           "(docs/dev/ui-design.md → Confirming)")
     assert n == allowed, f"{rel(p)} is down to {n} browser dialogs: lower DIALOG_BASELINE to match, so it stays down"
+
+
+# Type, spacing and radius come from the brand scale: var(--fs-*), var(--space-*), var(--radius-*). What is left as
+# raw px: marks below the scale (1-3 px swatches and bars), the few larger titles (15-22 px), odd gaps. Lower the count
+# when you move one onto the scale.
+RAW_SIZE_BASELINE = 35
+RAW_SIZE = re.compile(r"\b(?:font-size|font|border-radius|gap)\s*:\s*[^;}]*?\d*\.?\d+px")
+
+
+def test_no_new_raw_sizes_in_css():
+    css = CSS_TOKEN_DEF.sub("", re.sub(r"/\*.*?\*/", "", read(ROOT / "web" / "style.css"), flags=re.S))
+    n = len(RAW_SIZE.findall(css))
+    assert n <= RAW_SIZE_BASELINE, (f"web/style.css has {n} font sizes, radii or gaps in raw px (allowed "
+                                    f"{RAW_SIZE_BASELINE}). Use var(--fs-*), var(--space-*) or var(--radius-*)")
+    assert n == RAW_SIZE_BASELINE, f"web/style.css is down to {n} raw sizes: lower RAW_SIZE_BASELINE to match"
 
 
 # -- Docs -----------------------------------------------------------------------------------------------------------
@@ -342,3 +357,18 @@ def test_brand_tokens_match_the_css():
     colours = {k for k, v in dark.items() if v.startswith(("#", "rgb"))}
     missing = sorted(colours - {t["name"] for t in tokens})
     assert not missing, f"colour tokens in web/style.css that brand/tokens.json doesn't document: {missing}"
+
+
+def test_brand_scale_matches_the_css():
+    """The type, spacing and radius scales in brand/tokens.json are the --fs-*, --space-* and --radius-* variables."""
+    import json
+    css = _css_tokens(read(ROOT / "web" / "style.css").split("@media")[0])
+    brand = json.loads(read(ROOT / "brand" / "tokens.json"))
+    want = {f"fs-{st['name']}": st["fontSize"] for g in brand["type"]["groups"] if g["name"] != "Brand"
+            for st in g["styles"]}
+    want |= {t["name"]: t["value"] for t in brand["spacing"]["tokens"]}
+    want |= {t["name"]: t["value"] for t in brand["radius"]["tokens"] if t["name"] != "radius-tile"}
+    differ = [(k, v, css.get(k)) for k, v in want.items() if css.get(k) != v]
+    assert not differ, f"brand/tokens.json and web/style.css disagree on the scale (name, tokens, css): {differ}"
+    extra = sorted(k for k in css if k.startswith(("fs-", "space-", "radius-")) and k not in want)
+    assert not extra, f"scale variables in web/style.css that brand/tokens.json doesn't have: {extra}"
