@@ -248,6 +248,47 @@ def test_no_new_hard_coded_colours(p):
     assert n == allowed, f"{rel(p)} is down to {n} hard-coded colours: lower HEX_BASELINE to match, so it stays down"
 
 
+# The same rule for style.css, outside the token definitions: a colour there is a token, read with var(). What is
+# left: black in the edge-fade masks (alpha only), the camera stage and the shadows, and the dialog scrim.
+CSS_BASELINE = 13
+CSS_COLOUR = re.compile(HEX.pattern + r"|\brgba?\(")
+CSS_TOKEN_DEF = re.compile(r"--[\w-]+\s*:[^;]*;")
+
+
+def test_no_new_hard_coded_colours_in_css():
+    css = re.sub(r"/\*.*?\*/", "", read(ROOT / "web" / "style.css"), flags=re.S)
+    n = len(CSS_COLOUR.findall(CSS_TOKEN_DEF.sub("", css)))
+    assert n <= CSS_BASELINE, (f"web/style.css has {n} hard-coded colours outside the tokens (allowed {CSS_BASELINE}). "
+                               "Define a token in :root (and the light theme) and use var(--name)")
+    assert n == CSS_BASELINE, f"web/style.css is down to {n} hard-coded colours: lower CSS_BASELINE to match"
+
+
+# Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
+# Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
+# the numbers from growing: lower a count when you remove some.
+STYLE_BASELINE = {"web/app.js": 57, "web/cameras.js": 10, "web/imagery.js": 30, "web/ops.js": 45,
+                  "web/settings.js": 20, "web/studio.js": 83}
+INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
+DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 11}
+BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+def test_no_new_inline_styles(p):
+    n, allowed = len(INLINE_STYLE.findall(js_code(read(p)))), STYLE_BASELINE.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} has {n} inline style attributes (allowed {allowed}). Add a class in "
+                          "web/style.css with values from the brand scale (web/AGENTS.md)")
+    assert n == allowed, f"{rel(p)} is down to {n} inline styles: lower STYLE_BASELINE to match, so it stays down"
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+def test_no_new_browser_dialogs(p):
+    n, allowed = len(BROWSER_DIALOG.findall(js_code(read(p)))), DIALOG_BASELINE.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} has {n} confirm()/prompt() calls (allowed {allowed}). Use the panel's dialog "
+                          "(docs/dev/ui-design.md → Confirming)")
+    assert n == allowed, f"{rel(p)} is down to {n} browser dialogs: lower DIALOG_BASELINE to match, so it stays down"
+
+
 # -- Docs -----------------------------------------------------------------------------------------------------------
 
 AGENT_DOCS = [ROOT / "AGENTS.md", *sorted(ROOT.glob("*/AGENTS.md"))]
@@ -269,13 +310,35 @@ def test_paths_in_agent_docs_exist(doc):
     assert not missing, f"{rel(doc)} names paths that don't exist: {missing}. Fix the doc in the same PR."
 
 
+def _css_tokens(block: str) -> dict[str, str]:
+    """--name: value pairs, lower-cased, spaces and leading zeros dropped (rgba(0, 0, 0, .5) == rgba(0,0,0,0.5))."""
+    return {k: re.sub(r"(?<![\d.])0\.", ".", v.replace(" ", "").lower())
+            for k, v in re.findall(r"--([\w-]+):\s*([^;]+);", block)}
+
+
 def test_brand_tokens_match_the_css():
-    """brand/tokens.json documents the palette; web/style.css is what the panel uses. They must not drift apart."""
+    """brand/tokens.json documents the palette; web/style.css is what the panel uses. They must not drift apart: every
+    colour token in both, the same value in the dark theme and the light one. The logo's own colours (turf, brand-*)
+    are only in tokens.json."""
     import json
-    css = read(ROOT / "web" / "style.css").split("@media")[0]
-    dark = {k: v.lower() for k, v in re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{3,8})", css)}
+    css = read(ROOT / "web" / "style.css")
+    dark = _css_tokens(css.split("@media")[0])
+    chosen = _css_tokens(re.search(r':root\[data-theme="light"\]\s*\{(.*?)\}', css, re.S).group(1))
+    system = _css_tokens(re.search(r':root:not\(\[data-theme="dark"\]\)\s*\{(.*?)\}', css, re.S).group(1))
+    assert chosen == system, "the two light-theme blocks in web/style.css (system and Settings) must be the same"
+    light = {**dark, **chosen}
     tokens = json.loads(read(ROOT / "brand" / "tokens.json"))["color"]["tokens"]
-    differ = [(t["name"], v, dark[t["name"]]) for t in tokens
-              for v in [(t["value"]["dark"] if isinstance(t["value"], dict) else t["value"]).lower()]
-              if t["name"] in dark and v != dark[t["name"]]]
-    assert not differ, f"brand/tokens.json and web/style.css disagree (name, tokens, css): {differ}"
+    norm = lambda v: re.sub(r"(?<![\d.])0\.", ".", v.replace(" ", "").lower())
+    logo = {t["name"] for t in tokens if t["name"] == "turf" or t["name"].startswith("brand-")}
+    differ = []
+    for t in tokens:
+        if t["name"] in logo:
+            continue
+        v = t["value"] if isinstance(t["value"], dict) else {"dark": t["value"], "light": t["value"]}
+        for theme, css_vals in (("dark", dark), ("light", light)):
+            if norm(v[theme]) != css_vals.get(t["name"]):
+                differ.append((t["name"], theme, v[theme], css_vals.get(t["name"])))
+    assert not differ, f"brand/tokens.json and web/style.css disagree (name, theme, tokens, css): {differ}"
+    colours = {k for k, v in dark.items() if v.startswith(("#", "rgb"))}
+    missing = sorted(colours - {t["name"] for t in tokens})
+    assert not missing, f"colour tokens in web/style.css that brand/tokens.json doesn't document: {missing}"
