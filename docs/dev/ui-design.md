@@ -104,7 +104,7 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 
 | Part | Class or helper | Use |
 |---|---|---|
-| Button | `.btn` (40 px) | any action; `.slim` (32 px) inside lists and rows |
+| Button | `btn(label, onclick, cls, extra)`, `.btn` (40 px) | any action; `.slim` (32 px) inside lists and rows |
 | Primary | `.btn.pri` (`ok` fill) | the one action a card or dialog is for; at most one per group, placed first |
 | Danger | `.btn.danger` (`bad` fill) | Pause in the emergency card; a destructive confirm |
 | Stop | `.btn.stopbtn` (`bad` outline) | Stop, beside Pause |
@@ -117,7 +117,9 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
 | Badge | `.badge` | a short tag on a row (free, key, sharp) |
-| Card | `.card`, `.cardhead` + `.label` | every block of content; header row is `.cardhead`, not a hand-built row |
+| Card | `.card`, `cardHead(title, ...aside)` | every block of content; its header row is `cardHead`, not hand-built |
+| State | `stateLine(kind, text, retry)` | a card's loading, empty or error line (States below) |
+| Server call | `sendJSON`, `getJSON`, `putJSON`, `postJSON` | every request; a refusal throws the reason |
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
@@ -147,7 +149,7 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 
 ## States
 
-Every card that loads something has four states, worded the same way everywhere:
+Every card that loads something has four states, worded the same way everywhere, drawn with `stateLine()`:
 
 - **Loading:** the card's frame with "Loading…" in `muted`. No spinners.
 - **Empty:** what isn't there yet, and what will fill it.

@@ -36,6 +36,7 @@ const scard = (title, ...content) => h("div", { class: "scard" }, title ? h("p",
 const snote = (...text) => h("p", { class: "shelp top" }, ...text);
 const sfoot = (...text) => h("p", { class: "shelp foot" }, ...text);
 const slink = (href, text) => h("a", { href }, text);
+// btn() in app.js; kept here so the Settings tests can load settings.js on its own.
 const sbtn = (label, onclick, cls = "btn slim") => h("button", { type: "button", class: cls, onclick }, label);
 const sstate = (color, text) => h("span", { class: "state" }, dot(color), text);
 const disable = (el, off) => { el.disabled = Boolean(off); return el; };
@@ -91,9 +92,7 @@ async function saveSetting(key, value, msg) {
 async function saveIntegration(group, values, msg) {
   if (group === "home_assistant") setUI.haSensors = null;          // read HA's entities again with the new connection
   try {
-    const r = await fetch(`/api/integrations/${group}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.detail || `${r.status}`);
+    const data = (await putJSON(`/api/integrations/${group}`, values)) || {};
     toast(data.note ? `${msg || "Saved."} ${data.note[0].toUpperCase()}${data.note.slice(1)}.` : (msg || "Saved."));
   } catch (e) { toast(e.message); await renderSettings(); return false; }
   await renderSettings();
@@ -104,9 +103,7 @@ async function testIntegration(group, values, out, button) {
   if (button) button.disabled = true;
   fill(out, h("span", { class: "muted" }, "Testing…"));
   try {
-    const r = await fetch(`/api/integrations/${group}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values || {}) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.detail || `${r.status}`);
+    const data = (await postJSON(`/api/integrations/${group}/test`, values || {})) || {};
     fill(out, sstate(data.ok ? GREEN : CORAL, data.detail));
   } catch (e) { fill(out, sstate(CORAL, e.message)); }
   if (button) button.disabled = false;
@@ -174,7 +171,7 @@ async function renderSettings(section, auto = false) {
   // passes the sub-page or null) sets it; a save or a refresh leaves it as the user left it.
   if (section !== undefined) $(".sfold", panel).open = !section || !phoneNav();
   if (setUI.data) drawSettings(setUI.data, false);               // at once, from the last fetch; refreshed below
-  else { drawSettingsNav(null); fill($(".ssec", panel), h("p", { class: "muted pad" }, "Loading…")); }
+  else { drawSettingsNav(null); fill($(".ssec", panel), stateLine("loading", "Loading…", null, "pad")); }
   const ticket = ++setUI.ticket;
   let d;
   try { d = await settingsData(); }
@@ -800,7 +797,8 @@ function entityCtl({ key, input, value, placeholder, onsave, exclude = [], none 
 
 // The last 24 h of weather, as Health used to show it: temperature with dew point, rain, soil moisture.
 function lawnCharts(units) {
-  const box = h("div", { class: "scard" }, h("p", { class: "label" }, "Last 24 hours"), h("p", { class: "shelp" }, "Loading…"));
+  const box = h("div", { class: "scard" }, h("p", { class: "label" }, "Last 24 hours"),
+                  stateLine("loading", "Loading…"));
   const us = units === "us";
   Promise.all(["temp_c", "dew_c", "rain_mm", "soil_pct"].map((m) => series(m, 24, true))).then(([temp, dew, rain, soil]) => {
     const t = (pts) => (us ? pts.map(([ts, v]) => [ts, v * 9 / 5 + 32]) : pts);
@@ -811,7 +809,8 @@ function lawnCharts(units) {
       chart("Temperature and dew point", [{ points: t(temp), color: SERIES[0], label: "Temperature" }, { points: t(dew), color: SERIES[2], label: "Dew point" }], us ? "°F" : "°C"),
       chart("Rain, adding up", [{ points: cum, color: SERIES[0], label: "Rain" }], us ? "in" : "mm", us ? 2 : 1),
       soil.length ? chart("Soil moisture", [{ points: soil, color: SERIES[3], label: "Soil" }], "%", 0) : null);
-  }).catch((e) => fill(box, h("p", { class: "label" }, "Last 24 hours"), sfoot(`Could not load: ${e.message}`)));
+  }).catch((e) => fill(box, h("p", { class: "label" }, "Last 24 hours"),
+                         stateLine("error", `Could not load the last 24 hours: ${e.message}`)));
   return box;
 }
 
@@ -1073,12 +1072,7 @@ function shownTheme() {
 /* The admin password (app/auth.py), signing out, and named API tokens for programs such as a Home Assistant
    integration. A new token is shown once; only its hash is kept. */
 let apiTokenShown = null;
-async function authPost(url, body, method = "POST") {
-  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((data && data.detail) || String(r.status));
-  return data;
-}
+const authPost = (url, body, method = "POST") => sendJSON(method, url, body || undefined);
 // The Metrics switch, shown with sign-in on (under API tokens) and with PANEL_AUTH=off (there are no tokens then).
 const metricsRow = (d) => srow("Metrics",
   "Serves /api/metrics for Prometheus: no position, no serial. Off unless you switch it on.",
@@ -1178,12 +1172,8 @@ function secAccess(d) {
    recommended second step after the robot: an assistant can read every setting and the help, find the most
    detailed imagery for the yard, and walk through cameras, rules, schedule and alerts by conversation. */
 let mcpShown = null;
-async function mcpToken(method) {
-  const r = await fetch("/api/mcp/token", { method, headers: { "X-Panel-Request": "1" } });
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((data && data.detail) || String(r.status));
-  return data;
-}
+// The token routes ask for X-Panel-Request, so another page cannot rotate or revoke the token (app/main.py).
+const mcpToken = (method) => sendJSON(method, "/api/mcp/token", undefined, { headers: { "X-Panel-Request": "1" } });
 const ASK_FIRST = [
   "Find the most detailed aerial map of my yard: check every source that covers it, look at the samples, and if a county or state service would be sharper, find it for me.",
   "Walk me through setting up this panel: cameras, run rules, lawn conditions, schedule and alerts.",

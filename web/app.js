@@ -205,19 +205,45 @@ const PROBLEM = {
 const problemColorExpr = () => ["match", ["get", "cause"], ...Object.entries(PROBLEM).flatMap(([k, v]) => [k, v.color]), MUTED];
 const TRACK_GAP_S = 5;   // a longer gap between samples is a break in the line (lost link, parked), not a straight jump
 
-async function getJSON(url) {
-  const r = await fetch(url, { cache: "no-store" });
+/* The one way to the panel's server: JSON in and out, never cached. A refusal throws an Error whose message is the
+   server's own reason (detail, error or refused) when it gives one, with .status and .data for callers that branch
+   on them. getJSON, putJSON and postJSON are the same call. */
+async function sendJSON(method, url, body, { headers = {} } = {}) {
+  const json = body === undefined ? {} : { "Content-Type": "application/json" };
+  const r = await fetch(url, { method, cache: "no-store", headers: { ...json, ...headers },
+                               body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!r.ok) {
-    let why = "";                                  // the server's own reason ({detail}) when it gives one
-    try { const d = await r.json(); why = d.detail || d.error || ""; } catch { /* not JSON */ }
-    throw Object.assign(new Error(typeof why === "string" && why ? why : `${url}: ${r.status}`), { status: r.status });
+    const why = data && [data.detail, data.error, data.refused].find((v) => typeof v === "string" && v);
+    const raw = !data && text ? `${r.status} ${text.slice(0, 200)}` : `${url}: ${r.status}`;
+    throw Object.assign(new Error(why || raw), { status: r.status, data });
   }
-  return r.json();
+  return data;
 }
-async function putJSON(url, body) {
-  const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${url}: ${r.status} ${await r.text()}`);
-  return r.json();
+function getJSON(url) { return sendJSON("GET", url); }
+function putJSON(url, body) { return sendJSON("PUT", url, body); }
+function postJSON(url, body) { return sendJSON("POST", url, body ?? {}); }
+
+// A button: the label, what it does, its classes ("btn slim" unless said), and any other attributes (title, data-key,
+// aria-label, disabled). Every plain button in the panel is made here.
+function btn(label, onclick, cls = "btn slim", extra = {}) {
+  return h("button", { type: "button", class: cls, onclick, ...extra }, label);
+}
+
+// A card's header row: its label (text, or an array with a tip) on the left, anything else (a count, a state, buttons)
+// on the right.
+function cardHead(title, ...aside) {
+  return h("div", { class: "cardhead" }, h("p", { class: "label" }, title), ...aside);
+}
+
+/* A card's loading, empty or error line (docs/dev/ui-design.md → States): `kind` is "loading", "empty" or "error".
+   Loading and empty are muted; an error is in `bad`, reads "Could not load X: why", and offers Try again when `retry`
+   is given. `cls` adds a class ("pad" for a whole panel). */
+function stateLine(kind, text, retry = null, cls = "") {
+  return h("p", { class: `stateline ${kind}${cls ? ` ${cls}` : ""}`, role: kind === "error" ? "alert" : null },
+    text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
 }
 
 /* ------------------------------------------------------------------ map */
@@ -933,13 +959,12 @@ function problemPopup(e) {
 
 function problemsCard() {
   const d = state.problems;
-  if (!d) return card("Problem areas", h("p", { class: "muted small" }, "Working them out…"));
-  if (d.error) return card("Problem areas", h("p", { class: "small", style: `color:${AMBER}` }, `Could not load them: ${d.error}`),
+  if (!d) return card("Problem areas", stateLine("loading", "Loading…"));
+  if (d.error) return card("Problem areas", stateLine("error", `Could not load the problem areas: ${d.error}`),
     h("button", { type: "button", class: "btn slim", onclick: loadProblems }, "Try again"));
   if (!d.spots.length) return card("Problem areas", h("p", { class: "muted small" }, "Nothing stands out in the recorded runs."));
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, d.runId !== null ? "Problems in this run" : "Problem areas"),
+    cardHead(d.runId !== null ? "Problems in this run" : "Problem areas",
       h("span", { class: "muted small" }, `${d.spots.length} spot${d.spots.length === 1 ? "" : "s"}`)),
     h("ol", { class: "problemlist" }, d.spots.slice(0, 12).map((p) =>
       h("li", null,
@@ -1606,7 +1631,7 @@ async function conditionsCard() {
   // room, folded on a phone. A toggle holds for this page load.
   const open = conditionsCache.open ?? !STACKED.matches;
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" }, h("p", { class: "label m-0" }, "Lawn conditions"),
+    cardHead("Lawn conditions",
       h("span", { class: "muted small" }, `Tempest · ${dur(i.obs_age_s)} ago`)),
     h("details", { class: "condfold", open: open || null, ontoggle: (e) => { conditionsCache.open = e.target.open; } },
     h("summary", { class: "row gap items-baseline wrap mt-6", "data-key": "cond-summary" },
@@ -1696,7 +1721,7 @@ async function renderRunPanel() {
   const shown = state.run && String(state.run.id) === state.runsSub;
   fill(panel,
     h("div", { class: "runnav" }, h("a", { href: "#runs", class: "linkbtn" }, "← All runs")),
-    shown ? runDetail() : h("p", { class: "muted pad" }, "Loading the run…"),
+    shown ? runDetail() : stateLine("loading", "Loading the run…", null, "pad"),
     h("div", { class: "runlist" }, h("p", { class: "label" }, "Runs"), items));
 }
 
@@ -1744,7 +1769,8 @@ function drawRunsOverview(panel, runs, d) {
       h("td", { class: "narrowopt" }, m ? (m.problem_spots ? `${m.problem_spots}${m.stuck_spots ? ` (${m.stuck_spots} stuck)` : ""}` : "none") : "—"),
       h("td", { class: "muted opt" }, r.end_reason || (r.ended ? "—" : "in progress")));
   };
-  const waiting = h("p", { class: "muted small" }, d && d.error ? `Unavailable: ${d.error}` : "Adding up the mows… (the first visit works out each run's coverage once)");
+  const waiting = d && d.error ? stateLine("error", `Could not load the totals: ${d.error}`)
+    : stateLine("loading", "Adding up the mows… (the first visit works out each run's coverage once)");
   fill(panel,
     h("div", { class: "healthbar" },
       h("p", { class: "muted small m-0" },
@@ -1753,7 +1779,7 @@ function drawRunsOverview(panel, runs, d) {
         " · a run is one plan; pauses and charging breaks stay inside it")),
     h("div", { class: "card", style: "margin:12px 12px 0" },
       h("p", { class: "label" }, "Every run"),
-      runs && runs.error ? h("p", { class: "small", style: `color:${AMBER}` }, `Could not load the runs: ${runs.error}`)
+      runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
       : !list.length ? h("p", { class: "muted" }, "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
       : h("div", { class: "tablewrap" }, h("table", { class: "tbl" },
           h("thead", null, h("tr", null, ["Date", "Head", "Time", "Distance", "Coverage", "Gaps", "Pace", "Battery", "RTK fixed", "Problems", "Ended"]
@@ -1856,8 +1882,7 @@ function runDetail() {
   const used = info.battery_start !== null && info.battery_end !== null ? info.battery_start - info.battery_end : null;
   const replay = rows[Math.min(state.replayIndex, rows.length - 1)];
   return h("div", { class: "card rundetail" },
-    h("div", { class: "row gap between wrap" },
-      h("p", { class: "label m-0" }, `Run · ${when(info.started)}`),
+    cardHead(`Run · ${when(info.started)}`,
       h("span", { class: "muted small" }, `${headName(info.head_type)} · ${info.end_reason || "in progress"}`)),
     state.run.endWhy ? whyList([state.run.endWhy]) : null,
     joinBar(),
@@ -2011,8 +2036,8 @@ function runProblems() {
   const pr = state.run.problems;
   const head = h("p", { class: "label mt-10" }, "Problems in this run ",
     h("span", { class: "tip", tabindex: "0", title: "Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them." }, "ⓘ"));
-  if (!pr) return [head, h("p", { class: "muted small" }, "Working them out…")];
-  if (pr.error) return [head, h("p", { class: "small", style: `color:${AMBER}` }, `Could not load them: ${pr.error}`)];
+  if (!pr) return [head, stateLine("loading", "Loading…")];
+  if (pr.error) return [head, stateLine("error", `Could not load the problem areas: ${pr.error}`)];
   if (!pr.spots.length) return [head, h("p", { class: "muted small" }, "Nothing stood out.")];
   const counts = {};
   pr.spots.forEach((p) => { counts[p.cause] = (counts[p.cause] || 0) + 1; });
@@ -2306,7 +2331,7 @@ function brokerText(broker) {
 async function renderHealth() {
   const panel = $("#p-health");
   const hours = state.healthHours;
-  fill(panel, h("p", { class: "muted pad" }, "Loading…"));
+  fill(panel, stateLine("loading", "Loading…", null, "pad"));
   const [hv, sats, dop, halow, battery, volt, cellmax, bladeL, bladeR, cpu] = await Promise.all([
     getJSON(`/api/health?hours=${hours}`).catch(() => null),
     series("sats", hours), series("heading_dop", hours), series("halow", hours), series("battery", hours),
@@ -2391,7 +2416,7 @@ const HALOW_COLOR = { good: GREEN, weak: AMBER, fallback: CORAL };
 const netAgo = (s) => (s === null || s === undefined ? "" : s < 90 ? ` · ${s} s ago` : ` · ${Math.round(s / 60)} min ago`);
 
 function networkCard() {
-  net.box = h("div", { class: "card" }, h("p", { class: "label" }, "Network"), h("p", { class: "muted small" }, "Loading…"));
+  net.box = h("div", { class: "card" }, h("p", { class: "label" }, "Network"), stateLine("loading", "Loading…"));
   getJSON("/api/network").then((d) => { net.d = d; drawNetwork(); })
     .catch((e) => fill(net.box, h("p", { class: "label" }, "Network"), h("p", { class: "muted small" }, e.message)));
   return net.box;
@@ -2489,7 +2514,7 @@ function commandDetail(l) {
 async function renderEvents(sub) {
   if (sub && EVENT_GROUPS.some(([id]) => id === sub)) state.eventsGroup = sub;
   const panel = $("#p-events");
-  if (!state.eventsRows) fill(panel, h("p", { class: "muted pad" }, "Loading…"));
+  if (!state.eventsRows) fill(panel, stateLine("loading", "Loading…", null, "pad"));
   const [ev, log] = await Promise.all([
     getJSON("/api/events?limit=500").then((d) => d.events).catch(() => null),
     getJSON("/api/control/log?limit=300").then((d) => d.log).catch(() => null)]);

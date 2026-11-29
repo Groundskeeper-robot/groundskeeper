@@ -11,15 +11,6 @@ const NOT_DOCKABLE = new Set(["charging_break", "returning", "docking", "docked"
 const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, drawing: null, planId: null, watch: null,
               mode: savedLiveMode(), camAway: false, arm: null, sending: null, mini: null, feed: null };
 
-async function postJSON(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  const text = await r.text();
-  let data = null;
-  try { data = JSON.parse(text); } catch { /* not json */ }
-  if (!r.ok) throw new Error((data && (data.detail || data.error)) || `${r.status} ${text}`);
-  return data;
-}
-
 // A view opened straight from its URL can render before the first SSE status arrives.
 async function currentStatus() {
   if (!state.status) { try { state.status = await getJSON("/api/status"); } catch { /* the stream will fill it */ } }
@@ -190,8 +181,7 @@ function miniSlot() { return (ops.mini ||= h("div", { class: "minimap" })); }
 // Kept as one element across renders: it holds the live map while the camera layout is on.
 function miniMapCard() {
   ops.miniCard ||= h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Map"),
+    cardHead("Map",
       h("button", { type: "button", class: "linkbtn small", onclick: () => setLiveMode("map") }, "Map layout")),
     miniSlot(),
     // The imagery's credit, which its terms ask for: the big map's credit line stays in the big slot (#203).
@@ -204,8 +194,7 @@ function miniMapCard() {
 // In the camera layout while no camera sees the robot: why the map is big, and the chips to pin a camera anyway.
 function camAwayCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Follow-cam"),
+    cardHead("Follow-cam",
       d.yard ? yardLine(d.yard) : null),
     h("p", { class: "muted small m-0 mt-4 mb-4" }, d.cam
       ? "No camera sees the robot, so the map is shown. The camera comes back when the robot drives into view."
@@ -378,7 +367,7 @@ async function refreshReadiness(planId) {
 function drawReadiness(el, c, full, planId) {
   const again = h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0", onclick: () => refreshReadiness(planId) }, "check again");
   if (c.error) {
-    fill(el, h("p", { class: "small", style: `color:${AMBER};margin:0` }, `Could not check the start rules: ${c.error} · `, again));
+    fill(el, stateLine("error", `Could not check the start rules: ${c.error}`, () => refreshReadiness(planId)));
     return;
   }
   const r = c.r, hard = r.checks.some((x) => x.ok === false && x.hard);
@@ -443,8 +432,7 @@ const camChips = (d) => (d.cams.length > 1 ? h("div", { class: "camchips" },
 
 function followCamCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Follow-cam"),
+    cardHead("Follow-cam",
       d.yard ? yardLine(d.yard) : null),
     d.cam ? camFeed(d.cam, 360, "snap")
           : h("p", { class: "muted small" }, "Pick yard cameras in ", h("a", { href: "#settings/cameras" }, "Settings"), " to see the robot here."),
