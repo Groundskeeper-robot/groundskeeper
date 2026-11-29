@@ -64,6 +64,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **A plan mixing heads is refused** (ADR 0015). "Plan is for the attached head" now refuses a plan with any area
+  labelled only for other heads, so a plan with lawn and snow areas starts with neither head; before, one area for
+  the attached head was enough and the others came along. Live no longer offers such a plan. Split it in the app.
+- **A start reads the plan's head labels from the robot** each time it is sent, so a label changed in the Yarbo app
+  counts at once rather than after the next map read (if that read fails, the map's labels stand).
+- **Mower schedule windows run with the Lawn Mini**, and a window is matched against the last report that named the
+  head while it is fresh, not an older head the panel still holds.
 - **Map Studio's settings come per head, Mow / Blow / Snow.** An area shows the settings of the heads it is for only
   (a snow blower area no longer opens the mow settings and shows them locked); a pathway, which any head can use,
   has them all. With more than one there is a tab each, opening on the head on the robot. Only the mow settings are

@@ -169,3 +169,6 @@ def test_the_confirmation_names_the_plan_it_sends_when_start_is_clicked_before_t
     n = r["noneForHead"]
     assert not n["picker"] and not n["start"] and "No plan on the robot is for the snow blower" in n["text"]
     assert "its 2 plans are for other heads" in n["text"]
+    # A plan mixing heads runs with neither (ADR 0015); one with no labelled area stays for both.
+    assert r["mixedSnow"] == ["Unlabelled"]
+    assert r["mixedMower"] == ["Mow All · lawn mower", "Unlabelled"]

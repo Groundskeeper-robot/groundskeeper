@@ -332,12 +332,16 @@ class Ops:
     async def _plan_area_labels(self, args: dict) -> dict:
         """The area labels for the head check, as the area settings route reads them (main._area_labels): from the
         map, and where get_map leaves a plan area's labels out, from the robot's own area records. A failed read leaves
-        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed."""
+        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed. When
+        a start is being sent (control.FRESH_LABELS) every plan area is read from the records, so a relabel made in the
+        app since the last map read counts at once (ADR 0015); if that read fails, the map's labels stand."""
         labels = control.area_labels(self.rec.map_raw)
         plan = next((p for p in self.rec.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
         walks = control.sidewalk_ids(self.rec.map_raw)        # a sidewalk's head is on the map: no record to read
         missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels and aid not in walks]
-        if missing:
+        fresh = [aid for aid in (plan or {}).get("areaIds") or []
+                 if aid in labels and aid not in walks and aid not in missing] if control.FRESH_LABELS.get() else []
+        if missing or fresh:
             try:
                 records = await self.rec.read_area_records()
             except Exception as exc:
@@ -346,6 +350,10 @@ class Ops:
             for aid in missing:
                 got = (records.get(aid) or {}).get("labels")
                 labels[aid] = list(got) if isinstance(got, list) else None
+            for aid in fresh:                      # a newer answer only: a record without labels says nothing
+                got = (records.get(aid) or {}).get("labels")
+                if isinstance(got, list):
+                    labels[aid] = list(got)
         return labels
 
     # -- scheduler ---------------------------------------------------------------------------------------------
@@ -442,10 +450,18 @@ class Ops:
             self.scheduler.clear_pending()
         return {"ok": True}
 
+    def _window_head(self):
+        """The head a schedule window is matched against: the last message that itself named a head, while it is
+        fresh (ADR 0009), not the merged snapshot's, which keeps an old head. None when not known: the window is then
+        judged by the start checks, whose head check fails closed."""
+        r = self.rec
+        age = time.time() - r.head_at if r.head_at else None
+        return r.head_type if age is not None and 0 <= age < control.ONLINE_S else None
+
     async def _scheduler_loop(self) -> None:
         while True:
             try:
-                await self.scheduler.tick(datetime.now(), self.rec.t.get("head_type"), self._evaluate_window,
+                await self.scheduler.tick(datetime.now(), self._window_head(), self._evaluate_window,
                                           self._raise_pending, self._auto_start, self._skipped)
             except Exception:
                 log.exception("scheduler tick failed")

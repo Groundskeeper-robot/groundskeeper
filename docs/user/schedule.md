@@ -6,7 +6,8 @@ those start mows **without** any of the run rules (dry lawn, yard clear, someone
 makes them; when the robot has one, this page shows it under **On the robot itself** and Events notes it. Remove it
 in the app to let the panel decide.
 
-- A **window** is days, a start and end time, a plan, and a head (mower, snow, or any). Times are in the panel's
+- A **window** is days, a start and end time, a plan, and a head (mower: the lawn mower, Mower Pro or Lawn Mini;
+  snow; or any). Times are in the panel's
   time zone: `TZ` if it is set, otherwise the local time of the machine or container that runs the panel (UTC in
   the Docker image).
 - Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
