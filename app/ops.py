@@ -126,7 +126,7 @@ class Ops:
 
     def phone_app_active(self, quiet: float) -> bool | None:
         """Is the Yarbo app open on someone's phone? The robot streams DeviceMSG about once a second while the app is
-        connected (seen on the local broker, 2026-10-21; the panel's own reads come back on data_feedback), and the app's
+        connected (seen on the local broker; the panel's own reads come back on data_feedback), and the app's
         own keep-awake shows on the cloud. A stream is proof the app is open; its absence is not yet proof it is closed
         (not shown for every kind of app session), so without the cloud "no stream" is unknown, which still blocks the
         starts nobody watches (scheduler, assistant, guard resume). Right after the panel starts or a route comes up,
@@ -513,7 +513,7 @@ class Ops:
 
     def _left_charger_after_dark(self) -> bool:
         """A plan that stopped to charge heads back out by itself when the battery is full, at any hour (seen on a
-        real mow at 20:36 in October). True from the moment it leaves the charger mid-plan while it is dark at the
+        real mow, after dark). True from the moment it leaves the charger mid-plan while it is dark at the
         yard, until sunrise, so a second try the same night is sent home too. Not when a person sent it out (their
         command came around the departure), not when it left before sunset, not without the yard's location. The
         armed state and the last charging time are kept in the database, so a panel restart mid-departure keeps it."""

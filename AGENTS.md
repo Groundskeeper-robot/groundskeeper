@@ -193,8 +193,8 @@ labels with tooltips, works at phone width. Regenerate the screenshots.
 - Never probe or fetch an imagery source whose coverage doesn't contain the yard. That would send the yard's
   location to it. Imagery URLs carry coordinates, so keep them out of logs.
 - Never cite a specific run in code, comments, tests, docs, commits or PRs: no run's date, time of day, run number or
-  readings ("run 3 at 10:00", "paused on 2026-01-01"). Describe the behaviour and use made-up numbers; the evidence
-  stays with the maintainer.
+  readings (not a run named by its number, nor the day and minute it paused). Describe the behaviour and use made-up
+  numbers; the evidence stays with the maintainer. `scripts/check_public.py` refuses a run cited by its number.
 - Examples use `192.0.2.x` addresses, `user@example.com` and the serial `YB0000DEMO0001`.
 
 ### Code and UI

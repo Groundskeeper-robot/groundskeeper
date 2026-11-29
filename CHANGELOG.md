@@ -188,6 +188,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **No specific run is cited in the code or docs any more.** Comments, tests and developer docs that named the
+  maintainer's runs by number, date or time, or quoted readings from one yard, now describe the behaviour instead, and
+  `scripts/check_public.py` refuses a run cited by its number.
 - **Robot commands may come from a static read of the official app** (ADR 0014, superseding ADR 0004). A command,
   payload or code read from the app's code counts as a source, as a capture does, marked **[static read]** with the
   app version; a write learned that way is still replayed on a test object before it is used, and a capture that

@@ -8,7 +8,7 @@ Every request passes, in order:
 then goes out through app.link.RobotLink (the Yarbo cloud, the only route to the robot) and is written to the audit
 log with its route and result, whatever happened.
 
-The robot sends no reply to run commands (seen 2026-10-05: nothing for start_plan or pause on either broker), so a
+The robot sends no reply to run commands (nothing comes back for start_plan or pause on either broker), so a
 command is confirmed by the robot's state changing the way the command should change it (CONFIRM below).
 """
 import asyncio
@@ -450,7 +450,7 @@ class Controller:
 
     async def _watch_late(self, cmd: str, rowid: int, logged: dict, res: dict, last: dict) -> None:
         """After "no change seen": keep looking, quietly, up to LATE_WATCH_S from the send. In the weak patch the robot
-        can act a minute late (run 4: Return to dock at 15:26:14 marked unconfirmed at 45 s, heading home ~15:27:20).
+        can act a minute late (a Return to dock marked unconfirmed at 45 s, with the robot heading home a minute later).
         The first verdict stands for anything that acted on it (the guards retry on it); this only sets the record
         straight. Nothing is sent."""
         timeout, test, meaning = CONFIRM.get(cmd, (15, None, ""))

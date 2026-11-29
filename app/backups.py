@@ -5,7 +5,7 @@ Commands, all captured from the Yarbo app on this robot (docs/dev/map-writes.md)
 * save     save_map_backup_and_get_all_map_backup_nameandid {}     -> the new list ("Manually Saved N")
 * delete   del_map_backup {"ids": [id]}                            -> "Map backup has been successfully deleted."
 * restore  map_recovery {"id": id}                                 -> "The map has been successfully restored."
-* rename   rename_map_backup {"id": id, "name": "..."}             (captured 2026-10-10, app-edit-1791688836)
+* rename   rename_map_backup {"id": id, "name": "..."}             (captured from the app, 2026-10-10)
 Robot backups are made only when asked
 (the robot keeps 10); the panel's own copies are local and unlimited.
 
@@ -22,8 +22,8 @@ ids come back as they were in the backup). So restore():
    uploads the cloud copy and stores the result (map_last_restore).
 
 Robot backups carry a second copy of every pathway and sidewalk: same name and points, fresh ids, other start/end ids
-(seen in backups 4322 from 10-01 and 4354 from 10-07, both taken of a 6-pathway map; 14 pathways in each). The live
-map after a restore has one of each (an app restore of 4331 at 09:31), so dedupe() drops the copies before any compare.
+(seen in every backup checked: each pathway is listed twice). The live map after a restore made in the app has
+one of each again, so dedupe() drops the copies before any compare.
 """
 import asyncio
 import copy

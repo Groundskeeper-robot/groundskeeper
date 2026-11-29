@@ -544,7 +544,7 @@ function addZoneLabels(fc) {
 // works, a ring pulses out from it to draw the eye.
 // The ring is an HTML marker animated in CSS, so it costs nothing on the map canvas.
 // An arrowhead inside the dot points where the robot is heading (#19): CombinedOdom.phi, which matched the driven
-// direction on run 4 (telemetry.heading_deg). It turns with the map, so it stays true when the map is rotated.
+// direction on a recorded mow (telemetry.heading_deg). It turns with the map, so it stays true when the map is rotated.
 function addRobotLayers() {
   const map = state.map;
   map.addSource("robot", { type: "geojson", data: EMPTY });
