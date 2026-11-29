@@ -195,7 +195,9 @@ function miniMapCard() {
       h("button", { type: "button", class: "linkbtn small", onclick: () => setLiveMode("map") }, "Map layout")),
     miniSlot(),
     // The imagery's credit, which its terms ask for: the big map's credit line stays in the big slot (#203).
-    h("p", { id: "minicredit", class: "muted tiny minicredit" }, state.imgCredit || ""));
+    h("p", { id: "minicredit", class: "muted tiny minicredit" }));
+  // Set on every draw: the card is kept while the map layout is on, and the imagery can change meanwhile.
+  $(".minicredit", ops.miniCard).textContent = state.imgCredit || "";
   return ops.miniCard;
 }
 
@@ -610,8 +612,6 @@ function stateKnown(s) {
    in the camera layout). It lives outside Live, so the redraw on every status event leaves it alone; Esc, Cancel or a
    tap outside closes it. Its head says whether the command would go; Send is offered only when it would (soft
    checks: once the override is ticked), so a refused start is never a button that seems to do nothing. */
-// A run that ended one of these ways says nothing about where to pick the plan up: it finished, or the panel stopped
-// watching before the robot did.
 // Runs whose progress says nothing about where the next start should be: finished, cut by a restart, never resumed,
 // or ended by a change of robot or head (the next run is another robot's, or another head's, #203).
 const NO_LEFT_OFF = new Set(["plan finished", "recorder restarted", "paused, not resumed", "robot changed",

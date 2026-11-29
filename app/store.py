@@ -586,13 +586,14 @@ class Store:
         they cannot push everything else out of a page of the log; refused beats stay. `cmd` keeps one command."""
         conds, args = [], []
         if not beats:
-            conds.append("NOT (cmd = 'set_working_state' AND json_valid(result) AND json_extract(result, '$.sent') = 1)")
+            conds.append("NOT (cmd = 'set_working_state' AND json_valid(result) "
+                         "AND json_extract(result, '$.sent') = 1)")
         if cmd:
             conds.append("cmd = ?")
             args.append(cmd)
         where = f"WHERE {' AND '.join(conds)} " if conds else ""
-        rows = [dict(r) for r in self.db.execute(f"SELECT * FROM control_log {where}ORDER BY ts DESC, rowid DESC LIMIT ?",
-                                                 (*args, limit))]
+        sql = f"SELECT * FROM control_log {where}ORDER BY ts DESC, rowid DESC LIMIT ?"
+        rows = [dict(r) for r in self.db.execute(sql, (*args, limit))]
         for r in rows:
             r["result"] = json.loads(r["result"])
         return rows

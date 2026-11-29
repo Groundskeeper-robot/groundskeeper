@@ -224,7 +224,8 @@ def test_override_is_only_a_json_boolean_and_nothing_is_sent_otherwise(client, c
 def test_override_true_and_false_reach_the_controller(client, controller):
     signed_in(client)
     for v in (True, False):
-        assert client.c.post("/api/control/send", json={"cmd": "pause", "confirm": True, "override": v}).status_code == 200
+        r = client.c.post("/api/control/send", json={"cmd": "pause", "confirm": True, "override": v})
+        assert r.status_code == 200
     assert controller.calls == [("send", "user"), ("send", "user")]
 
 
