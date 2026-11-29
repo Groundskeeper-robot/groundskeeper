@@ -75,6 +75,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   (a snow blower area no longer opens the mow settings and shows them locked); a pathway, which any head can use,
   has them all. With more than one there is a tab each, opening on the head on the robot. Only the mow settings are
   read by the panel yet; the other tabs say they are set in the Yarbo app for now.
+- **Snow-throw directions are lines on the map** (#155). The directions drawn along an area's, pathway's or sidewalk's
+  edge in the Yarbo app were drawn as small filled shapes, and only when they had three points or more. They are now
+  ice-blue lines with arrowheads the way each was drawn, on Live and in Map Studio, with a **Snow throw** key in the
+  legend when the map has one.
 - **The head tabs are tabs for the keyboard too.** One of them is in the Tab order, the Left and Right arrow keys
   move to the next and open it, and a screen reader hears which is selected.
 - **A plan's route preview no longer says "mowing"**: it gives the km to cover, for a snow plan as for a mow plan.

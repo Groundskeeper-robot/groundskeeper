@@ -43,6 +43,20 @@ def area_head_props(labels) -> dict:
     return {"heads": heads, "head": HEAD_KEYS[heads[0]] if len(heads) == 1 else "multi" if heads else "none"}
 
 
+def snow_lines(f: dict, ref, add) -> None:
+    """A feature's snowPiles: the snow-throwing direction lines the app draws along an area's, pathway's or sidewalk's
+    edge (docs/dev/map-writes.md, [static read]), each a line in its own ref (or its feature's), in the order
+    drawn."""
+    for pile in f.get("snowPiles") or []:
+        if not isinstance(pile, dict):
+            continue
+        pref = ref_of(pile, ref)
+        pts = [p for p in pile.get("range") or [] if isinstance(p, dict) and "x" in p and "y" in p]
+        if pref and len(pts) >= 2:
+            add({"type": "LineString", "coordinates": [to_lonlat(pref, p["x"], p["y"]) for p in pts]},
+                kind="snowpiles", id=None, name="snow-throw line", parent=f.get("name") or "")
+
+
 def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
     features = []
 
@@ -57,11 +71,7 @@ def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
                 add({"type": "Polygon", "coordinates": [_ring(ref, points)]},
                     kind=kind, id=f.get("id"), name=f.get("name") or "", enable=f.get("enable", True),
                     points=len(points), **(area_head_props(f.get("labels")) if kind == "areas" else {}))
-            for pile in f.get("snowPiles") or []:
-                pref = ref_of(pile, ref)
-                if pref and len(pile.get("range") or []) >= 3:
-                    add({"type": "Polygon", "coordinates": [_ring(pref, pile["range"])]},
-                        kind="snowpiles", id=None, name="snow pile", parent=f.get("name") or "")
+            snow_lines(f, ref, add)
     for kind in LINE_KINDS:
         for f in raw_map.get(kind) or []:
             ref = ref_of(f, gps_ref)
@@ -69,11 +79,7 @@ def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
             if ref and len(points) >= 2:
                 add({"type": "LineString", "coordinates": [to_lonlat(ref, p["x"], p["y"]) for p in points]},
                     kind=kind, id=f.get("id"), name=f.get("name") or "", points=len(points))
-            for pile in f.get("snowPiles") or []:
-                pref = ref_of(pile, ref)
-                if pref and len(pile.get("range") or []) >= 3:
-                    add({"type": "Polygon", "coordinates": [_ring(pref, pile["range"])]},
-                        kind="snowpiles", id=None, name="snow pile", parent=f.get("name") or "")
+            snow_lines(f, ref, add)
     for f in raw_map.get("allchargingData") or []:
         ref = ref_of(f, gps_ref)
         cp = f.get("chargingPoint") or {}

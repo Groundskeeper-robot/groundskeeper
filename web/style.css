@@ -657,6 +657,8 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .toolsel select:focus-visible { outline: 2px solid var(--info); }
 .toolsel option { background: var(--card); color: var(--text); }
 .sw.line { height: 5px; }
+.sw.throw { height: 3px; background: var(--head-snow); }
+.legend span[hidden] { display: none; }
 .sw.ramp { width: 70px; height: 7px; border-radius: var(--radius-4); background: linear-gradient(90deg, var(--ramp-1), var(--ramp-2), var(--ramp-3), var(--ramp-4)); }
 .runnav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 10px 14px 0; }
 

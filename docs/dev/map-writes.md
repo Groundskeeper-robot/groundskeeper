@@ -58,7 +58,8 @@ Do **not** send back the robot-computed keys (`area`, `mapping_module_type`, `mu
 **What the other area keys mean** **[static read]** (Yarbo app 3.19.10):
 
 - `snowPiles` are the snow-throwing direction lines drawn along the edge of an area, pathway or sidewalk: where the
-  snow is thrown. Each line is at least 1 m long.
+  snow is thrown. Each line is at least 1 m long. The panel's map draws each one with two or more points as a line
+  (in its own `ref`, else its feature's), in the order its points come; which side the snow goes to is not read.
 - `leaf_piles` is the leaf-blowing direction: one line per area and one per pathway, at least 3 m long.
 - `trimming_edges` are the trimmer's edge lines (areas, no-go zones, dead ends, path memory).
 - All three are lists of `{range, ref, id}` and are saved by sending the whole area (`save_clean_area`) or pathway

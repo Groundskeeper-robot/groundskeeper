@@ -232,7 +232,7 @@ onto the target feature's `ref`, and round trips are unit-tested to under 1 cm.
   elevation model around them.
 
 ### 7.3 Features
-Layers for areas, no-go zones, no-vision zones, pathways, sidewalks, dead ends, charging points, snow piles, leaf
+Layers for areas, no-go zones, no-vision zones, pathways, sidewalks, dead ends, charging points, snow-throw lines, leaf
 piles, humps, trimming edges and camera coverage (§11). Measure tools. **Version history** with a visual diff,
 including the robot's own backups. Import and export as GeoJSON, KML and raw JSON. Overlays of the per-area
 low-confidence config and the problem-area grid.
