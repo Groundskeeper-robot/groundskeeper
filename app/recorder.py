@@ -214,6 +214,7 @@ class Recorder:
         self._pathway_lock = asyncio.Lock()
         self._deadend_timeouts: list[float] = []      # reads of dead-end settings that timed out (a late answer may come)
         self._area_lock = asyncio.Lock()
+        self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
         self._preview_lock = asyncio.Lock()
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
@@ -486,9 +487,11 @@ class Recorder:
         self.map_fetched = time.time()
         return raw
 
-    async def read_area_records(self) -> dict:
-        """{id: full area record} from read_all_clean_area (the robot's own copy, incl. keys get_map leaves out)."""
-        reply = await self.request("read_all_clean_area", timeout=15)
+    async def read_area_records(self, timeout: float = 15) -> dict:
+        """{id: full area record} from read_all_clean_area (the robot's own copy, incl. keys get_map leaves out).
+        Serialised: replies are matched by topic only, so two reads in flight would share one answer."""
+        async with self._records_lock:
+            reply = await self.request("read_all_clean_area", timeout=timeout)
         data = reply.get("data")
         items = data.get("data") if isinstance(data, dict) else data
         if reply.get("state") != 0 or not isinstance(items, list):
@@ -1093,6 +1096,10 @@ class Recorder:
         self.detector = RunDetector(self.cfg.run_idle_end_s)
         self.app_stream_at, self._stall_anchor = 0.0, None
         self.received, self.last_message_at = 0, 0.0     # nothing heard from the next robot yet
+        self._map_wake.set()
+
+    def wake_map(self) -> None:
+        """Read the map now rather than at the next refresh."""
         self._map_wake.set()
 
     def forget_account_sn(self, sn: str) -> bool:

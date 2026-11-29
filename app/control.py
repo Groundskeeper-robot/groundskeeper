@@ -51,6 +51,9 @@ KEEP_AWAKE_ENDS_ON = ("Robot online", "Route to the robot", "Within the time lim
 # Set only while Controller.keep_awake is sending (per task): a keep-awake from anywhere else (/api/control/send, say)
 # has no window, so it is refused, and every beat gets the rate limit and the jitter.
 _IN_BEAT = contextvars.ContextVar("keep_awake_beat", default=False)
+# Set while Controller.send reads the context for a start: the plan's head labels are then read from the robot's area
+# records, not only from the map the panel last read, so a relabel in the app counts at once (ADR 0015).
+FRESH_LABELS = contextvars.ContextVar("fresh_labels", default=False)
 
 GATE_DEFAULTS = {
     "min_battery_pct": 30,
@@ -78,9 +81,9 @@ START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 
 
 # An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
 # 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
-# left out, so a plan for them is "not known", never refused: Mower Pro (5) is a lawn mower.
+# left out, so a plan for them is "not known", never refused: Mower Pro (5) and Lawn Mini (10) are lawn mowers.
 AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 99: "trimmer"}   # 99: path memory
-HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3}
+HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 10: 3}     # Mower Pro, Lawn Mini: lawn mower (inferred for the Lawn Mini)
 
 
 def plan_heads(plan: dict, area_labels: dict) -> set:
@@ -89,6 +92,14 @@ def plan_heads(plan: dict, area_labels: dict) -> set:
     for aid in (plan or {}).get("areaIds") or []:
         out.update(x for x in area_labels.get(aid) or () if type(x) is int)
     return out
+
+
+def plan_runs_with(plan: dict, area_labels: dict) -> set | None:
+    """The head labels the plan can run with: those every labelled feature carries (ADR 0015). None when none of its
+    features is labelled, so the map can't say; an empty set when its features share no head."""
+    sets = [set(x for x in area_labels.get(aid) if type(x) is int) for aid in (plan or {}).get("areaIds") or []
+            if area_labels.get(aid)]
+    return set.intersection(*sets) if sets else None
 
 
 # A sidewalk's `head_type` as the area label it counts as in a plan ([static read] app 3.19.10: 1 sidewalk, for the
@@ -123,8 +134,9 @@ def unread_areas(plan: dict | None, labels: dict) -> list:
 
 
 def head_check(plan: dict | None, labels: dict, head_type, head_age_s, walks=()) -> tuple:
-    """(ok, detail, hard) for "Plan is for the attached head". Hard: the plan's areas are labelled and none carries the
-    attached head's label is a refusal, so a mow plan never starts with the snow blower on; and a head that isn't
+    """(ok, detail, hard) for "Plan is for the attached head". Hard: a plan with any labelled feature whose labels
+    leave out the attached head is a refusal, so a mow plan never starts with the snow blower on, nor a plan mixing
+    lawn and snow areas (ADR 0015); unlabelled features add nothing either way. A head that isn't
     known (none reported, not a whole number, a negative code, a report past the Robot online limit, or from the
     future) fails closed, as Robot online would; so does a plan area whose labels could not be read (not on the map,
     or left out of it and the robot's area records not read). Listed as not known, not blocking, only where nothing
@@ -150,8 +162,13 @@ def head_check(plan: dict | None, labels: dict, head_type, head_age_s, walks=())
         names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(walk_heads))
         return False, f"{attached} attached, but the plan's sidewalks are for {names}", True
     names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
-    if want in heads:
+    other = [aid for aid in (plan or {}).get("areaIds") or []          # labelled, but not for the attached head
+             if labels.get(aid) and want not in {x for x in labels[aid] if type(x) is int}]
+    if not other:
         return True, f"{attached} attached; the plan is for {names}", True
+    if want in heads:
+        return False, (f"{attached} attached, but area or sidewalk {', '.join(map(str, other))} of the plan is for "
+                       f"another head (the plan is for {names})"), True
     return False, f"{attached} attached, but the plan's areas are for {names}", True
 
 
@@ -584,7 +601,11 @@ class Controller:
                 if cmd == KEEP_AWAKE and self.light_context is not None:
                     ctx = dict(self.light_context())
                 else:
-                    ctx = await self._context(args)
+                    fresh = FRESH_LABELS.set(cmd == "start_plan")
+                    try:
+                        ctx = await self._context(args)
+                    finally:
+                        FRESH_LABELS.reset(fresh)
                 if cmd == KEEP_AWAKE:           # the window is the server's own record, never the request's
                     since = self._awake_since if _IN_BEAT.get() else None
                     ctx["awake_for_s"] = None if since is None else time.monotonic() - since
