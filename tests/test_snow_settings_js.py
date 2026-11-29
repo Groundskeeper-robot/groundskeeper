@@ -42,3 +42,15 @@ def test_a_failed_read_says_why_and_offers_try_again(r):
 
 def test_another_feature_gets_its_own_read(r):
     assert r["other"] == "GET /api/snow-settings/areas/7"
+
+
+def test_refresh_stays_focusable_while_loading_and_try_again_hands_focus_to_it(r):
+    # aria-disabled keeps the button (and keyboard focus) across the redraw; disabled would drop focus to the page
+    assert r["busyButton"] == {"key": "snow:refresh", "ariaDisabled": "true"}            # no disabled attribute
+    assert r["callsWhileBusy"] == 1
+    assert r["errorKey"] == "snow:refresh"
+
+
+def test_the_read_is_kept_for_the_open_feature_and_forgotten_when_the_selection_moves_on(r):
+    assert r["keptForSame"] == 0 and r["forgotten"] is True and r["readAgain"] == 1
+    assert r["forgottenOnDeselect"] is True

@@ -19,3 +19,14 @@ def test_snow_piles_are_lines_and_a_single_point_is_dropped():
     assert [f["properties"]["parent"] for f in piles] == ["Front", "Path", "Walk"]
     a, b = piles[0]["geometry"]["coordinates"]
     assert a[0] > b[0]                                                     # x is west: drawn order kept, x 1 -> 3
+
+
+def test_bad_points_are_skipped_and_a_line_left_with_one_point_is_dropped():
+    ref = {"latitude": 39.0, "longitude": -76.5}
+    bad = [{"x": None, "y": 1}, {"x": True, "y": 2}, {"x": float("nan"), "y": 3}, {"x": "4", "y": 4}, 7]
+    raw = {"pathways": [{"id": 2, "name": "Path", "ref": ref, "range": [{"x": 0, "y": 0}, {"x": 5, "y": 0}],
+                         "snowPiles": [{"range": [{"x": 1, "y": 1}, *bad, {"x": 2, "y": 1}], "ref": ref},
+                                       {"range": [{"x": 1, "y": 1}, *bad], "ref": ref},
+                                       {"range": "not a list", "ref": ref}]}]}
+    piles = [f for f in geo.map_to_geojson(raw, None)["features"] if f["properties"]["kind"] == "snowpiles"]
+    assert [len(f["geometry"]["coordinates"]) for f in piles] == [2]

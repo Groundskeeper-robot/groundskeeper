@@ -252,12 +252,16 @@ for a snow blower area with `read_area_params {id}`, for a pathway with `read_pa
 (and the Smart Cover's patrol line) with `read_sidewalk_params {id}`; each waits 15 s for its `data_feedback`. The
 plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Studio's Snow tab
 (`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
-labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. No answer
-has been captured yet, so the panel takes `data` as a dict or JSON text, accepts the id asked for or 0 (the defaults,
-as the mow settings answer), refuses any other id or a `state` other than 0, and shows a missing key as "—". The
-Auger speed mode is named only when every body's table that applies puts the stored value within 50 of the same mode
-(the second pass has one table); the deflector's degrees are the app's 71 − value, shown as approximate since the
-body is not known; the auger height is the table above, interpolated between 0, 10, 60 and 64.
+labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. The
+`read_area_params` answer in the #131 capture (firmware 3.14.11, through the robot's own broker) has the record itself
+as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and no
+`read_sidewalk_params` answer has been seen. So the panel also takes `data` as JSON text or wrapped once more, accepts
+the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing key as "—". As for
+dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
+60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
+any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
+the stored number, with the app's 71 − value (50 − value on Snow24) worked out in its tooltip, since the body is not
+known; the auger height is the table above, interpolated between 0, 10, 60 and 64.
 
 Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
 what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces

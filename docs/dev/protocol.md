@@ -147,9 +147,9 @@ it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `read_mower_area_params {id}` | One area's mow settings; id 0 in the answer = never saved (robot defaults) |
 | `read_mower_pathway_params {id}` | One pathway's mow settings |
 | `read_deadend_params {id}` | One dead end's settings; id 0 = never saved, which does not say which dead end it is |
-| `read_area_params {id}` | A snow blower area's settings. **[static read]** (app 3.19.10): the app waits 15 s for the answer; its keys are in `map-writes.md` (Snow blower area settings). Answer not captured yet |
-| `read_pathway_params {id}` | A pathway's snow blower settings, the same record. **[static read]** (app 3.19.10), 15 s; answer not captured yet |
-| `read_sidewalk_params {id}` | A snow blower sidewalk's settings (the app also reads a patrol line's with it). **[static read]** (app 3.19.10), 15 s; answer not captured yet |
+| `read_area_params {id}` | A snow blower area's settings. **[static read]** (app 3.19.10): the app waits 15 s for the answer; its keys are in `map-writes.md` (Snow blower area settings). Answer captured in #131 (firmware 3.14.11): `data` is the record, with its `id`; id 0 = never saved |
+| `read_pathway_params {id}` | A pathway's snow blower settings, the same record. **[static read]** (app 3.19.10), 15 s; in the same #131 capture as `read_area_params` |
+| `read_sidewalk_params {id}` | A snow blower sidewalk's settings (the app also reads a patrol line's with it). **[static read]** (app 3.19.10), 15 s; no answer seen yet |
 | `read_novisionzone {id}` | `{area_id: -1, by_pass_level, enable, id, name, range, ref}` |
 | `read_low_cfd_config` | Per-area low-confidence (dead-reckoning) limits, each area's size in m², `enable_advanced_fusion` |
 | `read_tow_params` | `{enable, move_speed}` |

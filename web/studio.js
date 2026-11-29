@@ -297,6 +297,7 @@ function drawSelection() {
 // quiet: highlight on the map only, leaving the panel as it is (typing in it must not be interrupted).
 function selectFeature(sel, zoom, quiet = false) {
   if (studio.tidy && (!sel || keyOf(sel) !== studio.tidy.key)) clearTidy();
+  forgetSnow(sel);
   if (!sel || !studio.sel || keyOf(sel) !== keyOf(studio.sel)) { flushNudge(); clearPicks(); }
   studio.sel = sel;
   const f = findGeo(sel);
@@ -1541,6 +1542,7 @@ function headTabKey(e, heads, picked) {
   const tab = e.currentTarget.querySelector && e.currentTarget.querySelector(`[data-key="headtab-${heads[next]}"]`);
   if (tab) tab.focus();                       // focused first, so the redraw hands focus back to the tab it opened
   studio.headTab = heads[next];
+  if (heads[next] !== 1) studio.snow = null;      // the Snow tab closed: read again when it opens
   renderStudioPanel();
 }
 function headSettings(row) {
@@ -1557,7 +1559,11 @@ function headSettings(row) {
                      onkeydown: (e) => headTabKey(e, heads, picked) },
     heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`, id: `headtab-${id}`,
       "aria-selected": String(id === picked), "aria-controls": "headpanel", tabindex: id === picked ? "0" : "-1",
-      "data-key": `headtab-${id}`, onclick: () => { studio.headTab = id; renderStudioPanel(); } }, HEAD_TABS[id][0]))),
+      "data-key": `headtab-${id}`, onclick: () => {
+        studio.headTab = id;
+        if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
+        renderStudioPanel();
+      } }, HEAD_TABS[id][0]))),
     h("div", { role: "tabpanel", id: "headpanel", "aria-labelledby": `headtab-${picked}` }, body)];
 }
 
@@ -1632,13 +1638,20 @@ function loadSnow(kind, id) {
   return sn;
 }
 const SNOW_NOUN = { areas: "area", pathways: "pathway", sidewalks: "sidewalk" };
+// The settings read stays while its feature's Snow tab is open (a redraw, Fine control) and is forgotten when the
+// selection or the tab moves on, so coming back reads them again (they may have been changed in the app meanwhile).
+function forgetSnow(sel) {
+  if (studio.snow && (!sel || sel.kind !== studio.snow.kind || sel.id !== studio.snow.id)) studio.snow = null;
+}
 function snowSettings(row) {
   const kind = row.kind, fine = studio.advanced;
   const mine = studio.snow && studio.snow.id === row.id && studio.snow.kind === kind;
   const sn = mine ? studio.snow : loadSnow(kind, row.id);
-  const again = (label) => btn(label, () => { loadSnow(kind, row.id); renderStudioPanel(); }, "btn slim",
-    { disabled: sn.loading || null, "data-key": `snow:${label === "Refresh" ? "refresh" : "retry"}`,
-      title: "Read the settings from the robot again" });
+  // Refresh and Try again share a data-key and stay focusable while loading (aria-disabled, not disabled), so keyboard
+  // focus stays on the button across the redraws.
+  const again = (label) => btn(label, () => { if (!sn.loading) { loadSnow(kind, row.id); renderStudioPanel(); } },
+    "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
+                  title: "Read the settings from the robot again" });
   const fineSwitch = h("label", { class: "switch small", title: "Show the robot's values the app does not show" },
     h("input", { type: "checkbox", role: "switch", "aria-label": "Fine control", "data-key": "snow:advanced",
                  checked: fine || null,

@@ -43,15 +43,20 @@ def area_head_props(labels) -> dict:
     return {"heads": heads, "head": HEAD_KEYS[heads[0]] if len(heads) == 1 else "multi" if heads else "none"}
 
 
+def _finite(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def snow_lines(f: dict, ref, add) -> None:
     """A feature's snowPiles: the snow-throwing direction lines the app draws along an area's, pathway's or sidewalk's
     edge (docs/dev/map-writes.md, [static read]), each a line in its own ref (or its feature's), in the order
     drawn."""
     for pile in f.get("snowPiles") or []:
-        if not isinstance(pile, dict):
+        if not isinstance(pile, dict) or not isinstance(pile.get("range") or [], list):
             continue
         pref = ref_of(pile, ref)
-        pts = [p for p in pile.get("range") or [] if isinstance(p, dict) and "x" in p and "y" in p]
+        pts = [p for p in pile.get("range") or []
+               if isinstance(p, dict) and _finite(p.get("x")) and _finite(p.get("y"))]
         if pref and len(pts) >= 2:
             add({"type": "LineString", "coordinates": [to_lonlat(pref, p["x"], p["y"]) for p in pts]},
                 kind="snowpiles", id=None, name="snow-throw line", parent=f.get("name") or "")

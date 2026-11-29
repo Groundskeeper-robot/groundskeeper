@@ -1,14 +1,17 @@
 """The snow blower's settings for an area, a pathway or a sidewalk, read only (#131).
 
 The official app reads them with `read_area_params {id}`, `read_pathway_params {id}` and `read_sidewalk_params {id}`
-and waits 15 s for the `data_feedback` answer: **[static read]** of Yarbo app 3.19.10, in docs/dev/map-writes.md
-("Snow blower area settings"). No answer has been captured yet, so the record is parsed defensively: `data` may be a
-dict or JSON text, and a missing key shows as "—". Nothing here writes to the robot; the panel only shows what the app
-shows, in the app's words, with the stored number beside every name the panel puts on it.
+and waits 15 s for the `data_feedback` answer (the command table, **[static read]** of Yarbo app 3.19.10). What each
+field means and the app's names for its values are the static read of app 3.19.7 in docs/dev/map-writes.md ("Snow
+blower area settings"). A reply to `read_area_params` was captured in #131 (a community capture of the app on firmware
+3.14.11): `data` is the record itself, with its `id`. Replies to the pathway and sidewalk reads have not been seen, so
+the record is parsed defensively: `data` may be a dict, JSON text or wrapped once more, and a missing key shows as
+"—". Nothing here writes to the robot; the panel only shows what the app shows, in the app's words, with the stored
+number beside every name the panel puts on it.
 
-Replies are matched by topic only, so the recorder serialises these reads; an answer must carry the id asked for, or
-0, which is the robot's way of saying "never saved, these are the defaults" (an area read for id 1 has come back as
-id 0 in a capture of the mow settings)."""
+Replies are matched by topic only, so the recorder serialises these reads and drops a late answer to a read that timed
+out (Recorder.request_snow_params). An answer must carry the id asked for, or 0, which is the robot's way of saying
+"never saved, these are the defaults": the capture in #131 is a read for id 1 answered with id 0."""
 from .areasettings import SPEED_LEVELS
 from .codec import decode_any
 
@@ -17,7 +20,7 @@ NOUN = {"areas": "area", "pathways": "pathway", "sidewalks": "sidewalk"}
 
 MODES = ("Quiet", "Balanced", "Power", "Turbo")
 # roller_speed per Auger speed mode, Quiet to Turbo. The first pass depends on the robot's body, which the panel does
-# not know, so a stored value gets a mode name only when every body's table agrees on it.
+# not know, so a stored value is named only when one mode, on any of the tables that apply, is within 50 of it.
 FIRST_PASS = ((1600, 1700, 1800, 1900), (1250, 1400, 1600, 1800))      # the body the app calls EssentialCore; others
 SECOND_PASS = ((1300, 1600, 1800, 1900),)                               # any body
 NEAR = 50                                                               # the app highlights the mode within 50
@@ -48,6 +51,8 @@ def record_of(reply: dict, fid: int) -> dict:
     if not isinstance(data, dict):
         raise SnowReadError("the robot's answer has no settings record")
     rid = data.get("id")
+    if rid is None:
+        raise SnowReadError("the answer carries no id, so it can't be told from another feature's; try again")
     if rid != fid and rid != 0:
         raise SnowReadError(f"the answer was for id {rid}, not {fid}; try again")
     return data
@@ -62,8 +67,8 @@ def _tidy(v) -> str:
 
 
 def mode_name(v, tables) -> str | None:
-    """The Auger speed mode for a stored roller_speed: only when it is within 50 of a mode in the tables that apply and
-    they all agree which mode."""
+    """The Auger speed mode for a stored roller_speed: named when one mode, on any of the tables that apply, is within
+    50 of it (none, or two different modes, give no name)."""
     if not _num(v):
         return None
     names = {MODES[i] for t in tables for i, x in enumerate(t) if abs(v - x) <= NEAR}
@@ -91,8 +96,6 @@ def _shown(key: str, v, tables) -> str:
     if key == "roller_speed":
         name = mode_name(v, tables)
         return f"{_tidy(v)} · {name}" if name else _tidy(v)
-    if key in ("pitch_0_angle", "pitch_45_angle"):
-        return f"{_tidy(v)} (≈ {_tidy(71 - v)}°)" if _num(v) and 0 <= v <= 71 else _tidy(v)
     if key == "land_push_pod_place":
         cm = height_cm(v)
         return f"{_tidy(v)} (about {cm:g} cm)" if cm is not None else _tidy(v)
@@ -114,13 +117,10 @@ def _shown(key: str, v, tables) -> str:
 
 LABELS = {
     "roller_speed": ("Auger speed mode", "Quiet, Balanced, Power or Turbo. The numbers behind them differ by robot "
-                                         "body, which the panel doesn't know, so a mode is named only when every body "
-                                         "agrees."),
-    "pitch_0_angle": ("Deflector angle: upper", "The upper end of the deflector slider (the app's furthest throw). "
-                                                "The app shows 71 minus the stored value in degrees (50 minus it on "
-                                                "the body it calls Snow24)."),
-    "pitch_45_angle": ("Deflector angle: lower", "The lower end of the deflector slider. The app shows 71 minus the "
-                                                 "stored value in degrees (50 minus it on the body it calls Snow24)."),
+                                         "body, which the panel doesn't know, so a mode is named when one mode, on any "
+                                         "body's table, is within 50 of the stored value."),
+    "pitch_0_angle": ("Deflector angle: upper", "The upper end of the deflector slider (the app's furthest throw)."),
+    "pitch_45_angle": ("Deflector angle: lower", "The lower end of the deflector slider."),
     "land_push_pod_place": ("Auger minimum height", "A push-rod position, 10 to 64: a larger number is a lower auger. "
                                                     "The height is the app's table, interpolated."),
     "plan_speed": ("Moving speed", "The app's five levels, Slowest 0.3 to Fastest 0.7 m/s."),
@@ -141,8 +141,18 @@ EXTRA_PASS = ("chute_0_angle", "chute_180_angle", "obs_avoid")
 KNOWN_TOP = {"id", "gap", "clean_times", "route_offset_enable", "first_clean_params", "double_clean_params"}
 
 
+def _deflector(v) -> str:
+    """The app's degrees for a stored deflector value, as a formula: the robot's body (which formula) isn't known."""
+    if not _num(v):
+        return "The app shows 71 minus the stored value in degrees (50 minus it on the body it calls Snow24)."
+    return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° "
+            f"(50 − {_tidy(v)} = {_tidy(50 - v)}° on the body it calls Snow24).")
+
+
 def _row(key: str, section: str, value, tables=(), path: str | None = None) -> dict:
     label, help_ = LABELS.get(key, (key, "The robot's own value; the panel doesn't know what it does."))
+    if key in ("pitch_0_angle", "pitch_45_angle"):
+        help_ = f"{help_} {_deflector(value)}"
     return {"key": path or key, "section": section, "label": label, "value": value, "shown": _shown(key, value, tables),
             "help": help_}
 

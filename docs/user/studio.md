@@ -59,16 +59,19 @@ Left and Right arrow keys once one has focus. Blow and Smart Cover say they are 
 
 **Snow settings** are read from the robot when the tab opens (**Refresh** reads them again) and are read only:
 change them in the Yarbo app. Each row shows the number the robot stores and, where the panel can tell, the
-app's name for it. The app's words come from a reading of its code; what the robot sends back hasn't been seen
-from a real robot yet, so a value the panel can't place shows as the bare number, and a missing one as "—".
+app's name for it. The app's words come from a reading of its code, and the robot's answer has been seen only in an
+older recording of the app (#131), so a value the panel can't place shows as the bare number, and a missing one
+as "—".
 
 - **First pass** (and **Second pass** when Work twice is on, with its **Offset**, the second pass shifted by half
   the line spacing):
   - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body,
-    which the panel doesn't know, so it names the mode only when every body agrees (1700 is Balanced, 1600 could be
-    Quiet or Power).
-  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider. The app shows 71 minus the stored
-    number in degrees (50 minus it on one body), so 42 reads about 29°.
+    which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
+    number (1700 is Balanced on the one body that has it; 1600 is Quiet on one body and Power on another, so it stays
+    a number).
+  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider, as stored. The app shows 71 minus
+    the number in degrees (50 minus it on the body it calls Snow24), so 42 is 29° or 8°; the row's tooltip works it
+    out for the stored number.
   - **Auger minimum height**: a push-rod position, 10 to 64; a larger number is a lower auger (10 is about 5.1 cm,
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.

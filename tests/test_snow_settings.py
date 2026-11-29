@@ -112,6 +112,84 @@ def test_an_unknown_kind_or_feature_is_a_404():
     assert refused(SnowRec(ok(RECORD)), "areas", 99).status_code == 404
 
 
+# The shape of the read_area_params answer captured in #131 (the record itself as `data`, with its id; a read for id 1
+# answered with id 0), with made-up values; rotate_push_pod_place is a push-snow key the snow page doesn't show.
+CAPTURED_SHAPE = {"id": 0, "gap": 0.45, "clean_times": 2, "contract_dis": 0.1, "edge_circles": 1,
+                  "edge_direction_mode": 0, "route_offset_enable": True,
+                  "first_clean_params": {"roller_speed": 1900, "chute_0_angle": 0, "chute_180_angle": 170,
+                                         "pitch_0_angle": 40, "pitch_45_angle": 12, "land_push_pod_place": 30,
+                                         "rotate_push_pod_place": 15, "plan_speed": 0.5, "heavy_snow_mode": True},
+                  "double_clean_params": {"roller_speed": 1300, "chute_0_angle": 0, "chute_180_angle": 170,
+                                          "pitch_0_angle": 40, "pitch_45_angle": 12, "land_push_pod_place": 30,
+                                          "rotate_push_pod_place": 15, "plan_speed": 0.5, "heavy_snow_mode": None}}
+
+
+def test_an_answer_shaped_like_the_capture_is_shown_as_the_defaults():
+    got = call(SnowRec(ok(CAPTURED_SHAPE)), "areas", 7)
+    r = {f["key"]: f for f in got["fields"]}
+    assert got["defaults"] is True and got["twice"] is True
+    assert r["first_clean_params.roller_speed"]["shown"] == "1900 · Turbo"
+    assert r["double_clean_params.heavy_snow_mode"]["shown"] == "—"          # null in a pathway's capture
+    assert r["first_clean_params.rotate_push_pod_place"]["section"] == "Not in the app"
+    assert r["contract_dis"]["section"] == "Not in the app" and r["route_offset_enable"]["shown"] == "on"
+
+
+def test_an_answer_without_an_id_is_refused():
+    e = refused(SnowRec(ok({k: v for k, v in RECORD.items() if k != "id"})), "areas", 7)
+    assert e.status_code == 503 and "no id" in e.detail
+
+
+class LateRec:
+    """The recorder's request() with scripted answers, to drive Recorder.request_snow_params."""
+
+    def __init__(self):
+        self._snow_lock, self._snow_timeouts, self.answers, self.asked = asyncio.Lock(), {}, [], []
+
+    async def request(self, cmd, timeout=15, payload=None):
+        self.asked.append((cmd, payload["id"]))
+        a = self.answers.pop(0)
+        if a == "timeout":
+            raise asyncio.TimeoutError
+        return {"state": 0, "data": a}
+
+
+def snow_read(r, cmd, fid):
+    from app import recorder as recmod
+    return asyncio.run(recmod.Recorder.request_snow_params(r, cmd, fid))
+
+
+def test_a_late_id_0_answer_to_a_read_that_timed_out_is_dropped_and_asked_again():
+    r = LateRec()
+    r.answers = ["timeout"]
+    with pytest.raises(asyncio.TimeoutError):
+        snow_read(r, "read_area_params", 5)
+    r.answers = [{"id": 0, "gap": 0.6}, {**RECORD, "id": 9}]             # area 5's late defaults, then area 9's own
+    assert snow_read(r, "read_area_params", 9)["data"]["id"] == 9
+    assert r.asked[-2:] == [("read_area_params", 9)] * 2
+    r.answers = [{"id": 0, "gap": 0.6}]                                   # nothing outstanding: id 0 is the defaults
+    assert snow_read(r, "read_area_params", 9)["data"]["id"] == 0
+
+
+def test_a_timeout_on_one_read_does_not_hold_up_another_command():
+    r = LateRec()
+    r.answers = ["timeout"]
+    with pytest.raises(asyncio.TimeoutError):
+        snow_read(r, "read_area_params", 5)
+    r.answers = [{"id": 0}]
+    assert snow_read(r, "read_pathway_params", 20)["data"]["id"] == 0
+
+
+def test_answers_that_keep_being_for_someone_else_end_in_try_again():
+    r = LateRec()
+    r.answers = ["timeout", "timeout", "timeout"]
+    for _ in range(3):
+        with pytest.raises(asyncio.TimeoutError):
+            snow_read(r, "read_sidewalk_params", 30)
+    r.answers = [{"id": 0}, {"id": 0}, {"id": 0}]
+    with pytest.raises(ValueError, match="try again"):
+        snow_read(r, "read_sidewalk_params", 31)
+
+
 def test_the_recorder_sends_only_the_snow_reads():
     from app import recorder as recmod
     with pytest.raises(ValueError):
@@ -126,8 +204,9 @@ def rows(record):
 def test_each_value_shows_the_stored_number_and_the_apps_name_for_it():
     r = rows(RECORD)
     assert r["first_clean_params.roller_speed"]["shown"] == "1700 · Balanced"     # one body's table only
-    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 (≈ 29°)"
-    assert r["first_clean_params.pitch_45_angle"]["shown"] == "10 (≈ 61°)"
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42"            # the body, so the formula, isn't known
+    assert "71 − 42 = 29°" in r["first_clean_params.pitch_0_angle"]["help"]
+    assert "50 − 10 = 40°" in r["first_clean_params.pitch_45_angle"]["help"]
     assert r["first_clean_params.land_push_pod_place"]["shown"] == "10 (about 5.1 cm)"
     assert r["first_clean_params.plan_speed"]["shown"] == "0.4 m/s · Slow"
     assert r["first_clean_params.heavy_snow_mode"]["shown"] == "Thin snow (under 2 in)"
@@ -136,7 +215,7 @@ def test_each_value_shows_the_stored_number_and_the_apps_name_for_it():
 
 @pytest.mark.parametrize("value,shown", [(1600, "1600"), (1800, "1800"), (1250, "1250 · Quiet"),
                                          (1900, "1900 · Turbo"), (1430, "1430 · Balanced"), (2100, "2100")])
-def test_an_auger_mode_is_named_only_when_every_body_agrees(value, shown):
+def test_an_auger_mode_is_named_when_one_mode_on_any_table_is_within_50(value, shown):
     r = rows({"first_clean_params": {**PASS, "roller_speed": value}})
     assert r["first_clean_params.roller_speed"]["shown"] == shown
 

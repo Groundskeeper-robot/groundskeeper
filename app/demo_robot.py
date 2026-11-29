@@ -222,8 +222,8 @@ def pathway_params(pid: int) -> dict:
 
 def snow_params() -> dict:
     """read_area_params / read_pathway_params / read_sidewalk_params: the demo's snow settings were never saved, so it
-    answers id 0 (the robot's defaults) for every feature. The keys are the app's (a static read, docs/dev/map-writes.md);
-    no real answer has been captured, and the values are made up within the app's ranges."""
+    answers id 0 (the robot's defaults) for every feature, the record itself as `data` like the answer captured in #131.
+    The values are made up within the app's ranges."""
     first = {"roller_speed": 1700, "pitch_0_angle": 42, "pitch_45_angle": 10, "land_push_pod_place": 10,
              "plan_speed": 0.4, "heavy_snow_mode": False}
     return {"id": 0, "gap": 0.45, "clean_times": 1, "route_offset_enable": False, "first_clean_params": first,

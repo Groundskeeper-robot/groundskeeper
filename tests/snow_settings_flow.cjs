@@ -18,7 +18,7 @@ const box = {
   studio: { snow: null, advanced: false },
 };
 vm.createContext(box);
-vm.runInContext(`${src.slice(at, end)}\nthis.snowSettings = snowSettings;`, box);
+vm.runInContext(`${src.slice(at, end)}\nthis.snowSettings = snowSettings; this.forgetSnow = forgetSnow;`, box);
 const text = (n) => (typeof n === "string" ? n : (n.kids || []).map(text).join(""));
 const find = (n, test) => (n && typeof n === "object" && test(n) ? [n] : []).concat(...((n && n.kids) || []).map((k) => find(k, test)));
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -34,6 +34,10 @@ const FIELDS = [
   answer = () => Promise.resolve({ fields: FIELDS, defaults: true });
   const v1 = box.snowSettings(row);
   out.loading = { text: text(v1), key: v1.attrs["data-key"], url: calls[0] };
+  const busy = find(v1, (n) => n.tag === "button")[0];
+  out.busyButton = { key: busy.attrs["data-key"], ariaDisabled: busy.attrs["aria-disabled"], disabled: busy.attrs.disabled };
+  busy.attrs.onclick();                                                     // inert while loading: no second read
+  out.callsWhileBusy = calls.length;
   await tick();
   const v2 = box.snowSettings(row);
   out.sections = find(v2, (n) => n.attrs && n.attrs.class === "muted tiny pwgroup").map(text);
@@ -50,10 +54,23 @@ const FIELDS = [
   const v3 = box.snowSettings(row);
   out.error = find(v3, (n) => n.attrs && n.attrs.class === "small snowbad").map(text);
   out.errorButtons = find(v3, (n) => n.tag === "button").map(text);
+  out.errorKey = find(v3, (n) => n.tag === "button")[0].attrs["data-key"];   // Try again: the same key as Refresh
   answer = () => Promise.resolve({ fields: FIELDS, defaults: false });
   find(v3, (n) => n.tag === "button" && text(n) === "Try again")[0].attrs.onclick();
   await tick();
   out.recovered = find(box.snowSettings(row), (n) => n.attrs && n.attrs.class === "pwrow ro").length;
   out.other = (box.snowSettings({ kind: "areas", id: 7 }), calls[calls.length - 1]);  // another feature: its own read
+  await tick();
+  // kept while the same feature stays selected; forgotten when the selection moves on, so coming back reads again
+  const before = calls.length;
+  box.forgetSnow({ kind: "areas", id: 7 });
+  box.snowSettings({ kind: "areas", id: 7 });
+  out.keptForSame = calls.length - before;
+  box.forgetSnow({ kind: "pathways", id: 20 });
+  out.forgotten = box.studio.snow === null;
+  box.snowSettings({ kind: "areas", id: 7 });
+  out.readAgain = calls.length - before;
+  box.forgetSnow(null);
+  out.forgottenOnDeselect = box.studio.snow === null;
   process.stdout.write(JSON.stringify(out));
 })();

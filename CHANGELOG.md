@@ -20,9 +20,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   blower sidewalk (which now has settings at all) reads them from the robot: per pass the auger speed mode, the
   deflector angle, the auger minimum height, the moving speed and the cleaning mode (a second pass when Work twice is
   on), and the area's overlap. Each value shows the number the robot stores and the app's name for it where the panel
-  can tell; Fine control adds the robot's other values. They are changed in the Yarbo app. The reads come from a
-  reading of the app's code and no answer from a real robot has been seen yet, so a value the panel can't place is
-  shown as the number it is.
+  can tell; Fine control adds the robot's other values. They are changed in the Yarbo app. The reads and their names
+  come from a reading of the app's code and an older recording of the app (#131), not yet from a robot on current
+  firmware, so a value the panel can't place is shown as the number it is.
 - **Sidewalks in plans.** Map Studio → Plans lists the robot's snow sidewalks beside the areas, each row with the
   heads it is for, and names every sidewalk in the plan list. A plan's sidewalks decide its head: a plan with a
   sidewalk is a snow plan, and the panel refuses one with an area for another head. The editor asks the panel after
