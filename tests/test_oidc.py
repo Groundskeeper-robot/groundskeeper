@@ -837,3 +837,15 @@ def test_the_event_names_who_was_signed_out_and_by_whom_and_no_subject(panel):
     assert p.c.post("/api/auth/signout_person", json={"person": _id(p, "Ann")}).status_code == 200
     text = " ".join(str(e) for e in p.store.events(20))
     assert "of Ann were signed out by " + me in text and "sub-ann-secret-id" not in text
+
+
+def test_a_token_with_only_a_subject_and_groups_is_not_shown_by_its_subject(panel):
+    p = panel()
+    p.idp.drop = {"preferred_username", "email", "email_verified"}
+    p.idp.claims = {"sub": "provider-subject-1234"}                   # only `sub` and the groups remain
+    assert sign_in(p).headers["location"] == "/"
+    people = p.c.get("/api/auth/people").json()["people"]
+    assert [x["name"] for x in people] == ["an account with no name"]
+    assert "provider-subject-1234" not in str(people)
+    assert people[0]["you"] and "name" in people[0]
+    assert next(iter(p.store.setting("auth_sessions").values()))["sub"] == "provider-subject-1234"   # kept inside
