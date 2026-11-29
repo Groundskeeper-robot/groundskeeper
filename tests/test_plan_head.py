@@ -38,17 +38,21 @@ def test_a_plan_with_one_area_for_the_head_passes():
     assert c["ok"] is True and "snow blower, lawn mower" in c["detail"]
 
 
-@pytest.mark.parametrize("head, plan_id, age, why_text", [
-    (None, 1, 5.0, "the attached head is not known"),
-    (SNOW, 1, None, "the attached head is not known"),
-    (SNOW, 1, 500.0, "the attached head is not known"),          # older than Robot online's limit
-    (SNOW, 1, -1.0, "the attached head is not known"),           # the server's clock went back
-    (True, 1, 5.0, "the attached head is not known"),
-    (10, 1, 5.0, "the attached head has no area label"),         # Lawn Mini: no label of its own in the app
-    (SNOW, 4, 5.0, "none of the plan's areas is labelled for a head"),
+@pytest.mark.parametrize("head, age", [
+    (None, 5.0), (SNOW, None), (SNOW, 500.0),                   # none reported; no time; past Robot online's limit
+    (SNOW, -1.0), (True, 5.0), ("1", 5.0), (SNOW, True),        # the clock went back; not a whole number
 ])
-def test_when_the_panel_cannot_tell_it_says_so_and_does_not_block(head, plan_id, age, why_text):
-    c = head_check(head, plan_id, age=age)
+def test_a_head_that_is_not_known_fails_closed(head, age):
+    c = head_check(head, 2, age=age)                              # even the snow plan: the head can't be confirmed
+    assert c["ok"] is None and c["hard"] is True and "not known" in c["detail"]
+
+
+@pytest.mark.parametrize("head, plan_id, why_text", [
+    (10, 1, "the attached head has no area label"),              # Lawn Mini: no label of its own in the app
+    (SNOW, 4, "none of the plan's areas is labelled for a head"),
+])
+def test_when_the_map_cannot_say_it_is_listed_and_does_not_block(head, plan_id, why_text):
+    c = head_check(head, plan_id)
     assert c["ok"] is None and c["hard"] is False and c["detail"] == f"not known: {why_text}"
 
 

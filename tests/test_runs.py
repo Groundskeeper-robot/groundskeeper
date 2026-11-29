@@ -257,7 +257,8 @@ def test_a_refusal_in_a_reply_is_reported(tmp_path):
 def test_yard_clear_start_check_can_be_switched_off():
     ctx = {"snapshot_age_s": 1, "route_state": "connected", "plans": [{"id": 1}], "error_code": 0, "battery": 90,
            "running": False, "yard": {"ok": False, "detail": "person on back", "events": []},
-           "phone_app_active": False, "conditions": "Dry", "presence": True, "writing": False}
+           "phone_app_active": False, "conditions": "Dry", "presence": True, "writing": False,
+           "head_type": 3, "head_age_s": 5.0}
     on = control.check("start_plan", {"plan_id": 1}, ctx, control.GATE_DEFAULTS, "user")
     assert not control.verdict(on, False)[0]
     off = control.check("start_plan", {"plan_id": 1}, ctx, {**control.GATE_DEFAULTS, "yard_clear_required": False},

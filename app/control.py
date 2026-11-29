@@ -98,17 +98,19 @@ def area_labels(map_raw: dict | None) -> dict:
 
 
 def head_check(plan: dict | None, labels: dict, head_type, head_age_s) -> tuple:
-    """(ok, detail, hard) for "Plan is for the attached head". Hard when it can tell: the plan's areas are labelled
-    and none carries the attached head's label is a refusal, so a mow plan never starts with the snow blower on.
-    Listed as not known (and not blocking) when the head isn't known, is stale, has no label, or no area of the plan is
-    labelled."""
+    """(ok, detail, hard) for "Plan is for the attached head". Hard: the plan's areas are labelled and none carries the
+    attached head's label is a refusal, so a mow plan never starts with the snow blower on; and a head that isn't
+    known (none reported, not a whole number, a report past the Robot online limit, or from the future) fails closed,
+    as Robot online would. Listed as not known, not blocking, only where the map itself can't say: a head with no
+    label of its own in the app, or a plan none of whose areas is labelled (blocking those would stop every start on
+    such a robot or map)."""
     heads = plan_heads(plan, labels)
     age_ok = isinstance(head_age_s, (int, float)) and not isinstance(head_age_s, bool) and 0 <= head_age_s < ONLINE_S
-    fresh = type(head_type) is int and age_ok
-    want = HEAD_LABEL.get(head_type) if fresh else None
+    if type(head_type) is not int or not age_ok:
+        return None, "the attached head is not known (no recent report of it)", True
+    want = HEAD_LABEL.get(head_type)
     if want is None or not heads:
-        why = ("the attached head is not known" if not fresh else "the attached head has no area label"
-               if want is None else "none of the plan's areas is labelled for a head")
+        why = "the attached head has no area label" if want is None else "none of the plan's areas is labelled for a head"
         return None, f"not known: {why}", False
     names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
     attached = AREA_LABELS[want]
