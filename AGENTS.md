@@ -45,7 +45,8 @@ These come on top of the rules below, which apply to everyone.
   A small diff is reviewed faster and is more likely to be merged.
 - **Never invent robot behaviour.** Commands, payloads, field meanings, units and state codes come from `docs/dev/`,
   which records each fact's source: a capture of the official app, or a **[static read]** of its code (ADR 0014).
-  If what you need isn't there, the answer is a "capture needed" issue, not a plausible guess.
+  If what you need isn't there, the answer is a "capture needed" issue, or a static read documented in `docs/dev/`
+  first, not a plausible guess.
 - **Never weaken a check to make it pass.** Don't edit `tests/test_guards.py`, loosen an assertion, add a `skip`,
   or widen an allowlist unless the issue asks for exactly that. A failing guard test means the change is wrong.
 - **Never touch a real robot.** Develop and test against the demo (`DEMO=1`) and the fakes in `tests/`. Don't run
