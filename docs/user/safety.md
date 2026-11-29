@@ -44,7 +44,8 @@ the snow blower". That holds only while the robot has named the snow blower as i
 (see Guards during a run). Every other check applies to every head.
 **Plan is for the attached head** is hard. Each area carries labels in the Yarbo app saying which heads it is for;
 a plan whose areas are labelled, none of them for the head on the robot (a mow plan with the snow blower on), is
-refused, and so is any start while the head isn't known (none reported in the last 2 minutes). Where the map itself
+refused, and so is any start while the head isn't known (none reported in the last 2 minutes) or while an area's
+labels can't be read (they are read from the robot's area records when the map leaves them out). Where the map itself
 can't say (a head with no label of its own such as the Lawn Mini, or no area of the plan labelled) the check is
 listed as not known and doesn't block.
 Every attempt, sent or refused, is in [Events](#events) with the checks it passed or failed.

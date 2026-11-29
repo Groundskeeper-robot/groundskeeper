@@ -60,7 +60,8 @@ def test_garbage_labels_are_ignored():
     labels = {11: ["3", None, 3.0, True], 34: "3"}
     assert control.plan_heads(PLANS[0], labels) == set()
     assert control.area_labels({"areas": [{"id": 11, "labels": [3]}, {"id": "x", "labels": [1]}, {"id": 2},
-                                          "junk", {"id": 5, "labels": "1"}]}) == {11: [3]}
+                                          "junk", {"id": 5, "labels": "1"}]}) == {11: [3], 2: None, 5: None}
+    # (no labels key, or labels that aren't a list: not read, None; an id that isn't an int: left out)
 
 
 def test_the_controller_refuses_and_sends_nothing(tmp_path):
@@ -79,3 +80,53 @@ def test_the_plan_lists_name_each_plans_heads():
     got = {p["id"]: p["heads"] for p in main._with_heads(PLANS, raw)}
     assert got == {1: ["lawn mower"], 2: ["snow blower"], 3: ["snow blower", "lawn mower"], 4: []}
     assert "heads" not in PLANS[0]                                # the robot's plans are not changed
+
+
+def test_a_negative_head_code_fails_closed(tmp_path):
+    """CodeRabbit on #249: -1 is not a head; a mow plan must not start on it, even with an override."""
+    assert head_check(-1, 1)["hard"] is True and head_check(-1, 1)["ok"] is None
+    store, cloud, c = make_controller(tmp_path, ctx=ctx(-1), enabled=True)
+    r = run(c.send("start_plan", {"plan_id": 1}, override=True))
+    assert not r["sent"] and "Plan is for the attached head" in r["refused"] and cloud.sent == []
+
+
+@pytest.mark.parametrize("labels", [{**LABELS, 34: None}, {k: v for k, v in LABELS.items() if k != 34}])
+def test_an_area_whose_labels_could_not_be_read_fails_closed(labels):
+    """CodeRabbit on #249: labels left out of the map (and not read from the records), or an area not on the map,
+    may be another head's: refused."""
+    c = head_check(SNOW, 1, labels=labels)
+    assert c["ok"] is None and c["hard"] is True and "area 34" in c["detail"]
+
+
+def test_a_head_with_no_label_is_not_blocked_by_unread_labels():
+    c = head_check(10, 1, labels={**LABELS, 34: None})          # Lawn Mini: the labels say nothing about it
+    assert c["ok"] is None and c["hard"] is False
+
+
+def _ops_with(map_areas, records=None, fail=False):
+    from types import SimpleNamespace
+    from app.ops import Ops
+
+    async def read_area_records():
+        if fail:
+            raise TimeoutError()
+        read_area_records.calls += 1
+        return records or {}
+    read_area_records.calls = 0
+    rec = SimpleNamespace(map_raw={"areas": map_areas}, plans=PLANS, read_area_records=read_area_records)
+    return SimpleNamespace(rec=rec, _plan_area_labels=Ops._plan_area_labels), read_area_records
+
+
+def test_labels_left_out_of_the_map_are_read_from_the_area_records():
+    o, reader = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34}], records={34: {"id": 34, "labels": [SNOW]}})
+    got = run(o._plan_area_labels(o, {"plan_id": 1}))
+    assert got[11] == [MOW] and got[34] == [SNOW] and reader.calls == 1
+    o, reader = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34, "labels": [MOW]}])
+    run(o._plan_area_labels(o, {"plan_id": 1}))
+    assert reader.calls == 0                                      # nothing missing: no read
+
+
+def test_a_failed_record_read_leaves_the_labels_unknown():
+    o, _ = _ops_with([{"id": 11, "labels": [MOW]}, {"id": 34}], fail=True)
+    got = run(o._plan_area_labels(o, {"plan_id": 1}))
+    assert got[34] is None and head_check(MOW, 1, labels=got)["hard"] is True

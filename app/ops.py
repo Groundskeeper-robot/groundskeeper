@@ -321,9 +321,27 @@ class Ops:
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
             "head_type": r.head_type,
-            "area_labels": control.area_labels(r.map_raw),     # which heads each area is for (the plan's head check)
+            "area_labels": await self._plan_area_labels(args),  # which heads each area is for (the plan's head check)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
         }
+
+    async def _plan_area_labels(self, args: dict) -> dict:
+        """The area labels for the head check, as the area settings route reads them (main._area_labels): from the
+        map, and where get_map leaves a plan area's labels out, from the robot's own area records. A failed read leaves
+        them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed."""
+        labels = control.area_labels(self.rec.map_raw)
+        plan = next((p for p in self.rec.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
+        missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels]   # on the map, labels left out
+        if missing:
+            try:
+                records = await self.rec.read_area_records()
+            except Exception as exc:
+                log.info("could not read the area records for the head check: %s", type(exc).__name__)
+                return labels
+            for aid in missing:
+                got = (records.get(aid) or {}).get("labels")
+                labels[aid] = list(got) if isinstance(got, list) else None
+        return labels
 
     # -- scheduler ---------------------------------------------------------------------------------------------
     async def _evaluate_window(self, w: dict):
