@@ -164,7 +164,10 @@ Pi 4 or 5.
 
 **As a Python package.** `pyproject.toml` lets another Python tool depend on Groundskeeper (`pip install .` or
 `uv sync` in a checkout). An installed copy carries the panel's `catalog/`, `web/` and Help pages too, under
-`app/_data/` (`PANEL_DATA_ROOT` can point at another copy). `app.codec` and `app.cloud` are not a stable API
+`app/_data/` (`PANEL_DATA_ROOT` can point at another copy). The wheel leaves out `web/vendor/` (MapLibre, three.js
+and the Agora SDK): the map page needs those files in `app/_data/web/vendor/` or under `PANEL_DATA_ROOT`. Fetch them
+the way the [`Dockerfile`](Dockerfile) does (the `ADD` lines, with their checksums) and put `THIRD_PARTY_NOTICES.md`
+and `LICENSE` beside them. `app.codec` and `app.cloud` are not a stable API
 and can change in any release, patch releases included, so pin the version you depend on.
 
 **On Unraid,** use the Docker template: copy [`deploy/unraid/groundskeeper.xml`](deploy/unraid/groundskeeper.xml) to

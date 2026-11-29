@@ -48,7 +48,7 @@ from .imagery.catalog import custom_entry
 from .imagery.discover import discover
 from . import mcp_server
 from .ops import Ops
-from .paths import ROOT
+from .paths import ROOT, report as report_data_root
 from .recorder import Recorder
 from .runtime import GROUPS, Runtime, found_sn
 from .store import Store
@@ -98,6 +98,7 @@ def warn_obsolete_env(environ) -> list[str]:
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     env = config.load()
+    report_data_root(log)
     # Before anything starts: OIDC settings that would let anyone in, or nobody, stop the panel here (app/oidc.py).
     oidc_settings = oidc_mod.load(env.panel_url, auth_mod.password_enabled(), auth_mod.disabled())
     store = Store(env.data_dir)
