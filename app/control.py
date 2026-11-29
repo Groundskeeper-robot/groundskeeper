@@ -79,7 +79,7 @@ START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 
 # An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
 # 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
 # left out, so a plan for them is "not known", never refused: Mower Pro (5) is a lawn mower.
-AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover"}
+AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 99: "trimmer"}   # 99: path memory
 HEAD_LABEL = {1: 1, 2: 2, 3: 3, 4: 4, 5: 3}
 
 
@@ -92,8 +92,9 @@ def plan_heads(plan: dict, area_labels: dict) -> set:
 
 
 # A sidewalk's `head_type` as the area label it counts as in a plan ([static read] app 3.19.10: 1 sidewalk, for the
-# snow blower; 4 patrol line, the Smart Cover's; 99 path memory, the trimmer's, which has no label of its own).
-SIDEWALK_LABEL = {1: [1], 4: [4], 99: []}
+# snow blower; 4 patrol line, the Smart Cover's; 99 path memory, the trimmer's: no area label of its own, so it counts
+# as 99, which no other head is, and a path memory plan is refused with any other head on).
+SIDEWALK_LABEL = {1: [1], 4: [4], 99: [99]}
 
 
 def sidewalk_ids(map_raw: dict | None) -> set:
@@ -121,7 +122,7 @@ def unread_areas(plan: dict | None, labels: dict) -> list:
     return [aid for aid in (plan or {}).get("areaIds") or [] if labels.get(aid) is None]
 
 
-def head_check(plan: dict | None, labels: dict, head_type, head_age_s) -> tuple:
+def head_check(plan: dict | None, labels: dict, head_type, head_age_s, walks=()) -> tuple:
     """(ok, detail, hard) for "Plan is for the attached head". Hard: the plan's areas are labelled and none carries the
     attached head's label is a refusal, so a mow plan never starts with the snow blower on; and a head that isn't
     known (none reported, not a whole number, a negative code, a report past the Robot online limit, or from the
@@ -141,8 +142,14 @@ def head_check(plan: dict | None, labels: dict, head_type, head_age_s) -> tuple:
         return None, f"the heads of area or sidewalk {', '.join(map(str, unread))} could not be read", True
     if not heads:
         return None, "not known: none of the plan's areas is labelled for a head", False
-    names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
     attached = AREA_LABELS[want]
+    # A plan with sidewalks is for their head (the plan editor makes it so; one made in the app may mix): the attached
+    # head must be the sidewalks', whatever its areas say.
+    walk_heads = {x for aid in (plan or {}).get("areaIds") or [] if aid in set(walks) for x in labels.get(aid) or ()}
+    if walk_heads and want not in walk_heads:
+        names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(walk_heads))
+        return False, f"{attached} attached, but the plan's sidewalks are for {names}", True
+    names = ", ".join(AREA_LABELS.get(x, f"head {x}") for x in sorted(heads))
     if want in heads:
         return True, f"{attached} attached; the plan is for {names}", True
     return False, f"{attached} attached, but the plan's areas are for {names}", True
@@ -275,7 +282,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
     pid = plan_id_of(args)
     add("Plan exists", pid is not None and pid in plan_ids, f"plan {args.get('plan_id')}")
     plan = next((p for p in ctx["plans"] if p.get("id") == pid), None)
-    ok, detail, hard = head_check(plan, ctx.get("area_labels") or {}, ctx.get("head_type"), ctx.get("head_age_s"))
+    ok, detail, hard = head_check(plan, ctx.get("area_labels") or {}, ctx.get("head_type"), ctx.get("head_age_s"),
+                                  ctx.get("sidewalk_ids") or ())
     add("Plan is for the attached head", ok, detail, hard=hard)
     if args.get("start_percent") is not None:
         # Listed only when a start point was asked for. Anything but a whole number in range is refused, never
