@@ -91,10 +91,13 @@ app treats 30 in either field alike and checks it before anything else for the p
 recharging 1 shows the recover title, not the returning one. The app has no other text and no action for 30; what
 the robot does at 30 is not known.
 
-**The app's plan title**, first match wins **[static read]**: 30 recovering; returning (recharging above 0 and not
-4); charging; a low-battery charging break; suspended by the user; power restart; waypoint navigation; suspended with
-an error; planning 6, returning to the area; otherwise the plan's name. The `planning_paused` values behind the middle
-five (2; 1 or 4; 3; 13; above 4, in that order) are inferred from the values the app compares, not read by name.
+**The app's plan title**, first match wins **[static read]** (app 3.19.7): 30 recovering; returning (recharging above
+0 and not 4); charging; then by `planning_paused`: 2 a low-battery charging break, 1 suspended by the user, 3 power
+restart, 4 "Emergency-stop button pressed", 13 waypoint navigation, 7 "Error - Suspended" with a number in brackets,
+any other value above 4 "Error - Suspended"; then planning 6, returning to the area; otherwise the plan's name. That
+the value compared is `planning_paused` is inferred from the values, not read by name. What the bracketed number is
+was not established. App 3.19.10 (rechecked) differs: it treats 4 like 1 ("suspended by the user") and has no
+separate branch for 7, which falls under the general error above 4.
 
 **How the app reads these fields** **[static read]**: a plan is running when planning is above 0 and not 5;
 returning when recharging is above 0 and not 4; paused when `planning_paused` is above 0; calculating a route when
