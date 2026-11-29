@@ -48,7 +48,7 @@ PAUSES = {
     3: ("power_restart", "The robot restarted", "Check it, then resume from Live or the app", "block"),
     4: ("estop", "The emergency stop is pressed", "Release the stop button on the robot, then resume", "block"),
     5: ("bumper", "The bumper was hit", "Clear what it hit, then resume", "block"),
-    6: ("stuck", "The robot is stuck", "Free it (see the map and cameras), then resume", "block"),
+    6: ("stuck", "Track slippage: it may be stuck", "Free it (see the map and cameras), then resume", "block"),
     7: ("fault", "The robot reports a fault", "See Health for the error, fix it, then resume", "block"),
     9: ("rain", "The robot's rain sensor stopped it", "Wait for the rain to pass and the lawn to dry", "block"),
 }
