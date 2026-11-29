@@ -5,12 +5,6 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
-### Fixed
-
-- **OIDC sign-in survives a key rotation at a provider that publishes keys without a `kid`** (#209). When the ID
-  token's signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30
-  seconds) and tries again, instead of refusing everyone until the hourly refresh.
-
 ### Security
 
 - **A command can no longer shorten the yard check's look-back.** A start or resume sent to `POST /api/control/send`
@@ -59,6 +53,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **OIDC sign-in copes with a straight swap of a provider's `kid`-less signing key** (#209). When the ID token's
+  signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30 seconds)
+  and tries again, instead of refusing everyone until the hourly refresh. A provider that publishes the old and new
+  `kid`-less keys side by side is not covered.
 - **Signing in to another Yarbo account can no longer change the robot's serial in the middle of a map or settings
   write** (#213). The check that drops a serial the new account doesn't list now waits until the write has
   finished, as it already did while a run is open. The serial is dropped on the same event loop the writer's lock is

@@ -175,7 +175,7 @@ class OIDC:
         self._config: dict | None = None
         self._config_at = 0.0
         self._jwks: dict | None = None
-        self._kidless_refetch_at = 0.0                    # when a failing kid-less token last made the keys be re-read
+        self._kidless_refetch_at: float | None = None     # monotonic time of the last kid-less re-read
 
     # -- the provider ------------------------------------------------------------------------------------------------
     async def _get_json(self, url: str, **kw) -> dict:
@@ -337,16 +337,19 @@ class OIDC:
         key = await self._key_for(kid, alg)
         try:
             try:
-                claims = self._decode(token, key, alg)
+                claims = self._decode(token, key, alg, c["issuer"])
             except jwt.InvalidSignatureError:
                 # With no kid the one cached key is all we have, so a rotated key looks like a bad signature. Read the
                 # keys once more and try once more, but at most once per KIDLESS_REFETCH_S, so bad tokens can't make
                 # the panel hammer the provider.
-                if kid is not None or time.time() - self._kidless_refetch_at < KIDLESS_REFETCH_S:
+                now = time.monotonic()
+                if kid is not None or (self._kidless_refetch_at is not None
+                                       and now - self._kidless_refetch_at < KIDLESS_REFETCH_S):
                     raise
-                self._kidless_refetch_at = time.time()
-                self._jwks = None
-                claims = self._decode(token, await self._key_for(None, alg, retry=False), alg)
+                self._kidless_refetch_at = now
+                jwks = await self._get_json(c["jwks_uri"])        # the cached keys stay if this read fails
+                self._jwks = jwks
+                claims = self._decode(token, await self._key_for(None, alg, retry=False), alg, c["issuer"])
         except jwt.PyJWTError as exc:
             raise OIDCError("token", f"ID token refused: {exc}") from None
         aud = claims["aud"]
@@ -356,9 +359,9 @@ class OIDC:
             raise OIDCError("token", "ID token nonce does not match this sign-in")
         return claims
 
-    def _decode(self, token: str, key: jwt.PyJWK, alg: str) -> dict:
+    def _decode(self, token: str, key: jwt.PyJWK, alg: str, issuer: str) -> dict:
         return jwt.decode(token, key=key.key, algorithms=[alg], audience=self.settings.client_id,
-                          issuer=self._config["issuer"], leeway=LEEWAY_S,
+                          issuer=issuer, leeway=LEEWAY_S,
                           options={"require": ["exp", "iat", "iss", "aud", "sub"]})
 
     async def _userinfo(self, access_token, sub) -> dict:

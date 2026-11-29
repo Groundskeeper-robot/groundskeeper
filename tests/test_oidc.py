@@ -273,7 +273,7 @@ def test_a_kid_less_token_that_keeps_failing_makes_one_refetch_not_a_loop(panel,
     sign_in(p)
     reads = p.idp.jwks_reads
     now = [time.time()]
-    monkeypatch.setattr(oidc.time, "time", lambda: now[0])
+    monkeypatch.setattr(oidc.time, "monotonic", lambda: now[0])
     p.idp.sign_with = (_rsa(), None, "RS256")                         # a key the provider never publishes
     for _ in range(4):
         p.c.cookies.clear()
@@ -284,6 +284,24 @@ def test_a_kid_less_token_that_keeps_failing_makes_one_refetch_not_a_loop(panel,
     assert refused(sign_in(p)) == "token"
     assert p.idp.jwks_reads == reads + 2
     assert not signed_in(p)
+
+
+def test_a_failed_refetch_keeps_the_cached_keys(panel):
+    p = panel()
+    p.idp.published, p.idp.kid = [(p.idp.key, None)], None
+    sign_in(p)
+    reads = p.idp.jwks_reads
+    old = p.idp.key
+    p.idp.sign_with = (_rsa(), None, "RS256")                         # a key the provider never publishes
+    main.app.state.oidc._http = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(500) if str(r.url).endswith("/jwks") else p.idp.handle(r)))
+    p.c.cookies.clear()
+    assert refused(sign_in(p)) == "provider"                          # the refetch failed (a 500)
+    main.app.state.oidc._http = httpx.AsyncClient(transport=httpx.MockTransport(p.idp.handle))
+    p.idp.sign_with = (old, None, "RS256")
+    p.c.cookies.clear()
+    assert sign_in(p).headers["location"] == "/" and signed_in(p)     # the old key still checks it
+    assert p.idp.jwks_reads == reads                                  # without reading the keys again
 
 
 def test_a_verified_email_in_an_allowed_domain_is_let_in(panel):
