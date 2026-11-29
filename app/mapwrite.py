@@ -334,7 +334,7 @@ def _new_ground_m2(new, old) -> float:
     return n * cell * cell
 
 
-def area_payload(record: dict, feature: dict, gps_ref) -> dict:
+def area_payload(record: dict, feature: dict, gps_ref, base: dict | None = None) -> dict:
     """save_clean_area for an in-place edit: the robot's live record (app keys only) with the draft's range and name.
     The range is put in the record's own frame (metres from its ref)."""
     out = {k: copy.deepcopy(record[k]) for k in AREA_KEYS if k in record}
@@ -344,8 +344,10 @@ def area_payload(record: dict, feature: dict, gps_ref) -> dict:
     pts = [p for p in feature.get("range") or [] if "x" in p and "y" in p]
     out["range"] = [{"x": round(p["x"], 4), "y": round(p["y"], 4), "phi": p.get("phi", 0.0)} for p in pts]
     out["name"] = feature.get("name") or record.get("name") or ""
+    # The draft's head labels only when the draft changed them (op "labels") from `base`, the map it was made from;
+    # a rename or reshape keeps the robot's own labels, never a draft's older copy of them.
     heads = mapstudio.area_heads(feature.get("labels"))
-    if heads is not None:                    # the draft's head labels (op "labels"); else the robot's stay as they are
+    if heads is not None and heads != mapstudio.area_heads((base or {}).get("labels")):
         out["labels"] = heads
     return out
 
@@ -762,7 +764,11 @@ class MapWriter:
                             mapstudio.local(rec, gps_ref), mapstudio.local(live, gps_ref), True) > VERIFY_M):
                         raise WriteRefused(f"the robot's record of area “{rec.get('name')}” differs from the map the "
                                            "draft was checked against; reload Map Studio and try again")
-                    s["payload"] = area_payload(rec, mapstudio.find(draft, "areas", s["draft_id"]), gps_ref)
+                    base, live_heads = mapstudio.area_heads(live.get("labels")), mapstudio.area_heads(rec.get("labels"))
+                    if base is not None and live_heads is not None and base != live_heads:
+                        raise WriteRefused(f"the area “{rec.get('name')}” is for other heads on the robot than when "
+                                           "the draft was made (changed in the app?); reload Map Studio and try again")
+                    s["payload"] = area_payload(rec, mapstudio.find(draft, "areas", s["draft_id"]), gps_ref, base=live)
                     s["original"] = {k: copy.deepcopy(rec[k]) for k in AREA_KEYS if k in rec}
             # The mowing settings of every pathway about to be deleted, to carry over or restore.
             old_params = {}

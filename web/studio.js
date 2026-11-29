@@ -1488,10 +1488,15 @@ const AREA_HEADS = [[3, "Lawn mower"], [1, "Snow blower"], [2, "Blower"], [4, "S
 function areaHeads(row, canEdit) {
   const on = Array.isArray(row.labels) ? row.labels : null;
   if (on === null) return h("p", { class: "muted small", style: "margin:4px 0 0" }, "Heads: not in the robot's map");
+  // A second click before the first edit lands builds on that one, not on what was on screen (edits run in order).
   const set = (id) => {
-    const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id];
+    const p = studio.headPending;
+    const base = p && p.id === row.id ? p.labels : on;
+    const next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
     if (!next.length) { toast("An area is for at least one head"); return; }
-    draftEdit({ op: "labels", kind: "areas", id: row.id, labels: next });
+    const mine = studio.headPending = { id: row.id, labels: next };
+    draftEdit({ op: "labels", kind: "areas", id: row.id, labels: next })
+      .finally(() => { if (studio.headPending === mine) studio.headPending = null; });
   };
   const shown = canEdit ? AREA_HEADS : AREA_HEADS.filter(([id]) => on.includes(id));
   return h("div", { class: "row gap headtags", style: "flex-wrap:wrap;margin:6px 0 0" },

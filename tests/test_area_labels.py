@@ -77,3 +77,65 @@ def test_the_read_back_must_show_the_new_heads():
     missing = copy.deepcopy(d)
     del ms.find(missing, "areas", 1)["labels"]            # read back without labels: can't confirm, so a mismatch
     assert any("head labels saved as None" in x for x in mapwrite.verify(m, missing, d, steps, {}, REF))
+
+
+# -- end to end, against the fake robot of test_area_writes ---------------------------------------------------------
+import asyncio                                            # noqa: E402
+
+from tests.test_area_writes import AreaRobot, writer      # noqa: E402
+
+
+def test_a_head_change_is_sent_read_back_and_kept(tmp_path):
+    robot = AreaRobot(labelled())
+    store, w = writer(robot, tmp_path)
+    current = asyncio.run(robot.read_map())
+    draft, _ = ms.apply_edit(current, {"op": "labels", "kind": "areas", "id": 1, "labels": [1, 3]}, REF)
+    r = asyncio.run(w.write(current, draft, REF))
+    assert r["ok"] and r["verified"], r
+    save = next(p for c, p in robot.sent if c == mwrite_save())
+    assert save["labels"] == [1, 3] and save["name"] == "front" and save["push_snow_dir"] == 9999.0
+    assert ms.find(robot.map, "areas", 1)["labels"] == [1, 3]
+    assert store.latest_version("prewrite")["area_records"]["1"]["labels"] == [1]     # the copy from before
+
+
+def test_heads_changed_in_the_app_since_the_draft_refuse_and_send_nothing(tmp_path):
+    robot = AreaRobot(labelled())
+    _, w = writer(robot, tmp_path)
+    current = asyncio.run(robot.read_map())
+    draft, _ = ms.apply_edit(current, {"op": "rename", "kind": "areas", "id": 1, "name": "front lawn"}, REF)
+    ms.find(robot.map, "areas", 1)["labels"] = [3]        # the app changed them meanwhile
+    with pytest.raises(mapwrite.WriteRefused, match="other heads"):
+        asyncio.run(w.write(current, draft, REF))
+    assert not any(c == mwrite_save() for c, _ in robot.sent)
+
+
+def test_a_rename_keeps_the_robots_labels():
+    m = labelled()
+    d, _ = ms.apply_edit(m, {"op": "rename", "kind": "areas", "id": 1, "name": "front lawn"}, REF)
+    record = {**copy.deepcopy(m["areas"][0]), "labels": [1]}
+    out = mapwrite.area_payload(record, ms.find(d, "areas", 1), REF, base=m["areas"][0])
+    assert out["labels"] == [1] and out["name"] == "front lawn"
+
+
+class IgnoresLabels(AreaRobot):
+    def _apply(self, cmd, payload):
+        if cmd == mapwrite.AREA_SAVE:
+            keep = ms.find(self.map, "areas", payload.get("id"))["labels"]
+            reply = super()._apply(cmd, payload)
+            ms.find(self.map, "areas", payload.get("id"))["labels"] = keep
+            return reply
+        return super()._apply(cmd, payload)
+
+
+def test_a_robot_that_does_not_keep_the_heads_is_undone(tmp_path):
+    robot = IgnoresLabels(labelled())
+    _, w = writer(robot, tmp_path)
+    current = asyncio.run(robot.read_map())
+    draft, _ = ms.apply_edit(current, {"op": "labels", "kind": "areas", "id": 1, "labels": [1, 3]}, REF)
+    r = asyncio.run(w.write(current, draft, REF))
+    saves = [p for c, p in robot.sent if c == mwrite_save()]
+    assert not r["ok"] and len(saves) == 2 and saves[-1]["labels"] == [1]      # the original record sent back
+
+
+def mwrite_save():
+    return mapwrite.AREA_SAVE
