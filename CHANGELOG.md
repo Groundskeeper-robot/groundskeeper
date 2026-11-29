@@ -56,6 +56,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Robot codes read as the official Yarbo app names them** (from a read of app 3.19.10's code; nothing new is sent
+  to the robot). Plan error −44 is a collision ("Collision: obstacle in front"), not "WP017 Exceeded boundary": the
+  app has no WP017. About 40 more plan and return-to-charge errors now have a name instead of "error −N" (tow mode,
+  pathways, the docking station, the trimmer, WP022–WP032), and so do pauses 8, 11, 12 and 14–17. Pause 6 reads
+  "track slippage" instead of "stuck", in the panel and in the Home Assistant attribute. Runs and Live name the Lawn
+  Mini, Plower and Trimmer heads. A no-vision zone's obstacle bypass shows the app's names: 1 is Gentle contact (it
+  read Moderate bypass), 2 Moderate, 3 Sensitive, 0 not set.
 - **Six findings from a review of a fork's sync** (#203):
   - The start confirmation no longer offers where the last run got to when that run ended because the robot or its
     head changed: the progress was another robot's, or another head's.

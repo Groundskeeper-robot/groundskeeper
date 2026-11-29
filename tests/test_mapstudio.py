@@ -310,3 +310,14 @@ def test_the_idle_row_reads_a_plan_error_as_idle(monkeypatch, tmp_path):
     assert idle(1) == (False, "a plan is running")
     assert idle(2) == (False, "a plan is running")
     assert idle(-12, run_id=8) == (False, "a plan is running")   # a run the panel is recording still holds it
+
+
+def test_no_vision_bypass_uses_the_apps_own_numbers_not_the_areas():
+    # by_pass_level counts the modes differently from an area's avoidance_level (app 3.19.10, docs/dev/map-writes.md)
+    m = sample_map()
+    m["novisionzones"] = [{"id": 90 + lv, "name": f"zone {lv}", "ref": R, "enable": True, "by_pass_level": lv,
+                           "range": pts((1, 1), (2, 1), (2, 2))} for lv in (0, 1, 2, 3, 7)]
+    got = {r["id"]: r["bypass"] for r in ms.summary(m, REF) if r["kind"] == "novisionzones"}
+    assert got == {90: "not set", 91: "Gentle contact", 92: "Moderate bypass", 93: "Sensitive bypass",
+                   97: "7 (not matched yet)"}
+    assert ms.AVOIDANCE_OPTIONS == [[1, "Moderate bypass"]]       # an area's 1 stays Moderate (captured)

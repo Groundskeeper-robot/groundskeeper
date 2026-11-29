@@ -1250,7 +1250,7 @@ function selectedCard() {
     row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small", style: "margin:8px 0 0" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
-      row.bypass ? h("span", null, h("br"), h("span", { title: "As for areas' obstacle avoidance mode; changed in the app for now" }, `Obstacle bypass: ${row.bypass}`)) : null) : null,
+      row.bypass ? h("span", null, h("br"), h("span", { title: "The app's obstacle bypass for this zone; changed in the app for now" }, `Obstacle bypass: ${row.bypass}`)) : null) : null,
     row.kind === "novisionzones" && !onRobot("novisionzones", row.id) ? h("p", { class: "small", style: `margin:8px 0 0;color:${AMBER}` },
       "A new no-vision zone stays in the draft: adding one has not been captured yet.") : null,
     DRAFT_ONLY.has(row.kind) ? h("p", { class: "small", style: `margin:8px 0 0;color:${AMBER}` },

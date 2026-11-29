@@ -18,31 +18,49 @@ shows for a value, not what the robot is doing. The app's state handling is the 
 **`on_going_planning`:** 0 not started, 1 working, 2 calculating route, 3 heading to area, 5 completed.
 Errors: −2 WP002, −10 WP003, −11 WP004, −12 WP005 (route; usually pathway/dock topology), −20 WP006 outside map,
 −21 WP007, −22 WP008, −23/−88 in a no-go zone, −24 low battery, −26 WP012, −30 WP013, −31 WP014, −40 obstacle mark
-failed, −42 out of boundary, −43 WP016 obstacle, −44 WP017 exceeded boundary, −47 out of boundary by more than
-1.5 m, −92 WP025.
+failed, −42 out of boundary, −43 WP016 obstacle, −44 WP017 exceeded boundary (the app disagrees, below), −47 out
+of boundary by more than 1.5 m, −92 WP025.
 
 More from the app **[static read]**: 6 returning to the area, 30 attempting to recover (below). Errors it shows as a
-message: −51 paused, unstable GPS; −52 IMU data anomaly, plan stopped; −59 out of bounds, drive back and resume; −102
-a sidewalk or pathway end point inside a no-go zone. −46 is a collision while recharging (from the app's name for it).
-Errors it shows with a dialog of its own (meanings from the names of the app's dialogs; the dialogs' own text was not
-read): −9 stuck at the docking station, −13 module-switching reminder, −25 area has no throw or blow direction, −28
-tow-mode route failed, −29 tow mode needs manual action, −32 tow area under 1,000 sq ft, −33 more than two tow zones,
-−34 tow obstacle, −35 not a towing area, −41 track slippage, −48 obstacle while recharging, −49 vehicle on the
-pathway, −50 ultrasonic pause, −53 map connectivity error, −54 no-go zone error, −55 ultrasonic obstacle on a pathway,
-−56 ultrasonic obstacle on the recharge pathway, −57 point-cloud obstacle, −58 point-cloud obstacle while recharging,
-−96 start point within an area, −97 to −100 a pathway, sidewalk, patrol line or dead end crosses the start point, −101
-push-rod reset error, −103 trimmer arm limit, −104 trimmer disconnected, −105 trimmer line feed, −106 trimmer module
-loose. Titles only: −89 and −90 "Notification" (WP022, WP023), −91 "Yarbo in Dead Corner" (WP024), −92 "Yarbo Out of
-Bounds".
+message: −51 paused, unstable GPS; −52 IMU data anomaly, plan stopped; −59 out of bounds, drive back and resume; −102 a
+sidewalk or pathway end point inside a no-go zone. −46 is a collision while recharging (from the app's name for it).
+Errors it shows with a dialog of its own, from the dialogs' texts (app 3.19.10; where the names of the app's dialogs,
+read first, said something else, that name follows in brackets): −9 track slippage, Yarbo may be stuck, drive it onto
+the dock ("stuck at the docking station"), −13 module-switching reminder: the head does not support this plan, −25 area
+has no throw or blow direction, −28 tow route planning failed, −29 manual action needed near a pathway entrance, −32 tow
+mode needs at least 1,000 sq ft, −33 tow mode allows at most two no-go zones in the area ("more than two tow zones"),
+−34 obstacle in front in tow mode, −35 tow mode not available on a pathway or at the dock, −41 track slippage, −48
+charging failed: an obstacle on the way back, −49 pathway blocked by an obstacle, wait, then resume ("vehicle on the
+pathway"), −50 ultrasonic sensors: obstacle too close, −53 route calculation failed, with the WP005 advice ("map
+connectivity error"), −54 WP032 route cut off by a no-go zone, −55 ultrasonic obstacle on a pathway, −56 ultrasonic
+obstacle on the way to charge (the return is cancelled), −57 complex obstruction at a pathway intersection, Yarbo
+returns to the dock ("point-cloud obstacle"), −58 obstruction at a pathway connection, Yarbo cannot return to the dock
+("point-cloud obstacle while recharging"), −96 docking station within an area, −97 charging point on a pathway, −98 to
+−100 a sidewalk, patrol line or dead end crosses the docking station (−98's text reuses −96's), −101 L004 linear
+actuator (push rod) reset failed, −103 trimmer angle limit, −104 trimmer cable loose, −105 trimmer line feed error, −106
+TE001 trimmer lock loose. Titles only: −89 and −90 "Notification" (WP022, WP023), −91 "Yarbo in Dead Corner" (WP024),
+−92 "Yarbo Out of Bounds".
+
+**−44 is a collision to the app** **[static read] (app 3.19.10)**: its dialog for −44, in planning and in
+recharging, says a collision occurred and asks to remove any obstacle in front of the machine, titled "Plan Paused".
+The app has no WP017 and no boundary text for −44, so the Home Assistant integration's "WP017 exceeded boundary"
+disagrees with it. The panel shows the app's meaning.
+
+**The panel's labels** for the codes above come from the app's own texts **[static read] (app 3.19.10)**, in
+`telemetry.PLAN_ERRORS` and `RECHARGE_ERRORS`. Codes and texts the lists above don't give: −27 the plan has no work
+area (in the app's text table; where it is shown was not found), −52 WP030, −89 WP022 the head would leave the
+boundary with an obstacle behind, −90 WP023 the rear would leave the boundary with an obstacle at the head, −91 WP024
+obstacles front and rear.
 
 **`on_going_recharging`:** 1 returning on a path, 2 returning in an area, 3 repositioning, 4 charging, 99 verifying.
 Errors: −2 server, −3 direction uninitialised, −4 dock uninitialised, −5 REC005, −6 failed to park, −8 docking
 connection failed, −9 stuck, −20 outside map.
 
-More from the app **[static read]**: 30 attempting to recover (below). Errors: −10 to −40 use the text of the
-planning code with the same number (the app has none for −14), −24 low battery, −25 no leaf-blowing direction,
+More from the app **[static read]**: 30 attempting to recover (below). Errors: −10, −11, −12, −20, −21, −22, −23, −26,
+−30, −31 and −40 use the text of the planning code with the same number, −24 low battery, −25 no leaf-blowing direction,
 −101 linear actuator reset fault, −102 as for planning; with a dialog: −9 stuck at the docking station, −41 track
-slippage, −44 out of boundary, −48 vehicle on the recharge pathway.
+slippage, −44 a collision (above), −48 charging failed: an obstacle blocks the way back ("vehicle on the recharge
+pathway").
 
 **−25: no throw or blow direction set.** Beyond the dialog names above, the app (3.19.10) has the matching text
 **[static read]** "No Snow Throwing Direction Set in %s. Please go to Modify and add directions for the area before
@@ -59,11 +77,13 @@ stayed for days until the robot restarted. The plan's name comes from `read_all_
 `get_plan_feedback`'s `planId`.
 
 **`planning_paused`:** 0 none, 1 manual, 2 low-battery recharge, 3 power restart, 4 emergency stop, 5 bumper,
-6 stuck, 7 fault, 9 rain.
+6 track slippage, 7 fault, 9 rain.
 
-More from the app's pause dialogs **[static read]**: 5 collision bar, 6 track slippage, 8 chute blocked, 11 push-rod
-reset error, 12 vehicle on the pathway, 14 trimmer module loose, 15 trimmer line feed, 16 trimmer disconnected,
-17 trimmer arm limit. 13 is waypoint navigation (from the plan title, below).
+More from the app's pause dialogs **[static read]**: 5 collision bar, 6 track slippage, 8 chute blocked, 11 linear
+actuator (push rod) reset failed, 12 an obstacle blocked the path and Yarbo went back to the dock ("vehicle on the
+pathway", from the dialog's name), 14 trimmer lock loose, 15 trimmer line feed error, 16 trimmer cable loose,
+17 trimmer angle limit. 13 is waypoint navigation (from the plan title, below). The panel names 6, 8, 11, 12 and 14–17
+from these dialogs.
 
 **30 in `on_going_planning` or `on_going_recharging`: "The device is attempting to recover".** **[static read]** The
 app treats 30 in either field alike and checks it before anything else for the plan title, so planning 30 with
@@ -100,7 +120,7 @@ over-voltage, over-current and surge.
 **Other fields** **[static read]**: `machine_controller` 1 means the physical controller has taken over, and the app
 stops its own joystick commands. `working_state` 0 is standby or asleep, 1 awake or working. `HeadMsg.head_type`:
 0 none, 1 snow blower, 2 leaf blower, 3 mower, 4 smart cover, 5 mower pro, 10 Lawn Mini, 11 plower, 99 trimmer
-(`app/telemetry.py` names 0–5).
+(`app/telemetry.py` names them all).
 
 **`StateMSG.stuck` is unreliable.** In a recorded mow it stayed 0 through a stuck spell of about 12 minutes and
 fired only twice, for a second each, at other times. Never trust it alone: the panel's own stall rule (mowing,
