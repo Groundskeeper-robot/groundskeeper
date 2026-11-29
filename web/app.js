@@ -2188,8 +2188,8 @@ async function renderHealth() {
         s ? kv("Robot", `${s.transport.robot.via} · ${s.transport.robot.connected ? "connected" : s.transport.robot.error || "down"}`) : null,
         s ? kv("Messages · read requests", `${s.transport.robot.received} · ${s.transport.robot.read_requests_sent}`) : null,
         s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
-          "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here " +
-          "means Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
+          "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here can " +
+          "mean Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       card("Power",
