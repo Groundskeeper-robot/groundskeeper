@@ -198,8 +198,8 @@ class Auth:
         An OIDC session has the provider's `sub` and display name; a password session has no name, so it is the one
         shared sign-in. With sign-in off there is no session: the same shared label."""
         s = self._sessions().get(_sha(token)) if isinstance(token, str) and token else None
-        if s and s.get("sub"):
-            return "sub:" + s["sub"], s.get("user") or "a signed-in account"
+        if s and (s.get("pid") or s.get("sub")):
+            return self.person_id(s), s.get("user") or "a signed-in account"
         return "password", "someone signed in with the password"
 
     def end_session(self, token: str | None) -> None:
