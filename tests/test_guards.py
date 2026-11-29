@@ -269,7 +269,7 @@ def test_no_new_hard_coded_colours_in_css():
 STYLE_BASELINE = {"web/app.js": 30, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 20,
                   "web/settings.js": 11, "web/studio.js": 19}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
-DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 9}
+DIALOG_BASELINE: dict[str, int] = {}   # none left: every question is confirmDialog (app.js)
 BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
 
 

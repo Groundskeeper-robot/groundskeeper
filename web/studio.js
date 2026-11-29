@@ -893,16 +893,18 @@ async function undoEdit() {
   renderBar();
 }
 
-function deleteSelected() {
+async function deleteSelected() {
   const row = findRow(studio.sel);
-  if (!row || !confirm(`Delete ${featName(row)} from the draft?`)) return;
+  if (!row || !(await confirmDialog({ title: `Delete ${featName(row)} from the draft?`, action: "Delete",
+                                  danger: true }))) return;
   const sel = studio.sel;
   selectFeature(null);
   draftEdit({ op: "delete", kind: sel.kind, id: sel.id });
 }
 
 async function startDraft(from) {
-  if (changeCount() && !confirm("Replace the current draft? Its edits will be lost.")) return;
+  if (changeCount() && !(await confirmDialog({ title: "Replace the current draft?", text: "Its edits will be lost.",
+                                           action: "Replace", danger: true }))) return;
   const v = await draftAction("POST", "/api/studio/draft", { from }, "Draft started.");
   if (!v) return;
   studio.draft = v;
@@ -911,7 +913,8 @@ async function startDraft(from) {
 }
 
 async function discardDraft() {
-  if (changeCount() && !confirm("Discard the draft and all its edits?")) return;
+  if (changeCount() && !(await confirmDialog({ title: "Discard the draft and all its edits?", action: "Discard",
+                                           danger: true }))) return;
   setMode("select");
   try {
     await sendJSON("DELETE", `/api/studio/draft${studio.draft ? `?base=${studio.draft.meta.updated}` : ""}`);
@@ -948,7 +951,8 @@ async function saveBackup(button) {
 }
 
 async function deleteBackup(b) {
-  if (!confirm(`Delete the robot's backup “${b.name || b.id}” (id ${b.id})? This cannot be undone.`)) return;
+  if (!(await confirmDialog({ title: `Delete the robot's backup “${b.name || b.id}” (id ${b.id})?`, action: "Delete",
+                          text: "This cannot be undone.", danger: true }))) return;
   try {
     const r = await sendJSON("POST", `/api/studio/backups/${b.id}/delete`, { confirm: true });
     toast(r.ok ? `Deleted “${b.name || b.id}”.` : `Not deleted: ${r.error}`);
@@ -957,7 +961,8 @@ async function deleteBackup(b) {
 }
 
 async function renameBackup(b) {
-  const name = prompt(`New name for the robot's backup “${b.name || b.id}” (id ${b.id}):`, b.name || "");
+  const name = await confirmDialog({ title: `Rename the robot's backup “${b.name || b.id}” (id ${b.id})`, action: "Rename",
+                                 input: { label: "New name", value: b.name || "" } });
   if (name == null || !name.trim() || name.trim() === b.name) return;
   try {
     const r = await sendJSON("POST", `/api/studio/backups/${b.id}/rename`, { name: name.trim() });
@@ -973,18 +978,18 @@ async function restoreBackup(b) {
   try { pv = await sendJSON("GET", `/api/studio/backups/${b.id}/preview`); } catch (e) { toast(e.message); return; }
   if (pv.blocked) { toast(`Cannot restore now: ${pv.blocked}.`); return; }
   const p = pv.preview, names = (list) => list.map((a) => `“${a.name}”`).join(", ");
-  const lines = [
-    `Replace the robot's map with the backup “${b.name || b.id}” from ${backupDate(b.timestamp)}?`, "",
-    p.plans_deleted.some((x) => x.remade) ? `• The robot deletes every plan; the panel makes these again afterwards (same name and areas): ${p.plans_deleted.filter((x) => x.remade).map((x) => x.name).join(", ")}.` : null,
-    p.plans_deleted.some((x) => !x.remade) ? `• These plans are LOST (the backup lacks some of their areas): ${p.plans_deleted.filter((x) => !x.remade).map((x) => x.name).join(", ")}.` : null,
-    p.plans_deleted.length ? null : "• There are no plans to lose.",
-    p.areas_removed.length ? `• These areas are not in the backup and will be gone, with their settings: ${names(p.areas_removed)}.` : null,
-    p.areas_added.length ? `• These areas come back from the backup with default settings: ${names(p.areas_added)}.` : null,
-    p.areas_kept.length ? `• Mow settings are put back for: ${names(p.areas_kept)} (once the restored map is confirmed).` : null,
-    ...p.areas_kept.filter((a) => a.was !== a.name).map((a) => `• “${a.was}” goes back to its name in the backup, “${a.name}”.`),
-    "• The map as it is now is kept in History for reference; areas the backup lacks and their settings cannot be put back automatically. For a full undo, Save now (a robot backup) first.",
-    "", "The robot must stay docked and idle; this can take a minute."].filter((x) => x !== null);
-  if (!confirm(lines.join("\n"))) return;
+  const items = [
+    p.plans_deleted.some((x) => x.remade) ? `The robot deletes every plan; the panel makes these again afterwards (same name and areas): ${p.plans_deleted.filter((x) => x.remade).map((x) => x.name).join(", ")}.` : null,
+    p.plans_deleted.some((x) => !x.remade) ? `These plans are lost (the backup lacks some of their areas): ${p.plans_deleted.filter((x) => !x.remade).map((x) => x.name).join(", ")}.` : null,
+    p.plans_deleted.length ? null : "There are no plans to lose.",
+    p.areas_removed.length ? `These areas are not in the backup and will be gone, with their settings: ${names(p.areas_removed)}.` : null,
+    p.areas_added.length ? `These areas come back from the backup with default settings: ${names(p.areas_added)}.` : null,
+    p.areas_kept.length ? `Mow settings are put back for: ${names(p.areas_kept)} (once the restored map is confirmed).` : null,
+    ...p.areas_kept.filter((a) => a.was !== a.name).map((a) => `“${a.was}” goes back to its name in the backup, “${a.name}”.`),
+    "The map as it is now is kept in History for reference; areas the backup lacks and their settings cannot be put back automatically. For a full undo, Save now (a robot backup) first."].filter((x) => x !== null);
+  const title = `Replace the robot's map with the backup “${b.name || b.id}” from ${backupDate(b.timestamp)}?`;
+  if (!(await confirmDialog({ title, items, text: "The robot must stay docked and idle; this can take a minute.",
+                          action: "Restore", danger: true }))) return;
   studio.busy = true;
   renderStudioPanel();
   toast("Restoring on the robot…");
@@ -1841,7 +1846,7 @@ function sendSection(d, fresh) {
 }
 
 async function setMapWriting(on) {
-  if (on && prompt("Type ENABLE to let the panel change the robot's map (no-go zones, pathways, dead ends, area and no-vision zone edits, pathway and dead-end settings, plans).") !== "ENABLE") return;
+  if (on && !(await askEnable("map writing", "the panel change the robot's map (no-go zones, pathways, dead ends, area and no-vision zone edits, pathway and dead-end settings, plans)"))) return;
   try { await putJSON("/api/settings/map_write_enabled", on); toast(on ? "Map writing is on." : "Map writing is off."); }
   catch (e) { toast(e.message); }
   await refreshStudio();
@@ -1849,13 +1854,18 @@ async function setMapWriting(on) {
 
 async function sendDraft() {
   const d = studio.draft;
-  const lines = d.send.steps.map((st, i) => `${i + 1}. ${st.label}`).join("\n");
   const areas = d.send.steps.some((st) => st.cmd === "save_clean_area");
-  if (!confirm(`Send ${d.send.steps.length} command${d.send.steps.length === 1 ? "" : "s"} to the robot?\n\n${lines}\n\n` +
-               (areas ? "The map and area records are kept here first (Map Studio → History). " : "") +
-               "Afterwards the map is read back and compared with the draft; anything that does not match is undone.")) return;
+  const n = d.send.steps.length;
+  if (!(await confirmDialog({ title: `Send ${n} command${n === 1 ? "" : "s"} to the robot?`, action: "Send to robot",
+                          items: d.send.steps.map((st) => st.label),
+                          text: (areas ? "The map and area records are kept here first (Map Studio → History). " : "")
+                                + "Afterwards the map is read back and compared with the draft; anything that does not "
+                                + "match is undone." }))) return;
   const big = d.send.steps.filter((st) => st.big);
-  if (big.length && !confirm(`Please confirm these changes (an area's size changing by over a quarter, a no-vision zone added, switched on, grown or moved, or shapes put back from an older version):\n\n${big.map((st) => st.label).join("\n")}\n\nSend them?`)) return;
+  const why = "These are big ones: an area's size changing by over a quarter, a no-vision zone added, switched on, "
+              + "grown or moved, or shapes put back from an older version.";
+  if (big.length && !(await confirmDialog({ title: "Please confirm these changes", action: "Send to robot", danger: true,
+                                        items: big.map((st) => st.label), text: why }))) return;
   studio.busy = true;
   setMode("select");
   selectFeature(null);

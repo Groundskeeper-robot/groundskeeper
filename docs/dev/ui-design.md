@@ -121,7 +121,7 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
-| Dialog | `.imgdialog` + `.confirmbox` | a confirmation or a short form; labelled, Esc closes, focus moves in |
+| Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
 | Help | `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
 
@@ -137,10 +137,12 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
   Return to dock are two taps on the same button (`.armed`, 4 s); the Control card's commands open a confirm dialog
   with the checks. Saving, undoing or restoring the robot's map, and saving a plan to it, confirm the same way. The
   server's checks decide either way; the JS shows the reason it returns and keeps no copy of the rules.
-- **Switching Control or Map writing on** asks for the typed word ENABLE, in one dialog used everywhere. A wrong word
-  says so. Switching off is one click.
+- **Switching Control or Map writing on** asks for the typed word ENABLE in one dialog used everywhere,
+  `askEnable(name, what)`. A wrong word says so and keeps the dialog open. Switching off is one click.
 - **Destructive panel actions** (delete a backup, revoke a token, forget a network) confirm in the dialog with a
-  `.btn.danger`, not the browser's `confirm()`. One sentence: what goes, and whether it can be undone.
+  `.btn.danger` (`confirmDialog({ danger: true })`; every question starts focus on Cancel, so Enter alone never
+  confirms), not the browser's `confirm()`. The title asks the question; one sentence under it says what goes and whether it can be
+  undone; a list says what a send or a restore will do.
 - Nothing else confirms. A change that can be undone in one step is not asked about.
 
 ## States

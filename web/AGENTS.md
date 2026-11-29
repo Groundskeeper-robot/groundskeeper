@@ -28,8 +28,9 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   utility classes at the end of `style.css` (`m-0`, `mt-8`, `between`, `items-center`, `grow`, …). `style:` is for
   values computed at run time (a bar's width, a position). The guard tests hold today's counts of inline styles per
   file and of raw px sizes in `style.css`, and fail if either grows.
-- **No browser dialogs.** `confirm()` and `prompt()` are replaced by the panel's dialog; the guard tests fail if a
-  file gains one (`docs/dev/ui-design.md` → Confirming).
+- **No browser dialogs.** Ask with `confirmDialog()` (a yes or no, a typed word, a short text) or `askEnable()`
+  from `app.js`, never `confirm()` or `prompt()`; the guard tests fail if a file gains one (`docs/dev/ui-design.md` →
+  Confirming).
 - **Works on a phone.** Check at 375 px wide: no horizontal scroll, tap targets at least 32 px.
 - **Map interactions can't be tested in a hidden browser.** Use `scripts/e2e_studio.py` or `scripts/screenshots.py`
   (headless Edge or Chrome with Playwright) against the demo, never against a panel connected to a robot.
