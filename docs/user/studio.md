@@ -45,6 +45,12 @@ undoes everything sent.
 A pathway's **Mow settings** (select it) are read from the robot and saved straight to it: speed, obstacle sensing,
 trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an area's.
 
+Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
+for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
+**Mow**, **Blow** and **Snow** (and **Smart Cover**), opening on the head on the robot. A lawn mower area (or one with
+no heads set) has its **Mow settings**; a snow blower area has **Snow settings** only, set in the Yarbo app for now
+(the panel reads them once its snow reads are checked on the robot). Blow and Smart Cover say the same.
+
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.
 
