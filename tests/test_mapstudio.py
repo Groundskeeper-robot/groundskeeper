@@ -186,6 +186,8 @@ def test_a_slope_direction_shows_over_its_whole_range():
     m["areas"][1]["slope_degrees"] = 9999.0
     rows = {r["id"]: r for r in ms.summary(m, REF) if r["kind"] == "areas"}
     assert rows[1]["slope_deg"] == 270.0 and rows[11]["slope_deg"] is None
+    m["areas"][0]["slope_degrees"] = 2.7e-312                        # an uninitialised double (docs/dev/protocol.md)
+    assert {r["id"]: r for r in ms.summary(m, REF)}[1]["slope_deg"] is None
 
 
 def test_new_ids_skip_ids_the_robot_used_before():

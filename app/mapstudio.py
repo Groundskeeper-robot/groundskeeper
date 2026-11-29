@@ -208,7 +208,9 @@ def summary(raw: dict, gps_ref, cfd: dict | None = None) -> list[dict]:
             row["low_cfd"] = {k: c.get(k) for k in ("area_max_low_cfd_dis", "path_max_low_cfd_dis") if k in c}
             slope = f.get("slope_degrees")
             # a direction the user drew in the app, degrees 0-360; 9999 = not set ([static read] app 3.19.10)
-            row["slope_deg"] = slope if isinstance(slope, (int, float)) and 0 <= slope < 360 else None
+            # (some robots hold uninitialised doubles such as 2.7e-312 there: not a direction either)
+            real = isinstance(slope, (int, float)) and (slope == 0 or 1e-6 <= slope < 360)
+            row["slope_deg"] = slope if real else None
             row["robot_area_m2"] = round(c["area"], 1) if isinstance(c.get("area"), (int, float)) else None
         out.append(row)
     return out
