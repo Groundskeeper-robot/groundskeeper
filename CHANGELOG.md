@@ -50,6 +50,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Signing in to another Yarbo account can no longer change the robot's serial in the middle of a map or settings
+  write** (#213). The check that drops a serial the new account doesn't list now waits until the write has
+  finished, as it already did while a run is open. The serial is dropped on the same event loop the writer's lock is
+  on, so a write that starts just as the check decides can no longer publish to the wrong topic, and the cloud refuses
+  to publish when it has no serial.
 - **A head swap ends the run.** A run carried on through a swap from one head to the next, recorded as the head it
   started with, so a mower run could take in a module change and the snow blower's driving after it. A head change
   now ends the open run as "head changed", and the driving with the new head is a run of its own.
