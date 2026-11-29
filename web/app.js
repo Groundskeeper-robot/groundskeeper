@@ -1226,13 +1226,16 @@ function statusCard(s) {
   const r = s.robot, run = s.run, p = (run && run.plan) || {};
   // At rest it would only repeat the state, said in the top bar and the Control card's header; it stays for a run, an
   // error, or a robot that is out of the dock and doing something.
-  if (!run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity)) return null;
+  // A firmware update the robot reports as under way keeps it too (#232).
+  const ota = s.ota && s.ota.in_progress ? s.ota : null;
+  if (!run && !ota && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity)) return null;
   const held = HELD.has(s.activity);
   return h("div", { class: "card" },
     h("div", { class: "row gap", style: "align-items:baseline;flex-wrap:wrap" },
       h("span", { class: "big", style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
       h("span", { class: "muted" }, `${num(r.battery)}% · ${r.head}`)),
     r.error_code ? kv("Error code", colored(CORAL, String(r.error_code))) : null,
+    ota ? kv(otaLabel(ota), colored(AMBER, `${num(ota.progress)}%`)) : null,
     run ? [
       kv("Run started", when(run.started)),
       held && run.held_since ? kv(s.activity === "paused" ? "Paused since" : "Docked since", when(run.held_since)) : null,
@@ -1243,6 +1246,8 @@ function statusCard(s) {
         ? kv("Plan done", `${num(p.progress_pct)}%${p.left_s ? ` · about ${dur(p.left_s)} left` : ""}`) : null,
       h("p", { class: "small", style: "margin:8px 0 0" }, h("a", { href: `#runs/${encodeURIComponent(run.id)}` }, "Open this run"))] : null);
 }
+// "Firmware update to 3.15.0", or without a version when the robot did not name one (device/ota_feedback).
+const otaLabel = (o) => (o.version ? `Firmware update to ${o.version}` : "Firmware update");
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;
@@ -2194,6 +2199,10 @@ async function renderHealth() {
         chart("CPU temperature", [{ points: cpu, color: SERIES[1] }], "°C", 0)),
       card("Firmware",
         s ? Object.entries(s.firmware || {}).map(([k, v]) => kv(k.replace("_", " "), v)) : null,
+        s && s.ota ? titled(kv(otaLabel(s.ota), s.ota.in_progress ? colored(AMBER, `${num(s.ota.progress)}%`)
+          : `${s.ota.progress === null ? "no progress yet" : `${num(s.ota.progress)}%`} · ${when(s.ota.at)}`),
+          `Reported by the robot · state ${s.ota.state === null ? "not given" : s.ota.state} (meaning not known)`)
+          : null,
         fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null),
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,

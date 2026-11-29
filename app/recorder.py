@@ -78,6 +78,12 @@ PEOPLE_COMMANDS = {"start_plan", "pause", "resume", "stop", "cmd_recharge", "cmd
 STALL_RADIUS_M = 1.0
 STALL_ALERT_S = 180       # progressing but within STALL_RADIUS_M this long = probably stuck
 FIX_HOLD_S = 10           # after waiting for an RTK fix, the fix must hold this long before the wait is over
+# Firmware update reports (device/ota_feedback, [static read] app 3.19.10, docs/dev/protocol.md). How often the robot
+# reports progress is not known, so a progress report counts as an update in progress for this long. Progress is taken
+# to run 0..100 (not confirmed): only a value strictly between the two is "in progress". `state` is kept as reported,
+# its meanings are not known. deployment_id is never read: it may identify the robot or the account.
+OTA_RECENT_S = 600
+OTA_DONE = 100
 STALL_GAP_S = 60          # a longer gap in the data starts a fresh comparison (no stall measured across an outage)
 LOST_CONTACT_S = 120      # no data at all this long during a run = lost contact
 _NO_HEAD = object()       # telemetry.get default: this message names no head
@@ -121,6 +127,14 @@ def _finite(v):
     """v when it is a finite number, else None (bools are not numbers here)."""
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
 
+
+def _ota_text(v, limit: int) -> str | None:
+    """A short printable string from a firmware update report, or None (anything but a non-empty string)."""
+    if not isinstance(v, str):
+        return None
+    v = "".join(ch for ch in v if ch.isprintable()).strip()[:limit]
+    return v or None
+
 class Recorder:
     sn: str | None = None            # the robot followed (set in __init__; a bare object made in a test has none)
     received, last_message_at = 0, 0.0
@@ -150,6 +164,7 @@ class Recorder:
         self.update_at = 0.0            # last update of any kind
         self.heartbeat: dict = {}
         self.heartbeat_at = 0.0
+        self.ota: dict | None = None    # the latest firmware update report (_on_ota), None = none since start
         self.t: dict = {}               # flat values from the latest snapshot
         self.poses: deque = deque(maxlen=POSES_KEPT)   # position samples in the robot's pose order (see _note_pose)
         self.pose_seq = 0
@@ -619,6 +634,8 @@ class Recorder:
             self._ingest(data, ts, full=False)
         elif channel == "device" and name == "heart_beat" and isinstance(data, dict):
             self.heartbeat, self.heartbeat_at = data, ts
+        elif channel == "device" and name == "ota_feedback":
+            self._on_ota(data, ts)
         elif channel == "app":
             if not ours and name in PEOPLE_COMMANDS:
                 self.foreign_cmd_at = ts
@@ -793,6 +810,57 @@ class Recorder:
                 self.store.event("firmware_changed", f"{component}: {self.firmware[component]} -> {version}")
             self.store.firmware_add(component, version)
             self.firmware[component] = version
+
+    def _on_ota(self, data, ts: float) -> None:
+        """A firmware update report: keep the version, progress and state it carries, each as the last valid value
+        (a field missing or not understood leaves the last one). A different version starts a new record. Events: when
+        a version is first reported, when its progress first appears and when it reaches OTA_DONE."""
+        if not isinstance(data, dict):
+            return
+        version = _ota_text(data.get("update_version"), 40)
+        progress = _finite(data.get("progress"))
+        raw_state = data.get("state")
+        state = raw_state if type(raw_state) is int else _ota_text(raw_state, 20)
+        o = self.ota
+        if o is None or (version is not None and o["version"] is not None and version != o["version"]):
+            o = self.ota = {"version": None, "progress": None, "progress_at": None, "state": None, "at": ts,
+                            "noted": set()}
+        o["at"] = ts
+        if version is not None and o["version"] is None:
+            o["version"] = version
+            self.store.event("firmware_update_reported", f"the robot reports a firmware update to {version}")
+        if state is not None:
+            o["state"] = state
+        if progress is None:
+            return
+        o["progress"], o["progress_at"] = progress, ts
+        what = f"firmware update to {o['version']}" if o["version"] else "firmware update"
+        if progress >= OTA_DONE and "end" not in o["noted"]:
+            o["noted"].update(("start", "end"))
+            self.store.event("firmware_update_progress", f"{what}: {progress:g}%")
+        elif "start" not in o["noted"]:
+            o["noted"].add("start")
+            self.store.event("firmware_update_progress", f"{what} started: {progress:g}%")
+
+    def ota_in_progress(self, now: float | None = None) -> dict | None:
+        """The firmware update the robot reported progress on within OTA_RECENT_S, while that progress is strictly
+        between 0 and OTA_DONE; None otherwise. A report from the future (the server's clock went back) counts as
+        recent: this only ever holds a start back."""
+        o = self.ota
+        now = time.time() if now is None else now
+        if not o or o["progress_at"] is None or now - o["progress_at"] >= OTA_RECENT_S:
+            return None
+        if not 0 < o["progress"] < OTA_DONE:
+            return None
+        return {"version": o["version"], "progress": o["progress"]}
+
+    def ota_view(self, now: float) -> dict | None:
+        """The latest firmware update report for the status payload (never its deployment_id)."""
+        o = self.ota
+        if not o:
+            return None
+        return {"version": o["version"], "progress": o["progress"], "state": o["state"], "at": o["at"],
+                "progress_at": o["progress_at"], "in_progress": self.ota_in_progress(now) is not None}
 
     def plan_active(self, ts: float | None = None) -> bool | None:
         """Is a plan in progress? The robot's flags decide; a "no plan working" reply that is newer than the last
@@ -1674,6 +1742,7 @@ class Recorder:
             },
             "run": run,
             "firmware": self.firmware,
+            "ota": self.ota_view(now),        # a firmware update the robot reported (device/ota_feedback)
             "map": {"features": len(self.map_geojson["features"]) if self.map_geojson else 0,
                     "fetched": self.map_fetched or None, "plans": len(self.plans)},
             "uptime_s": round(now - self.started_at),

@@ -28,6 +28,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   Yarbo's SDK sends it and faces every start check plus one of its own (a whole number from 0 to 99). Scheduled starts
   and the AI assistant's command tool still start at the beginning; a program with an API token can ask for a start
   point through `POST /api/control/send` (`args.start_percent`), under the same strict checks as any start it asks for.
+- **A firmware update the robot reports** (#232): Robot → Health shows its version, progress and state, Live's status
+  card says *Firmware update to … : 42%* while it runs, and Events note when a version is first reported, when its
+  progress first appears and when it reaches 100 %. A new soft start check, **No firmware update in progress**, holds
+  starts while the robot reported progress between 0 and 100 % in the last 10 minutes; a person can override it, the
+  scheduler and an assistant cannot. The panel only listens (from a static read of the official app): it sends
+  nothing about updates.
 
 ### Changed
 
