@@ -334,7 +334,8 @@ class Ops:
         them None, so the check refuses (fail closed). Only a start's plan areas are read, and only when needed."""
         labels = control.area_labels(self.rec.map_raw)
         plan = next((p for p in self.rec.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
-        missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels]   # on the map, labels left out
+        walks = control.sidewalk_ids(self.rec.map_raw)        # a sidewalk's head is on the map: no record to read
+        missing = [aid for aid in control.unread_areas(plan, labels) if aid in labels and aid not in walks]
         if missing:
             try:
                 records = await self.rec.read_area_records()
