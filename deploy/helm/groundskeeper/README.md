@@ -8,7 +8,10 @@ imagery) is configured in the panel's **Settings** UI after it starts — not in
 > issue for a problem with the chart and say it is about the Helm chart.
 
 > Groundskeeper controls a machine with blades and stores the location of a home. Control, map writing, guard
-> auto-resume and assistant commands are **off** on a new install; turn them on deliberately in **Settings → Safety**.
+> auto-resume, assistant commands, the MCP server, robot video and the metrics endpoint are **off** on a new install;
+> turn them on deliberately: control, map writing and assistant commands in **Settings → Safety**, guard
+> auto-resume in **Run rules**, robot video in **Robot**, metrics in **Access**, and the MCP server by making a token
+> in **AI assistant**.
 
 ## Install
 

@@ -9,11 +9,14 @@ in the app to let the panel decide.
 - A **window** is days, a start and end time, a plan, and a head (mower, snow, or any). Times are in the panel's
   time zone: `TZ` if it is set, otherwise the local time of the machine or container that runs the panel (UTC in
   the Docker image).
+- Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
+  A plan for another head than the one on the robot is refused at the start check like any start.
 - Inside a window the checks run every minute. When they all pass the panel raises **one** confirmation (valid
   30 minutes) and notifies you with a link and a camera snapshot. Confirm or dismiss on Live or here.
 - **Auto-start** skips your confirmation but not the checks.
 - Each window's outcome for the day is kept: pending, started, dismissed, expired, skipped, failed. A skipped window
-  says why and what would fix it, and sends a notification.
+  says why and what would fix it, and sends a notification. A window set for another head than the one attached
+  waits quietly: it is marked skipped at its end, with no notification (a mower window through the snow season).
 - The "Ready to start" check is unfolded here so you can see every gate.
 
 Starting needs control switched on ([Safety](#help/safety)).

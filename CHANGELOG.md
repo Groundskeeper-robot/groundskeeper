@@ -24,11 +24,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   snow blower, blower, Smart Cover). A change is a draft edit sent like a rename: the robot's own area record with
   only its `labels` changed, read back, and undone on a mismatch. Replayed on a robot: the change was kept and
   read back, and putting it back restored the area as it was.
-- **A plan for another head is refused.** A new hard start check, **Plan is for the attached head**, reads each
-  area's head labels (set in the Yarbo app) and refuses a plan none of whose labelled areas is for the head on the
-  robot, such as a mow plan with the snow blower on, and any start while the head isn't known. Where the map can't
-  say (a head with no label of its own, no labelled area) it is listed as not known and doesn't block. Live's plan list holds only the
-  plans that can run with the attached head and says so when none does; Schedule lists every plan, each with its heads.
+- **A plan for another head is refused.** A new hard start check, **Plan is for the attached head**, reads each area's
+  head labels (set in the Yarbo app or in Map Studio) and refuses a plan none of whose labelled areas is for the head on
+  the robot, such as a mow plan with the snow blower on, and any start while the head isn't known. Where the map can't
+  say (a head with no label of its own, no labelled area) it is listed as not known and doesn't block. Live's plan list
+  holds only the plans that can run with the attached head and says so when none does; Schedule lists every plan, each
+  with its heads.
 - **Charging problems the robot reports** (#231): *Charging failed* and *Charging delayed* (battery overheating),
   from the official app's own messages, show in the top bar, on Live's status card and in Health → Power; a scheduled
   *No-charging period* shows as plain text on the status card and in Health. Each is an event when the robot enters
@@ -174,6 +175,16 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **Robot commands may come from a static read of the official app** (ADR 0014, superseding ADR 0004). A command,
+  payload or code read from the app's code counts as a source, as a capture does, marked **[static read]** with the
+  app version; a write learned that way is still replayed on a test object before it is used, and a capture that
+  disagrees wins.
+- **Contributor rules brought up to date.** `scripts/check.py` checks what a branch changes (`scripts/check_diff.py`):
+  an added test skip, or an edit to `tests/test_guards.py` unless `GK_GUARD_CHANGE_OK=1`, fails before review; CI's
+  shallow checkout skips that step, so run it locally. `AGENTS.md` now writes down the static-read evidence standard,
+  how a replay on a robot is recorded, which rules a head may relax, the motor commands never sent, when a write may
+  go, and that no specific run is cited in the repo. The developer and user docs list every start check (Route, No
+  write in progress, Plan is for the attached head, No firmware update in progress).
 - **The schedule's time zone.** Window times are in the panel's time zone: `TZ`, or the machine's local time (UTC in
   the Docker image). The Schedule page and the Helm chart now say so, with `--set env.TZ=...` for a chart install.
 - **Developer docs: static-read leads for #131 and #51 (app 3.19.7).** `docs/dev/map-writes.md` now lists what the
@@ -371,7 +382,7 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   extra row slid under the credit and hid the Signal menu; the credit now sits just above the legend however tall it
   is. Phones show the credit too (it was hidden there), above the legend's row, so **Align** is reachable on a phone;
   there the Problems and Signal boxes now stay one line each in the legend's row instead of wrapping onto two.
-- **The Cameras tile plays over plain http.** Opened at the panel's LAN address (`http://<server>:8427`), it
+- **The Cameras tile plays over plain http.** Opened at the panel's LAN address (`http://<server>:8425`), it
   stopped at "Loading the video library failed: This browser cannot play the robot's video.": browsers hide the
   camera and microphone API on a page that is not https, and the video library's check asked for it though the
   tile only watches. The check now leaves devices out. Joining then failed with "Cannot read properties of
@@ -668,7 +679,7 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **Run distances are right, and survive panel restarts.** A run's distance, points, RTK share and battery are now
   worked out from its stored track when it ends, is joined or is closed after a restart. Before, the running totals
   started again at every restart, and they counted positions that arrived out of place after a weak-signal gap as
-  driving. Every stored run is worked out again on upgrade; on a test mow the result came within about 4 % of the
+  driving. Every stored run is worked out again on upgrade; it was checked against the
   wheel odometers.
 - **Positions in the robot's own order.** The panel now stores the robot's own time for each position. Distance and
   coverage use that order, a position that is out of place and back is not counted as driving, and "hard going"
