@@ -713,3 +713,25 @@ def test_a_long_subject_from_the_provider_is_told_apart_through_the_real_callbac
         assert sign_in(p).headers["location"] == "/"
     stored = [s for s in p.store.setting("auth_sessions").values() if s.get("sub", "").startswith("xxx")]
     assert len(stored) == 2 and len({s["pid"] for s in stored}) == 2 and all(len(s["sub"]) == 120 for s in stored)
+
+
+def test_a_person_whose_sessions_have_all_run_out_is_not_found_and_nothing_is_logged(panel):
+    p = panel()
+    sign_in(p)
+    old = p.auth.new_session("old", user="Gone", sub="sub-gone")
+    s = p.store.setting("auth_sessions")
+    s[auth._sha(old)]["created"] -= (auth.SESSION_DAYS + 1) * 86400
+    p.store.set_setting("auth_sessions", s)
+    gone = auth.Auth.person_id(s[auth._sha(old)])
+    assert p.c.post("/api/auth/signout_person", json={"person": gone}).status_code == 404
+    assert auth._sha(old) in p.store.setting("auth_sessions")         # an expired row is left for new_session to prune
+
+
+def test_the_event_names_who_was_signed_out_and_by_whom_and_no_subject(panel):
+    p = panel()
+    sign_in(p)
+    _other(p, "Ann", "sub-ann-secret-id")
+    me = next(x["name"] for x in p.c.get("/api/auth/people").json()["people"] if x["you"])
+    assert p.c.post("/api/auth/signout_person", json={"person": _id(p, "Ann")}).status_code == 200
+    text = " ".join(str(e) for e in p.store.events(20))
+    assert "of Ann were signed out by " + me in text and "sub-ann-secret-id" not in text
