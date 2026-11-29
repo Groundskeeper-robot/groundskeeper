@@ -440,6 +440,27 @@ def test_a_stopped_workers_forget_request_is_ignored(tmp_path, monkeypatch):
     assert c.sn == SN and _kept(store) != {}
 
 
+def test_a_failed_forget_keeps_the_serial_set(tmp_path, monkeypatch):
+    """If forgetting the kept serial raises, the cloud must still have its serial: clearing it first would leave the
+    panel publishing to snowbot/None/... with the serial still kept."""
+    o, env, store = _ops(tmp_path, monkeypatch)
+    o.cloud = c = cloud(tmp_path, FakeSDK([SN2]), sn=SN)
+    o.rec.keep_sn(SN)
+
+    def boom(sn):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(o.rec, "forget_account_sn", boom)
+
+    async def scenario():
+        o._loop = asyncio.get_running_loop()
+        with pytest.raises(OSError):
+            await asyncio.to_thread(o._cloud_forgot_sn, SN, threading.Event())
+
+    run(scenario())
+    assert c.sn == SN and _kept(store) != {}
+
+
 def test_the_cloud_never_publishes_without_a_serial(tmp_path):
     c = cloud(tmp_path, FakeSDK([]), sn=None)
     c._mqtt, c.connected = SimpleNamespace(publish=lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent"))), True
@@ -647,6 +668,22 @@ def test_the_recorder_keeps_a_robot_that_is_mowing_when_the_forget_arrives(tmp_p
     r.run_id = 7
     r.forget_account_sn(SN)
     assert r.sn == SN and _kept(store)["sn"] == SN and told == [SN]    # and the cloud is sent back to it
+
+
+def test_a_plan_that_starts_before_the_forget_keeps_the_clouds_serial(tmp_path, monkeypatch):
+    """The cloud's check passed while idle; a plan started before the loop ran the drop: the recorder keeps the
+    robot, so the cloud must keep its serial and answer False (it asks again later)."""
+    o, env, store = _ops(tmp_path, monkeypatch)
+    o.cloud = c = cloud(tmp_path, FakeSDK([SN2]), sn=SN)
+    assert o.rec.use_found_sn(SN)
+    o.rec.plan_active = lambda ts=None: True
+
+    async def scenario():
+        o._loop = asyncio.get_running_loop()
+        return await asyncio.to_thread(o._cloud_forgot_sn, SN, threading.Event())
+
+    assert run(scenario()) is False
+    assert c.sn == SN and o.rec.sn == SN and _kept(store)["sn"] == SN
 
 
 def test_no_robot_switch_during_a_write(tmp_path, monkeypatch):

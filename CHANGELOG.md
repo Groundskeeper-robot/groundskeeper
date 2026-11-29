@@ -68,6 +68,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   - The camera layout's small map shows the imagery's credit and MapLibre's attribution, which some sources' terms
     require.
   - Tests pin that `override` on `/api/control/send` must be a JSON true or false, and that nothing else is sent.
+- **A new area drawn in Map Studio no longer takes another area's plowing direction.** It copied the first area's
+  `push_snow_dir` (or, on a map with no area, wrote 0.0, a real direction); it is now 9999, "not set", for both
+  `push_snow_dir` and `slope_degrees`, as the official app makes a new area (a static read of app 3.19.10). The
+  slope value shows as the direction it is (0–360°, drawn in the Yarbo app), not as a slope angle.
 - **OIDC sign-in copes with a straight swap of a provider's `kid`-less signing key** (#209). When the ID token's
   signature fails and it names no key, the panel now re-reads the provider's keys once (at most every 30 seconds)
   and tries again, instead of refusing everyone until the hourly refresh. A provider that publishes the old and new
