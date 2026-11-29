@@ -178,11 +178,9 @@ Reshape in place is not captured; the panel sends add-new then delete-old and ca
 | `save_novisionzone` | `{range, ref, name, id, enable, by_pass_level}`: an existing id changes the zone in place; `id: -1` creates one. Reply = the saved zone |
 | `del_novisionzone` | `{"id": N}` |
 
-`by_pass_level` is the app's obstacle bypass, with the same modes as an area's obstacle avoidance but its own
-numbers **[static read] (app 3.19.10)**, from the app's option list: 1 = Gentle contact, 2 = Moderate bypass,
-3 = Sensitive bypass; 0 = none picked yet (a new zone's default). The panel shows these names and never changes the
-value. Inside a no-vision zone the robot ignores its cameras, so the panel asks for an explicit confirmation before
-adding one.
+`by_pass_level` is the app's obstacle bypass and follows the area's obstacle avoidance modes: 1 = Moderate bypass.
+Values 0 and 3 have been seen; their app names are not yet known. Inside a no-vision zone the robot ignores its
+cameras, so the panel asks for an explicit confirmation before adding one.
 
 ## Plans
 
