@@ -246,7 +246,10 @@ before firmware V3.14.4x).
 
 ## Not yet known
 
-- Sidewalks and electric fences: no write command captured.
+- Sidewalks and electric fences: no write command captured. A static read of the official app (not a capture; see
+  the label in `protocol.md`) names the sidewalk commands `save_sidewalk` and `del_sidewalk` `{id}`, and shows a
+  patrol line as a sidewalk whose own `head_type` field is 8 (not `HeadMsg.head_type`). The app makes one from a
+  drawn pathway and lists it only when the SAM module is present. A capture would settle the payloads (#16).
 - Reshaping a no-go zone, pathway or dead end in place.
 - How area m² is recomputed and how a running plan resumes after an area save.
 - Validation rules on the robot side (point limits beyond the 252 seen, self-intersection).
