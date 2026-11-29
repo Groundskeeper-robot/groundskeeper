@@ -1,6 +1,7 @@
 # web/: the front end
 
-Local rules for the UI. The top-level `AGENTS.md` comes first; the design rules are in `docs/dev/ui-design.md`, and
+Local rules for the UI. The top-level `AGENTS.md` comes first; the design rules (palette, charts, components,
+confirming, states, saving, words, screen sizes, accessibility) are in `docs/dev/ui-design.md`, and
 the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tokens.json`, kept equal to `style.css`).
 
 - **Plain JS, no build step, no framework.** Files are served as they are. `web/vendor/` (MapLibre, three.js) is
@@ -10,7 +11,8 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   `outerHTML`, `insertAdjacentHTML` or `document.write`: robot and map names are user data.
 - **Colours through tokens.** Define them in `style.css` (`:root`, plus the light theme block) and read them with
   `tok("--name", "#fallback")`; map colours via `MAP`, chart series via `SERIES`. Map colours are the same in both
-  themes. `tests/test_guards.py` fails if a file gains a hard-coded colour.
+  themes. `tests/test_guards.py` fails if a JS, HTML or CSS file gains a hard-coded colour,
+  or if `brand/tokens.json` and `style.css` disagree in either theme.
 - **Less text, more tooltips.** Labels are short; the explanation goes in a `title` tooltip or the Help pages
   (`docs/user/`). A paragraph on screen won't be read.
 - **Settings rows** are `srow(name, help, control)` inside the right `sec*` function in `settings.js`; every
@@ -21,7 +23,15 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   second tap.
 - **Robot-moving buttons** never act on one click: the server's interlocks decide, and the UI shows the reason it
   returns. Don't duplicate interlock logic in JS.
+- **No inline styles for a look.** Colour, font size, spacing and radius go in a class in `style.css`, with values
+  from the brand scale. `style:` is for values computed at run time (a bar's width, a position). The guard tests
+  hold today's count of inline styles per file and fail if it grows.
+- **No browser dialogs.** `confirm()` and `prompt()` are replaced by the panel's dialog; the guard tests fail if a
+  file gains one (`docs/dev/ui-design.md` → Confirming).
 - **Works on a phone.** Check at 375 px wide: no horizontal scroll, tap targets at least 32 px.
 - **Map interactions can't be tested in a hidden browser.** Use `scripts/e2e_studio.py` or `scripts/screenshots.py`
   (headless Edge or Chrome with Playwright) against the demo, never against a panel connected to a robot.
 - After a visible change, run `scripts/screenshots.py` and look at every image you affected.
+- **A new page, card or dialog is done when:** it is built from the components in `docs/dev/ui-design.md`; it was
+  looked at 375 px wide and in the light theme; every control works with a keyboard and with touch; its loading,
+  empty and error states are drawn; and the copy follows Copy, Formats and Words there.
