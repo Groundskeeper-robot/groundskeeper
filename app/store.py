@@ -618,7 +618,7 @@ class Store:
         self.db.execute("INSERT INTO events (ts, kind, detail) VALUES (?, ?, ?)", (time.time(), kind, detail))
 
     def events(self, limit: int = 200) -> list[dict]:
-        return [dict(r) for r in self.db.execute("SELECT * FROM events ORDER BY ts DESC LIMIT ?", (limit,))]
+        return [dict(r) for r in self.db.execute("SELECT * FROM events ORDER BY ts DESC, id DESC LIMIT ?", (limit,))]
 
     def firmware_last(self) -> dict:
         rows = self.db.execute("SELECT component, version FROM firmware_seen f WHERE ts = "

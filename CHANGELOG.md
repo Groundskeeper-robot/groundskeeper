@@ -70,6 +70,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Events recorded in the same instant show in the order they happened.** The Events list sorted by time
+  alone, so two events with the same timestamp could swap places.
 - **Robot codes read as the official Yarbo app names them** (from a read of app 3.19.10's code; nothing new is sent
   to the robot). Plan error −44 is a collision ("Collision: obstacle in front"), not "WP017 Exceeded boundary": the
   app has no WP017. About 40 more plan and return-to-charge errors now have a name instead of "error −N" (tow mode,
