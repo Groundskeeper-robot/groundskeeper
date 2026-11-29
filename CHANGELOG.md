@@ -16,6 +16,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Health names the cloud broker** (part of #233): Robot → Health → Link has a **Cloud broker** row, *new broker*
+  or *legacy broker*, so a move by Yarbo from one to the other can be spotted. The panel still uses the broker
+  Yarbo's SDK picks and switches nothing itself.
 - **Events note who opened the robot video** (#211): *robot video: front camera opened by …*, at most once per
   person per camera per 10 minutes. It names the account when you sign in with OIDC; with the password it says someone
   signed in with the password. No token, key, address or serial is in it.
