@@ -29,12 +29,12 @@ const HEAD_COLOURS = Object.fromEntries(["mower", "snow", "blower", "cover"].map
 const HEAD_BY_LABEL = [[3, "mower"], [1, "snow"], [2, "blower"], [4, "cover"]];
 const HEAD_OF_TYPE = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };      // HeadMsg.head_type → the area label it is for
 
-// Live dims the areas that aren't for the head on the robot (a mow area with the snow blower on); Map Studio, where
-// every area is edited, never does. An area with no heads set, or a head the panel can't place, stays as it is.
+// Live dims the areas that aren't for the head on the robot (a mow area with the snow blower on); no other view does. An area with no heads set, or a head the panel can't place, stays as it is.
 function applyHeadDim(s) {
   const map = state.map;
   if (!map || !map.getLayer("areas-fill")) return;
-  const want = state.view === "studio" ? null : HEAD_OF_TYPE[s && s.robot && s.robot.head_type] ?? null;
+  // Live only: Runs replays a past run with the head it had, and Map Studio edits every area.
+  const want = state.view !== "live" ? null : HEAD_OF_TYPE[s && s.robot && s.robot.head_type] ?? null;
   if (state.headDim === want) return;
   state.headDim = want;
   const dim = (on, off) => (want === null ? on
