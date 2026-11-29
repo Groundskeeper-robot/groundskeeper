@@ -108,6 +108,28 @@ PAUSE_REASONS = {1: "paused", 2: "charging mid-plan", 3: "power restart", 4: "em
                  6: "track slippage", 7: "fault", 8: "chute blocked", 9: "rain", 11: "linear actuator reset failed",
                  12: "pathway blocked, back at the dock", 14: "trimmer lock loose", 15: "trimmer line feed error",
                  16: "trimmer cable loose", 17: "trimmer angle limit"}
+# StateMSG.charging_status values the official app shows a message for (app 3.19.10, a static read,
+# docs/dev/robot-states.md), each as a short label and what it means (for a tooltip, an event or a notification). The
+# other values have no documented meaning here, so they get no label.
+CHARGING_STATUS = {3: ("Charging failed", "put Yarbo at the centre of the dock"),
+                   4: ("No-charging period", "inside a scheduled period in which the robot does not charge"),
+                   5: ("Charging delayed", "the battery is overheating")}
+
+
+def whole_number(value) -> int | None:
+    """A finite whole number as an int, else None: the robot's JSON can carry NaN or Infinity (json.loads takes
+    them), and int() of those raises; 3.9 is not 3; a bool is not a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and (not math.isfinite(value) or value != int(value)):
+        return None
+    return int(value)
+
+
+def charging_status(code) -> tuple[str, str] | None:
+    """(label, meaning) for charging_status 3, 4 or 5; None for any other value or none."""
+    code = whole_number(code)
+    return None if code is None else CHARGING_STATUS.get(code)
 
 
 def code_label(table: dict, code) -> str | None:

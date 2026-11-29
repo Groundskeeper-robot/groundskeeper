@@ -16,6 +16,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Charging problems the robot reports** (#231): *Charging failed* and *Charging delayed* (battery overheating),
+  from the official app's own messages, show in the top bar, on Live's status card and in Health → Power; a scheduled
+  *No-charging period* shows as plain text on the status card and in Health. Each is an event when the robot enters
+  it, and Charging failed sends a notification, once until the robot reports something else. Nothing new is sent to
+  the robot.
+- **Health names the cloud broker** (part of #233): Robot → Health → Link has a **Cloud broker** row, *new broker*
+  or *legacy broker*, so a move by Yarbo from one to the other can be spotted. The panel still uses the broker
+  Yarbo's SDK picks and switches nothing itself.
 - **Events note who opened the robot video** (#211): *robot video: front camera opened by …*, at most once per
   person per camera per 10 minutes. It names the account when you sign in with OIDC; with the password it says someone
   signed in with the password. No token, key, address or serial is in it.
@@ -141,6 +149,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Documented
 
+- **Developer docs: static-read leads for #131 and #51 (app 3.19.7).** `docs/dev/map-writes.md` now lists what the
+  snow blower area settings page sends in `save_area_params` (fields, ranges, units, the missing
+  `rotate_push_pod_place`) and where the app sets the dead-reckoning limits, with `save_low_cfd_config`. It warns that
+  the page's two sliders send live motor commands the panel must not send, and that a partial `save_area_params` may
+  merge or replace. Nothing is sent; both issues stay open until a replay on a test object.
 - **Behind a TLS proxy, send `X-Forwarded-Proto: https`** (#205). Without it the password sign-in cookie isn't
   Secure. The reverse-proxy note in Settings help and `.env.example` now say so, and a test pins the behaviour.
 

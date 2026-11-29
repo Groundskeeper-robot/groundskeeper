@@ -1718,6 +1718,7 @@ class Recorder:
         pause_reason = telemetry.PAUSE_REASONS.get(pp, f"reason {pp}") if act == "paused" and pp not in (0, 1) else None
         plan_error = telemetry.code_label(telemetry.PLAN_ERRORS, t.get("planning"))
         recharge_error = telemetry.code_label(telemetry.RECHARGE_ERRORS, t.get("recharging"))
+        charging = telemetry.charging_status(t.get("charging")) or (None, None)
         plan = self.plan if self.plan and now - self.plan_at < 10 * PLAN_POLL_S else None
         run = None
         if self.run_id and self.run_stats:
@@ -1748,6 +1749,8 @@ class Recorder:
                 "voltage_v": round(t["voltage_mv"] / 1000, 2) if t.get("voltage_mv") else None,
                 "current_a": round(t["current_ma"] / 1000, 2) if t.get("current_ma") is not None else None,
                 "charging_status": t.get("charging"),
+                "charging_label": charging[0],      # charging_status 3, 4 and 5 only; else None
+                "charging_hint": charging[1],
                 "working_state": t.get("working_state"),
                 "error_code": error,
                 "head": telemetry.head_label(t.get("head_type")),
