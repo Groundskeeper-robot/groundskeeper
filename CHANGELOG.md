@@ -19,6 +19,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **Set an area's heads in Map Studio.** The selected area shows which heads it is for, as toggles (lawn mower,
   snow blower, blower, Smart Cover). A change is a draft edit sent like a rename: the robot's own area record with
   only its `labels` changed, read back, and undone on a mismatch. It has not been replayed on a robot yet.
+- **A plan for another head is refused.** A new hard start check, **Plan is for the attached head**, reads each
+  area's head labels (set in the Yarbo app) and refuses a plan none of whose labelled areas is for the head on the
+  robot, such as a mow plan with the snow blower on, and any start while the head isn't known. Where the map can't
+  say (a head with no label of its own, no labelled area) it is listed as not known and doesn't block. Live's plan list holds only the
+  plans that can run with the attached head and says so when none does; Schedule lists every plan, each with its heads.
 - **Charging problems the robot reports** (#231): *Charging failed* and *Charging delayed* (battery overheating),
   from the official app's own messages, show in the top bar, on Live's status card and in Health → Power; a scheduled
   *No-charging period* shows as plain text on the status card and in Health. Each is an event when the robot enters

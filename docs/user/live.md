@@ -131,6 +131,9 @@ are pink, edge passes violet.
   is paused, then the main button) and **Return to dock**, and **Stop** on a row of its own. A button the state rules
   out is left out, not greyed; when the robot's state is not known, every button shows and the checks decide. Where
   the emergency buttons are on screen (the Camera layout, a phone during a run), the card leaves its run buttons out.
+  The plan list holds only the plans that can run with the head on the robot, named with the heads their areas are
+  labelled for in the Yarbo app (a mow plan isn't offered with the snow blower on). A plan whose areas have no labels
+  stays listed. When no plan fits the head, the card says so. Schedule lists every plan with its heads.
   The start confirmation has **Start at**, to start the plan part-way through and finish a mow that was stopped:
   **The beginning** (the default) or **Part-way**, which opens a box for the percentage, a whole number from 1 to 99.
   When the newest run was this plan and ended early, the box is filled in with how far it got. That figure is the
