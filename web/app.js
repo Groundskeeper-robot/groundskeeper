@@ -937,8 +937,8 @@ function problemsCard() {
     h("button", { type: "button", class: "btn slim", onclick: loadProblems }, "Try again"));
   if (!d.spots.length) return card("Problem areas", h("p", { class: "muted small" }, "Nothing stands out in the recorded runs."));
   return h("div", { class: "card" },
-    h("div", { class: "row gap", style: "justify-content:space-between" },
-      h("p", { class: "label", style: "margin:0" }, d.runId !== null ? "Problems in this run" : "Problem areas"),
+    h("div", { class: "row gap between" },
+      h("p", { class: "label m-0" }, d.runId !== null ? "Problems in this run" : "Problem areas"),
       h("span", { class: "muted small" }, `${d.spots.length} spot${d.spots.length === 1 ? "" : "s"}`)),
     h("ol", { class: "problemlist" }, d.spots.slice(0, 12).map((p) =>
       h("li", null,
@@ -1160,7 +1160,7 @@ function startAlign() {
   const panel = h("div", { class: "alignpanel", role: "dialog", "aria-label": "Align imagery" },
     h("p", { class: "label" }, "Align imagery"),
     h("p", { class: "muted small" }, "Drag the map to slide the imagery under the zones, or nudge it. The robot's own map never moves."),
-    h("div", { class: "row gap", style: "flex-wrap:wrap" },
+    h("div", { class: "row gap wrap" },
       h("label", { for: "alignstep", class: "muted small" }, "Step"),
       h("select", { id: "alignstep", class: "field slim" },
         h("option", { value: "0.1" }, "0.1 m"), h("option", { value: "0.25", selected: true }, "0.25 m"), h("option", { value: "1" }, "1 m"))),
@@ -1171,10 +1171,10 @@ function startAlign() {
       h("button", { type: "button", class: "btn", "aria-label": "Move imagery south", onclick: () => nudge(0, -1) }, "↓"),
       h("button", { type: "button", class: "btn", "aria-label": "Rotate imagery anticlockwise", onclick: () => rot(-0.25) }, "⟲"),
       h("button", { type: "button", class: "btn", "aria-label": "Rotate imagery clockwise", onclick: () => rot(0.25) }, "⟳")),
-    h("p", { class: "label", style: "margin-top:6px" }, "Align by points (most exact)"),
+    h("p", { class: "label mt-6" }, "Align by points (most exact)"),
     h("p", { class: "muted small" }, "Pick a spot on the robot's map, then the same spot in the photo. Use things on the ground: driveway and path corners, the dock. Two pairs far apart fix the shift and rotation."),
     h("div", { id: "alignpairs" }),
-    h("div", { class: "row gap", style: "flex-wrap:wrap" },
+    h("div", { class: "row gap wrap" },
       h("button", { type: "button", class: "btn slim", onclick: () => pickPair(false) }, "Add a point pair"),
       h("button", { type: "button", class: "btn slim", onclick: () => pickPair(true) }, "Use the robot's position"),
       h("label", { class: "row gap small" }, h("input", { type: "checkbox", id: "alignscale", onchange: refitAlignment }), "Fit scale (3+ pairs)")),
@@ -1273,7 +1273,7 @@ function statusCard(s) {
   if (atRest && !chargingAlert(r) && !ota) return null;
   const held = HELD.has(s.activity);
   return h("div", { class: "card" },
-    h("div", { class: "row gap", style: "align-items:baseline;flex-wrap:wrap" },
+    h("div", { class: "row gap items-baseline wrap" },
       h("span", { class: "big", style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
       h("span", { class: "muted" }, `${num(r.battery)}% · ${r.head}`)),
     r.error_code ? kv("Error code", colored(CORAL, String(r.error_code))) : null,
@@ -1287,7 +1287,7 @@ function statusCard(s) {
       s.rtk_wait ? kv("Waiting for an RTK fix", colored(AMBER, dur(s.stalled_s))) : null,
       p.progress_pct !== null && p.progress_pct !== undefined
         ? kv("Plan done", `${num(p.progress_pct)}%${p.left_s ? ` · about ${dur(p.left_s)} left` : ""}`) : null,
-      h("p", { class: "small", style: "margin:8px 0 0" }, h("a", { href: `#runs/${encodeURIComponent(run.id)}` }, "Open this run"))] : null);
+      h("p", { class: "small m-0 mt-8" }, h("a", { href: `#runs/${encodeURIComponent(run.id)}` }, "Open this run"))] : null);
 }
 // "Firmware update to 3.15.0", or without a version when the robot did not name one (device/ota_feedback).
 const otaLabel = (o) => (o.version ? `Firmware update to ${o.version}` : "Firmware update");
@@ -1499,10 +1499,10 @@ async function conditionsCard() {
   // room, folded on a phone. A toggle holds for this page load.
   const open = conditionsCache.open ?? !STACKED.matches;
   return h("div", { class: "card" },
-    h("div", { class: "row gap", style: "justify-content:space-between" }, h("p", { class: "label", style: "margin:0" }, "Lawn conditions"),
+    h("div", { class: "row gap between" }, h("p", { class: "label m-0" }, "Lawn conditions"),
       h("span", { class: "muted small" }, `Tempest · ${dur(i.obs_age_s)} ago`)),
     h("details", { class: "condfold", open: open || null, ontoggle: (e) => { conditionsCache.open = e.target.open; } },
-    h("summary", { class: "row gap", "data-key": "cond-summary", style: "align-items:baseline;flex-wrap:wrap;margin-top:6px" },
+    h("summary", { class: "row gap items-baseline wrap mt-6", "data-key": "cond-summary" },
       h("span", { class: "big", style: `color:${STATE_COLOR[c.state]}` }, c.state),
       h("span", { class: "muted" }, summary)),
     h("ul", { class: "rules" }, c.rules.map((r) => h("li", null, dot(STATE_COLOR[r.state]),
@@ -1640,7 +1640,7 @@ function drawRunsOverview(panel, runs, d) {
   const waiting = h("p", { class: "muted small" }, d && d.error ? `Unavailable: ${d.error}` : "Adding up the mows… (the first visit works out each run's coverage once)");
   fill(panel,
     h("div", { class: "healthbar" },
-      h("p", { class: "muted small", style: "margin:0" },
+      h("p", { class: "muted small m-0" },
         ready ? [`${t.mows} mow${t.mows === 1 ? "" : "s"} in the last year`, few ? " · trends appear from the second mow" : ""]
               : `${list.length} run${list.length === 1 ? "" : "s"} recorded`,
         " · a run is one plan; pauses and charging breaks stay inside it")),
@@ -1720,7 +1720,7 @@ function replayText(row, idx) {
 function joinBar() {
   const j = state.run.join;
   if (!j || !(j.same_plan || j.gap_s < 3 * 3600)) return null;
-  return h("div", { class: "row gap small", style: "align-items:center;margin:6px 0" },
+  return h("div", { class: "row gap small items-center m-0 mt-6 mb-6" },
     h("span", { class: "muted" }, j.same_plan ? "Same plan as the run before it." : `${dur(j.gap_s)} after the run before it.`),
     h("button", { type: "button", class: "btn slim",
       title: "Treat both as one run: the tracks, distance and samples are combined and coverage is worked out again.",
@@ -1746,8 +1746,8 @@ function runDetail() {
   const used = info.battery_start !== null && info.battery_end !== null ? info.battery_start - info.battery_end : null;
   const replay = rows[Math.min(state.replayIndex, rows.length - 1)];
   return h("div", { class: "card rundetail" },
-    h("div", { class: "row gap", style: "justify-content:space-between;flex-wrap:wrap" },
-      h("p", { class: "label", style: "margin:0" }, `Run · ${when(info.started)}`),
+    h("div", { class: "row gap between wrap" },
+      h("p", { class: "label m-0" }, `Run · ${when(info.started)}`),
       h("span", { class: "muted small" }, `${headName(info.head_type)} · ${info.end_reason || "in progress"}`)),
     state.run.endWhy ? whyList([state.run.endWhy]) : null,
     joinBar(),
@@ -1776,14 +1776,14 @@ function runDetail() {
           [[1, "1×"], [10, "10×"], [60, "60×"], [300, "300×"], [0, "Whole run"]].map(([v, t]) =>
             h("option", { value: String(v), selected: v === state.replaySpeed || null }, t))))),
     h("p", { class: "mono small", id: "replayinfo" }, replayText(replay, idx)),
-    areas.length ? h("div", null, h("p", { class: "label", style: "margin-top:10px" }, "Coverage by area"),
+    areas.length ? h("div", null, h("p", { class: "label mt-10" }, "Coverage by area"),
       areas.map((a) => kv(a.name, `${num(a.coverage_pct_of_known)}% · ${num(a.covered_m2)} m² · gaps ${num(a.gap_m2, 1)} m²`)),
       cov.earlier_runs && cov.earlier_runs.length && cov.covered_before_m2
         ? h("p", { class: "muted small" }, `Same plan as run ${cov.earlier_runs.join(", ")}: the ${num(cov.covered_before_m2)} m² `
             + "mowed there count as done, so they are neither gaps nor in this run's share.") : null) : null,
     ...runProblems(),
     plannedSection(),
-    h("p", { class: "label", style: "margin-top:10px" }, "Gaps (fixed-RTK coverage only)"),
+    h("p", { class: "label mt-10" }, "Gaps (fixed-RTK coverage only)"),
     gaps.length
       ? h("ul", { class: "gaplist" }, gaps.map((g) => h("li", null,
           h("button", { type: "button", class: "btn slim", onclick: () => state.map.flyTo({ center: g.centroid_lonlat, zoom: 21 }) }, "Show"),
@@ -1871,7 +1871,7 @@ function drawPlanned() {
 
 function plannedSection() {
   const run = state.run, p = run.planned;
-  const head = h("p", { class: "label", style: "margin-top:10px" }, "Planned vs driven ",
+  const head = h("p", { class: "label mt-10" }, "Planned vs driven ",
     h("span", { class: "tip", tabindex: "0", title: "The robot plans this run's areas (the app's route preview: it only computes) and the mowing part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out." }, "ⓘ"));
   const ask = btn(run.plannedBusy ? "Asking the robot to plan it…" : p ? "Compare again" : "Compare with the robot's plan",
                   comparePlanned, "btn slim", { disabled: run.plannedBusy || null, title: "About 10 s per area" });
@@ -1879,16 +1879,16 @@ function plannedSection() {
   const stretches = [...(p.off_plan.features || [])].sort((a, b) => b.properties.length_m - a.properties.length_m);
   const show = () => { run.plannedShown = !run.plannedShown; drawPlanned(); renderRuns(); };
   return [head,
-    h("p", { class: "small", style: "margin:0 0 4px" },
+    h("p", { class: "small m-0 mb-4" },
       h("b", null, `${num(p.on_plan_pct)}%`), " of the mowing track within 0.5 m of the plan · ",
       h("b", null, `${stretches.length}`), ` stretch${stretches.length === 1 ? "" : "es"} off it (`, colored(OFFPLAN, "pink"), " on the map) · ",
       h("b", null, `${num(p.plan_driven_pct)}%`), " of the plan driven"),
-    h("p", { class: "muted small", style: "margin:0 0 6px" },
+    h("p", { class: "muted small m-0 mb-6" },
       `Planned ${num(p.planned_length_m / 1000, 1)} km${p.planned_time_s ? `, about ${dur(p.planned_time_s)}` : ""} · driven ${num((p.driven_m || 0) / 1000, 1)} km`
         + (p.done_before_m ? ` · ${num(p.done_before_m / 1000, 1)} km of the plan done before this run` : ""),
       p.duration_s ? ` in ${dur(p.duration_s)}` : "", ` · ${p.basis}`,
       p.changed_since && p.changed_since.length ? colored(AMBER, ` (changed since the run: ${p.changed_since.join(", ")})`) : ""),
-    h("div", { class: "row gap", style: "margin-bottom:6px" },
+    h("div", { class: "row gap mb-6" },
       btn(run.plannedShown ? "Hide on the map" : "Show on the map", show, "btn slim"), ask),
     stretches.length ? h("ul", { class: "gaplist" }, stretches.slice(0, 5).map((f) => h("li", null,
       btn("Show", () => { if (!run.plannedShown) show(); fitTo(f.geometry.coordinates); }, "btn slim"),
@@ -1899,7 +1899,7 @@ function plannedSection() {
 
 function runProblems() {
   const pr = state.run.problems;
-  const head = h("p", { class: "label", style: "margin-top:10px" }, "Problems in this run ",
+  const head = h("p", { class: "label mt-10" }, "Problems in this run ",
     h("span", { class: "tip", tabindex: "0", title: "Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them." }, "ⓘ"));
   if (!pr) return [head, h("p", { class: "muted small" }, "Working them out…")];
   if (pr.error) return [head, h("p", { class: "small", style: `color:${AMBER}` }, `Could not load them: ${pr.error}`)];
@@ -1908,8 +1908,8 @@ function runProblems() {
   pr.spots.forEach((p) => { counts[p.cause] = (counts[p.cause] || 0) + 1; });
   const unplaced = pr.events.filter((e) => e.kind === "error" && !e.place);
   return [head,
-    h("div", { class: "row gap wrap small", style: "margin-bottom:6px" }, Object.entries(PROBLEM).filter(([k]) => counts[k]).map(([k, v]) =>
-      h("span", { class: "row gap", style: "align-items:center" }, h("i", { class: "sw", style: `background:${v.color};width:10px;height:10px;border-radius:2px` }), `${v.label} ${counts[k]}`))),
+    h("div", { class: "row gap wrap small mb-6" }, Object.entries(PROBLEM).filter(([k]) => counts[k]).map(([k, v]) =>
+      h("span", { class: "row gap items-center" }, h("i", { class: "sw", style: `background:${v.color};width:10px;height:10px;border-radius:2px` }), `${v.label} ${counts[k]}`))),
     h("ul", { class: "gaplist" }, pr.spots.slice(0, 8).map((p) => h("li", null,
       h("button", { type: "button", class: "btn slim", onclick: () => showProblemSpot(p) }, "Show"),
       h("span", null, h("b", { style: `color:${PROBLEM[p.cause].color}` }, PROBLEM[p.cause].label),
@@ -2216,7 +2216,7 @@ async function renderHealth() {
   const codes = hv ? hv.error_codes_seen : [];
   fill(panel,
     h("div", { class: "healthbar" },
-      h("p", { class: "muted small", style: "margin:0" }, "Everything the robot reports about itself: now, and over time."),
+      h("p", { class: "muted small m-0" }, "Everything the robot reports about itself: now, and over time."),
       h("div", { class: "seg", role: "group", "aria-label": "Time window" },
         [[24, "24 h"], [168, "7 days"], [720, "30 days"]].map(([v, t]) => h("button", { type: "button", class: v === hours ? "on" : "",
           "aria-pressed": String(v === hours), onclick: () => { state.healthHours = v; renderHealth(); } }, t)))),
@@ -2329,7 +2329,7 @@ function drawNetwork() {
             title: block || (here ? "Forget it: the robot leaves this network now" : "Forget it on the robot"),
             onclick: () => { if (confirm(`Forget ${n.name} on the robot?${here ? " It leaves this network now." : ""} Joining again needs the password.`))
               netAct("forget", "/api/network/wifi/forget", { name: n.name }); } }, "Forget") : null)),
-      joining ? h("div", { class: "row gap", style: "margin:4px 0 8px" },
+      joining ? h("div", { class: "row gap m-0 mt-4 mb-8" },
         h("input", { class: "field slim netpw", type: "password", autocomplete: "off", placeholder: "Password",
           value: net.joining.pw, "aria-label": `Password for ${n.name}`, oninput: (e) => { net.joining.pw = e.target.value; } }),
         h("button", { type: "button", class: "btn slim pri", disabled: block || net.busy || null,
@@ -2345,13 +2345,13 @@ function drawNetwork() {
     kv("4G", h("span", { title: "As the robot reports it; units not confirmed" }, lteText)),
     kv("Wi-Fi", w.connected ? `${w.connected}${w.signal === null || w.signal === undefined ? "" : ` · ${num(w.signal)}%`}` : "not connected or not asked yet",
        h("span", { class: "muted" }, netAgo(w.connected_age_s))),
-    h("div", { class: "row gap", style: "justify-content:space-between;margin:8px 0 4px" },
+    h("div", { class: "row gap between m-0 mt-8 mb-4" },
       h("span", { class: "muted small" }, w.networks ? `Nearby${netAgo(w.scan_age_s)}` : "No scan yet"),
       h("button", { type: "button", class: "btn slim", disabled: net.busy || null,
         title: "A fresh scan on the robot (about 4 s; up to a minute on a weak link)",
         onclick: () => netAct("scan", "/api/network/scan") }, net.busy === "scan" ? "Scanning…" : "Scan")),
     rows,
-    block && (w.networks || []).length ? h("p", { class: "muted tiny", style: "margin:6px 0 0" }, `Join and Forget: ${block}`) : null);
+    block && (w.networks || []).length ? h("p", { class: "muted tiny m-0 mt-6" }, `Join and Forget: ${block}`) : null);
 }
 
 /* -------------------------------------------------------------- events */

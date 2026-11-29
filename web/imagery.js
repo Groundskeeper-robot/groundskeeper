@@ -28,10 +28,10 @@ const RES_SCALE = [
 const sharpness = (m) => RES_SCALE.find(([max]) => m <= max);
 const resTitle = (m) => `${fmtRes(m)} of ground per pixel (smaller is sharper). ${sharpness(m)[3]}.`;
 function resScale() {
-  return h("details", { class: "imgnote", open: true, style: "display:block;margin-top:10px" },
+  return h("details", { class: "imgnote block mt-10", open: true },
     h("summary", { class: "small" }, h("b", null, "How sharp is sharp? "), h("span", { class: "muted" }, "The cm number on each card is how much ground one pixel covers; smaller is sharper.")),
     h("dl", { class: "resscale" }, RES_SCALE.map(([, name, , what]) => [h("dt", null, name), h("dd", null, what)])),
-    h("p", { class: "small", style: "margin-top:8px" }, "Where to find sharper: county and state GIS services are often at 7–15 cm where national programmes stop at 30–60 cm. ",
+    h("p", { class: "small mt-8" }, "Where to find sharper: county and state GIS services are often at 7–15 cm where national programmes stop at 30–60 cm. ",
       "Use ", h("b", null, "Browse the catalog"), " to see every source's sharpest; a keyed service (Esri, Mapbox) can be sharper than the free ones; ",
       "or let an ", h("a", { href: "#settings/assistant" }, "AI assistant"), " compare the samples and hunt down a county service for you. ",
       "Sharpest is not always best: a leaf-off (spring) flight shows the ground under trees that a leaf-on one hides."));
@@ -311,7 +311,7 @@ function openSample(c) {
       drow("Credit shown on the map", c.attribution),
       c.verified ? drow("Checked by its contributor at", `${c.verified.place} · ${c.verified.date}`) : null,
       c.homepage ? drow("More", h("a", { href: c.homepage, target: "_blank", rel: "noopener" }, host(c.homepage))) : null,
-      h("div", { class: "row gap wrap", style: "margin-top:14px" },
+      h("div", { class: "row gap wrap mt-14" },
         inUse ? h("span", { class: "inuse" }, "In use")
           : usable ? h("button", { type: "button", class: "btn slim pri", onclick: (e) => { close(); act(null, "", () => send("PUT", "/api/imagery/source", { provider: c.id }), `Now showing ${c.name}. It stays until you change it.`); } }, "Use this source") : null,
         closeBtn)));
@@ -387,15 +387,15 @@ function openBrowse(d) {
                               oninput: (e) => { ui.q = e.target.value; draw(); } });
   const w = d.context?.world_layer;
   const box = h("div", { class: "imgdialogbox wide" },
-    h("div", { class: "row gap", style: "justify-content:space-between" },
+    h("div", { class: "row gap between" },
       h("h3", { id: "catdlg-title", style: "margin:0;font-size:18px" }, "Imagery catalog"),
       h("button", { type: "button", class: "btn slim", onclick: () => close() }, "Close")),
-    h("p", { class: "muted small", style: "margin:0" }, "Every source this release knows, each checked by its contributor at a public landmark. Reading this list contacts none of them. ",
+    h("p", { class: "muted small m-0" }, "Every source this release knows, each checked by its contributor at a public landmark. Reading this list contacts none of them. ",
       "Sharpest is in cm of ground per pixel: 7–10 cm is very sharp (pavers, sprinkler heads), 15–20 cm sharp, 30 cm soft edges, 60 cm a blur."),
     h("div", { class: "row gap wrap" }, h("div", { style: "flex:1 1 260px" }, search),
       h("div", { class: "seg", role: "group", "aria-label": "Filter" }, filterBtns)),
     summary, list,
-    w ? h("div", { class: "imgnote", style: "margin-top:0" }, h("p", null, h("b", null, `Zoomed-out layer: ${w.name}. `),
+    w ? h("div", { class: "imgnote mt-0" }, h("p", null, h("b", null, `Zoomed-out layer: ${w.name}. `),
       `Worldwide, about ${fmtRes(w.native_m)}. ${w.license?.name || ""}. Shown only up to zoom ${w.max_zoom}, so it never sees a yard.`)) : null,
     h("div", { class: "row gap wrap" },
       h("button", { type: "button", class: "btn slim", onclick: () => { close(); openWizard(d); } }, "Not here? Add a source"),
@@ -452,7 +452,7 @@ function openWizard(d, saved) {
   };
   const field = (label, input, hint, id) => h("div", { class: "formrow" },
     h("label", { class: "muted small", for: id }, label), input, hint ? h("span", { class: "tiny muted" }, hint) : null);
-  const nav = (...buttons) => h("div", { class: "row gap wrap", style: "margin-top:6px" }, ...buttons);
+  const nav = (...buttons) => h("div", { class: "row gap wrap mt-6" }, ...buttons);
   const button = (label, onclick, primary, disabled) => h("button", { type: "button", class: `btn slim${primary ? " pri" : ""}`, onclick, disabled: disabled || st.busy ? true : null }, label);
 
   function stepsBar() {
@@ -535,7 +535,7 @@ function openWizard(d, saved) {
         field("Licence", lic, "What the provider's terms say; \"not stated\" is fine for your own use.", "wiz-licence"),
         ...kindFields),
       field("Address", input("url", { class: "field mono" }), null, "wiz-url"),
-      h("p", { class: "muted small", style: "margin:0" }, "Coverage: wherever you use it. A source you add is asked about your yard only."),
+      h("p", { class: "muted small m-0" }, "Coverage: wherever you use it. A source you add is asked about your yard only."),
       nav(button("Back", () => { st.step = "paste"; draw(); }),
           button("Next: try it at my yard", () => { st.step = "try"; draw(); }, true))];
   }
@@ -557,11 +557,11 @@ function openWizard(d, saved) {
     });
     return [
       h("div", { class: "wiznotice" }, "This is the first request that carries your yard's location. It goes to ", h("b", null, host(e.url)), " and nowhere else."),
-      h("div", { class: "row gap wrap", style: "align-items:flex-start" },
+      h("div", { class: "row gap wrap items-start" },
         h("div", { class: "wizpreview" }, t?.ok ? h("img", { src: t.image, alt: `Your yard as ${e.name} shows it` })
           : h("div", { class: "imgthumb empty" }, st.busy ? st.busy : t ? "No image" : "No request sent yet.")),
         h("div", { style: "flex:1 1 260px;min-width:0" },
-          t ? (t.ok ? [h("p", { class: "inuse", style: "margin:0 0 6px" }, "Has imagery at your yard"),
+          t ? (t.ok ? [h("p", { class: "inuse m-0 mb-6" }, "Has imagery at your yard"),
                 drow("Resolution", `${fmtRes(e.native_m)} per pixel`),
                 t.found?.max_zoom ? drow("Deepest zoom with tiles here", String(t.found.max_zoom)) : null,
                 drow("Sample", `40 m · ${t.size[0]} px · ${t.seconds} s`),
@@ -576,7 +576,7 @@ function openWizard(d, saved) {
   function savedStep() {
     const s = st.saved;
     return [
-      h("p", { style: "margin:0" }, h("b", { style: `color:${GREEN}` }, "Saved. "), `${s.name} is now in Map imagery, marked "added by you". It stays on this server.`),
+      h("p", { class: "m-0" }, h("b", { style: `color:${GREEN}` }, "Saved. "), `${s.name} is now in Map imagery, marked "added by you". It stays on this server.`),
       nav(button("Export for sharing", () => { st.step = "export"; draw(); }), button("Done", () => close(), true))];
   }
 
@@ -587,7 +587,7 @@ function openWizard(d, saved) {
       getJSON("/api/imagery/outlines").then((r) => { st.outlines = r.outlines; draw(); }).catch(() => {});
     }
     const inp = (name, attrs) => h("input", { class: "field", id: `exp-${name}`, value: ex[name], oninput: (e) => { ex[name] = e.target.value; }, ...attrs });
-    const radio = (value, label, extra) => h("label", { class: "row gap small", style: "align-items:flex-start" },
+    const radio = (value, label, extra) => h("label", { class: "row gap small items-start" },
       h("input", { type: "radio", name: "expcov", value, checked: ex.cov === value || null, onchange: () => { ex.cov = value; draw(); } }),
       h("span", null, label, extra || null));
     const extent = st.disc?.extent;
@@ -603,7 +603,7 @@ function openWizard(d, saved) {
         country: ex.country, region: ex.region, place: ex.place, landmark: [Number(ex.lon), Number(ex.lat)], coverage, worldwide: ex.world });
     });
     return [
-      h("p", { class: "muted", style: "margin:0" }, `Turns ${s.name} into a catalog file other people can use. Keys, your yard and anything local are left out.`),
+      h("p", { class: "muted m-0" }, `Turns ${s.name} into a catalog file other people can use. Keys, your yard and anything local are left out.`),
       h("div", { class: "formgrid" },
         field("Country (two letters)", inp("country", { maxlength: 2, style: "text-transform:uppercase" }), "XX for a worldwide service.", "exp-country"),
         field("Region, as a user reads it", inp("region", { placeholder: "Example County, Maryland" }), null, "exp-region"),
@@ -620,17 +620,17 @@ function openWizard(d, saved) {
           oninput: (e) => { ex.geojson = e.target.value; } }, ex.geojson) : null),
         radio("world", "The whole world", ex.cov === "world" ? h("label", { class: "row gap tiny" }, h("input", { type: "checkbox", checked: ex.world || null,
           onchange: (e) => { ex.world = e.target.checked; } }), "This service really covers the whole world") : null)),
-      h("p", { class: "tiny muted", style: "margin:0" }, "Outlines smaller than 20 by 10 km are refused, so a yard can never be shared as one."),
+      h("p", { class: "tiny muted m-0" }, "Outlines smaller than 20 by 10 km are refused, so a yard can never be shared as one."),
       nav(button("Make the file", make, true)),
       st.exp ? [
         (st.exp.notes || []).length ? h("ul", { class: "wiznotes" }, st.exp.notes.map((n) => h("li", null, n))) : null,
         st.exp.files.map((f) => h("div", { class: "wizfile" },
-          h("div", { class: "row gap wrap", style: "justify-content:space-between" }, h("span", { class: "mono small" }, f.path),
+          h("div", { class: "row gap wrap between" }, h("span", { class: "mono small" }, f.path),
             h("span", { class: "row gap" },
               h("button", { type: "button", class: "btn slim", onclick: async () => toast(await copyText(f.text) ? "Copied." : "Copy did not work here: use Download.") }, "Copy"),
               h("button", { type: "button", class: "btn slim", onclick: () => download(f.path.split("/").pop(), f.text) }, "Download"))),
           h("pre", null, f.text))),
-        h("p", { class: "muted small", style: "margin:0" }, "Then: add the file", st.exp.files.length > 1 ? "s" : "", " to the repository, run ",
+        h("p", { class: "muted small m-0" }, "Then: add the file", st.exp.files.length > 1 ? "s" : "", " to the repository, run ",
           h("span", { class: "mono" }, `python -m app.imagery verify ${st.exp.files[0].path} --live`), ", and open a pull request with the image it makes. catalog/README.md explains the rest.")] : null,
       st.exp ? nav(button("Done", () => close(), true)) : null];
   }
@@ -638,7 +638,7 @@ function openWizard(d, saved) {
   function draw() {
     const body = { paste: pasteStep, review: reviewStep, try: tryStep, saved: savedStep, export: exportStep }[st.step]();
     fill(box,
-      h("div", { class: "row gap", style: "justify-content:space-between" },
+      h("div", { class: "row gap between" },
         h("h3", { id: "wiz-title", style: "margin:0;font-size:18px" }, st.step === "export" ? `Export ${st.saved?.name || ""} for sharing` : "Add a source"),
         h("button", { type: "button", class: "btn slim", onclick: () => close() }, "Close")),
       st.step === "export" && saved ? null : stepsBar(),

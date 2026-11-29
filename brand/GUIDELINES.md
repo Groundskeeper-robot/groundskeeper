@@ -96,6 +96,9 @@ theme; light follows the device or Settings → This panel → Theme.
 
 ## Space, radius, borders
 
+The type, spacing and radius scales are CSS variables in `web/style.css`: `--fs-<style>` (for example `--fs-small`),
+`--space-<n>` and `--radius-<n>` / `--radius-pill`, kept equal to `tokens.json` by the guard tests.
+
 - The default gap between siblings is `space-8`. Cards sit `space-12` apart with `space-16` side padding, which is
   also the page gutter.
 - Radius by role: cards `radius-12`, notes and toasts `radius-10`, buttons, fields and stat tiles `radius-9`, nav

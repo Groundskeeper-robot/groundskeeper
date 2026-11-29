@@ -50,7 +50,7 @@ function whyCard(w) {
   return h("div", { class: `card${w.held && w.held.severity === "block" ? " attention" : ""}` },
     h("p", { class: "label" }, w.held ? "Why it stopped" : "Last run"),
     whyList(items),
-    w.last_run ? h("p", { class: "muted tiny", style: "margin:4px 0 0" },
+    w.last_run ? h("p", { class: "muted tiny m-0 mt-4" },
       h("a", { href: `#runs/${w.last_run.run_id}` }, "Open the run"), ` · ended ${when(w.last_run.ended)}`) : null);
 }
 
@@ -190,8 +190,8 @@ function miniSlot() { return (ops.mini ||= h("div", { class: "minimap" })); }
 // Kept as one element across renders: it holds the live map while the camera layout is on.
 function miniMapCard() {
   ops.miniCard ||= h("div", { class: "card" },
-    h("div", { class: "row gap", style: "justify-content:space-between" },
-      h("p", { class: "label", style: "margin:0" }, "Map"),
+    h("div", { class: "row gap between" },
+      h("p", { class: "label m-0" }, "Map"),
       h("button", { type: "button", class: "linkbtn small", onclick: () => setLiveMode("map") }, "Map layout")),
     miniSlot(),
     // The imagery's credit, which its terms ask for: the big map's credit line stays in the big slot (#203).
@@ -204,10 +204,10 @@ function miniMapCard() {
 // In the camera layout while no camera sees the robot: why the map is big, and the chips to pin a camera anyway.
 function camAwayCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap", style: "justify-content:space-between" },
-      h("p", { class: "label", style: "margin:0" }, "Follow-cam"),
+    h("div", { class: "row gap between" },
+      h("p", { class: "label m-0" }, "Follow-cam"),
       d.yard ? yardLine(d.yard) : null),
-    h("p", { class: "muted small", style: "margin:4px 0" }, d.cam
+    h("p", { class: "muted small m-0 mt-4 mb-4" }, d.cam
       ? "No camera sees the robot, so the map is shown. The camera comes back when the robot drives into view."
       : ["No yard camera is set up, so the map is shown. Pick yard cameras and draw what each covers in ",
          h("a", { href: "#settings/cameras" }, "Settings → Cameras"), "."]),
@@ -287,7 +287,7 @@ function emergencyCard(s, pinned = false) {
     h("div", { class: "ehalf" }, button("stop", "Stop", "■", ""),
       button("cmd_recharge", pinned ? "Dock" : "Return to dock", "⌂", "")),          // pinned: a third of a phone
     armedLabel ? h("p", { class: "armhint", role: "status" }, `Armed: tap “${armedLabel}” again within 4 seconds to send it.`)
-      : h("p", { class: "muted small ehint", style: "margin:8px 0 0" }, why || (pinned ? "Two taps: the first arms, the second sends."
+      : h("p", { class: "muted small ehint m-0 mt-8" }, why || (pinned ? "Two taps: the first arms, the second sends."
         : "These need two taps: the first arms the button (it turns amber), the second sends.")));
 }
 
@@ -353,7 +353,7 @@ function readinessView(planId, full = false) {
   const key = String(planId), c = ready.cache.get(key);
   const el = h("div", { class: "readiness", "data-plan": key, "data-full": full ? "1" : "" });
   if (c) drawReadiness(el, c, full, planId);
-  else fill(el, h("p", { class: "muted small", style: "margin:0" }, "Checking the start rules…"));
+  else fill(el, h("p", { class: "muted small m-0" }, "Checking the start rules…"));
   if (!c || Date.now() - c.at > 30000) refreshReadiness(planId);
   return el;
 }
@@ -386,12 +386,12 @@ function drawReadiness(el, c, full, planId) {
     : !r.enabled && r.reason === "ok" ? [MUTED, "Every start check passes (control is off, so nothing would be sent)"]
     : [hard ? CORAL : AMBER, `A start would be refused: ${r.reason}`];
   const head = h("span", { class: "readyhead small" }, dot(color), h("span", null, text));
-  const foot = h("p", { class: "muted tiny", style: "margin:2px 0 0" }, `Checked at ${clock(c.at / 1000)} · `, again, " · ",
+  const foot = h("p", { class: "muted tiny m-0 mt-2" }, `Checked at ${clock(c.at / 1000)} · `, again, " · ",
     h("a", { href: "#settings/rules" }, "the rules"));
   const why = (r.why || []).length && !r.would_send ? whyList(r.why) : null;
   const checks = h("details", { class: "allchecks" },
     h("summary", { class: "muted small", "data-key": "ready-checks" }, "Every check"), checkList(r.checks));
-  if (full) fill(el, h("p", { style: "margin:0" }, head), why, why ? checks : checkList(r.checks), foot);
+  if (full) fill(el, h("p", { class: "m-0" }, head), why, why ? checks : checkList(r.checks), foot);
   else fill(el, h("details", { open: ready.open || null, ontoggle: (e) => { ready.open = e.target.open; } },
     h("summary", { "data-key": "ready-summary" }, head), why, why ? checks : checkList(r.checks), foot));
 }
@@ -438,13 +438,13 @@ const camChips = (d) => (d.cams.length > 1 ? h("div", { class: "camchips" },
 
 function followCamCard(d) {
   return h("div", { class: "card" },
-    h("div", { class: "row gap", style: "justify-content:space-between" },
-      h("p", { class: "label", style: "margin:0" }, "Follow-cam"),
+    h("div", { class: "row gap between" },
+      h("p", { class: "label m-0" }, "Follow-cam"),
       d.yard ? yardLine(d.yard) : null),
     d.cam ? camFeed(d.cam, 360, "snap")
           : h("p", { class: "muted small" }, "Pick yard cameras in ", h("a", { href: "#settings/cameras" }, "Settings"), " to see the robot here."),
     d.cam ? h("p", { class: "muted small" }, d.pinned ? `${d.cam} (pinned)` : `${d.cam} · ${d.reason}`) : null,
-    d.cam ? h("p", { class: "small", style: "margin:4px 0 0" }, h("button", { type: "button", class: "linkbtn", onclick: () => setLiveMode("camera") }, "Camera layout"),
+    d.cam ? h("p", { class: "small m-0 mt-4" }, h("button", { type: "button", class: "linkbtn", onclick: () => setLiveMode("camera") }, "Camera layout"),
               h("span", { class: "muted" }, ": the picture big, with pause and stop beside it")) : null,
     camChips(d));
 }
@@ -586,8 +586,8 @@ function controlCard(s) {
   if (known && running && emergencyShown(s)) return null;
   const batt = s.robot?.battery;
   return h("div", { class: `card${held ? " attention" : ""}` },
-    h("div", { class: "row gap", style: "justify-content:space-between;align-items:baseline" },
-      h("p", { class: "label", style: "margin:0" }, "Control"),
+    h("div", { class: "row gap between items-baseline" },
+      h("p", { class: "label m-0" }, "Control"),
       known ? h("span", { class: "small", "data-key": "control-state" },
         h("span", { style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
         typeof batt === "number" ? h("span", { class: "muted" }, ` · ${num(batt)}%`) : null) : null),
@@ -757,7 +757,7 @@ function drawConfirm() {
     !c.previewOnly && softOnly && c.cmd === "start_plan" ? h("label", { class: "row gap small" },
       h("input", { type: "checkbox", checked: c.override || null, onchange: (e) => { c.override = e.target.checked; drawConfirm(); } }),
       start ? "Start anyway" : "Override the soft checks above") : null,
-    h("div", { class: "row gap", style: "justify-content:flex-end;margin-top:12px" },
+    h("div", { class: "row gap end mt-12" },
       h("button", { type: "button", class: "btn", onclick: closeConfirm }, c.previewOnly ? "Close" : "Cancel"),
       // c.sending: once Send is pressed nothing in the dialog can send again or change what is sent. The redraw
       // (a start point's checks coming back, the override box) would otherwise rebuild Send as enabled while the
@@ -792,7 +792,7 @@ function checksBlock(c, p) {
   return h("div", { class: "checksum" },
     h("button", { type: "button", class: "checkshead", "aria-expanded": String(!!c.showAll), "data-key": "confirm-checks",
       onclick: () => { c.showAll = !c.showAll; drawConfirm(); } },
-      dot(!fails.length ? GREEN : hard ? CORAL : AMBER), h("span", { style: "flex:1" }, head),
+      dot(!fails.length ? GREEN : hard ? CORAL : AMBER), h("span", { class: "grow" }, head),
       h("span", { class: "muted small" }, c.showAll ? "Hide ▴" : "Show all ▾")),
     fails.length && !c.showAll ? h("ul", { class: "checkfails" }, fails.map((x) => h("li", null,
       h("b", { style: `color:${x.hard ? CORAL : AMBER}` }, x.name), x.detail ? `: ${x.detail}` : null,
@@ -826,14 +826,14 @@ function startAtRow(c) {
     h("div", { class: "seg fullseg", role: "group", "aria-label": "Start at" },
       seg("begin", "The beginning", "confirm-begin"), seg("part", "Part-way", "confirm-part")),
     part ? [
-      h("label", { class: "row gap", style: "align-items:center;margin:8px 0 0" },
+      h("label", { class: "row gap items-center m-0 mt-8" },
         h("span", null, "From"),
         h("input", { class: "field pctbox", type: "text", inputmode: "numeric", maxlength: "2", "data-key": "confirm-from",
           value: s.typed ?? "", disabled: c.sending || null,
           "aria-invalid": s.invalid && String(s.typed ?? "").trim() ? "true" : null,      // empty: not wrong yet
           oninput: (e) => typed(e.target.value) }),
         h("span", null, "% of the plan")),
-      h("p", { class: "muted small", style: "margin:4px 0 0" },
+      h("p", { class: "muted small m-0 mt-4" },
         s.invalid ? "A whole number from 1 to 99."
         : left && s.pct === left.pct ? `Filled in from the last run: it stopped at ${left.pct}% (${day}).`
         : left ? `The last run stopped at ${left.pct}% (${day}).` : "A whole number from 1 to 99.")] : null);
@@ -861,7 +861,7 @@ async function renderSchedule() {
   const upcoming = d.upcoming.map((u) => {
     const w = u.window, ev = u.last_eval;
     return h("div", { class: "card" },
-      h("div", { class: "row gap", style: "justify-content:space-between;flex-wrap:wrap" },
+      h("div", { class: "row gap between wrap" },
         h("b", null, w.name || planName(w.plan_id)),
         h("span", { class: "muted small" }, u.active ? "window open now" : u.next ? `next ${when(u.next)}` : "no upcoming window")),
       kv("Plan", planName(w.plan_id)),
@@ -878,7 +878,7 @@ async function renderSchedule() {
   });
   fill(panel,
     h("div", { class: "healthbar" },
-      h("p", { class: "muted small", style: "margin:0" }, "The panel owns scheduling. Inside a window it checks the gates every minute and asks you to confirm once they all pass."),
+      h("p", { class: "muted small m-0" }, "The panel owns scheduling. Inside a window it checks the gates every minute and asks you to confirm once they all pass."),
       h("button", { type: "button", class: "btn pri", onclick: () => { ops.editing = { days: [1, 4], start: "09:00", end: "14:00", head: "mower", plan_id: d.plans[0]?.id ?? null, enabled: true, auto_start: false, name: "" }; renderSchedule(); } }, "Add window")),
     d.pending ? h("div", { class: "pad0" }, pendingCard(d.pending, state.status?.ops?.control_enabled)) : null,
     robotSchedulesCard(d.robot_schedules, planName),
@@ -901,7 +901,7 @@ function robotSchedulesCard(list, planName) {
   if (!list || !list.length) return null;
   return h("div", { class: "card", style: "margin:12px" },
     h("p", { class: "label" }, h("span", { style: `color:${AMBER}` }, "On the robot itself")),
-    h("p", { class: "small", style: "margin:0 0 6px" },
+    h("p", { class: "small m-0 mb-6" },
       `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start mows without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
     list.map((s) => kv(s.name || `Schedule ${s.id}`,
       `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)));
@@ -948,13 +948,13 @@ async function renderMaintenance() {
   const count = (it, v) => `${num(v, ["mows", "runs", "charge_cycles", "head_change"].includes(it.unit) ? 0 : 1)}${UNIT[it.unit] ? ` ${UNIT[it.unit]}` : ""}`;
   fill(panel,
     h("div", { class: "healthbar" },
-      h("p", { class: "muted small", style: "margin:0" }, "Counters come from recorded runs. Intervals start at Yarbo's own advice where it gives one; “Done” restarts the count."),
+      h("p", { class: "muted small m-0" }, "Counters come from recorded runs. Intervals start at Yarbo's own advice where it gives one; “Done” restarts the count."),
       h("span", { class: "muted small" }, `blade ${num(d.counters.blade_hours, 1)} h · ${num(d.counters.distance_km, 1)} km · ${d.counters.runs} runs · ${d.counters.charge_cycles} charges`)),
     h("div", { class: "healthgrid" }, d.items.map((it) => h("div", { class: "card" },
-      h("div", { class: "row gap", style: "justify-content:space-between" }, h("b", null, it.name),
+      h("div", { class: "row gap between" }, h("b", null, it.name),
         h("span", { class: "small", style: `color:${color(it.due)}` }, it.due)),
       h("p", { class: "muted small" }, it.unit_label),
-      it.recommended ? h("p", { class: "muted tiny", style: "margin:0 0 6px" },
+      it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
         h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
         it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
           ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
