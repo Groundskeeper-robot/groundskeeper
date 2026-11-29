@@ -87,6 +87,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A scheduled no-charging period shows on Live while the robot is docked** (#248). The status card left it out at
+  rest, though Health and these docs said it was there; the card now stays for anything charging has to say.
 - **A snow plan with a sidewalk is no longer refused.** A plan's `areaIds` can name sidewalks as well as areas (the
   app puts them there). The start check counted such an id as an area whose heads couldn't be read and refused the
   start; a sidewalk now counts as the snow blower's (a patrol line as the Smart Cover's), and Live names a plan's

@@ -1261,16 +1261,22 @@ function stateColor(s) {
   return GREEN;
 }
 
+// Is Live's status card shown? At rest it would only repeat the state, said in the top bar and the Control card's
+// header; it stays for a run, an error, or a robot that is out of the dock and doing something.
+// What charging says keeps it too (charging_label, set only for charging_status 3, 4 and 5): a charging problem, or a
+// no-charging period the user scheduled, while the robot sits on the dock not charging (#248). So does a firmware
+// update the robot reports as under way (#232).
+function statusCardShown(s) {
+  const r = s.robot || {};
+  const atRest = !s.run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
+  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress);
+}
+
 // Live's first card: what the robot is doing, and while a run goes, how it goes.
 function statusCard(s) {
   const r = s.robot, run = s.run, p = (run && run.plan) || {};
-  // At rest it would only repeat the state, said in the top bar and the Control card's header; it stays for a run, an
-  // error, or a robot that is out of the dock and doing something.
-  // A charging problem keeps it too (3, 5): the robot sits on the dock then, but is not charging. So does a firmware
-  // update the robot reports as under way (#232).
   const ota = s.ota && s.ota.in_progress ? s.ota : null;
-  const atRest = !run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
-  if (atRest && !chargingAlert(r) && !ota) return null;
+  if (!statusCardShown(s)) return null;
   const held = HELD.has(s.activity);
   return h("div", { class: "card" },
     h("div", { class: "row gap items-baseline wrap" },
