@@ -384,6 +384,9 @@ Authorization: Bearer <jwt>
 `enable_advanced_fusion`, `use_global_low_cfd_dis`, and each area's size in m². The size the robot reports for an
 area can be the drawn polygon shrunk by about 0.3 m all round.
 
+**[static read]** (Yarbo app 3.19.7): the app's matching write is `save_low_cfd_config`, a whole-config save; its
+payload and the per-area `save_area_params` are in `map-writes.md` (Dead-reckoning limits). It waits 15 s for the reply.
+
 ## Validation facts
 
 - An area recorded by driving can have 252 points (the largest seen), small self-crossing kinks (~0.3 m) and repeated

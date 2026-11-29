@@ -13,6 +13,9 @@ to read the value at that time.
   - The **RTK** pill in the top bar reads *no corrections* in amber while they are more than 10 s old, docked too.
     None at all (-1) is normal on the dock and doesn't count.
 - **Link:** the connection through the Yarbo cloud (messages and read requests) and HaLow over time.
+  - **Cloud broker:** which of Yarbo's cloud brokers the panel is connected to, the **new** or the **legacy** one,
+    as Yarbo's SDK picks it at sign-in (the address is in Settings → Robot). Yarbo may move robots from one broker
+    to another; naming it here lets you spot a change, for example when the cloud is connected but quiet.
 - **Network:** each link's strength now, and the robot's Wi-Fi.
   - **HaLow** in dBm: amber below −77, red at −82 (where the robot switches to 4G).
   - **4G:** the values the robot reports, as it reports them; "not reported" when they are all zero.

@@ -2141,6 +2141,13 @@ function showOnLiveMap(p) {
   setTimeout(() => state.map.flyTo({ center: [p.lon, p.lat], zoom: 20.5 }), 300);
 }
 
+// Which of Yarbo's cloud brokers the session uses, in plain words. ops.cloud.broker is "new (host)" or "legacy (host)"
+// (app/cloud.py); the address itself stays in Settings → Robot. docs/dev/protocol.md → Brokers.
+function brokerText(broker) {
+  const kind = String(broker || "").split(" ")[0];
+  return kind === "new" ? "new broker" : kind === "legacy" ? "legacy broker" : broker || "not known yet";
+}
+
 async function renderHealth() {
   const panel = $("#p-health");
   const hours = state.healthHours;
@@ -2190,6 +2197,9 @@ async function renderHealth() {
         chart("HaLow signal", [{ points: halow, color: SERIES[0] }], "dBm", 0),
         s ? kv("Robot", `${s.transport.robot.via} · ${s.transport.robot.connected ? "connected" : s.transport.robot.error || "down"}`) : null,
         s ? kv("Messages · read requests", `${s.transport.robot.received} · ${s.transport.robot.read_requests_sent}`) : null,
+        s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
+          "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here can " +
+          "mean Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       card("Power",
