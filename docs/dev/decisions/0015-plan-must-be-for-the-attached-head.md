@@ -28,10 +28,10 @@ start itself; the panel does not rely on that. Since #250 the panel can also wri
   is labelled. It is listed as not known. Blocking those would stop every start on such a robot or map.
 - **The robot's map is the source of truth.** The labels come from the map the panel last read, and from the robot's
   area records where the map leaves them out. When a start is sent to a robot that is online, not running and not
-  being written to, every plan area is also read from the records, one read at a time: an area whose record
-  disagrees with the map, or that has gone, refuses the start, and the map is read again at once. The stricter of
-  the two always wins, since a write that ends during the read can leave either one behind; if the read fails, the
-  map's labels stand. The panel keeps no list of its own of which plan is for which head. A labels write from Map Studio is a map
+  being written to, every plan area is also read from the records, one read at a time: an area whose record disagrees
+  with the map, or that has gone, refuses the start, and the map is read again at once. The stricter of the two always
+  wins, since a write that ends during the read can leave either one behind; if the read fails, the map's labels
+  stand. The panel keeps no list of its own of which plan is for which head. A labels write from Map Studio is a map
   write like any other (ADR 0014): behind the map-writing switch, made by a person, read back and put back on a
   mismatch.
 - It only ever refuses. It relaxes nothing that ADR 0009 keeps for other heads.
