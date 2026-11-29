@@ -74,6 +74,15 @@ measures the percent (area or route length) and what it reports as plan progress
 - **Run commands get no reply** on either broker. Confirm them by the robot's state changing.
 - Other device streams seen: `device/recharge_feedback`, `device/cloud_points_feedback`, `device/combined_odom_path`
   (the trail while the app records a boundary by driving).
+- **Firmware update reports** **[static read]** (3.19.10): `snowbot/{SN}/device/ota_feedback` carries
+  `deployment_id`, `update_version`, `progress`, `start_time` and `state`; the app shows an update dialog or a
+  progress dialog from it. What each `state` value means, the range and unit of `progress` and `start_time`, and how
+  often the robot sends it are not known: no robot has been seen sending it yet. The panel keeps the latest version,
+  progress (taken as 0–100) and state, never `deployment_id`, and holds starts while progress is strictly between 0
+  and 100 (`app/recorder.py` `_on_ota`). It sends nothing about updates (`set_ota_config` stays unsent). A progress
+  the panel can't read (not a number, or outside 0–100) starts no hold and ends none: only 100 from the held update,
+  or 10 minutes without an in-progress report, ends one. The report is kept in memory only and forgotten when the
+  robot changes, so a panel restart during an update loses the hold until the robot reports again.
 - The official app no longer sends a `get_controller` handshake (recordings of 2026-10-21: lights, sound,
   undocking, manual driving and return to dock, none with a handshake). It sends `set_working_state` every few seconds
   while open, apparently a keep-awake. Read requests and plan/map saves never needed a handshake.

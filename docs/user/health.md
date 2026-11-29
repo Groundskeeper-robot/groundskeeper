@@ -37,3 +37,8 @@ float 2; single 1; no fix 0).
   Charging failed is also a notification.
 - **Deck and CPU.**
 - **Firmware history** and **error codes**, with a dictionary of the robot's status codes.
+  - **Update:** a firmware update the robot reports (its version, progress and state, as the robot sends them; what
+    each state means is not known yet). While progress is between 0 and 100 %, Live's status card says so too, and
+    starts wait for it (see [Safety](#help/safety)). Events note when a version is first reported, when its
+    progress first appears and when it reaches 100 %. The panel only listens: it never starts, approves or
+    configures an update.
