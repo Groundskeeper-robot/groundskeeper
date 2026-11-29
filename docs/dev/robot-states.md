@@ -54,8 +54,7 @@ reset error, 12 vehicle on the pathway, 14 trimmer module loose, 15 trimmer line
 **30 in `on_going_planning` or `on_going_recharging`: "The device is attempting to recover".** **[static read]** The
 app treats 30 in either field alike and checks it before anything else for the plan title, so planning 30 with
 recharging 1 shows the recover title, not the returning one. The app has no other text and no action for 30; what
-the robot does at 30 is not known. **[observed]** on one robot, with no capture: a −47 stop was followed by
-planning 30 with recharging 1.
+the robot does at 30 is not known.
 
 **The app's plan title**, first match wins **[static read]**: 30 recovering; returning (recharging above 0 and not
 4); charging; a low-battery charging break; suspended by the user; power restart; waypoint navigation; suspended with
