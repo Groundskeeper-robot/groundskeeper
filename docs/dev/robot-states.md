@@ -95,9 +95,9 @@ the robot does at 30 is not known.
 0 and not 4); charging; then by `planning_paused`: 2 a low-battery charging break, 1 suspended by the user, 3 power
 restart, 4 "Emergency-stop button pressed", 13 waypoint navigation, 7 "Error - Suspended" with a number in brackets,
 any other value above 4 "Error - Suspended"; then planning 6, returning to the area; otherwise the plan's name. That
-the value compared is `planning_paused` is inferred from the values, not read by name. An earlier version of this
-line, read from app 3.19.10, put 4 with 1 and left 7 out; 3.19.10's code was not rechecked, and what the bracketed
-number is was not established.
+the value compared is `planning_paused` is inferred from the values, not read by name. What the bracketed number is
+was not established. App 3.19.10 (rechecked) differs: it treats 4 like 1 ("suspended by the user") and has no
+separate branch for 7, which falls under the general error above 4.
 
 **How the app reads these fields** **[static read]**: a plan is running when planning is above 0 and not 5;
 returning when recharging is above 0 and not 4; paused when `planning_paused` is above 0; calculating a route when
