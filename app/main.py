@@ -631,16 +631,40 @@ async def _save_plan(request: Request, body: dict, pid: int | None):
     if why:
         raise HTTPException(409, why)
     r = rec(request)
-    area_ids = [a.get("id") for a in (r.map_raw or {}).get("areas") or []]
     try:
-        return await mapwrite.write_plan(ops(request).map_writer, r.reload_plans, area_ids, body, pid,
-                                         check=lambda: _pathway_write_block(request),
-                                         sidewalk_ids=control.sidewalk_ids(r.map_raw),
-                                         labels=control.area_labels(r.map_raw))
+        return await mapwrite.write_plan(ops(request).map_writer, r.reload_plans, *_plan_inputs(r.map_raw, body, pid),
+                                         check=lambda: _pathway_write_block(request), **_plan_rules(r.map_raw))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
+
+
+def _plan_inputs(map_raw, body: dict, pid: int | None) -> tuple:
+    return [a.get("id") for a in (map_raw or {}).get("areas") or []], body, pid
+
+
+def _plan_rules(map_raw) -> dict:
+    """What mapwrite.plan_payload checks a plan against besides the areas: the same for a save and a check."""
+    areas, walks = _plan_features(map_raw)
+    return {"sidewalk_ids": control.sidewalk_ids(map_raw), "labels": control.area_labels(map_raw),
+            "names": {f["id"]: f["name"] for f in [*walks, *areas]}}
+
+
+@app.post("/api/plans/check")
+async def check_plan(request: Request, body: dict = Body(...)):
+    """Would this plan be saved? {id?, name, areaIds} -> {ok, why}: mapwrite.plan_payload with the same inputs as a save
+    (against the plans as last read), so the editor shows the server's reason and keeps no copy of the rules. Nothing
+    is sent to the robot, and map writing may be off: whether sending is allowed is the save's own check."""
+    r = rec(request)
+    pid = body.get("id")
+    if pid is not None and (type(pid) is not int):
+        raise HTTPException(400, "id is a plan id (a whole number) or left out for a new plan")
+    try:
+        mapwrite.plan_payload(r.plans or [], *_plan_inputs(r.map_raw, body, pid), **_plan_rules(r.map_raw))
+    except ValueError as exc:
+        return {"ok": False, "why": str(exc)}
+    return {"ok": True, "why": None}
 
 
 @app.post("/api/plans/{pid}/preview")

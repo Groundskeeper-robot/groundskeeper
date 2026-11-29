@@ -1,6 +1,7 @@
-"""Map Studio's plan editor (web/studio.js planPickRule, planEditor) and the panel's confirm dialog (web/app.js
-confirmDialog). A plan with a sidewalk is a snow plan: with a sidewalk picked, an area not for the snow blower is
-switched off with a reason on screen, and the other way round; an area with no labels (or none read) stays allowed."""
+"""Map Studio's plan editor (web/studio.js planEditor, checkPlan, plansTab) and the panel's confirm dialog (web/app.js
+confirmDialog). The server's check (POST /api/plans/check) decides whether a plan can be sent: the editor asks it after
+each change, shows its reason and keeps Send off; every row stays pickable. The list names every sidewalk, patrol lines
+and path memory too; only snow sidewalks are offered to pick, plus any already in the plan."""
 import json
 import shutil
 import subprocess
@@ -19,30 +20,35 @@ def r() -> dict:
     return json.loads(out)
 
 
-def test_nothing_picked_switches_nothing_off(r):
-    assert r["nothing"]["off"] == [] and r["nothing"]["why"] == [] and r["nothing"]["send"] is False
+def test_the_servers_reason_is_shown_and_send_waits_for_it(r):
+    assert r["refused"]["off"] == 0 and r["refused"]["send"] is False
+    assert r["refused"]["why"] == ["Can't send: a plan with a sidewalk is a snow plan: “Back lawn” is not for the snow "
+                                   "blower; take it out or make a plan of its own."]
+    assert r["fine"] == {"why": [], "send": True, "sendLabel": "Send to robot…"}
+    assert r["unanswered"] is True                       # no answer from the check: the save checks again
+    assert r["untouched"] == []                          # a new plan, nothing picked or typed yet: no nagging
 
 
-def test_a_sidewalk_switches_off_the_areas_not_for_the_snow_blower(r):
-    # Back lawn (lawn mower) goes off; Drive (snow), Side strip (no labels) and Patio (not read) stay allowed
-    assert r["walk"]["off"] == ["plan:areas:11"] and r["walk"]["why"] == [r["rule"]] and r["walk"]["send"]
-    assert r["snow"]["off"] == ["plan:areas:11"] and r["snow"]["send"]
+def test_a_change_asks_the_server_with_the_saves_body_and_only_the_last_answer_counts(r):
+    assert r["asked"] == {"method": "POST", "url": "/api/plans/check",
+                          "body": {"id": None, "name": "Snow walk", "areaIds": [40, 11]}}
+    assert r["afterToggle"]["check"]["ok"] is False and r["afterToggle"]["rendered"]
+    assert r["debounced"] == 1
 
 
-def test_a_mow_area_switches_off_the_sidewalks(r):
-    assert r["mow"]["off"] == ["plan:sidewalks:40"]
-    assert r["mow"]["why"] == ["A plan with a sidewalk is a snow plan, and Back lawn is not for the snow blower."]
+def test_only_snow_sidewalks_are_offered_but_one_in_the_plan_can_be_taken_out(r):
+    assert r["patrol"] == ["plan:areas:11", "plan:areas:12", "plan:areas:13*", "plan:sidewalks:40",
+                           "plan:sidewalks:41*"]                 # the patrol line is in the plan; the path memory isn't
 
 
-def test_a_mixed_plan_from_elsewhere_can_be_fixed_but_not_sent(r):
-    assert r["both"]["off"] == [] and r["both"]["send"] is False
-    assert r["both"]["why"] == ["A plan with a sidewalk is a snow plan: take out Back lawn or the sidewalks."]
+def test_the_list_names_every_sidewalk_and_new_plan_works_with_sidewalks_only(r):
+    assert r["listNames"] == ["Hedge line → Side strip"]
+    assert r["newPlanWithWalksOnly"] is True
 
 
-def test_the_rows_show_their_heads_and_the_sidewalks_section_only_when_there_are_some(r):
-    assert r["nothing"]["tags"] == ["Lawn mower", "Snow blower", "Snow blower"]       # areas 11, 12; sidewalk 40
-    assert r["nothing"]["sidewalkHead"] == 1 and r["noWalks"]["sidewalkHead"] == 0
-    assert r["walk"]["sendLabel"] == "Send to robot…"                                  # it opens the dialog
+def test_head_tags_are_plain_tags_not_toggles(r):
+    assert r["tags"] == [["Lawn mower", "headtag on h3", None], ["Snow blower", "headtag on h1", None],
+                         ["Snow blower", "headtag on h1", None]]
 
 
 def test_the_confirm_dialog_is_labelled_modal_and_starts_on_cancel(r):
@@ -50,12 +56,20 @@ def test_the_confirm_dialog_is_labelled_modal_and_starts_on_cancel(r):
     assert (d["role"], d["modal"], d["labelled"]) == ("dialog", "true", "dialog-title")
     assert d["title"] == "Send “Snow walk” to the robot?"
     assert d["buttons"] == [["Send to robot", "btn pri"], ["Cancel", "btn"]]         # the action first
-    assert d["inert"] and d["focus"] == "Cancel"
+    assert d["inert"] and d["focus"] == "Cancel" and d["open"]
+
+
+def test_no_key_reaches_the_page_while_it_is_open(r):
+    assert r["dialog"]["pageKeysWhileOpen"] == 0 and r["dialog"]["pageKeysAfter"] == 1
 
 
 def test_esc_closes_it_and_gives_focus_back(r):
     d = r["dialog"]
-    assert d["esc"] is False and d["after"] == {"open": False, "inert": False, "focusBack": True, "keys": 0}
+    assert d["esc"] is False and d["after"] == {"open": False, "inert": False, "focusBack": True, "flag": None}
+
+
+def test_focus_falls_back_to_the_same_control_or_return_to(r):
+    assert r["dialog"]["focusByKey"] and r["dialog"]["focusReturnTo"]
 
 
 def test_the_action_confirms_a_danger_one_is_red_and_a_click_outside_cancels(r):

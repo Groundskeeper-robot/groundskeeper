@@ -265,7 +265,7 @@ def test_the_plan_editor_lists_sidewalks_with_their_heads():
                      {"id": 12, "name": "Drive", "labels": None, "heads": []}]
     assert walks == [{"id": 40, "name": "Front walk", "labels": [1], "heads": ["snow blower"], "head_type": 1},
                      {"id": 41, "name": "Sidewalk 41", "labels": [4], "heads": ["Smart Cover"], "head_type": 4},
-                     {"id": 42, "name": "Hedge line", "labels": [], "heads": [], "head_type": 99}]
+                     {"id": 42, "name": "Hedge line", "labels": [99], "heads": ["trimmer"], "head_type": 99}]
     assert main._plan_features(None) == ([], [])
 
 
@@ -284,3 +284,42 @@ def test_a_patrol_line_makes_a_smart_cover_plan():
 def test_a_path_memory_has_no_head_and_does_not_restrict_the_plan():
     labels = {**LABELS, 42: []}                                     # path memory: the trimmer has no label
     assert mw.plan_payload(PLANS, AREAS_W, {"name": "Trim", "areaIds": [11, 42]}, None, WALKS + [42], labels)
+
+
+# -- POST /api/plans/check: the editor's dry run of a save (the same plan_payload, nothing sent) -----------------------
+CHECK_MAP = {"areas": [{"id": 11, "name": "Back lawn", "labels": [3]}, {"id": 12, "name": "Drive", "labels": [1]}],
+             "sidewalks": [{"id": 40, "name": "Front walk", "head_type": 1},
+                           {"id": 41, "name": "Hedge line", "head_type": 4}]}
+
+
+@pytest.fixture
+def check_client(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from app import auth, main
+    monkeypatch.setenv("PANEL_AUTH", "off")
+    store = Store(str(tmp_path))
+    sent = []
+    fake_rec = SimpleNamespace(map_raw=CHECK_MAP, plans=copy.deepcopy(PLANS))
+    fake_ops = SimpleNamespace(map_writer=SimpleNamespace(_send=lambda *a: sent.append(a)))
+    old = {k: getattr(main.app.state, k, None) for k in ("auth", "rec", "ops")}
+    main.app.state.auth, main.app.state.rec, main.app.state.ops = auth.Auth(store), fake_rec, fake_ops
+    yield SimpleNamespace(c=TestClient(main.app, base_url="http://panel.test"), sent=sent)
+    for k, v in old.items():
+        setattr(main.app.state, k, v)
+
+
+def test_the_check_route_says_why_in_the_servers_words(check_client):
+    c = check_client.c
+    assert c.post("/api/plans/check", json={"name": "Snow walk", "areaIds": [12, 40]}).json() == {"ok": True, "why": None}
+    bad = c.post("/api/plans/check", json={"name": "Snow walk", "areaIds": [11, 40]}).json()
+    assert bad == {"ok": False, "why": "a plan with a sidewalk is a snow plan: “Back lawn” is not for the snow blower; "
+                                        "take it out or make a plan of its own"}
+    assert "patrol line" in c.post("/api/plans/check", json={"name": "Cover", "areaIds": [11, 41]}).json()["why"]
+    assert c.post("/api/plans/check", json={"name": "", "areaIds": [12]}).json()["why"] == "give the plan a name"
+    assert "already" in c.post("/api/plans/check", json={"name": "mow side", "areaIds": [12]}).json()["why"]
+    assert c.post("/api/plans/check", json={"id": 2, "name": "Mow Side", "areaIds": [12]}).json()["ok"] is True
+    assert c.post("/api/plans/check", json={"id": "2", "name": "x", "areaIds": [12]}).status_code == 400
+    assert check_client.sent == []                                         # a check sends nothing

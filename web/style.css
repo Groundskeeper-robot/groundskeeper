@@ -1007,9 +1007,9 @@ button.subtab { border: 0; background: none; font: inherit; font-size: 13px; cur
 /* Map Studio: an area's head labels (studio.js areaHeads). Lawn mower green, snow blower ice blue, as on the map. */
 .headtag { font-size: 12px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line2); color: var(--muted); }
 .headtag.h3 { --hc: var(--head-mower-fill); } .headtag.h1 { --hc: var(--head-snow-fill); }
-.headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); }
-.headtag[aria-pressed="true"] { border-color: var(--hc); color: var(--text); }
-.headtag[aria-pressed="true"] { background: color-mix(in srgb, var(--hc) 22%, transparent); }
+.headtag.h2 { --hc: var(--head-blower-fill); } .headtag.h4 { --hc: var(--head-cover-fill); } .headtag.h99 { --hc: var(--line3); }
+.headtag[aria-pressed="true"], .headtag.on { border-color: var(--hc); color: var(--text); }
+.headtag[aria-pressed="true"], .headtag.on { background: color-mix(in srgb, var(--hc) 22%, transparent); }
 /* Map Studio → Plans: the plan list and editor. */
 .plans .cardhead .label { margin: 0; }
 .plans .plansec { margin: 10px 0 4px; }
@@ -1019,7 +1019,6 @@ button.subtab { border: 0; background: none; font: inherit; font-size: 13px; cur
 .plans .planbtns { margin-top: 8px; }
 .plans .planend { margin-left: auto; }
 .plans .planrow { flex-wrap: wrap; }
-.plans .planrow.off { color: var(--muted); }
 .plans .planname { flex: 1; min-width: 0; }
 .plans .planareas { display: block; }
 .plans .headtags .headtag { padding: 1px 8px; font-size: 11px; }

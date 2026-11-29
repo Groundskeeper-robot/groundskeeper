@@ -671,6 +671,7 @@ function bindToolMore() {
   document.addEventListener("pointerdown", (e) => { if (!row.contains(e.target)) show(false); });
   window.addEventListener("hashchange", () => show(false));   // a link or Back changes the view without a tap here
   document.addEventListener("keydown", (e) => {
+    if (confirmDialog.open) return;                 // a dialog is open: its keys are its own
     if (e.key === "Escape" && row.classList.contains("open")) { show(false); btn.focus(); }
   });
 }
@@ -960,21 +961,29 @@ function toast(text) {
 
 /** The panel's own confirm (docs/dev/ui-design.md → Confirming), in place of the browser's confirm(): a title, one
  *  sentence, the action first (`.btn.pri`, or `.btn.danger` for a destructive one) and Cancel. Resolves true for the
- *  action, false for Cancel, Esc or a click outside. The page behind is inert while it is open; focus starts on
- *  Cancel, so a stray Enter never confirms, and goes back to the control that opened it. One at a time: opening
- *  another answers the first with false. */
-function confirmDialog({ title, text, action, danger = false }) {
+ *  action, false for Cancel, Esc or a click outside. The page behind is inert while it is open and no key reaches it
+ *  (the page's own shortcuts check `confirmDialog.open` too); focus starts on Cancel, so a stray Enter never
+ *  confirms. On close focus goes back to the control that opened it, or, when that is gone or switched off, to the
+ *  control with its data-key, else to `returnTo` (an element or a selector), never to the page itself. One at a
+ *  time: opening another answers the first with false. */
+function confirmDialog({ title, text, action, danger = false, returnTo = null }) {
   confirmDialog.open?.(false);
   return new Promise((resolve) => {
-    const opener = document.activeElement;
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+    const opener = document.activeElement, openerKey = opener?.dataset?.key || null;
+    const usable = (el) => !!el && el !== document.body && el.isConnected && !el.disabled && !!el.focus;
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); done(false); }
+      e.stopImmediatePropagation();          // the dialog's own buttons still get Tab, Enter and Space by default
+    };
     const done = (yes) => {
       if (confirmDialog.open !== done) return;
       confirmDialog.open = null;
       overlay.remove();
       document.removeEventListener("keydown", onKey, true);
       if (!$(".imgdialog")) $(".shell")?.removeAttribute("inert");
-      if (opener && opener.isConnected && opener.focus) opener.focus();
+      const back = [opener, openerKey && $(`[data-key="${openerKey}"]`),
+                    typeof returnTo === "string" ? $(returnTo) : returnTo].find(usable);
+      if (back) back.focus();
       resolve(yes);
     };
     const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(false) },

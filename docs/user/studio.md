@@ -8,10 +8,11 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 - **Yard:** your draft on top once you have edited something (the changes, the checks, and Send), then the selected
   shape with its tools, and every shape in one list. The pencil or F2 renames in place.
 - **Plans:** the robot's plans and their areas. **New plan** or **Edit** sets a name and the areas, in mowing order;
-  each area shows the heads it is for. When the robot's map has sidewalks they are listed too: a plan with a sidewalk
-  is a snow plan, so while one is picked the areas that aren't for the snow blower are switched off (and a picked
-  mow area switches the sidewalks off), with the reason in a line above them. An area with no heads set stays
-  allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
+  each area shows the heads it is for. When the robot's map has sidewalks for the snow blower they are listed too
+  (patrol lines and path memory are planned in the app; one already in a plan is listed so it can be taken out). A
+  plan with a sidewalk is a snow plan: after each change the panel checks the plan the way a send would and, if it
+  would be refused (an area that isn't for the snow blower beside a sidewalk, a name already used), says why under
+  the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
   on and the robot idle); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
   for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,

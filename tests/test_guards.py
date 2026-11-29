@@ -267,9 +267,9 @@ def test_no_new_hard_coded_colours_in_css():
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
 STYLE_BASELINE = {"web/app.js": 57, "web/cameras.js": 10, "web/imagery.js": 30, "web/ops.js": 45,
-                  "web/settings.js": 20, "web/studio.js": 83}
+                  "web/settings.js": 20, "web/studio.js": 69}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
-DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 11}
+DIALOG_BASELINE = {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 9, "web/studio.js": 9}
 BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
 
 

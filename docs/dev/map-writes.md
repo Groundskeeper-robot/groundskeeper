@@ -358,10 +358,14 @@ Plans are not part of the map: no map change, no `save_clean_area` or cloud back
   it as that head in a plan. Not yet seen in a capture of a plan with a sidewalk.
 - The panel's `save_plan` accepts a sidewalk's id in `areaIds` (`mapwrite.plan_payload`, ids checked against the map's
   areas and sidewalks). It refuses an id that is both an area and a sidewalk (the robot reuses ids across kinds, so
-  the plan can't say which), and a plan that names a sidewalk together with an area whose labels are known and leave
-  out the snow blower (1). That snow-only rule is the panel's own, not the app's: the static read doesn't say what
-  the app allows. An area with no labels, or labels not read, is let through and left to the start check
+  the plan can't say which), a plan whose sidewalks are for different heads, and a plan that names a sidewalk together
+  with an area whose labels are known and leave out that sidewalk's head (a sidewalk: snow blower 1; a patrol line:
+  Smart Cover 4; a path memory: trimmer 99). That rule is the panel's own, not the app's: the static read doesn't say
+  what the app allows. An area with no labels, or labels not read, is let through and left to the start check
   (`control.head_check`). The read-back compares the set of ids, the name and self-order, sidewalks included.
+- `POST /api/plans/check` {id?, name, areaIds} runs the same `plan_payload` as a save, against the plans as last read,
+  and answers {ok, why}; nothing is sent, and it works with map writing off. The plan editor uses it, so the rule
+  lives on the server only.
 - Not yet known: plans with more fields (per-plan settings), and what happens when `areaIds` names a deleted area.
 
 ## Schedules

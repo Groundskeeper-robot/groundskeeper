@@ -1159,18 +1159,21 @@ def _same_shapes(a: dict, b: dict, gps_ref) -> bool:
     return True
 
 
-SNOW_LABEL = 1                            # an area's label for the snow blower (control.AREA_LABELS)
 # A sidewalk's head, in a refusal: (what the line is, the plan it makes, the head)
-WALK_WORDS = {1: ("sidewalk", "snow", "snow blower"), 4: ("patrol line", "Smart Cover", "Smart Cover")}
+WALK_WORDS = {1: ("sidewalk", "snow", "snow blower"), 4: ("patrol line", "Smart Cover", "Smart Cover"),
+              99: ("path memory", "trimmer", "trimmer")}
 
 
 def plan_payload(plans: list, area_ids, body: dict, pid: int | None = None, sidewalk_ids=(),
-                 labels: dict | None = None) -> dict:
+                 labels: dict | None = None, names: dict | None = None) -> dict:
     """save_plan for a new plan (pid None: the next id up, as the app does) or an existing one. Raises ValueError.
     `areaIds` may name sidewalks too (the app puts a sidewalk's id there, [static read] app 3.19.10). The panel's own
-    rule: a plan with a sidewalk is a snow plan, so it may not hold an area whose labels (`labels`, id -> list or None)
-    are known and leave out the snow blower. An area with no labels, or none read, is not known and is let through: the
-    start check (control.head_check) decides then."""
+    rule, per head: a plan's sidewalks are all for one head (their labels in `labels`, id -> list or None, from
+    control.area_labels: a sidewalk the snow blower's, a patrol line the Smart Cover's, a path memory the trimmer's),
+    and an area whose labels are known must be for that head too. An area with no labels, or none read, is not known
+    and is let through: the start check (control.head_check) decides then. `names` (id -> name) words the refusals."""
+    def called(xs):
+        return ", ".join(f"“{names[x]}”" if names and names.get(x) else f"area {x}" for x in xs)
     known = {p.get("id"): p for p in plans if isinstance(p.get("id"), int)}
     old = known.get(pid) if pid is not None else None
     if pid is not None and old is None:
@@ -1205,8 +1208,9 @@ def plan_payload(plans: list, area_ids, body: dict, pid: int | None = None, side
         other = [a for a in ids if a in areas and heads.get(a) and want not in heads[a]]
         if other:
             line, plan, head = WALK_WORDS.get(want, ("sidewalk", f"head {want}", f"head {want}"))
-            raise ValueError(f"a plan with a {line} is a {plan} plan: area {', '.join(map(str, other))} is not for "
-                             f"the {head}; take it out or make a plan of its own")
+            raise ValueError(f"a plan with a {line} is a {plan} plan: {called(other)} "
+                             f"{'are' if len(other) > 1 else 'is'} not for the {head}; take it out or make a plan of "
+                             "its own")
     order = body.get("enable_self_order", old.get("enable_self_order", True) if old else True)
     if not isinstance(order, bool):
         raise ValueError("enable_self_order is true or false")
@@ -1222,7 +1226,7 @@ def _plan_differs(got: dict | None, want: dict) -> bool:
 
 
 async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid: int | None = None, check=None,
-                     sidewalk_ids=(), labels: dict | None = None) -> dict:
+                     sidewalk_ids=(), labels: dict | None = None, names: dict | None = None) -> dict:
     """Create (pid None) or change a plan: read the plans fresh, save, read them back and compare. An edit the robot
     got wrong is put back as it was; a new plan cannot be taken back (no delete command), so that is only reported.
     Every outcome is logged as an event."""
@@ -1234,7 +1238,7 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
             before = await read_plans()
         except Exception as exc:
             raise WriteRefused(f"could not read the plans first ({str(exc) or type(exc).__name__})")
-        payload = plan_payload(before, area_ids, body, pid, sidewalk_ids, labels)     # ValueError on bad input
+        payload = plan_payload(before, area_ids, body, pid, sidewalk_ids, labels, names)   # ValueError on bad input
         old = next((p for p in before if p.get("id") == payload["id"]), None)
         if old and not _plan_differs(old, payload) and old.get("areaIds") == payload["areaIds"]:
             return {"ok": True, "unchanged": True, "plan": old, "plans": before}
