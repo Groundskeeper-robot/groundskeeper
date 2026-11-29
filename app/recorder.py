@@ -815,8 +815,9 @@ class Recorder:
         self._track_stall(ts, t, act)
         change = self.detector.update(ts, t, self.plan_active(ts))
         if change == "start":
-            plan = telemetry.get(self.snapshot, "StateMSG.plan_msg") or None
-            self.run_id = self.store.start_run(ts, t.get("head_type"), plan if isinstance(plan, str) else None)
+            # The plan's name comes with its first plan reply (_on_plan). StateMSG.plan_msg is not a name: it is
+            # the robot's status text ("Goal canceled ", a route error's advice, a snow head's NO_THROW_ZONE …).
+            self.run_id = self.store.start_run(ts, t.get("head_type"), None)
             self.run_stats, self.run_started, self.run_plan, self._plan_due = RunStats(), ts, None, True
             self.store.event("run_started", f"run {self.run_id} ({telemetry.head_label(t.get('head_type'))})")
         if self.run_id is not None and self.run_stats is not None:
@@ -903,7 +904,9 @@ class Recorder:
         if not plan.active or self.run_id is None or self.run_stats is None:
             return
         self.run_plan = plan
-        self.store.set_run_plan(self.run_id, plan.session, plan.progress_pct)
+        name = next((p.get("name") for p in self.plans
+                     if isinstance(p, dict) and p.get("id") == plan.plan_id and isinstance(p.get("name"), str)), None)
+        self.store.set_run_plan(self.run_id, plan.session, plan.progress_pct, name=name)
         if not plan.session:
             return
         prev = self.store.previous_run(self.run_id)

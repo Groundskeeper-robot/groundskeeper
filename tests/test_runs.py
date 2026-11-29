@@ -118,7 +118,21 @@ def _bare_recorder(store):
     r.wifi_survey = None
     r._stall_anchor, r.stalled_s, r._stall_seen, r._stall_waiting, r._fix_back_at = None, 0.0, 0.0, False, None
     r.firmware, r._fw_pending, r.snapshot, r.run_id = {}, {}, {}, None
+    r.plans = []
     return r
+
+
+def test_a_run_is_named_after_its_plan_from_the_plan_reply(tmp_path):
+    """The name comes from read_all_plan, matched on the reply's planId; a plan the panel doesn't know leaves it
+    empty, and a later reply fills it in."""
+    st = Store(str(tmp_path))
+    r = _bare_recorder(st)
+    r.run_id, r.run_started, r.run_stats = st.start_run(2100, 5, None), 2100, RunStats()
+    r._on_plan(parse_plan_feedback(FEEDBACK), 2110)
+    assert st.run(r.run_id)["plan"] is None
+    r.plans = [{"id": 2, "name": "Side"}, {"id": 1, "name": "Front and back"}]
+    r._on_plan(parse_plan_feedback(FEEDBACK), 2170)
+    assert st.run(r.run_id)["plan"] == "Front and back"
 
 
 def test_a_resume_rejoins_the_previous_run_of_the_same_plan_session(tmp_path):

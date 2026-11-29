@@ -50,6 +50,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A run is named after its plan.** A run's plan name (in `/api/runs` and the AI assistant's run tools) was the
+  robot's status text at the start of the run, such as "Goal canceled" or a route error's advice, and never the plan.
+  It now comes from the robot's plan list, matched on the plan in progress, so a run without a plan has none. Runs
+  recorded before keep what they had.
 - **Map Studio no longer says "a plan is running" after a failed start.** The robot keeps the last plan's error
   (such as WP005, "Failed to calculate route") in its plan state after the error is cleared in the app, and Map
   Studio's Idle row read any value there as a running plan, so nothing could be written until the robot ran or
