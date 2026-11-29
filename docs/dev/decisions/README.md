@@ -70,3 +70,5 @@ The code and tests that hold the decision in place.
 | [0012](0012-start-part-way-through-a-plan.md) | A start may begin part-way through the plan | Accepted |
 | [0013](0013-patch-mow-temporary-area.md) | Mow a patch through a temporary area the panel adds and removes | Rejected |
 | [0014](0014-commands-from-captures-or-static-reads.md) | Robot commands from a capture or a static read of the official app; writes proved, read back and undone | Accepted |
+| [0015](0015-plan-must-be-for-the-attached-head.md) | A plan must be for the attached head (hard start check, labels from the robot's map) | Accepted |
+| [0016](0016-snow-starts-wait-for-measured-snow.md) | Snow starts wait for measured snow and never loosen a check | Proposed |
