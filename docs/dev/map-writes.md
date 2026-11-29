@@ -148,9 +148,9 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 - **`plan_speed`**: the five levels are 0.3, 0.4, 0.5, 0.6 and 0.7 m/s. A second table, used by one robot body's
   plan-speed card, stops the top level at 0.65 for mower and blower areas.
 - **Overlap (`gap`, metres)**: four tiers, Efficient 0.45 ("no overlap"), Standard 0.40 (the default, "approx. 1–2
-  in"), Thorough 0.35 ("3–4 in") and Intensive 0.30 ("5–6 in"). The app's descriptions fit about 0.45 m − overlap,
-  not the 0.5 m inferred above from an app version that showed 0/4/8 in. The values sent agree: 0.40 by default,
-  0.30 for the most overlap.
+  in"), Thorough 0.35 ("3–4 in") and Intensive 0.30 ("5–6 in"). The values sent agree with the captures (0.40 by
+  default, 0.30 for the most overlap), and the captured 8 in → 0.30 fits 0.5 m − overlap exactly; only the inch
+  labels differ, perhaps because an earlier app version showed 0/4/8 in. 3.19.10's labels fit about 0.45 m − overlap.
 - **`sensor_switch`** (area) is a bit field: bits 0–1 area ultrasonic, bits 2–3 area vision level, bits 4–5 edge
   ultrasonic, bits 6–7 edge (boundary) vision level. On the Mower Pro the same bits are in `m1pro_sensor_switch`.
   A vision level is 1 Gentle contact, 2 Moderate bypass or 3 Sensitive bypass. The captured defaults fit: 8 is area
@@ -159,8 +159,9 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 - **`avoidance_level`**, derived from the app's level → `sensor_switch` tables (mower 0 → 12, 1 → 8, 2 → 4; Mower
   Pro 13, 9, 5): 0 Sensitive bypass, 1 Moderate bypass, 2 Gentle contact. This numbering is not `by_pass_level`'s
   (No-vision zones, below).
-- **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is 4.0 in, a point on the scale,
-  not a separate "up" position. The app has one table per mower, in 0.1 in steps:
+- **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is listed as 4.0 in, the top
+  of the scale (whether the robot treats 0 as a separate "up" position is not shown). The app has one table per
+  mower, in 0.1 in steps:
   - Mower Pro, 0.8 to 4.0 in: 100, 97, 94, 91, 88, 85, 82, 79, 76, 73, 70, 67, 64, 61, 58, 55, 52, 49, 46, 43, 40,
     37, 34, 31, 28, 25, 22, 19, 14, 10, 6, 3, 0. The captured 25 = 3.3 in is on this table.
   - Other mower heads, 1.2 to 4.0 in: 100, 95, 92, 88, 85, 81, 78, 74, 70, 67, 63, 60, 56, 53, 49, 45, 42, 38, 35,
@@ -170,7 +171,7 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 
 **Mowing height:** `blade_height` matches the deck's `mower_head_info01.lift_motor_place` while mowing (50 when
 parked or in transit). Known pairs: 25 = 3.3 in, and 0 = blades up / 4.0 in on pathways. The captures alone did not
-show whether 0 is on the scale (the app's tables above say it is); the panel keeps mowing height read-only. Yarbo's
+show whether 0 is on the scale (the app's tables list it as 4.0 in); the panel keeps mowing height read-only. Yarbo's
 published cutting range is 0.8–4.0 in (20–102 mm); the SDK's `mower_target_cmd` takes 20–100 mm. Yarbo advises not
 cutting below 2.7 in.
 

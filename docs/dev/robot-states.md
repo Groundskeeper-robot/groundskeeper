@@ -56,7 +56,7 @@ directions are kept.
 after a stop, a route error's advice to the user (for example `Please make sure the map is drawn according to the
 guide. ` with −12), `NO_THROW_ZONE …` with the snow blower on. It outlives the state it came with: a −12's advice
 stayed for days until the robot restarted. The plan's name comes from `read_all_plan`, matched on
-`get_plan_feedback`'s `planId`. **[static read]** The app stores `plan_msg` but none of its code reads it: it shows
+`get_plan_feedback`'s `planId`. **[static read]** The app stores `plan_msg` but no code found reads it: it shows
 none of it, and `NO_THROW_ZONE` is not a string in the app.
 
 **`planning_paused`:** 0 none, 1 manual, 2 low-battery recharge, 3 power restart, 4 emergency stop, 5 bumper,
@@ -99,12 +99,13 @@ negative planning code (for example `{"state": -41}`), the negative recharge cod
 `planning_paused` value (5, 6, 8, 9, 11, 12, 14–17). It waits for no reply; dismissing the dialog sends nothing.
 46 dialogs do this: 32 for planning errors, 4 for recharge errors and 10 for pauses. −25's dialog sends nothing.
 −12 (WP005) has no dialog: the app shows its text as a toast and sends nothing. −52 and −102 have dialogs too, never
-reached because their texts come first. −33's dialog says tow mode allows at most 2 no-go zones in the area, more
-exact than "more than two tow zones" above. What the robot does with `clear_plan_state` has not been captured.
+reached because their texts come first. −33's dialog says tow mode allows at most 2 no-go zones in the area. What
+the robot does with `clear_plan_state` has not been captured.
 
 **`charging_status`** **[static read]**, when it takes the value: 3 charging failed, put Yarbo at the centre of the
 dock; 4 inside a scheduled no-charging period, and the app asks whether to charge anyway: Start Charging sends
-`wireless_charging_cmd {"cmd": 2}`, any other answer `{"cmd": 0}`; 5 charging delayed, battery overheating.
+`wireless_charging_cmd {"cmd": 2}` (another reading has 2 sent after a 0), any other answer `{"cmd": 0}`; 5 charging
+delayed, battery overheating.
 
 **`runningState`** in `plan_feedback` and `recharge_feedback` is the status line under the app's plan card **[static
 read]**: 2 adjusting the path on uneven ground, 3 trying to get unstuck, 4 communication error, waiting to recover,

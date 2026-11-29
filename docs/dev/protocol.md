@@ -24,16 +24,21 @@ pass=JWT`. Legacy broker: `user=JWT, pass=""`. Hosts come from the unauthenticat
 (the SDK can swallow a failed token refresh), not a problem with the account.
 
 **How the official app picks a broker** **[static read]** (Yarbo app 3.19.10; see Access control for the label): it
-asks a migration query of its own, on a different cloud host from the SDK's, whether the robot is migrated
-(`data.migrated`). Migrated selects a **Tencent TDMQ** broker with username = the JWT and an empty password; not
-migrated selects a **dedicated EMQX Cloud** broker with username = the account email and password = the JWT. That is
-the reverse of the SDK's reading of the flag above. Both hosts are fixed in the app (port 8883), which never calls
+asks its own migration query whether the robot is migrated (`data.migrated`). Migrated selects a **Tencent TDMQ**
+broker with username = the JWT and an empty password; not migrated selects a **dedicated EMQX Cloud** broker with
+username = the account email and password = the JWT. Both hosts are fixed in the app (port 8883), which never calls
 `/sdk/config`. Its other modes are the Rover Hotspot (below) and a legacy one that 3.19.10 never selects.
+
+The app's query is not the SDK's: it is a different path (an MQTT migration query, where the SDK asks an EMQX
+migration query) on a different cloud host. The two agree on one broker: the SDK's built-in default for its new
+broker is the same dedicated EMQX Cloud host the app uses when not migrated, with the same email + JWT credentials.
+So "migrated" means different things to the two. The likelier reading is two separate migrations: from the legacy
+broker to EMQX (the SDK's flag), then from EMQX to TDMQ (the app's flag). The other reading is that the app's flag
+reverses the SDK's; the code alone does not settle it.
 
 The panel follows the SDK, not the app (`app/cloud.py`): migrated → the SDK config's `new_mqtt_host` with the SDK's
 new-broker credentials, otherwise its `mqtt_host` with the legacy ones; `cloud.status()["broker"]` says which
-(`new` or `legacy`) and the host. Whether the SDK's query and the app's ask the same question, and whether the
-SDK's new broker is the app's EMQX host, cannot be told from the app's code.
+(`new` or `legacy`) and the host. Whether any robot is on the app's TDMQ broker yet has not been seen.
 
 **Official command catalogue:** the SDK's `devices/yarbo_Y.json` → `control_topics`. It covers plan run control
 (`start_plan`, `pause`, `resume`, `stop`, `cmd_recharge`), blade, lights, sound, child lock, follow mode, person
@@ -51,14 +56,14 @@ measures the percent (area or route length) and what it reports as plan progress
 ## Message format
 
 - **Requests:** `snowbot/{SN}/app/{cmd}`, payload `zlib.compress(json.dumps({...}))`. **[static read]** The app
-  compresses only when the robot's firmware is 3.9.0 or later (or not yet known) and sends plain JSON to older
-  firmware; it decides per incoming message whether a payload is compressed.
+  compresses only when the robot's firmware version, as the app reads it, is 3.9.0 or later (or not yet known),
+  and sends plain JSON otherwise; it decides per incoming message whether a payload is compressed.
 - **Replies:** `snowbot/{SN}/device/data_feedback`, zlib JSON `{topic: <cmd>, state: 0, msg, data}`. `state` 0 is
   success; negative values are errors with a message.
 - **Replies are matched by topic name only.** There is no request id. Two requests for the same command in flight
   cannot be told apart, so a client must serialise them and check any id the reply carries. **[static read]** The
   app does the same: it takes the first `data_feedback` whose `topic` equals the command name. It waits 5 s by
-  default and 15 s for most reads and writes; a few wait longer (60 s for `change_to_wifi` and
+  default and 15 s for most reads and writes; some wait longer (for example 60 s for `change_to_wifi` and
   `read_global_params`, 90 s for `preview_plan_path`). Run commands, the keep-awake and `clear_plan_state` are sent
   without waiting for one.
 - **Subscriptions** **[static read]**: the app subscribes to one filter, `snowbot/{SN}/device/+`, not to `app/#`,
@@ -107,7 +112,9 @@ Bluetooth is open to contributors under ADR 0011.
 
 **Yarbo's own read-only set** **[static read]**, 3.19.10: for a session whose sign-in token carries the after-sale
 role (which the app also gives to `view` sessions), the app refuses before sending any command whose topic is not one
-of these 28. It is a gate in the app, not on the robot or broker, and every other role is unrestricted:
+of these 28. It is a gate in the app, not on the robot or broker. Other roles are not limited to this list, but two
+of its commands are after-sale only: the app refuses `set_plan_roller`, and `mower_head_sensor_switch` with a state
+of 0 or more, for any other role. The 28:
 `get_device_msg`, `set_working_state`, `get_map`, `read_gps_ref`, `read_all_plan`, `read_schedules`,
 `get_all_map_backup`, `get_plan_history`, `set_plan_roller`, `read_global_params`, `read_all_area_params`,
 `read_area_params`, `read_blower_area_params`, `read_blower_pathway_params`, `read_deadend_params`,
@@ -235,12 +242,17 @@ size. The metrics endpoint turns these into `yarbo_cpu_usage_ratio`, `yarbo_memo
 | `cmd_roller` | `{"vel": 1000}` | A motor command sent in bursts around blade switches and on opening. Never send it |
 | `smart_vision_control` | `{"state":0}` / `{"state":1}` | Live view off/on; see [Robot video](#robot-video-agora) |
 | `mower_head_sensor_switch` | `{"cmd": 0}` or `{"state": -99}` | A status query on opening; reply state 33, "status query feedback" |
-| `wireless_charging_cmd` | `{"cmd": 0}` | Sent by the app on opening and closing. **[static read]**: 0 ends charging (the app's "docking station off"), 1 turns the docking station on, 2 is Start Charging in the dialog the app shows at `charging_status` 4, a scheduled no-charging period (`robot-states.md`) |
-| `restart_container` | `{}` | Restart the robot's system, from the app's shutdown screen. Seen from the app; **[static read]** it waits 15 s for a reply. The panel does not send it |
-| `shutdown` | `{}` | **[static read]**: shut the robot down, from the same screen; waits 15 s for a reply. The panel does not send it |
+| `wireless_charging_cmd` | `{"cmd": 0}` | Sent by the app on opening and closing. **[static read]**: 0 ends charging (the app's "docking station off"), 1 turns the docking station on, 2 is sent after a 0 when the app's no-charging-period alert fires (one reading: when the user picks Start Charging in the dialog shown at `charging_status` 4, `robot-states.md`) |
 | `cmd_recharge` | `{"cmd": 2}` | Return to dock |
 | `cmd_motor_protect` | `{"state": 15}` | Seen once after a boundary recording |
 | `correct_map` | `{}` | The app's map-drift correction. Refused with state −5 "yarbo rtk status is not 4" without a fixed RTK; never sent by the panel |
+
+Restart and shut down, from the app's shutdown screen; the panel sends neither:
+
+| Command | Payload | Notes |
+|---|---|---|
+| `restart_container` | `{}` | Restart the robot's system. Seen from the app; **[static read]** it waits 15 s for a reply |
+| `shutdown` | `{}` | **[static read]**: shut the robot down; waits 15 s for a reply |
 
 `set_working_state {"state":1}` [observed]: the app sends it about every 4 s while it is open. The robot streams its
 cameras only while someone sends it: with `smart_vision_control` on and no keep-awake it publishes nothing. The app
