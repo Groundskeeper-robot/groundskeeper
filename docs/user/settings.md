@@ -64,9 +64,9 @@ someone else on your network cannot claim the panel before you do. Sessions last
   **The proxy that ends TLS must send `X-Forwarded-Proto: https`** (Caddy and Traefik do by default; in nginx add
   `proxy_set_header X-Forwarded-Proto $scheme;`). The panel talks plain http to the proxy, so that header is how it
   knows people are on https. Without it the password sign-in cookie is not marked Secure, and a browser will send
-  it over plain http too. That header alone decides it: the panel believes it from whatever sends it, so
-  `FORWARDED_ALLOW_IPS` does not gate it (that setting only decides whose forwarded client address and scheme
-  uvicorn trusts, which is what the wrong-password limit uses). With OpenID Connect the https `PANEL_URL` covers this
+  it over plain http too. The cookie is Secure when the request reaches the panel as https or carries that
+  header; the panel believes the header from whatever sends it, so `FORWARDED_ALLOW_IPS` does not gate it (that
+  setting decides whose forwarded client address and scheme uvicorn trusts, which the wrong-password limit uses). With OpenID Connect the https `PANEL_URL` covers this
   for the OIDC cookies, but a password sign-in still needs the header. In Kubernetes, put `FORWARDED_ALLOW_IPS` under
   `env` in the chart's values.
 - **Other web apps on the same host:** browsers send the panel's sign-in cookie to every port of that host. If you
