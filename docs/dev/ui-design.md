@@ -136,9 +136,10 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 ## Confirming
 
 - **Moving the robot or writing its map never happens on one click.** The emergency card's Pause, Resume, Stop and
-  Return to dock are two taps on the same button (`.armed`, 4 s); the Control card's commands open a confirm dialog
-  with the checks. Saving, undoing or restoring the robot's map, and saving a plan to it, confirm the same way. The
-  server's checks decide either way; the JS shows the reason it returns and keeps no copy of the rules.
+  Return to dock, and a scheduled run's Start it, are two taps on the same button (`.armed`, 4 s); the Control card's
+  commands open a confirm dialog with the checks. Sending a draft, saving a shape's settings or undoing that save,
+  restoring or saving a backup, and saving or deleting a plan confirm with `confirmDialog`. The server's checks decide
+  either way; the JS shows the reason it returns.
 - **Switching Control or Map writing on** asks for the typed word ENABLE in one dialog used everywhere,
   `askEnable(name, what)`. A wrong word says so and keeps the dialog open. Switching off is one click.
 - **Destructive panel actions** (delete a backup, revoke a token, forget a network) confirm in the dialog with a

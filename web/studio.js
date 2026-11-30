@@ -935,6 +935,8 @@ async function fetchBackup(id, button) {
 }
 
 async function saveBackup(button) {
+  const text = "It takes one of the robot's backup slots, as the app's Save Current Map does.";
+  if (!(await confirmDialog({ title: "Save a backup of the robot's map now?", action: "Save now", text }))) return;
   if (button) button.disabled = true;
   try { const r = await sendJSON("POST", "/api/studio/backups/save"); toast(`Saved “${r.backup.name}”.`); }
   catch (e) { toast(e.message); }
@@ -1286,6 +1288,15 @@ async function loadSettings(kind, id, keepEdits = null) {
 
 async function saveSettings(kind, id, changes, label = "Saved") {
   const pw = studio.pw, key = `${kind}:${id}`;
+  // A write to the robot asks first (docs/dev/ui-design.md → Confirming), Undo too: it is a write of the old values.
+  const what = { areas: "area", pathways: "pathway", deadends: "dead end" }[kind] || "shape";
+  const n = Object.keys(changes).length, undo = label === "Undone";
+  const yes = await confirmDialog({
+    title: undo ? `Put back this ${what}'s settings from before your last save?`
+                : `Save ${n} setting${n === 1 ? "" : "s"} for this ${what} to the robot?`,
+    text: "The robot gets them now; the panel reads them back and puts them back if they don't match.",
+    action: undo ? "Put back" : "Save to robot", returnTo: '[data-key="pw:save"]' });
+  if (!yes) return;
   pw.saving = true;
   renderStudioPanel();
   let failed = false;

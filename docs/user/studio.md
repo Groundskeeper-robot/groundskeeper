@@ -18,7 +18,8 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
   amber at the end) with the time it expects; driving between areas is not included.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or
-  start a draft from one. **Save now** makes a robot backup; the pencil renames one.
+  start a draft from one. **Save now** makes a robot backup (it asks first: it takes one of the robot's backup slots);
+  the pencil renames one.
 - **More:** import and export (GeoJSON, KML, raw JSON), captured writes, and **Record an app edit**.
 
 ## Editing
@@ -47,8 +48,9 @@ deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle b
 for it). Every write is read back; a mismatch
 undoes everything sent.
 
-A pathway's **Mow settings** (select it) are read from the robot and saved straight to it: speed, obstacle sensing,
-trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an area's.
+A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
+sensing, trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an
+area's.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
 for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
