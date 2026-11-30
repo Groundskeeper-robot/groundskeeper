@@ -16,6 +16,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Snow settings in Map Studio, read only** (#131). The Snow tab of a snow blower area, of a pathway and of a snow
+  blower sidewalk (which now has settings at all) reads them from the robot: per pass the auger speed mode, the
+  deflector angle, the auger minimum height, the moving speed and the cleaning mode (a second pass when Work twice is
+  on), and the area's overlap. Each value shows the number the robot stores and the app's name for it where the panel
+  can tell; Fine control adds the robot's other values. They are changed in the Yarbo app. The reads and their names
+  come from a reading of the app's code and an older recording of the app (#131), not yet from a robot on current
+  firmware, so a value the panel can't place is shown as the number it is.
 - **Sidewalks in plans.** Map Studio → Plans lists the robot's snow sidewalks beside the areas, each row with the
   heads it is for, and names every sidewalk in the plan list. A plan's sidewalks decide its head: a plan with a
   sidewalk is a snow plan, and the panel refuses one with an area for another head. The editor asks the panel after
@@ -80,6 +87,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   (a snow blower area no longer opens the mow settings and shows them locked); a pathway, which any head can use,
   has them all. With more than one there is a tab each, opening on the head on the robot. Only the mow settings are
   read by the panel yet; the other tabs say they are set in the Yarbo app for now.
+- **Snow-throw directions are lines on the map** (#155). The directions drawn along an area's, pathway's or sidewalk's
+  edge in the Yarbo app were drawn as small filled shapes, and only when they had three points or more. They are now
+  ice-blue lines with arrowheads the way each was drawn, on Live and in Map Studio, with a **Snow throw** key in the
+  legend when the map has one.
+- **The head tabs are tabs for the keyboard too.** One of them is in the Tab order, the Left and Right arrow keys
+  move to the next and open it, and a screen reader hears which is selected.
+- **A plan's route preview no longer says "mowing"**: it gives the km to cover, for a snow plan as for a mow plan.
 - **Live on a phone, tidied** (an audit of the phone layout). The pinned run controls sit above the page bar instead
   of over it, and the camera layout pins them too. Docked or idle there are no emergency buttons (none would do
   anything) and no status card (the state and battery are in the top bar and the Control card's header). During a

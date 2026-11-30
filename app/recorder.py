@@ -118,6 +118,7 @@ def waiting_for_fix(t: dict) -> bool:
     return not rpms or max(rpms) < BLADE_OFF_RPM
 
 
+SNOW_STALE_S = 60         # the same for a timed-out snow settings read (read_area_params, …)
 DEADEND_STALE_S = 60      # a timed-out dead-end settings read may still be answered this long after
 PLAN_JOIN_MAX_S = 36 * 3600   # a resume of the same plan session this long after the previous run still joins it
 FIRMWARE_SETTLE_S = 60    # a new firmware version counts once it has been reported this long without a break
@@ -216,6 +217,8 @@ class Recorder:
         self._area_lock = asyncio.Lock()
         self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
         self._preview_lock = asyncio.Lock()
+        self._snow_lock = asyncio.Lock()
+        self._snow_timeouts: dict[str, list[float]] = {}   # per snow read: when one timed out (a late answer may come)
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
 
@@ -503,6 +506,31 @@ class Recorder:
         (the settings editor and a backup restore both make them)."""
         async with self._area_lock:
             return await self.request("read_mower_area_params", timeout=10, payload={"id": int(aid)})
+
+    async def request_snow_params(self, cmd: str, fid: int) -> dict:
+        """The reply to one of the snow blower's settings reads (app.snowsettings.READS), which the app waits 15 s for.
+        Serialised, and replies are matched by topic only, so as with read_deadend_params: an answer with id 0 (the
+        robot's defaults) can't say which feature it is for, and while an earlier read of the same command timed out
+        within SNOW_STALE_S (its answer, or the phone app's, may still come), an answer that isn't for this id is
+        dropped and the read asked again. Otherwise the reply is returned as it came; the caller checks it."""
+        if cmd not in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
+            raise ValueError(f"not a snow settings read: {cmd}")
+        async with self._snow_lock:
+            for _ in range(3):
+                try:
+                    reply = await self.request(cmd, timeout=15, payload={"id": int(fid)})
+                except asyncio.TimeoutError:
+                    self._snow_timeouts.setdefault(cmd, []).append(time.time())
+                    raise
+                data = decode_any(reply.get("data")) if isinstance(reply, dict) else None
+                if not isinstance(data, dict) or reply.get("state") != 0 or data.get("id") == int(fid):
+                    return reply
+                recent = [t for t in self._snow_timeouts.get(cmd, []) if time.time() - t < SNOW_STALE_S]
+                self._snow_timeouts[cmd] = recent
+                if not recent:
+                    return reply
+                recent.pop(0)                    # that was the late answer: one fewer outstanding
+            raise ValueError(f"no answer that is clearly for id {fid}; try again")
 
     async def preview_area_path(self, payload: dict) -> dict | None:
         """The robot's planned route for an area outline with that area's saved mow settings: {path: [{x, y, phi}],

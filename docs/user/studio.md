@@ -55,8 +55,33 @@ area's.
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
 for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
 **Mow**, **Blow** and **Snow** (and **Smart Cover**), opening on the head on the robot. A lawn mower area (or one with
-no heads set) has its **Mow settings**; a snow blower area has **Snow settings** only, set in the Yarbo app for now
-(the panel reads them once its snow reads are checked on the robot). Blow and Smart Cover say the same.
+no heads set) has its **Mow settings**; a snow blower area has **Snow settings** only. A sidewalk the snow blower
+clears has its Snow settings too (a patrol line or path memory has none). Use the tabs with a click, or with the
+Left and Right arrow keys once one has focus. Blow and Smart Cover say they are set in the Yarbo app.
+
+**Snow settings** are read from the robot when the tab opens (**Refresh** reads them again) and are read only:
+change them in the Yarbo app. Each row shows the number the robot stores and, where the panel can tell, the
+app's name for it. The app's words come from a reading of its code, and the robot's answer has been seen only in an
+older recording of the app (#131), so a value the panel can't place shows as the bare number, and a missing one
+as "—".
+
+- **First pass** (and **Second pass** when Work twice is on, with its **Offset**, the second pass shifted by half
+  the line spacing):
+  - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body,
+    which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
+    number (1700 is Balanced on the one body that has it; 1600 is Quiet on one body and Power on another, so it stays
+    a number).
+  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider, as stored. The app shows 71 minus
+    the number in degrees (50 minus it on the body it calls Snow24), so 42 is 29° or 8°; the row's tooltip works it
+    out for the stored number.
+  - **Auger minimum height**: a push-rod position, 10 to 64; a larger number is a lower auger (10 is about 5.1 cm,
+    64 is 0).
+  - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
+  - **Cleaning mode**: Thin snow (under 2 in) or Heavy snow (over 2 in).
+- **Area** (or **Pathway**, **Sidewalk**): **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and
+  **Work twice**.
+- **Not in the app**, with **Fine control** on: the chute angles, the obstacle switch and every other value in the
+  robot's record, as stored.
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.

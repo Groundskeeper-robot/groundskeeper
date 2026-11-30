@@ -456,6 +456,8 @@ async function loadZones() {
   if (nfar) toast(`${nfar} map shape${nfar > 1 ? "s" : ""} far from the yard left out of the view: see Map Studio.`);
   const map = state.map;
   map.addSource("zones", { type: "geojson", data: data.geojson });
+  const throwKey = $("#legend-throw");                      // only when the map has a snow-throw line to explain
+  if (throwKey) throwKey.hidden = !(data.geojson.features || []).some((f) => f.properties.kind === "snowpiles");
   const kind = (k) => ["==", ["get", "kind"], k];
   // Pathways look like roads, as in the app: a grey band about a robot wide (in metres, so it grows with the zoom like
   // the ground does), a dark edge, and a dashed centre line.
@@ -480,8 +482,13 @@ async function loadZones() {
                "line-width": 2.5, "line-dasharray": [3, 3] } },
     { id: "areas-line-none", type: "line", filter: headIs("none"),
       paint: { "line-color": MAP.area, "line-width": 2, "line-dasharray": [2, 2] } },
-    { id: "snow-fill", type: "fill", filter: kind("snowpiles"), paint: { "fill-color": "#E6ECE8", "fill-opacity": 0.18 } },
-    { id: "snow-line", type: "line", filter: kind("snowpiles"), paint: { "line-color": "#E6ECE8", "line-width": 1.5, "line-dasharray": [2, 2] } },
+    // Snow-throw direction lines (an area's, pathway's or sidewalk's snowPiles, drawn along its edge in the app), in the
+    // snow blower's colour, with small arrowheads pointing the way the line was drawn.
+    { id: "snow-line", type: "line", filter: kind("snowpiles"), layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": HEAD_COLOURS.snow.line, "line-width": 2.5 } },
+    { id: "snow-arrows", type: "symbol", filter: kind("snowpiles"),
+      layout: { "symbol-placement": "line", "symbol-spacing": 48, "icon-image": throwArrow(map),
+                "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotation-alignment": "map" } },
     { id: "nogo-fill", type: "fill", filter: kind("nogozones"), paint: { "fill-pattern": hatch(map, MAP.nogo), "fill-opacity": 0.9 } },
     { id: "nogo-line", type: "line", filter: kind("nogozones"), paint: { "line-color": MAP.nogo, "line-width": 2.5 } },
     { id: "novis-line", type: "line", filter: kind("novisionzones"), paint: { "line-color": MAP.novis, "line-width": 2.5, "line-dasharray": [2, 1.5] } },
@@ -585,6 +592,21 @@ function addRobotLayers() {
                            "icon-allow-overlap": true, "icon-ignore-placement": true } });
 }
 
+// The snow-throw line's arrowhead, pointing along the line (a line symbol's +x), in the snow blower's colour with a dark
+// edge so it reads on snow and on grass. Made once.
+function throwArrow(map) {
+  const id = "snow-throw-arrow";
+  if (map.hasImage(id)) return id;
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d");
+  g.beginPath(); g.moveTo(28, 16); g.lineTo(6, 5); g.lineTo(11, 16); g.lineTo(6, 27); g.closePath();
+  g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = MAP.ink; g.stroke();
+  g.fillStyle = HEAD_COLOURS.snow.line; g.fill();
+  map.addImage(id, g.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+  return id;
+}
+
 // The heading arrowhead, pointing up (north before icon-rotate), made once.
 function headingArrow(map) {
   const id = "robot-heading";
@@ -644,7 +666,7 @@ function applyLayerVisibility() {
   set("yard", state.layers.imagery);
   set("world", state.layers.imagery);
   set("ctx", state.layers.imagery);
-  for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-fill", "snow-line",
+  for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-line", "snow-arrows",
                     "nogo-fill", "nogo-line", "novis-line",
                     "fence-line", "sidewalks", "paths-edge", "paths-road", "paths", "charging"]) set(id, state.layers.zones);
   applyHeadDim(state.status);                  // Live dims other heads' areas; Map Studio shows every area alike
@@ -1102,7 +1124,7 @@ async function copyText(text) {
    terrain. Say which, so the stray can be fixed or deleted in the Yarbo app. */
 const FAR_KIND = { areas: "area", nogozones: "no-go zone", novisionzones: "no-vision zone", elec_fence: "fence",
                    pathways: "pathway", sidewalks: "sidewalk", deadends: "dead end", charging: "charging point",
-                   snowpiles: "snow pile" };
+                   snowpiles: "snow-throw line" };
 function farNote(far) {
   if (!far || !far.length) return null;
   const what = far.map((f) => `${f.name || FAR_KIND[f.kind] || f.kind} (${f.km.toLocaleString()} km away)`).join(", ");

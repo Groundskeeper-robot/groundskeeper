@@ -58,7 +58,8 @@ Do **not** send back the robot-computed keys (`area`, `mapping_module_type`, `mu
 **What the other area keys mean** **[static read]** (Yarbo app 3.19.10):
 
 - `snowPiles` are the snow-throwing direction lines drawn along the edge of an area, pathway or sidewalk: where the
-  snow is thrown. Each line is at least 1 m long.
+  snow is thrown. Each line is at least 1 m long. The panel's map draws each one with two or more points as a line
+  (in its own `ref`, else its feature's), in the order its points come; which side the snow goes to is not read.
 - `leaf_piles` is the leaf-blowing direction: one line per area and one per pathway, at least 3 m long.
 - `trimming_edges` are the trimmer's edge lines (areas, no-go zones, dead ends, path memory).
 - All three are lists of `{range, ref, id}` and are saved by sending the whole area (`save_clean_area`) or pathway
@@ -245,6 +246,22 @@ controller (**inferred** to be only when needed) and sends `push_rod_target {"pu
 the auger. Releasing Deflector Angle does the same with `chute_streeing_engine_cmd {"angle": <value>}` (the app's
 spelling), which moves the deflector. These are motor commands like `cmd_roller`; the panel must not send them. The
 settings themselves are only the `save_area_params` record.
+
+**The reads, as the panel uses them** **[static read]** (Yarbo app 3.19.10, the command table): the same record is read
+for a snow blower area with `read_area_params {id}`, for a pathway with `read_pathway_params {id}` and for a sidewalk
+(and the Smart Cover's patrol line) with `read_sidewalk_params {id}`; each waits 15 s for its `data_feedback`. The
+plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Studio's Snow tab
+(`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
+labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. The
+`read_area_params` answer in the #131 capture (firmware 3.14.11, through the robot's own broker) has the record itself
+as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and no
+`read_sidewalk_params` answer has been seen. So the panel also takes `data` as JSON text or wrapped once more, accepts
+the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing key as "—". As for
+dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
+60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
+any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
+the stored number, with the app's 71 − value (50 − value on Snow24) worked out in its tooltip, since the body is not
+known; the auger height is the table above, interpolated between 0, 10, 60 and 64.
 
 Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
 what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces
