@@ -85,6 +85,8 @@ as "—".
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.
+**Send to robot** sends the draft you confirmed: if it changed while the confirm dialogs were open, the send is
+refused and the window reloads. Look over the draft again before sending it.
 
 ## Dead ends
 
