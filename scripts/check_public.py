@@ -28,6 +28,7 @@ RUN_CITE = re.compile(r"\bruns?(?:\s*#\s*|\s+|-)\d{1,3}(?:\s*(?:and|\+|/|,|-)\s*
                       r"(?!\s*(?:s|ms|min|h|seconds?|minutes?|hours?|times)\b|\s*[×x%]|\.\.\d|\s*to\s*\d)",
                       re.I)
 RUN_CITE_SKIP = ("CHANGELOG.md",)
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 SKIP_TEXT = re.compile(r"\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|pdf)$|^catalog/coverage/", re.I)
 
 
@@ -35,10 +36,14 @@ def run_cite_problems(path: str, text: str) -> list[tuple[int, str]]:
     """(line number, message) for each run cited by its number; released changelog sections are skipped."""
     out = []
     released = False  # the lines before the first heading and under "## Unreleased" are not released history
-    fenced = False  # a "## " line inside a code block is an example, not a heading
+    fence = ""  # the open code block's fence: a "## " line inside one is an example, not a heading
     for n, line in enumerate(text.splitlines(), 1):
-        if line.startswith("```"):
-            fenced = not fenced
+        m = FENCE.match(line)
+        if m and not fence:
+            fence = m.group(1)
+        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+            fence = ""  # CommonMark: only the same character, at least as long, and nothing after it closes a block
+        fenced = bool(fence)
         if path in RUN_CITE_SKIP and line.startswith("## ") and not fenced:
             released = line[3:].strip().lower() != "unreleased"
         if released:

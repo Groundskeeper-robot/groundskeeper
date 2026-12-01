@@ -51,3 +51,11 @@ def test_a_heading_inside_a_code_block_does_not_end_unreleased():
     fence = "`" * 3
     lines = ["## Unreleased", "", fence, "## Example", fence, "", f"- Fixed {RUN} 23 at the dock.", ""]
     assert [n for n, _ in check_public.run_cite_problems("CHANGELOG.md", "\n".join(lines))] == [7]
+
+
+def test_a_tilde_fence_and_a_closer_that_does_not_match_keep_the_example_fenced():
+    # CommonMark: a fence is three or more backticks or tildes, closed only by the same character at least as long
+    tick, tilde = "`" * 3, "~" * 3
+    for opener, inner, closer in ((tilde + "text", tick, tilde), (tick * 2, tick, tick * 2), (tick, tick + "py", tick)):
+        lines = ["## Unreleased", opener, inner, "## Example", closer, f"- Fixed {RUN} 23 at the dock."]
+        assert [n for n, _ in check_public.run_cite_problems("CHANGELOG.md", "\n".join(lines))] == [6], opener
