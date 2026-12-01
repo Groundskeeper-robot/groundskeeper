@@ -5,6 +5,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Fixed
+
+- **Send to robot sends only the draft you confirmed.** An edit that landed while the confirm dialogs were open (a
+  rename fired by a field losing focus, say) could replace the draft, and the request then carried the new version, so
+  steps you never saw were written. It now carries the version you confirmed; if the draft has changed since, the panel
+  refuses it and reloads, and you look again.
+
 ## 0.20.4 — 2026-11-29
 
 ### Security

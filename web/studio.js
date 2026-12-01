@@ -1941,6 +1941,9 @@ async function setMapWriting(on) {
 
 async function sendDraft() {
   const d = studio.draft;
+  // The stamp of the draft whose steps the dialogs show: an edit queued behind them can replace studio.draft, and
+  // sending its newer stamp would write steps nobody confirmed. The old one gets the server's 409 and a reload.
+  const base = draftBase();
   const areas = d.send.steps.some((st) => st.cmd === "save_clean_area");
   const n = d.send.steps.length;
   if (!(await confirmDialog({ title: `Send ${n} command${n === 1 ? "" : "s"} to the robot?`, action: "Send to robot",
@@ -1958,7 +1961,7 @@ async function sendDraft() {
   selectFeature(null);
   toast("Sending to the robot…");
   try {
-    const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base: draftBase(), allow_big: big.length > 0 });
+    const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base, allow_big: big.length > 0 });
     toast(`Written and verified: ${r.steps.length} command${r.steps.length === 1 ? "" : "s"}.` +
           (r.kept_in_draft?.length ? ` Kept in the draft (can't be sent yet): ${r.kept_in_draft.join(", ")}.` : ""));
   } catch (e) {
