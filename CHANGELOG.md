@@ -5,6 +5,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Fixed
+
+- **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's
+  labels from before a Map Studio write: if the write ended, or started and ended, while the other checks were still
+  being read, the start could pass on those labels. The start is now refused as "a write to the robot is in
+  progress"; start it again.
+
 ## 0.20.4 — 2026-11-29
 
 ### Security
