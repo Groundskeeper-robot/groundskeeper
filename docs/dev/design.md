@@ -380,7 +380,8 @@ interlocks for that command.
 
 - **All commands:** the robot is online (data under 2 minutes old) and the route to the robot (the cloud) is
   connected.
-- **Start and resume:** no map, settings or Wi-Fi write to the robot is in progress (unknown blocks too).
+- **Start and resume:** no map, settings or Wi-Fi write to the robot is in progress (unknown blocks too), and none ran
+  while the checks were being read (`context()` compares the write lock's hold count from before its first await; #269).
 - **Start plan:** the plan exists; the plan is for the attached head (an unknown head or area labels that cannot be read
   refuse; a head with no label of its own, or a plan with no labelled area, is listed as not known and does not block);
   a start point, when one is asked for, is a whole number from 0 to 99, 0 = the beginning (nothing is rounded or clamped
