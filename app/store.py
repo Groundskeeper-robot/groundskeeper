@@ -442,14 +442,17 @@ class Store:
         """Stores a new version only if the content changed. Returns True when a new version was stored."""
         text = json.dumps(obj, sort_keys=True, separators=(",", ":"))
         sha = hashlib.sha256(text.encode()).hexdigest()[:16]
-        latest = self.db.execute("SELECT sha FROM versions WHERE kind=? ORDER BY fetched DESC LIMIT 1",
+        latest = self.db.execute("SELECT sha, fetched FROM versions WHERE kind=? ORDER BY fetched DESC LIMIT 1",
                                  (kind,)).fetchone()
         if latest and latest["sha"] == sha:
             return False
+        # Later than the latest, always: "latest" is ORDER BY fetched, and a coarse clock (Windows ticks every ~16 ms)
+        # can stamp two saves alike, leaving either one as the latest.
+        fetched = max(time.time(), latest["fetched"] + 1e-6) if latest else time.time()
         # Content seen before (e.g. a map put back as it was) becomes the latest again; ignoring it would leave the
         # previous content marked as current.
         self.db.execute("INSERT INTO versions (kind, fetched, sha, json) VALUES (?, ?, ?, ?) "
-                        "ON CONFLICT(kind, sha) DO UPDATE SET fetched = excluded.fetched", (kind, time.time(), sha, text))
+                        "ON CONFLICT(kind, sha) DO UPDATE SET fetched = excluded.fetched", (kind, fetched, sha, text))
         return True
 
     def latest_version(self, kind: str):
