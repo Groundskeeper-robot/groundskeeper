@@ -497,3 +497,108 @@ def test_a_head_change_stamps_the_pause_at_once_and_a_failure_is_tried_again(tmp
     o.maintenance = busy
     o._maintenance_head()                            # the same head again: nothing to do
     assert calls == [1]
+
+
+# -- counting snow blower runs by their ends ---------------------------------------------------------------------------
+def ended(store, run_id, metres):
+    """The recorder ends a run (Store.end_run, as Recorder._end_run does); no samples, so the totals are these."""
+    store.end_run(run_id, 0.0, "plan finished", SimpleNamespace(distance_m=metres, points=10, fixed_pct=100.0,
+                                                                battery_start=90, battery_end=40, max_error=0))
+
+
+def chute(o):
+    return next(i for i in o.maintenance()["items"] if i["key"] == "snow_chute")
+
+
+def test_a_snow_job_resumed_after_a_recharge_asks_for_the_check_after_its_real_end(tmp_path):
+    store, o, request = panel(tmp_path, SNOW)
+    o.maintenance()
+    a = store.start_run(100, SNOW, None)
+    ended(store, a, 50)                                  # stops for a recharge part-way
+    assert chute(o)["due"] == "due"
+    run(main.maintenance_done(request, chute(o)["id"], {}))     # the chute is cleared during the break
+    b = store.start_run(300, SNOW, None)                 # the same plan session goes on: the recorder joins it
+    assert store.merge_runs(a, b, reopen=True)
+    assert chute(o)["due"] == "ok" and chute(o)["used"] == 0      # not "-1 runs"
+    ended(store, a, 120)                                 # the whole job ends
+    assert chute(o)["due"] == "due" and store.run_ends()[str(SNOW)] == 2
+
+
+def test_the_snow_run_count_carries_on_from_the_runs_on_record(tmp_path):
+    """An install whose items were counted from the stored runs sees the same number, then one more per end."""
+    store = Store(str(tmp_path))
+    for metres in (80, 60, 0):                           # recorded before the count was kept; the last went nowhere
+        rid = store.start_run(0, SNOW, None)
+        store.db.execute("UPDATE runs SET ended=50, distance_m=? WHERE id=?", (metres, rid))
+    mower = store.start_run(0, MOWER_PRO, None)
+    store.db.execute("UPDATE runs SET ended=50, distance_m=300 WHERE id=?", (mower,))
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 2
+    ended(store, store.start_run(60, SNOW, None), 0)     # a start that went nowhere
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 2
+    ended(store, store.start_run(70, SNOW, None), 90)
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 3
+
+
+def test_the_first_run_to_end_after_the_update_counts_once(tmp_path):
+    """No page has read the count yet when the first run ends: the count starts from the runs before that one."""
+    store = Store(str(tmp_path))
+    rid = store.start_run(0, SNOW, None)
+    store.db.execute("UPDATE runs SET ended=50, distance_m=80 WHERE id=?", (rid,))
+    ended(store, store.start_run(60, SNOW, None), 90)
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 2
+
+
+def test_runs_closed_at_a_restart_count_once_each(tmp_path):
+    """Also the first start after the update, before the count was kept: the closed runs must not count twice."""
+    store = Store(str(tmp_path))
+    rid = store.start_run(0, SNOW, None)
+    store.db.execute("UPDATE runs SET ended=5, distance_m=40 WHERE id=?", (rid,))
+    for start in (10, 100):                              # open when the panel stopped: rows, never totals
+        rid = store.start_run(start, SNOW, None)
+        for i in range(30):
+            store.add_telemetry({"ts": start + i, "run_id": rid, "x": float(i), "y": 0.0, "odom_ts": float(start + i)})
+    rid = store.start_run(200, SNOW, None)               # and one with totals but no rows: it gets no end to count
+    store.db.execute("UPDATE runs SET distance_m=70 WHERE id=?", (rid,))
+    assert store.close_orphan_runs() == 3
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 3
+    store.close_orphan_runs()                            # the next restart finds that one open again
+    assert maintenance.counters_from(store, 0)["snow_runs"] == 3
+
+
+# -- the upgrade keeps mower-run counts while Lawn Mini runs join them ---------------------------------------------
+def history(store, mower_pro=5, lawn_mini=12):
+    for head, n in ((MOWER_PRO, mower_pro), (10, lawn_mini)):
+        for _ in range(n):
+            rid = store.start_run(0, head, None)
+            store.db.execute("UPDATE runs SET ended=50, distance_m=100 WHERE id=?", (rid,))
+
+
+@pytest.mark.parametrize("version", [0, 1])
+def test_an_upgrade_leaves_counts_in_mower_runs_as_they_were(tmp_path, version):
+    """Before, Lawn Mini runs weren't mower runs. Counting them now must not push every mower-run item past its
+    interval: 5 Mower Pro runs and 12 Lawn Mini runs on record, items done at the 2nd and the 4th mow."""
+    old = [{"id": "d1", "key": "deck", "name": "Deck cleaning", "unit": "mows", "interval": 10, "done_at": 900 * DAY,
+            "baseline": 2, "note": ""},
+           {"id": "u1", "key": None, "name": "Check the skirt", "unit": "mows", "interval": 4, "done_at": 950 * DAY,
+            "baseline": 4, "note": "mine"},
+           {"id": "u2", "key": None, "name": "Wash the robot", "unit": "runs", "interval": 30, "done_at": 950 * DAY,
+            "baseline": 3, "note": ""}]
+    if version == 0:                                     # the first defaults had no keys
+        old[0]["key"] = None
+    store, o, _ = panel(tmp_path, MOWER_PRO, [dict(i) for i in old], version=version)
+    history(store)
+    view = {i["id"]: i for i in o.maintenance()["items"]}
+    assert view["d1"]["used"] == 3 and view["d1"]["due"] == "ok"
+    assert view["u1"]["used"] == 1 and view["u1"]["due"] == "ok"
+    assert view["u2"]["used"] == 14                     # runs (any head) always counted the Lawn Mini
+    assert o.maintenance()["counters"]["mows"] == 17
+    history(store, mower_pro=0, lawn_mini=1)            # from now on a Lawn Mini run counts like any mow
+    assert {i["id"]: i for i in o.maintenance()["items"]}["d1"]["used"] == 4
+
+
+def test_a_new_install_counts_mower_runs_from_its_start(tmp_path):
+    store, o, _ = panel(tmp_path, MOWER_PRO)
+    history(store)
+    o.maintenance()                                      # created now, after the history: nothing to keep
+    history(store, mower_pro=1, lawn_mini=1)
+    assert next(i for i in o.maintenance()["items"] if i["key"] == "deck")["used"] == 2
