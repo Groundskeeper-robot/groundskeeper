@@ -107,7 +107,7 @@ def test_runs_of_one_head_share_its_words_and_a_mix_gets_the_neutral_ones():
 @needs_node
 def test_the_overview_of_a_mowing_year_says_mows():
     page = flow()["overview"]["mows"]
-    for words in ("3 mows in the last year", "Mows 3", "Last mow", "Time mowing", "Area mowed", "summed over mows",
+    for words in ("3 mows in the last year", "Totals Mows", "Last mow", "Time mowing", "Area mowed", "summed over mows",
                   "in 2 mows"):
         assert words in page, words
     assert not any(w in page for w in SNOW_ONLY)
@@ -116,7 +116,7 @@ def test_the_overview_of_a_mowing_year_says_mows():
 @needs_node
 def test_the_overview_of_snow_runs_has_no_mower_wording():
     page = flow()["overview"]["snow"]
-    for words in ("3 snow runs in the last year", "Snow runs 3", "Last snow run", "Time clearing", "Area cleared",
+    for words in ("3 snow runs in the last year", "Totals Snow runs", "Last snow run", "Time clearing", "Area cleared",
                   "summed over snow runs", "in 2 snow runs"):
         assert words in page, words
     assert not any(w in page for w in MOWER_ONLY)
@@ -126,7 +126,7 @@ def test_the_overview_of_snow_runs_has_no_mower_wording():
 @pytest.mark.parametrize("which", ["both", "unknown"])
 def test_the_overview_of_mixed_or_unknown_heads_is_neutral(which):
     page = flow()["overview"][which].replace("Mower Pro", "").replace("Snow Blower", "")    # the Head column
-    for words in ("3 runs in the last year", "Runs 3", "Last run", "Time working", "Area covered", "summed over runs"):
+    for words in ("3 runs in the last year", "Totals Runs", "Last run", "Time working", "Area covered", "summed over runs"):
         assert words in page, words
     assert not any(w in page for w in MOWER_ONLY + SNOW_ONLY)
 
