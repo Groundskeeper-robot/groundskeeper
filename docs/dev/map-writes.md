@@ -269,9 +269,10 @@ plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Stud
 (`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
 labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. The
 `read_area_params` answer in the #131 capture (firmware 3.14.11, through the robot's own broker) has the record itself
-as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and no
-`read_sidewalk_params` answer is in a later docked capture (`protocol.md`). So the panel also takes `data` as JSON text or wrapped once more, accepts
-the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing key as "—". As for
+as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and all
+three replies are in a later docked capture (`protocol.md`). So the panel also takes `data` as JSON text or wrapped
+once more, accepts the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing
+key as "—". As for
 dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
 60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
 any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
