@@ -177,7 +177,7 @@ def _gate(**over):
     store_settings = {"map_write_enabled": over.get("enabled", True)}
     rec = SimpleNamespace(store=SimpleNamespace(setting=lambda k, d=None: store_settings.get(k, d)),
                           snapshot_at=time.time() - over.get("age", 2), run_id=over.get("run_id"),
-                          plan_active=lambda: over.get("active", False))
+                          plan_active=lambda: over.get("active", False), t=over.get("t", {"charging": 2}))
     ops = SimpleNamespace(cloud=SimpleNamespace(state=over.get("cloud", "connected")),
                           controller=SimpleNamespace(start_settling=lambda: over.get("starting")))
     from app.link import RobotLink
@@ -192,6 +192,7 @@ def test_the_write_gate():
     assert "no recent data" in _gate(age=600)
     assert "plan is running" in _gate(active=True)
     assert "unknown" in _gate(active=None)
+    assert "charger" in _gate(t={"charging": 0}) and "charger" in _gate(t={})      # ADR 0017; unknown refuses
     assert "cloud" in _gate(cloud="signed out")
     assert "a moment" in _gate(starting="Resume was sent 3 s ago; try again in a moment")     # #69
 

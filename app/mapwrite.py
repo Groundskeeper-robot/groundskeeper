@@ -67,7 +67,8 @@ WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathwa
                             AREA_SAVE, BACKUP_CMD, "get_all_map_backup",
                             "del_map_backup", "map_recovery", "save_mower_area_params", "rename_map_backup",   # backups.py
                             "change_to_wifi", "forget_wifi"})                                                  # network.py
-# Backup bookkeeping: allowed during a plan (nothing the robot drives by changes); every other write needs it idle.
+# Backup bookkeeping: allowed during a plan or off the charger (nothing the robot drives by changes); every other write
+# needs the robot idle and on its charger (ADR 0017).
 BOOKKEEPING = frozenset({BACKUP_CMD, "get_all_map_backup", "del_map_backup", "rename_map_backup",
                          "upload_cloud_map_backup"})
 # What the Yarbo app sent for a new pathway's mowing settings (capture C2).
@@ -646,7 +647,7 @@ class MapWriter:
         self.read_deadend = read_deadend        # async (id) -> a dead end's settings (read_deadend_params)
         self.lock = _WriteLock(self)
         self.start_block = lambda cmd: None     # (cmd) -> why no write may go out now (#69); set by Ops
-        self.cleared = False                    # this lock hold passed start_block at its first send
+        self.cleared = False                    # this lock hold passed start_block at its first write's send
         self.route: str | None = None           # the route this write goes by (set at its first send)
         self._routed = "route" in inspect.signature(publish).parameters
 
@@ -659,11 +660,12 @@ class MapWriter:
             # Every write goes out here (#69). Asked once per hold of the lock, at its first send, so a write is never
             # stopped half-way: with the lock held no start can go out (control asks right before it sends). The
             # gates before the lock can be many seconds old by now (reads of the map, of each area), so this asks
-            # again: no start settling and, for anything but backup bookkeeping, no plan running.
+            # again: no start settling and, for anything but backup bookkeeping, no plan running and the robot on its
+            # charger (ADR 0017). Bookkeeping is asked less, so it does not clear the hold for a write sent after it.
             why = self.start_block(cmd)
             if why:
                 raise WriteRefused(why)
-            self.cleared = True
+            self.cleared = cmd not in BOOKKEEPING
         fut = self.expect(cmd)
         started = time.time()
         try:
