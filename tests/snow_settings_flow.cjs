@@ -52,7 +52,7 @@ const FIELDS = [
   const v2 = box.snowSettings(row);
   out.sections = find(v2, (n) => n.attrs && n.attrs.class === "muted tiny pwgroup").map(text);
   out.rows = find(v2, (n) => n.attrs && n.attrs.class === "pwrow ro").map((r) => [text(r.kids[0]), text(r.kids[1])]);
-  out.defaults = text(v2).includes("never set for this sidewalk");
+  out.defaults = text(v2).includes("nothing is saved for this sidewalk");
   out.calls = calls.length;                                                 // drawn again: not read again
   box.studio.advanced = true;
   out.fine = find(box.snowSettings(row), (n) => n.attrs && n.attrs.class === "muted tiny pwgroup").map(text);

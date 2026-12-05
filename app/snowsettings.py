@@ -4,10 +4,10 @@ The official app reads them with `read_area_params {id}`, `read_pathway_params {
 and waits 15 s for the `data_feedback` answer (the command table, **[static read]** of Yarbo app 3.19.10). What each
 field means and the app's names for its values are the static read of app 3.19.7 in docs/dev/map-writes.md ("Snow
 blower area settings"). Replies to `read_area_params` and `read_pathway_params` were captured in #131 (a community
-capture of the app on firmware 3.14.11): `data` is the record itself, with its `id`; a docked capture added a
-`read_sidewalk_params` reply (docs/dev/protocol.md). The pathway record has no `heavy_snow_mode` and no first and
-double pass split, and the sidewalk's passes have no `heavy_snow_mode`, so a missing key shows as "—"; `data` may
-also be a dict, JSON text or wrapped once more.
+capture of the app on firmware 3.14.11): `data` is the record itself, with its `id`. A later docked capture
+(docs/dev/protocol.md) has all three replies: the pathway record is flat, one set of pass settings with no
+`heavy_snow_mode`, and the sidewalk's passes have no `heavy_snow_mode` and the sidewalk no `gap` (fields() says how
+each is shown). `data` may be a dict, JSON text or wrapped once more.
 Nothing here writes to the robot; the panel only shows what the app shows, in the app's words, with the stored
 number beside every name the panel puts on it.
 
@@ -139,6 +139,8 @@ LABELS = {
     "gap": ("Overlap", "The app's three overlaps: the robot stores 0.6 m less the overlap."),
     "clean_times": ("Work twice", "A second pass over it, with its own settings."),
     "route_offset_enable": ("Offset", "The second pass shifted by half the line spacing."),
+    "tow_length": ("Tow length", "A sidewalk's value; what it sets and its unit are not known."),
+    "tow_width": ("Tow width", "A sidewalk's value; what it sets and its unit are not known."),
 }
 IN_APP_PASS = ("roller_speed", "pitch_0_angle", "pitch_45_angle", "land_push_pod_place", "plan_speed",
                "heavy_snow_mode")
@@ -163,21 +165,57 @@ def _row(key: str, section: str, value, tables=(), path: str | None = None) -> d
             "help": help_}
 
 
+def _flat(rec: dict, kind: str) -> bool:
+    """A record with its pass settings at the top level, as a pathway's comes (docs/dev/protocol.md, docked capture):
+    no first and second pass. A pathway's record is taken as flat whenever it has no first pass."""
+    if "first_clean_params" in rec:
+        return False
+    return kind == "pathways" or any(k in rec for k in PASS_KEYS)
+
+
+# For a pathway or a sidewalk these rows show only when the robot keeps a value for them: the captured pathway record
+# has none of them, the sidewalk's has Work twice only. A key sent as null counts as not kept (the app's own saves send
+# heavy_snow_mode null). Every other row the app shows is always listed, a missing value as "—", so a key a later
+# firmware renames shows as a gap rather than vanishing.
+OPTIONAL = {"heavy_snow_mode", "gap", "clean_times", "route_offset_enable"}
+
+
 def fields(record: dict, kind: str = "areas") -> list[dict]:
     """The rows to show, in the app's order: First pass, Second pass (only with Work twice on), the whole feature's
-    (Area, Pathway or Sidewalk), then the robot's other values under "Not in the app" (shown with Fine control)."""
+    (Area, Pathway or Sidewalk), then the robot's other values under "Not in the app" (shown with Fine control).
+
+    A pathway's record is flat (one set of pass settings, no first and second pass), so its pass rows are the Pathway
+    section. A pathway's or a sidewalk's Cleaning mode, Overlap, Work twice and Offset show only when the record has
+    a value for them (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass
+    tables for a pathway too: which table the app's pathway page uses is not known."""
     rec = record if isinstance(record, dict) else {}
+    whole = NOUN.get(kind, "area").capitalize()
+    some = kind in ("pathways", "sidewalks")
+
+    def keep(k, part):
+        return not some or k not in OPTIONAL or part.get(k) is not None
+
+    if _flat(rec, kind):
+        shown = [k for k in IN_APP_PASS if keep(k, rec)]
+        out = [_row(k, whole, rec.get(k), FIRST_PASS) for k in shown]
+        top = [k for k in AREA_KEYS if keep(k, rec)]
+        out += [_row(k, whole, rec.get(k)) for k in top]
+        extra = [_row(k, "Not in the app", v) for k, v in sorted(rec.items()) if k != "id" and k not in shown
+                 and k not in top]
+        return out + extra
     first = decode_any(rec.get("first_clean_params"))
     second = decode_any(rec.get("double_clean_params"))
     first = first if isinstance(first, dict) else {}
     second = second if isinstance(second, dict) else {}
     twice = rec.get("clean_times") == 2
-    out = [_row(k, "First pass", first.get(k), FIRST_PASS, f"first_clean_params.{k}") for k in IN_APP_PASS]
+    out = [_row(k, "First pass", first.get(k), FIRST_PASS, f"first_clean_params.{k}") for k in IN_APP_PASS
+           if keep(k, first)]
     if twice:
-        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}") for k in IN_APP_PASS]
-        out.append(_row("route_offset_enable", "Second pass", rec.get("route_offset_enable")))
-    whole = NOUN.get(kind, "area").capitalize()
-    out += [_row(k, whole, rec.get(k)) for k in AREA_KEYS]
+        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}") for k in IN_APP_PASS
+                if keep(k, second)]
+        if keep("route_offset_enable", rec):
+            out.append(_row("route_offset_enable", "Second pass", rec.get("route_offset_enable")))
+    out += [_row(k, whole, rec.get(k)) for k in AREA_KEYS if keep(k, rec)]
     extra = [_row(k, "Not in the app", first.get(k), path=f"first_clean_params.{k}") for k in EXTRA_PASS if k in first]
     extra += [{**_row(k, "Not in the app", second.get(k), path=f"double_clean_params.{k}"),
                "label": f"{LABELS[k][0]} (second pass)"} for k in EXTRA_PASS if k in second]

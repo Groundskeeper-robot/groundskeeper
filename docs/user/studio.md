@@ -67,7 +67,7 @@ real robot only a few times, so a value the panel can't place shows as the bare 
 "On the robot's defaults" means nobody has opened those settings in the Yarbo app yet: the app saves them when they
 are only opened, even with nothing changed.
 
-- **First pass** (and **Second pass** when Work twice is on, with its **Offset**, the second pass shifted by half
+- **First pass** (and **Second pass** when Work twice is on, with an area's **Offset**, the second pass shifted by half
   the line spacing):
   - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body,
     which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
@@ -80,8 +80,11 @@ are only opened, even with nothing changed.
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
   - **Cleaning mode**: Thin snow (under 2 in) or Heavy snow (over 2 in).
-- **Area** (or **Pathway**, **Sidewalk**): **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and
-  **Work twice**.
+- **Area**: **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and **Work twice**.
+- A **Pathway** has one set of these settings, not a first and second pass, so its rows are listed under Pathway.
+  For a pathway or a **Sidewalk**, Cleaning mode, Overlap, Work twice and Offset show only when the robot keeps a
+  value for them: it keeps none of them for a pathway, and only Work twice for a sidewalk. The Yarbo app's own page
+  may still show those controls.
 - **Not in the app**, with **Fine control** on: the chute angles, the obstacle switch and every other value in the
   robot's record, as stored.
 
