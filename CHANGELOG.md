@@ -5,6 +5,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Changed
+
+- **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
+  drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
+  the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
+  areas keep theirs.
+
 ### Fixed
 
 - **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's

@@ -41,7 +41,7 @@ In the **Camera** layout the small map always shows the whole yard: it refits wh
 cannot be panned or zoomed. **Map layout** gives the full map.
 
 Map colours: areas take the colour of the heads they are for (their labels in the Yarbo app or Map Studio): lawn
-mower green, snow blower ice blue, blower amber, Smart Cover violet; an area for two heads has the second dashed over
+mower magenta, snow blower ice blue, blower amber, Smart Cover violet; an area for two heads has the second dashed over
 the first, and one with no heads set a dashed white line. Live fades the areas that aren't for the head on the robot
 (Map Studio shows them all alike). No-go zones red hatched, no-vision zones blue dashed, the electric fence yellow,
 pathways grey roads. A snow-throw direction line, drawn along an area's, pathway's or sidewalk's edge in the Yarbo
