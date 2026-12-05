@@ -5,6 +5,16 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Added
+
+- **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
+  is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
+  cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the
+  snow blower's are. The snow blower gets its own items from Yarbo's guidance, none counted in hours: the chute and
+  the auger, impeller and shear pins after every run; shear pins, scraper bar and skid shoes as needed; a pre-winter
+  check and lubrication when the snow blower goes on; storage when it comes off. Your existing items, intervals and
+  dates are kept. See Help → Maintenance.
+
 ### Fixed
 
 - **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's

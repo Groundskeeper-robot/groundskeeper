@@ -965,56 +965,92 @@ function windowEditor(w, d, save) {
 }
 
 /* ---------------------------------------------------------- maintenance */
+const maint = { pausedOpen: false };       // whether the fold of paused items is open, kept across redraws
+
 async function renderMaintenance() {
   const panel = $("#p-maintenance");
+  if (!panel.firstChild) fill(panel, stateLine("loading", "Loading…", null, "pad"));
   let d;
-  try { d = await getJSON("/api/maintenance"); } catch (e) { fill(panel, h("p", { class: "muted pad" }, e.message)); return; }
+  try { d = await getJSON("/api/maintenance"); }
+  catch (e) {
+    fill(panel, stateLine("error", `Could not load maintenance: ${e.message}`, renderMaintenance, "pad"));
+    return;
+  }
   const saveItems = async (items) => {
     try { await putJSON("/api/maintenance/items", items); } catch (e) { toast(e.message); }
     renderMaintenance();
   };
-  const raw = d.items.map(({ id, key, name, unit, interval, done_at, baseline, note }) => ({ id, key, name, unit, interval, done_at, baseline, note }));
+  const raw = d.items.map(({ id, key, name, unit, interval, done_at, baseline, note, head }) => ({ id, key, name, unit, interval, done_at, baseline, note, head }));
   const color = (due) => (due === "overdue" || due === "due" ? CORAL : due === "due soon" ? AMBER : due === "ok" ? GREEN : MUTED);
-  const UNIT = { blade_hours: "h", distance_km: "km", mows: "runs", runs: "runs", charge_cycles: "charges", days: "days", head_change: "" };
-  const count = (it, v) => `${num(v, ["mows", "runs", "charge_cycles", "head_change"].includes(it.unit) ? 0 : 1)}${UNIT[it.unit] ? ` ${UNIT[it.unit]}` : ""}`;
+  const UNIT = { blade_hours: "h", distance_km: "km", mows: "runs", runs: "runs", snow_runs: "runs", charge_cycles: "charges", days: "days", head_change: "" };
+  const count = (it, v) => `${num(v, ["mows", "runs", "snow_runs", "charge_cycles", "head_change"].includes(it.unit) ? 0 : 1)}${UNIT[it.unit] ? ` ${UNIT[it.unit]}` : ""}`;
+  // Units with no number to set: once per head change, when the item's head goes on or comes off, or as needed.
+  const NO_COUNT = ["head_change", "head_on", "head_off", "as_needed"];
+  const markDone = async (it) => {
+    try {
+      await postJSON(`/api/maintenance/${it.id}/done`, {});
+      toast(`${it.name}: marked done.`);
+    } catch (e) { toast(e.message); }
+    renderMaintenance();
+  };
+  const card = (it) => h("div", { class: "card" },
+    cardHead(it.name, h("span", { class: "row gap items-center" },      // one group, so the two wrap together
+      it.head !== "any" ? h("span", { class: "badge" }, it.head_label) : null,
+      h("span", { class: "small", style: `color:${color(it.due)}` }, it.due))),
+    h("p", { class: "muted small" }, it.unit_label),
+    it.paused ? h("p", { class: "muted small m-0 mb-6" }, it.paused_why) : null,
+    it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
+      h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
+      it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
+        ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
+            onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit,
+                                                                   baseline: it.recommended.unit === it.unit ? x.baseline : (it.recommended.unit === "days" ? x.done_at / 86400 : d.counters[it.recommended.unit] || 0) } : x))) },
+            `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
+    it.pct !== null ? h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${Math.min(100, it.pct)}%;background:${color(it.due)}` })) : null,
+    NO_COUNT.includes(it.unit) ? kv("Last done", when(it.done_at))
+      : kv("Since last done",
+        `${count(it, it.used)}${it.interval ? ` of ${count(it, it.interval)}` : ""} · ${when(it.done_at)}`),
+    !NO_COUNT.includes(it.unit) ? h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"),
+      h("input", { class: "field", type: "number", min: "0", step: "any", value: it.interval ?? "", placeholder: "your choice", "data-key": `maint-int-${it.id}`,
+        onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
+    h("div", { class: "row gap" },
+      btn("Mark done", () => markDone(it), "btn slim",
+        { "data-key": `maint-done-${it.id}`, "aria-label": `Mark ${it.name} done` }),
+      btn("Delete…", async () => {
+        if (await confirmDialog({ title: `Delete “${it.name}”?`, action: "Delete", danger: true }))
+          saveItems(raw.filter((x) => x.id !== it.id));
+      }, "btn slim", { "data-key": `maint-del-${it.id}`, "aria-label": `Delete ${it.name}` })));
+  const active = d.items.filter((it) => !it.paused), paused = d.items.filter((it) => it.paused);
+  // Only the other of the two heads pauses an item, so every paused item gives the same reason.
+  const why = paused.length ? paused[0].paused_why.replace(/\.$/, "") : "";
   fill(panel,
     h("div", { class: "healthbar" },
-      h("p", { class: "muted small m-0" }, "Counters come from recorded runs. Intervals start at Yarbo's own advice where it gives one; “Done” restarts the count."),
+      h("p", { class: "muted small m-0" }, "Counters come from recorded runs. Intervals start at Yarbo's own advice where it gives one; “Mark done” restarts the count."),
       h("span", { class: "muted small" }, `blade ${num(d.counters.blade_hours, 1)} h · ${num(d.counters.distance_km, 1)} km · ${d.counters.runs} runs · ${d.counters.charge_cycles} charges`)),
-    h("div", { class: "healthgrid" }, d.items.map((it) => h("div", { class: "card" },
-      h("div", { class: "row gap between" }, h("b", null, it.name),
-        h("span", { class: "small", style: `color:${color(it.due)}` }, it.due)),
-      h("p", { class: "muted small" }, it.unit_label),
-      it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
-        h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
-        it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
-          ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
-              onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit,
-                                                                     baseline: it.recommended.unit === it.unit ? x.baseline : (it.recommended.unit === "days" ? x.done_at / 86400 : d.counters[it.recommended.unit] || 0) } : x))) },
-              `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
-      it.pct !== null ? h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${Math.min(100, it.pct)}%;background:${color(it.due)}` })) : null,
-      kv("Since last done", `${count(it, it.used)}${it.interval ? ` of ${count(it, it.interval)}` : ""} · ${when(it.done_at)}`),
-      it.unit !== "head_change" ? h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"),
-        h("input", { class: "field", type: "number", min: "0", step: "any", value: it.interval ?? "", placeholder: "your choice",
-          onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
-      h("div", { class: "row gap" },
-        h("button", { type: "button", class: "btn slim", onclick: async () => { await postJSON(`/api/maintenance/${it.id}/done`, {}); toast(`${it.name}: marked done.`); renderMaintenance(); } }, "Mark done"),
-        h("button", { type: "button", class: "btn slim", onclick: async () => {
-          if (await confirmDialog({ title: `Remove “${it.name}”?`, action: "Remove", danger: true }))
-            saveItems(raw.filter((x) => x.id !== it.id));
-        } }, "Remove"))))),
-    h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "Add an item"),
+    active.length ? h("div", { class: "healthgrid" }, active.map(card))
+      : stateLine("empty", paused.length ? "Every item is paused." : "No maintenance items yet. Add one below.", null,
+        "pad"),
+    paused.length ? h("details", { class: "maintfold", open: maint.pausedOpen || null,
+                                   ontoggle: (e) => { maint.pausedOpen = e.target.open; } },
+      h("summary", { class: "muted small", "data-key": "maint-paused" }, `${why} (${paused.length})`),
+      h("div", { class: "healthgrid" }, paused.map(card))) : null,
+    h("div", { class: "card", style: "margin:12px" }, cardHead("Add an item"),
       h("div", { class: "formgrid" },
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Name"), h("input", { class: "field", id: "mnew" })),
+        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "For"),
+          h("select", { class: "field", id: "mnewhead" },
+            Object.entries(d.heads).map(([k, v]) => h("option", { value: k }, v)))),
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Counts"),
           h("select", { class: "field", id: "mnewunit" }, Object.entries(d.units).map(([k, v]) => h("option", { value: k }, v)))),
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"), h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
-      h("button", { type: "button", class: "btn pri", onclick: () => {
+      btn("Add", () => {
         const name = $("#mnew").value.trim();
         if (!name) { toast("Give it a name."); return; }
         const unit = $("#mnewunit").value;
-        saveItems([...raw, { name, unit, interval: $("#mnewint").value ? Number($("#mnewint").value) : null, baseline: d.counters[unit] || 0 }]);
-      } }, "Add")));
+        const typed = $("#mnewint").value ? Number($("#mnewint").value) : null;
+        const interval = NO_COUNT.includes(unit) ? (unit === "as_needed" ? null : 1) : typed;
+        saveItems([...raw, { name, unit, head: $("#mnewhead").value, interval, baseline: d.counters[unit] || 0 }]);
+      }, "btn pri")));
 }
 
 /* ------------------------------------------------- camera polygons on map */

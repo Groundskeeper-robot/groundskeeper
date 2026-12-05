@@ -307,7 +307,8 @@ A skipped window records why and what would fix it.
   head. Snow piles are drawn from the map; push directions are kept in the area records but not drawn.
 - A window has a head (mower, snow or any). A window for another head than the attached one is skipped without a
   notification, so mower windows can stay through the snow season.
-- A head change is an alert and counts for the maintenance items that run "once per head change" (§15).
+- A head change is an alert and counts for the maintenance items that run "once per head change" (§15). It also
+  pauses the maintenance items of the head that came off and resumes those of the head that went on (§15).
 - Map Studio shows a feature the settings of the heads it is for, a tab each (Mow / Blow / Snow, and Smart Cover): an
   area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads the mow settings and the Snow
   settings (#267), the latter read only; the other tabs say they are set in the Yarbo app.
@@ -644,6 +645,12 @@ the panel's write support are summarised in [`map-writes.md`](map-writes.md).
 - **Maintenance timers:** by blade-motor hours, distance, mows, runs, charge cycles, days, or once per head change.
   Items start at Yarbo's published intervals where Yarbo gives a number. Due soon at 85 %, overdue and alerted at
   100 %.
+- **Maintenance by head:** an item is for the mower, the snow blower or any head. While the other of those two is
+  attached the item is paused: its count stands still, it is not due and no reminder is sent. Any other head report
+  (none attached, a blower, an unknown number) pauses nothing; no report changes nothing, so a restart doesn't wake
+  the other head's items. Yarbo publishes no hour or distance interval for the snow blower, so its defaults are per
+  snow blower run, as needed (never due), or once a season: due when the snow blower goes on, or, for storage, when
+  it comes off. An install from before heads keeps its items and counts (`maintenance.add_heads`).
 - **Blade dullness index: experimental.** Blade current is itself the grass-load proxy, so "current at a given load"
   is circular until grass height or wetness can be controlled for. The data is recorded; no reminder fires from it.
 

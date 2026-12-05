@@ -105,6 +105,7 @@ class Ops:
         self._last_error = 0
         self._cloud_alerted = False
         self._head = None
+        self._maint_head = None             # the head the maintenance items were last paused or resumed for
         self._stuck_at: tuple | None = None   # (x, y) where the stuck alert fired
         self._lost_since: float | None = None
         self._rtk_wait = False                # told that the robot is standing still waiting for an RTK fix
@@ -850,6 +851,9 @@ class Ops:
                     await self.notifier.send("head_changed", "Head changed", f"now {self.rec.status()['robot']['head']}")
                 if head is not None:
                     self._head = head
+                if self.rec.head_type != self._maint_head:       # stamp a pause when the head changes, not at the
+                    self._maint_head = self.rec.head_type        # next look at the maintenance list
+                    self.maintenance()
                 if self.cloud.state == "needs login" and not self._cloud_alerted:
                     await self.notifier.send("cloud_login", "Yarbo cloud needs a new sign-in", "Settings → Robot")
                     self._cloud_alerted = True
@@ -956,16 +960,24 @@ class Ops:
     def maintenance(self) -> dict:
         counters = maintenance.counters_from(self.store, self.store.setting("head_changes", 0) or 0)
         items = self.store.setting("maintenance_items")
+        have, saved = self.store.setting("maintenance_defaults") or 0, items
         if items is None:
             items = maintenance.default_items(counters)
+        elif have < maintenance.DEFAULTS_VERSION:
+            if have < 1:
+                items = maintenance.upgrade(items, counters)
+                self.store.event("maintenance_defaults",
+                                 "maintenance intervals set to Yarbo's recommendations where unset")
+            items = maintenance.add_heads(items, counters)
+            self.store.event("maintenance_defaults", "maintenance items carry a head: snow blower items added, and "
+                                                     "the other head's items pause")
+        # The last message that itself named a head (Recorder.head_type), as the schedule uses; None changes nothing.
+        items, changed = maintenance.apply_head(items, counters, self.rec.head_type)
+        if changed or items is not saved:
             self.store.set_setting("maintenance_items", items)
             self.store.set_setting("maintenance_defaults", maintenance.DEFAULTS_VERSION)
-        elif (self.store.setting("maintenance_defaults") or 0) < maintenance.DEFAULTS_VERSION:
-            items = maintenance.upgrade(items, counters)
-            self.store.set_setting("maintenance_items", items)
-            self.store.set_setting("maintenance_defaults", maintenance.DEFAULTS_VERSION)
-            self.store.event("maintenance_defaults", "maintenance intervals set to Yarbo's recommendations where unset")
-        return {"counters": counters, "items": maintenance.status(items, counters), "units": maintenance.UNITS}
+        return {"counters": counters, "items": maintenance.status(items, counters), "units": maintenance.UNITS,
+                "heads": maintenance.HEAD_NAMES}
 
     # -- follow-cam --------------------------------------------------------------------------------------------
     FOLLOW_HOLD_S = 10
