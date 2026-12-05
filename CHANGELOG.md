@@ -17,9 +17,22 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   An item checked at every run shows due on the page but is left out of the daily alert. Lawn Mini runs now count as
   mows. See Help → Maintenance. To go back to an earlier version afterwards, delete the snow blower items first:
   the earlier version refuses every maintenance change while they are there.
+### Changed
+
+- **Plans and settings are saved only while the robot is on its charger.** The help said every write needs the robot
+  docked and idle, but saving or deleting a plan and saving an area's, a pathway's or a dead end's settings only
+  checked that no plan was running, so a robot standing idle out in the yard took them. They are now refused with
+  "the robot must be on its charger", as a Map Studio write, a restore and a Wi-Fi change already were, and the
+  editors show that reason. A robot whose charging state isn't known is refused too. The panel also asks it again just
+  before any write sends its first command. Saving, renaming and deleting a robot backup can still go off the charger
+  or during a plan (ADR 0017).
 
 ### Fixed
 
+- **Snow settings show the deflector's degrees on the row.** Map Studio's Snow tab gave the app's degrees for the
+  deflector angle only in a tooltip, which a phone can't show. Each deflector row now reads the stored number and
+  the degrees the app shows, for either robot body ("42 · 29° (8° on Snow24)"). The tab's header and its loading and
+  error lines are now the same parts as the rest of the panel, with **Try again** in the error's own sentence.
 - **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's
   labels from before a Map Studio write: if the write ended, or started and ended, while the other checks were still
   being read, the start could pass on those labels. The start is now refused as "a write to the robot is in

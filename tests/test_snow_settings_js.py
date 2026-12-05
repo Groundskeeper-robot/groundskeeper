@@ -1,5 +1,6 @@
 """Map Studio's Snow tab (web/studio.js snowSettings): the snow blower's settings, read only, with the four states of
-docs/dev/ui-design.md (Loading…, the rows, the error with Try again) and Fine control for the robot's other values."""
+docs/dev/ui-design.md (Loading…, the rows, the error with Try again) and Fine control for the robot's other values.
+The header and the states are the shared cardHead and stateLine (web/app.js), and a value is text on its row."""
 import json
 import shutil
 import subprocess
@@ -23,9 +24,15 @@ def test_it_reads_the_features_settings_and_says_loading_meanwhile(r):
                             "url": "GET /api/snow-settings/sidewalks/30"}
 
 
+def test_the_header_and_the_loading_line_are_the_shared_parts(r):
+    assert r["head"] == {"head": "cardhead", "title": "label", "titleText": "Snow settings "}
+    assert r["loadingLine"] == [["stateline loading", "Loading…"]]
+
+
 def test_the_rows_come_in_the_apps_sections_with_a_dash_for_no_value(r):
     assert r["sections"] == ["First pass", "Area"]
-    assert r["rows"] == [["Auger speed mode", "1700 · Balanced"], ["Moving speed", "—"], ["Overlap", "30 cm"]]
+    assert r["rows"] == [["Auger speed mode", "1700 · Balanced"], ["Deflector angle: upper", "42 · 29° (8° on Snow24)"],
+                         ["Moving speed", "—"], ["Overlap", "30 cm"]]
     assert r["defaults"] is True and r["calls"] == 1
 
 
@@ -35,9 +42,12 @@ def test_fine_control_adds_the_robots_other_values(r):
 
 def test_a_failed_read_says_why_and_offers_try_again(r):
     assert r["refreshing"] is True
-    assert r["error"] == ["Could not load the snow settings: the robot did not answer (TimeoutError)."]
-    assert r["errorButtons"] == ["Try again"]
-    assert r["recovered"] == 4
+    assert r["error"] == [["stateline error", "alert",
+                           "Could not load the snow settings: the robot did not answer (TimeoutError). Try again"]]
+    assert r["errorHead"] == "cardhead"
+    # Refresh stays in the header (no Fine control: there is nothing to show); Try again is the state line's own
+    assert r["errorButtons"] == [["Refresh", "btn slim", "snow:refresh"], ["Try again", "linkbtn", None]]
+    assert r["recovered"] == 5
 
 
 def test_another_feature_gets_its_own_read(r):
@@ -48,7 +58,10 @@ def test_refresh_stays_focusable_while_loading_and_try_again_hands_focus_to_it(r
     # aria-disabled keeps the button (and keyboard focus) across the redraw; disabled would drop focus to the page
     assert r["busyButton"] == {"key": "snow:refresh", "ariaDisabled": "true"}            # no disabled attribute
     assert r["callsWhileBusy"] == 1
-    assert r["errorKey"] == "snow:refresh"
+    # Try again reads once and is gone with the error, so focus is put on Refresh rather than left to drop
+    assert r["retry"] == {"focused": ['[data-key="snow:refresh"]'], "calls": 3, "refresh": ["snow:refresh"]}
+    # a read that fails again still draws Refresh, so the focus put there survives the redraw
+    assert r["failedTwice"] == ["snow:refresh", "Try again"]
 
 
 def test_the_read_is_kept_for_the_open_feature_and_forgotten_when_the_selection_moves_on(r):

@@ -575,6 +575,7 @@ def test_ops_wires_the_start_and_the_writer_to_each_other(tmp_path, monkeypatch)
     import time
     o = _ops(tmp_path, monkeypatch)
     o.rec.plan_active = lambda ts=None: False
+    o.rec.t = {"charging": 2}
     assert o.map_writer.start_block("save_nogozone") is None
     o.controller.start_out = {"cmd": "start_plan", "at": time.time()}
     assert "Start plan was sent" in o.map_writer.start_block("save_nogozone")
@@ -653,12 +654,27 @@ def test_the_writer_asks_the_plan_state_again_before_it_sends(tmp_path, monkeypa
         assert word in o.write_hold("map_recovery") and word in o.write_hold("change_to_wifi")
         assert o.write_hold(mapwrite.BACKUP_CMD) is None                             # bookkeeping during a mow is fine
     o.rec.plan_active = lambda ts=None: False
-    o.rec.t = {"planning": 1, "planning_paused": 0}           # the flags say planning though a reply says idle
+    o.rec.t = {"planning": 1, "planning_paused": 0, "charging": 2}   # the flags say planning though a reply says idle
     assert "running" in o.write_hold("save_nogozone")
-    o.rec.t = {"planning": 0, "planning_paused": 0}
+    o.rec.t = {"planning": 0, "planning_paused": 0, "charging": 2}
     assert o.write_hold("save_nogozone") is None
     o.rec.run_id = 7
     assert "running" in o.write_hold("save_nogozone")
+
+
+def test_the_writer_asks_that_the_robot_is_on_its_charger_before_it_sends(tmp_path, monkeypatch):
+    """ADR 0017: every write but backup bookkeeping, whichever route asked for it. No charging state refuses."""
+    from app import mapwrite
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.plan_active = lambda ts=None: False
+    for cmd in sorted(mapwrite.WRITE_COMMANDS - mapwrite.BOOKKEEPING):
+        for t in ({"charging": 0}, {}, {"charging": None}):                       # idle in the yard; not known
+            o.rec.t = t
+            assert o.write_hold(cmd) == "the robot must be on its charger; nothing was sent", cmd
+        o.rec.t = {"charging": 2}
+        assert o.write_hold(cmd) is None, cmd
+    o.rec.t = {"charging": 0}
+    assert all(o.write_hold(cmd) is None for cmd in mapwrite.BOOKKEEPING)        # as during a plan
 
 
 def test_a_saved_serial_reaches_the_cloud_client_with_no_robot_address(tmp_path, monkeypatch):

@@ -204,6 +204,7 @@ class LabelRec:
         self.map_raw = {"areas": [area]}
         self.snapshot_at = time.time()
         self.run_id = None
+        self.t = {"charging": 2}
         self._records = records
         self.gps_ref = {"lat": 0.0, "lon": 0.0}
 
