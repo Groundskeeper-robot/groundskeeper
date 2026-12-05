@@ -51,8 +51,11 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   Auto Schedule off when the panel schedules snow.
 
 ## Open before this can be accepted
-A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it, and whether the app's toggle itself
-can be read. (Settled on 2026-12-05 and now in the Decision: what counts as an estimate, the cold floor's figure, and
+A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it. The toggle itself can be read: a
+docked capture showed the app's Auto Schedule switch going out as `save_global_params` with
+`enable_weather_schedule: true`, with no schedule record made (`read_schedules` stayed empty), so the panel could read
+it with `read_global_params` (`docs/dev/map-writes.md`, Global settings). The Decision's "flagged, not fought" point
+should be rewritten around that before this is accepted. (Settled on 2026-12-05 and now in the Decision: what counts as an estimate, the cold floor's figure, and
 the Plower.)
 
 ## Consequences

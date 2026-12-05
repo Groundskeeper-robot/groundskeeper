@@ -123,7 +123,8 @@ Bluetooth is open to contributors under ADR 0011.
 role (which the app also gives to `view` sessions), the app refuses before sending any command whose topic is not one
 of these 28. It is a gate in the app, not on the robot or broker. Other roles are not limited to this list, but two
 of its commands are after-sale only: the app refuses `set_plan_roller`, and `mower_head_sensor_switch` with a state
-of 0 or more, for any other role. The 28:
+of 0 or more, for any other role (but app 3.20.2 was seen sending `set_plan_roller {"state": 99}` from an owner's
+account; see the table of commands that are not writes). The 28:
 `get_device_msg`, `set_working_state`, `get_map`, `read_gps_ref`, `read_all_plan`, `read_schedules`,
 `get_all_map_backup`, `get_plan_history`, `set_plan_roller`, `read_global_params`, `read_all_area_params`,
 `read_area_params`, `read_blower_area_params`, `read_blower_pathway_params`, `read_deadend_params`,
@@ -147,13 +148,13 @@ it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `read_mower_area_params {id}` | One area's mow settings; id 0 in the answer = never saved (robot defaults) |
 | `read_mower_pathway_params {id}` | One pathway's mow settings |
 | `read_deadend_params {id}` | One dead end's settings; id 0 = never saved, which does not say which dead end it is |
-| `read_area_params {id}` | A snow blower area's settings. **[static read]** (app 3.19.10): the app waits 15 s for the answer; its keys are in `map-writes.md` (Snow blower area settings). Answer captured in #131 (firmware 3.14.11): `data` is the record, with its `id`; id 0 = never saved |
-| `read_pathway_params {id}` | A pathway's snow blower settings, the same record. **[static read]** (app 3.19.10), 15 s; in the same #131 capture as `read_area_params` |
-| `read_sidewalk_params {id}` | A snow blower sidewalk's settings (the app also reads a patrol line's with it). **[static read]** (app 3.19.10), 15 s; no answer seen yet |
+| `read_area_params {id}` | A snow blower area's settings. **[static read]** (app 3.19.10): the app waits 15 s for the answer; its keys are in `map-writes.md` (Snow blower area settings). Answer captured in #131 (firmware 3.14.11): `data` is the record, with its `id`; id 0 = never saved. Docked capture (below), read by the panel: an area never saved answers state 0, "Area settings details retrieved successfully.", with the defaults and id 0; the same read after the app saved the area answers with the area's own id |
+| `read_pathway_params {id}` | A pathway's snow blower settings, the same record. **[static read]** (app 3.19.10), 15 s; in the same #131 capture as `read_area_params`. Docked capture: answers with the id asked; one flat record (no first and second pass) with `roller_speed`, `chute_0_angle`, `chute_180_angle`, `pitch_0_angle`, `pitch_45_angle`, `land_push_pod_place`, `rotate_push_pod_place`, `plan_speed`, `obs_avoid` (bool) and `sensor_switch` (int); no `heavy_snow_mode` |
+| `read_sidewalk_params {id}` | A snow blower sidewalk's settings (the app also reads a patrol line's with it). **[static read]** (app 3.19.10), 15 s. Docked capture: answers with the id asked and an empty `msg`. `data` has `id`, `clean_times`, `first_clean_params` and `double_clean_params` (the area's pass keys without `heavy_snow_mode`), the patrol keys (`patrol_level`, `patrol_turn_mode`, `patrol_custom_push_freq`, `patrol_ped_or_ani`, `custom_app_title`, `single_alert_or_five_sec`, `detected_abnormal_push_options`), `turning_mode`, and `tow_length` and `tow_width` (floats); no `gap` |
 | `read_novisionzone {id}` | `{area_id: -1, by_pass_level, enable, id, name, range, ref}` |
 | `read_low_cfd_config` | Per-area low-confidence (dead-reckoning) limits, each area's size in m², `enable_advanced_fusion` |
 | `read_tow_params` | `{enable, move_speed}` |
-| `read_global_params {id}` | Global settings (read by the app on opening) |
+| `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time` and `enable_weather_schedule` (bool), which is the app's **Auto Schedule** switch (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after |
 | `read_schedules` | `{"data": [record, ...]}`; `[]` when the robot has no schedules |
 | `read_no_charge_period` | `[]` when none |
 | `read_recharge_point` | The active charging point: `chargingPoint`/`startPoint` `{x, y, phi}`, `straightPhi`, flags |
@@ -169,12 +170,21 @@ Compute-only requests (the robot calculates and answers; nothing on it changes):
 | Command | Returns |
 |---|---|
 | `preview_snowbot_area_path {range, id, ref, algorithm_type, push_snow_dir, snowPiles, leaf_piles, slope_degrees}` | `{path: [{x, y, phi}], total_time (s)}` in the area's `ref` frame, using the area's saved settings. Works locally; takes about ten seconds and a thousand-odd points for a large area |
-| `preview_plan_path {id, percent}` | The app sends it right before `start_plan`. Not yet known whether it only computes |
-| `check_map_connectivity {ids}` | In Yarbo's own read-only set **[static read]** (app 3.19.10, above); community projects describe it as a check after a map write. Not used by the panel yet (#229) |
+| `preview_plan_path {id, percent}` | The app sends it right before `start_plan`. Docked capture (the app's Preview button, backed out of without starting): answered in under a second, state 0, `data` = `{planId, areaIds, cleanAreaId, cleanPathProgress: [{id, type, clean_index, clean_times, path: [{x, y}], path_slope}], totalCleanArea, actualCleanArea, finishCleanArea, finishIds, totalTime, leftTime, duration, startTime, state}`: the route per area, about 400 points for one small area. Nothing visible changed: the robot stayed docked and idle. Whether it leaves any state on the robot (the reply has plan-progress fields) is not shown, so the panel does not send it yet; which frame `path` is in, and the units of the times, are not checked either |
+| `check_map_connectivity {ids}` | In Yarbo's own read-only set **[static read]** (app 3.19.10, above); community projects describe it as a check after a map write. Not used by the panel yet (#229). Not sent by the app in the docked capture's Preview |
 
 **Privacy:** `get_map`, `read_gps_ref` and `get_device_msg` contain the home's GPS position, and the device
 snapshot also carries the LTE SIM ICCID. `get_wifi_list` names nearby networks. Keep raw dumps out of anything
 committed or synced.
+
+### Docked capture
+
+The lines on this page marked "Docked capture" come from one recording on the panel (Map Studio → More → Record an
+app edit) of a robot on its charger with the snow blower fitted, official app 3.20.2, nothing run. The panel's
+firmware readout gave the body as 3.2.35; that is not the same version number as the 3.14.x firmware cited above,
+which this capture did not read.
+The panel sent the three snow settings reads from its Snow tab; everything else is the official app. Nothing in it
+moved the robot.
 
 ### Map backups
 
@@ -262,6 +272,9 @@ size. The metrics endpoint turns these into `yarbo_cpu_usage_ratio`, `yarbo_memo
 | `cmd_recharge` | `{"cmd": 2}` | Return to dock |
 | `cmd_motor_protect` | `{"state": 15}` | Seen once after a boundary recording |
 | `correct_map` | `{}` | The app's map-drift correction. Refused with state −5 "yarbo rtk status is not 4" without a fixed RTK; never sent by the panel |
+| `set_plan_roller` | `{"state": 99}` | Docked capture: app 3.20.2 sent it from an owner's account, where 3.19.10's code refuses it for any role but after-sale (above); whether the gate changed or depends on the payload is not known. Reply state 0, "set roller cb", `data {"state": <bool>}`. What it sets or reports is not known; never sent by the panel |
+| `bag_record` | `{"data": -99}` | Docked capture: reply state 0 with empty `data`. What it does is not known; never sent by the panel |
+| `device_control` | `{"type": "uplink_mode", "mode": "pb", "id", "ttl_s", "app_ver"}` | Docked capture, app 3.20.2. **Inferred** from its keys: a request to change how the robot sends its data (`pb` perhaps protobuf). The robot refused it: state −1, a message in Chinese meaning "unsupported command type: uplink_mode". Never sent by the panel |
 
 Restart and shut down, from the app's shutdown screen; the panel sends neither:
 
