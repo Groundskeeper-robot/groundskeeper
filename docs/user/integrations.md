@@ -16,7 +16,10 @@ All optional. Each is set in Settings and has a Test button.
 - **Frigate** ([Cameras](#settings/cameras)): tick the cameras that see the yard and draw what each covers. They
   feed the yard-clear check, the person and pet guard, and the follow-cam.
 - **Home Assistant** ([Home Assistant](#settings/ha)): with an address and a long-lived token the panel reads
-  presence and publishes `sensor.yarbo_panel_*` entities every minute. In Docker, use HA's IP address: `.local`
+  presence and publishes `sensor.yarbo_panel_*` entities every minute. The state sensor reads as the top bar does:
+  *mowing* with a mower on the robot, *clearing* with the snow blower, *working* with any other head or none (an
+  automation that waits for "mowing" does not fire on a snow run; `activity` in `/api/ha/summary` stays `mowing`
+  for every head). In Docker, use HA's IP address: `.local`
   names often do not resolve inside a container, and Test says so. Presence is picked from a list: an alarm panel
   (armed away or on vacation = nobody home), `zone.home` (people in it), or a person, tracker or group of them.
   To change the address, paste the token again with it: the saved token only goes to the address it was saved for.

@@ -18,6 +18,8 @@ movement, or CHARGER_GRACE_S after the robot is back on its charger.
 """
 from dataclasses import dataclass, field
 
+from .telemetry import head_words
+
 MOVING_SPEED = 0.05      # m/s on either wheel
 CHARGER_GRACE_S = 30
 PAUSE_CAP_S = 3 * 3600   # a plan paused (or parked mid-plan) longer than this closes the run anyway
@@ -35,6 +37,14 @@ ACTIVITY_LABELS = {
     "docked": "docked, charging",
     "idle": "idle",
 }
+
+
+def activity_label(act: str | None, head_type=None) -> str | None:
+    """The label for an activity. The key stays "mowing" for every head (it is what the plan's own work is called in
+    the code, the metrics and the API); the words follow the head doing it: mowing, clearing, or working (#134)."""
+    if act == "mowing":
+        return head_words(head_type)["doing"]
+    return ACTIVITY_LABELS.get(act, act)
 
 
 def _int(v) -> int | None:

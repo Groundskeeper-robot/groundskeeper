@@ -56,11 +56,11 @@ Every attempt, sent or refused, is in [Events](#events) with the checks it passe
 
 ## Guards during a run
 
-Every 5 seconds while it mows: a person or pet on a yard camera, rain starting, or everyone leaving home can pause
+Every 5 seconds during a run: a person or pet on a yard camera, rain starting, or everyone leaving home can pause
 it, dock it, or just notify ([Settings → Run rules](#settings/rules)). With control off they only notify.
 
 **Two people rules:** *Yard must be clear to start* (Before a run starts) only stops a start. The *person guard*
-(During a run) acts on a mow that is already running. Switching one off leaves the other as it is; Run rules says
+(During a run) acts on a run that is already going. Switching one off leaves the other as it is; Run rules says
 so when only one is on, and a guard's alert and notice name the rule that acted.
 
 **Your resume wins:** when you resume (from the panel or the app) while a guard is holding the robot for a person,
@@ -72,7 +72,7 @@ it home again (Return to dock, the default) or just notifies you. Not when you s
 it left before sunset. On the robot, Return to dock ends the plan; the next schedule window then starts it again
 in the morning, once the run rules pass. If a plan stays open instead, every try to go out before sunrise is sent
 home too.
-Resuming after a guard is off unless you switch it on, because resuming spins the blades.
+Resuming after a guard is off unless you switch it on, because resuming starts the blades or the auger again.
 
 **With the snow blower attached:** sleet and wet snow read as rain, and that is when it is needed. So the rain
 guard only notifies, whatever it is set to (set to ignore, it stays silent), and stopping the run is your call.
@@ -82,12 +82,17 @@ mowing rules. With resume after a guard pause switched on, a pause is not resume
 
 ## Map writes
 
-The robot must be docked and idle. Every write is read back and compared; on any mismatch everything sent is undone.
+The robot must be docked and idle: on its charger, with no plan running. That goes for every write: the map, plans,
+an area's, pathway's or dead end's settings, restoring a backup and changing Wi-Fi. A robot standing idle out in the
+yard is refused, and so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a
+robot backup may go off the charger or during a plan. Every write is read back and compared; on any mismatch
+everything sent is undone.
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the
 other direction, after a start or resume goes out, writes wait until the robot shows the plan running (it can take a
 few seconds), or for 3 minutes if it never does. Just before a write sends its first command, the panel also asks
-again that no plan is running, since reading the map first can take a while. A write refused this way says so and
-sends nothing. Once a write has started it is never cut short, and putting things back after a failed write is never
-held back. Starts from the Yarbo app aren't covered: the panel only knows about them once the robot reports the plan.
+again that no plan is running and the robot is still on its charger, since reading the map first can take a while.
+A write refused this way says so and sends nothing. Once a write has started it is never cut short, and putting
+things back after a failed write is never held back. Starts from the Yarbo app aren't covered: the panel only knows
+about them once the robot reports the plan.

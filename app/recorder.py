@@ -28,7 +28,7 @@ from .conditions import ConditionsConfig, evaluate
 from .config import Config
 from .ha import HAPublisher, entities_from
 from .imagery import Imagery
-from .runs import (ACTIVITY_LABELS, HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity,
+from .runs import (HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
 from .store import Store
@@ -934,8 +934,8 @@ class Recorder:
         act = activity(t)
         if act != self.activity:
             if self.activity_at and {act, self.activity} & {"paused", "charging_break"}:
-                self.store.event("activity", f"{ACTIVITY_LABELS.get(self.activity, self.activity)} -> "
-                                             f"{ACTIVITY_LABELS.get(act, act)}")
+                head = t.get("head_type")
+                self.store.event("activity", f"{activity_label(self.activity, head)} -> {activity_label(act, head)}")
             self.activity, self.activity_at, self._plan_due = act, ts, True
         self._track_stall(ts, t, act)
         if self._head_swapped():
@@ -1491,7 +1491,7 @@ class Recorder:
                 self.robot_schedules = found
                 if found and not before:
                     self.store.event("robot_schedule_seen", f"the robot has {len(found)} schedule(s) of its own (made "
-                                     "in the Yarbo app); they start mows without the panel's run rules")
+                                     "in the Yarbo app); they start runs without the panel's run rules")
         except asyncio.TimeoutError:
             log.info("read_schedules: no reply")
         bbox, far = self.yard_bounds()
@@ -1748,7 +1748,7 @@ class Recorder:
         elif act == "idle" and t.get("working_state") == 1:
             state = "awake"
         else:
-            state = ACTIVITY_LABELS.get(act, act)
+            state = activity_label(act, t.get("head_type"))     # mowing, clearing or working: by the head (#134)
         pp = int(t.get("planning_paused") or 0)
         pause_reason = telemetry.PAUSE_REASONS.get(pp, f"reason {pp}") if act == "paused" and pp not in (0, 1) else None
         plan_error = telemetry.code_label(telemetry.PLAN_ERRORS, t.get("planning"))

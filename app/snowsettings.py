@@ -97,6 +97,9 @@ def _shown(key: str, v, tables) -> str:
     if key == "roller_speed":
         name = mode_name(v, tables)
         return f"{_tidy(v)} · {name}" if name else _tidy(v)
+    if key in ("pitch_0_angle", "pitch_45_angle"):
+        # the app's degrees on either body, on the row itself: a tooltip can't be read on a touch screen
+        return f"{_tidy(v)} · {_tidy(71 - v)}° ({_tidy(50 - v)}° on Snow24)" if _num(v) else _tidy(v)
     if key == "land_push_pod_place":
         cm = height_cm(v)
         return f"{_tidy(v)} (about {cm:g} cm)" if cm is not None else _tidy(v)
@@ -143,7 +146,8 @@ KNOWN_TOP = {"id", "gap", "clean_times", "route_offset_enable", "first_clean_par
 
 
 def _deflector(v) -> str:
-    """The app's degrees for a stored deflector value, as a formula: the robot's body (which formula) isn't known."""
+    """How the row's degrees are worked out, for its tooltip: the robot's body (which formula) isn't known, so the row
+    shows both."""
     if not _num(v):
         return "The app shows 71 minus the stored value in degrees (50 minus it on the body it calls Snow24)."
     return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° "

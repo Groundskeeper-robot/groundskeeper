@@ -350,7 +350,7 @@ class Elevation:
         a metre; worked out again only when the heights or the areas changed."""
         R = self.src["robot"]
         if len(points) < 30:
-            raise LookupError(f"only {len(points)} RTK-fixed heights recorded so far; the next mow adds one a second")
+            raise LookupError(f"only {len(points)} RTK-fixed heights recorded so far; the next run adds one a second")
         key = (len(points), round(points[-1][2], 3), tuple(round(b, 6) for b in bounds), len(rings or []),
                sum(len(r) for r in rings or []))
         if R["key"] == key and R["z"] is not None:
