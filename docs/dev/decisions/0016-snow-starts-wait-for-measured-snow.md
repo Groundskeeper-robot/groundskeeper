@@ -1,7 +1,7 @@
 # 0016. Snow starts wait for measured snow, and never loosen a check
 
 - **Status:** Proposed
-- **Date:** 2026-11-29
+- **Date:** 2026-11-29 (revised 2026-12-05, still Proposed: estimates, the cold floor and the Plower settled)
 - **Links:** #126, #154, #156, ADR 0003, ADR 0009, ADR 0015
 
 ## Context
@@ -24,14 +24,22 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   old, can meet a condition for an auto-start window. An estimate (a summed amount or rate), or a condition built on
   the `snowy` state (such as "stopped snowing"), can only open a window that asks a person to confirm. A reading is
   drawn on the map for up to 2 hours.
+- **Any amount or rate entity is an estimate.** The owner maps a Home Assistant entity to the amount or rate input by
+  hand, whatever it comes from (a weather service, a heated gauge). The panel names no weather service, and never
+  sorts a reading into measured or estimate by its entity's name: the input it is mapped to decides.
 - **The default depth never meets anything.** The depth drawn on the map when nothing is measured is for drawing only.
 - **Unknown is unmet.** A missing or stale reading meets no condition, so the window waits.
 - **"New snow" counts from the end of the last snow-blower run that finished its plan.** A run stopped part way, or
   one ended by a head change or opened by driving without a plan, does not reset it.
 - **Conditions live on the schedule window**, beside its head, so two windows can wait for different things. (#156
   had also weighed a per-head setting in Run rules.)
-- **A cold floor the setting can only raise.** No snow start below minus 25 °C (to be checked against Yarbo's
-  published operating range before this is accepted); the owner's coldest-start setting can only be warmer.
+- **A cold floor the setting can only raise.** No snow start below minus 25 °C (minus 13 °F), the bottom of the
+  operating temperature Yarbo publishes for the robot with the Snow Blower (the comparison table on
+  [yarbo.com's Robotic Snow Blower page](https://www.yarbo.com/collections/robotic-snow-blower), read 2026-12-05);
+  the owner's coldest-start setting can only be warmer.
+- **The Plower (head 11) is a snow head.** Every rule here applies to it as to the Snow Blower (head 1): a snow
+  window matches either, and the cold floor holds for both. No Plower has been seen on a robot, so for it these rules
+  rest on the head number alone (static read, app 3.19.10). ADR 0009's two relaxations stay the Snow Blower's.
 - **The battery minimum is the mower's setting for now.** Cold cells hold less, so the snow blower gets a value of its
   own (#126 asks for one) once recorded snow runs show how much.
 - **Repeats are bounded.** A window may start again once its conditions are met again, at most once an hour, and
@@ -43,16 +51,18 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   Auto Schedule off when the panel schedules snow.
 
 ## Open before this can be accepted
-1. A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it, and whether the app's toggle
-   itself can be read.
-2. Which weather services' snow amounts count as an estimate worth offering (Pirate Weather and Tomorrow.io are the
-   candidates in #154), and whether their entity names can be picked out reliably.
-3. The cold floor's figure, from Yarbo's published specifications.
-4. Whether the Plower (head 11) gets these rules too; no Plower has been seen on a robot.
+A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it, and whether the app's toggle itself
+can be read. (Settled on 2026-12-05 and now in the Decision: what counts as an estimate, the cold floor's figure, and
+the Plower.)
 
 ## Consequences
 - Owners without a depth sensor get confirm-to-start windows, not automatic ones. That is the cost of not trusting an
   area forecast to move the robot.
+- The panel cannot tell a sensor at the yard from a service's modelled depth, so the depth input is the one that can
+  start the robot by itself, and the setting has to say it is for a sensor at the yard.
+- A snow window will match the Plower, which today runs only "any" windows (ADR 0015). It keeps the mower's Lawn dry
+  and rain guard (ADR 0009), so with the dry-lawn rule on, its start in falling snow is refused; changing that takes
+  an ADR that supersedes 0009.
 - A sensor over a spot that drifts or is shovelled by hand will misreport; the readout shows the source and age so a
   person can see why a window waited or started.
 - A window today has one outcome per day; repeats need an outcome per start.

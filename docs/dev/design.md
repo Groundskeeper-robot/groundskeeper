@@ -308,7 +308,8 @@ A skipped window records why and what would fix it.
   head. Snow piles are drawn from the map; push directions are kept in the area records but not drawn.
 - A window has a head (mower, snow or any). A window for another head than the attached one is skipped without a
   notification, so mower windows can stay through the snow season.
-- A head change is an alert and counts for the maintenance items that run "once per head change" (§15).
+- A head change is an alert and counts for the maintenance items that run "once per head change" (§15). It also
+  pauses the maintenance items of the head that came off and resumes those of the head that went on (§15).
 - Map Studio shows a feature the settings of the heads it is for, a tab each (Mow / Blow / Snow, and Smart Cover): an
   area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads the mow settings and the Snow
   settings (#267), the latter read only; the other tabs say they are set in the Yarbo app.
@@ -324,9 +325,16 @@ A skipped window records why and what would fix it.
   get the mowing rules. A third, the after-dark guard, is left out for a whole run once a message during it has
   named the snow blower (`Ops._snow_run`), so a dropout mid-clear does not bring it back
   ([ADR 0018](decisions/0018-after-dark-guard-not-for-a-snow-run.md)). Snow rules of its own are not built (#126).
-  Apart from the plan list and the settings tabs above, the UI shows the same controls and wording for every head
-  (#134), and the 3D model carries the Snow Blower when that is the head (`web/robot3d.js` `r3dHead`: live the
-  attached head, in a replay the run's).
+- The words and the head's own tiles follow the head (#134). One table per side chooses them: `telemetry.HEAD_WORDS`
+  (`head_words`) for the state label (`runs.activity_label`), the alerts and the events, and `HEAD_WORDS`
+  (`headWords`) in `web/app.js` for the pages; `tests/test_head_words.py` keeps the two equal. A mower mows, the
+  snow blower clears, and any other head, no head or one not known gets neutral words (working, covered, runs). A
+  run's page uses the run's own `head_type`; Live, the state and Health the head on the robot; the Runs overview
+  the words its counted runs share (neutral when they are of two kinds). The activity key stays `mowing` for
+  every head: only its label changes. Blade readings (Health's blade motors, a run's blade load) show for a mower
+  only; the snow blower has no tiles of its own until its auger and chute values are known (#132). The 3D model
+  carries the Snow Blower when that is the head (`web/robot3d.js` `r3dHead`: live the attached head, in a replay
+  the run's).
 
 ---
 
@@ -647,6 +655,15 @@ the panel's write support are summarised in [`map-writes.md`](map-writes.md).
 - **Maintenance timers:** by blade-motor hours, distance, mows, runs, charge cycles, days, or once per head change.
   Items start at Yarbo's published intervals where Yarbo gives a number. Due soon at 85 %, overdue and alerted at
   100 %.
+- **Maintenance by head:** an item is for the mower, the snow blower or any head. While another head the panel knows
+  (`telemetry.HEAD_TYPES`) is attached the item is paused: its count stands still, it is not due and no reminder is
+  sent. No head attached (0, as during a swap) or an unknown number pauses nothing; no report changes nothing, so a
+  restart doesn't wake the other head's items. Yarbo publishes no hour or distance interval for the snow blower, so
+  its defaults are per finished snow blower run (shown, not sent in the daily reminder), as needed (never due), or
+  once a season: lubrication when the snow blower goes on (its pre-winter check is the head-agnostic season item),
+  storage when another known head goes on after it. When an item was last done and where its count starts are the
+  server's: a client edit can't set them for an existing item (`maintenance.clean_items`). An install from before
+  heads keeps its items and counts (`maintenance.add_heads`).
 - **Blade dullness index: experimental.** Blade current is itself the grass-load proxy, so "current at a given load"
   is circular until grass height or wetness can be controlled for. The data is recorded; no reminder fires from it.
 

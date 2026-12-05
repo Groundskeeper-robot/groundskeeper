@@ -26,14 +26,15 @@ have scrolled; the Control card then has nothing left to show and steps aside. D
 idle there is no bar. At rest there is no status card either: the robot's state and battery are in the top bar and
 the Control card's header. It stays while charging has something to say (a charging problem or a no-charging
 period) or a firmware update is under way. **Lawn conditions** folds to one line on a phone (the state and what it
-means); tap it for the rules and readings.
+means; "good to mow" is said only with a mower on the robot); tap it for the rules and readings.
 
 The bar at the top of every page: problems first, tinted in their colour (a robot error, a guard, a run waiting
 for you). Then the switches, **Control** (and **Map writing** in Map Studio): click to switch one off; switching it
 on asks you to type ENABLE. Then the lawn. At the right, the connections in one pill (Cloud, Broker, RTK; on a
 narrower screen just the word and its dot, with the detail when you hover) and, at the far right, the robot: its
-state and battery. Each part opens where you can act on it (battery and RTK → Health, lawn → Lawn conditions, cloud
-and broker → Settings → Robot). On a phone or a tablet the connections have a row of their own; while every one is fine they
+state and battery (the state names the head's work: *mowing* with a mower, *clearing* with the snow blower,
+*working* with another head, none, or one the panel does not know). Each part opens where you can act on it
+(battery and RTK → Health, lawn → Lawn conditions, cloud and broker → Settings → Robot). On a phone or a tablet the connections have a row of their own; while every one is fine they
 shrink to a single **Links ok** chip beside the theme button (it opens Settings → Robot), and as soon as one is not,
 they are all spelled out again, and the ones that aren't fine say why. A grey RTK on the dock counts as fine: no fix there is normal.
 
@@ -41,7 +42,7 @@ In the **Camera** layout the small map always shows the whole yard: it refits wh
 cannot be panned or zoomed. **Map layout** gives the full map.
 
 Map colours: areas take the colour of the heads they are for (their labels in the Yarbo app or Map Studio): lawn
-mower green, snow blower ice blue, blower amber, Smart Cover violet; an area for two heads has the second dashed over
+mower magenta, snow blower ice blue, blower amber, Smart Cover violet; an area for two heads has the second dashed over
 the first, and one with no heads set a dashed white line. Live fades the areas that aren't for the head on the robot
 (Map Studio shows them all alike). No-go zones red hatched, no-vision zones blue dashed, the electric fence yellow,
 pathways grey roads. A snow-throw direction line, drawn along an area's, pathway's or sidewalk's edge in the Yarbo
@@ -56,7 +57,7 @@ Gaps and off-plan stretches are pink, edge passes violet.
   Fit yard. On a phone the row keeps Imagery, Zones and Track; the rest are under **More** (tap outside it or press
   Esc to close it). **Align**, next to the imagery credit just above the legend, lines the aerial photo up with the
   robot's map (also in [Settings → Map imagery](#settings/imagery)).
-- **3D:** tilts the map and raises the ground: the robot's own heights over the lawns (they sharpen with every mow),
+- **3D:** tilts the map and raises the ground: the robot's own heights over its areas (they sharpen with every run),
   public lidar elevation (USGS 3DEP) around them. The **Height** menu next to it (1× to 3×) draws it taller so small slopes show. Right-drag, or two fingers on
   a phone, turns and tilts; the compass resets north. The same view works in Runs, for replay. In 3D the robot is a
   small 3D model of a Yarbo with the Lawn Mower Pro: it faces where it is heading, leans with its own tilt, stands on
@@ -141,7 +142,7 @@ Gaps and off-plan stretches are pink, edge passes violet.
   Studio](#help/studio) (a mow plan isn't offered with the snow blower on, nor a plan mixing heads). A plan whose
   areas have no labels stays listed.
   When no plan fits the head, the card says so. Schedule lists every plan with its heads. The start confirmation
-  has **Start at**, to start the plan part-way through and finish a mow that was stopped: **The beginning** (the
+  has **Start at**, to start the plan part-way through and finish a run that was stopped: **The beginning** (the
   default, 0 %) or **Part-way**, which opens a box for the percentage, a whole number from 1 to 99. When the newest run
   was this plan and ended early, the box is filled in with how far it got. That figure is the robot's own last progress
   reading (area done of the plan's area, read once a minute), rounded down. Whether the robot measures a start point the

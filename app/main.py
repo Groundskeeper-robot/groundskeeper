@@ -1298,7 +1298,7 @@ async def run_planned(request: Request, run_id: int):
         cov = await r.analyze_run(run_id)
         area_ids = [a["id"] for a in (cov or {}).get("areas") or [] if (a.get("covered_m2") or 0) >= 20]
     if not area_ids:
-        raise HTTPException(409, "this run mowed no area to compare with")
+        raise HTTPException(409, "this run covered no area to compare with")
     # The robot's own plan for an area, kept while the run went (get_plan_feedback): every pass (edge and fill), each
     # from where the robot stood on it when this run began, passes it had already finished left out. Used when it can
     # be placed on the area; otherwise the robot plans the area again now (its route preview).
@@ -1624,7 +1624,7 @@ async def robot_from_account(request: Request, body: dict = Body(...)):
     if not any(d.get("sn") == sn for d in o.cloud.devices):
         raise HTTPException(400, "that robot is not on the signed-in Yarbo account")
     if (rec(request).run_id or rec(request).plan_active() is True) and rec(request).sn not in (None, sn):
-        raise HTTPException(409, "the robot the panel follows now is mowing; switch when it has finished")
+        raise HTTPException(409, "the robot the panel follows now is on a run; switch when it has finished")
     if ops(request).map_writer.lock.locked() and rec(request).sn not in (None, sn):
         raise HTTPException(409, "a write to the robot is in progress; switch when it has finished")
     if not rec(request).use_found_sn(sn):
@@ -2012,34 +2012,25 @@ async def maintenance_view(request: Request):
 
 @app.put("/api/maintenance/items")
 async def maintenance_items(request: Request, body: list = Body(...)):
-    from .maintenance import RECOMMENDED, UNITS
-    store = rec(request).store
-    clean = []
-    for it in body:
-        if it.get("unit") not in UNITS or not str(it.get("name", "")).strip():
-            raise HTTPException(400, "each item needs a name and a known unit")
-        interval = it.get("interval")
-        if interval is not None and not (isinstance(interval, (int, float)) and interval > 0):
-            raise HTTPException(400, "interval must be a positive number or null")
-        clean.append({"id": it.get("id") or __import__("uuid").uuid4().hex[:8],
-                      "key": it["key"] if isinstance(it.get("key"), str) and it["key"] in RECOMMENDED else None,
-                      "name": str(it["name"]).strip(),
-                      "unit": it["unit"], "interval": interval, "done_at": it.get("done_at") or time.time(),
-                      "baseline": it.get("baseline", 0), "note": str(it.get("note", ""))[:200]})
+    from . import maintenance
+    store, view = rec(request).store, ops(request).maintenance()     # the view first: it brings the stored items up
+    try:
+        clean = maintenance.clean_items(body, store.setting("maintenance_items") or [], view["counters"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     store.set_setting("maintenance_items", clean)
     return ops(request).maintenance()
 
 
 @app.post("/api/maintenance/{item_id}/done")
 async def maintenance_done(request: Request, item_id: str, body: dict = Body(None)):
+    from . import maintenance
     o = ops(request)
     view = o.maintenance()
     items = rec(request).store.setting("maintenance_items") or []
     for it in items:
         if it["id"] == item_id:
-            it["baseline"] = view["counters"].get(it["unit"], 0)
-            it["done_at"] = time.time()
-            it["note"] = str((body or {}).get("note", ""))[:200]
+            maintenance.mark_done(it, view["counters"], (body or {}).get("note", ""))
             rec(request).store.event("maintenance_done", it["name"])
             break
     else:

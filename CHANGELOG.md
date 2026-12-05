@@ -7,6 +7,36 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
+  drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
+  the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
+  areas keep theirs.
+- **The panel's words follow the head** (#134). With the snow blower on the robot the state reads *clearing*, not
+  *mowing* (top bar, Live, alerts, events, and the Home Assistant state sensor and `/api/ha/summary` `state`; the
+  `activity` key and the metrics keep `mowing`); with another head, none, or one the panel does not know it reads
+  *working*. A run's page speaks for the head the run was driven with, whatever is on the robot now: a snow run
+  says "cleared", "the clearing track" and "clearing width", and offers no blade load. The Runs overview says
+  "Snow runs" and "Time clearing" when every counted run is a snow run, "Mows" and "Time mowing" when every one is
+  a mow, and "Runs" and "Time working" when both are counted. "Good to mow" and the "blades stopped" in the RTK-wait
+  alert are said only with a mower. Run rules, Schedule and the Help pages say "run" where they meant any head.
+- **Health shows only the attached head's own readings.** The card is now **Head and compute**: it names the head,
+  shows the blade motors for a mower, and for the snow blower, another head or none says that nothing is read from
+  it (the snow blower's auger and chute values are not known yet) in place of a mower's chart. It redraws when the
+  head changes.
+### Added
+
+- **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
+  is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
+  cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the
+  snow blower's are, and with a blower, plower, trimmer or Smart Cover both are. The snow blower gets its own items
+  from Yarbo's guidance, none counted in hours: the chute and the auger, impeller and shear pins after every run;
+  shear pins, scraper bar and skid shoes as needed; lubrication when the snow blower goes on (Season service is its
+  pre-winter check); storage when another head goes on after it. Your existing items, intervals and dates are kept.
+  An item checked at every run shows due on the page but is left out of the daily alert. Lawn Mini runs now count as
+  mows. See Help → Maintenance. To go back to an earlier version afterwards, delete the snow blower items first:
+  the earlier version refuses every maintenance change while they are there.
+### Changed
+
 - **Plans and settings are saved only while the robot is on its charger.** The help said every write needs the robot
   docked and idle, but saving or deleting a plan and saving an area's, a pathway's or a dead end's settings only
   checked that no plan was running, so a robot standing idle out in the yard took them. They are now refused with

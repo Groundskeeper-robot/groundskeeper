@@ -248,6 +248,31 @@ def head_label(head_type) -> str:
     return HEAD_TYPES.get(int(head_type), f"type {int(head_type)}")
 
 
+# What a head does, in the panel's words (#134): the one place the verb and the noun are chosen for the state label,
+# the alerts and the events. web/app.js HEAD_WORDS is the same table for the pages; tests/test_head_words.py keeps
+# the two equal. A mower mows and the snow blower clears; any other head, no head, and a head not heard yet or not
+# known get words that are true of every job.
+MOWER_HEADS = frozenset({3, 5, 10})                  # Mower, Mower Pro, Lawn Mini
+SNOW_HEADS = frozenset({1})                          # Snow Blower
+HEAD_WORDS = {
+    "mower": {"doing": "mowing", "done": "mowed", "run": "mow", "runs": "mows"},
+    "snow": {"doing": "clearing", "done": "cleared", "run": "snow run", "runs": "snow runs"},
+    "other": {"doing": "working", "done": "covered", "run": "run", "runs": "runs"},
+}
+
+
+def head_kind(head_type) -> str:
+    """"mower", "snow" or "other": the head as the wording sees it. Anything but a whole number is "other"."""
+    if type(head_type) is not int:
+        return "other"
+    return "mower" if head_type in MOWER_HEADS else "snow" if head_type in SNOW_HEADS else "other"
+
+
+def head_words(head_type) -> dict:
+    """{doing, done, run, runs} for the head: "mowing", "mowed", "mow", "mows" for a mower."""
+    return HEAD_WORDS[head_kind(head_type)]
+
+
 def heading_deg(phi) -> float | None:
     """The robot's heading as a compass bearing (degrees clockwise from north) from CombinedOdom.phi: radians, the
     direction of travel in the robot's x/y frame, where x points west and y north (checked against a recorded mow:
