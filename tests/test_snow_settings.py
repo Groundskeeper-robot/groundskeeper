@@ -2,6 +2,7 @@
 from a static read of the app (docs/dev/map-writes.md), no answer is captured yet, so every reply here is synthetic."""
 import asyncio
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -204,13 +205,31 @@ def rows(record):
 def test_each_value_shows_the_stored_number_and_the_apps_name_for_it():
     r = rows(RECORD)
     assert r["first_clean_params.roller_speed"]["shown"] == "1700 · Balanced"     # one body's table only
-    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42"            # the body, so the formula, isn't known
     assert "71 − 42 = 29°" in r["first_clean_params.pitch_0_angle"]["help"]
     assert "50 − 10 = 40°" in r["first_clean_params.pitch_45_angle"]["help"]
     assert r["first_clean_params.land_push_pod_place"]["shown"] == "10 (about 5.1 cm)"
     assert r["first_clean_params.plan_speed"]["shown"] == "0.4 m/s · Slow"
     assert r["first_clean_params.heavy_snow_mode"]["shown"] == "Thin snow (under 2 in)"
     assert r["gap"]["shown"] == "30 cm" and r["clean_times"]["shown"] == "off"
+
+
+def test_the_deflector_rows_show_the_apps_degrees_for_either_body():
+    # the body, so the formula, isn't known: the row gives both, on screen (a tooltip can't be read on a phone)
+    r = rows({**RECORD, "clean_times": 2})
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on Snow24)"
+    assert r["first_clean_params.pitch_45_angle"]["shown"] == "10 · 61° (40° on Snow24)"
+    assert r["double_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on Snow24)"
+    assert rows({"first_clean_params": {**PASS, "pitch_0_angle": 55}})[
+        "first_clean_params.pitch_0_angle"]["shown"] == "55 · 16° (-5° on Snow24)"
+    for odd, shown in ((None, "—"), ("x", "x"), (True, "True")):
+        assert rows({"first_clean_params": {**PASS, "pitch_0_angle": odd}})[
+            "first_clean_params.pitch_0_angle"]["shown"] == shown
+
+
+def test_no_row_keeps_a_worked_out_value_in_its_tooltip_alone():
+    for f in ss.fields({**RECORD, "clean_times": 2, "edge_circles": 2}):
+        worked_out = re.findall(r"= (-?[\d.]+°)", f["help"])
+        assert all(v in f["shown"] for v in worked_out), f"{f['key']}: {worked_out} is only in the tooltip"
 
 
 @pytest.mark.parametrize("value,shown", [(1600, "1600"), (1800, "1800"), (1250, "1250 · Quiet"),
