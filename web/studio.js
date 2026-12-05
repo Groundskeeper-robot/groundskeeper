@@ -39,7 +39,7 @@ const TIDY_TOOLS = [
 const TOOL_LABEL = Object.fromEntries(TIDY_TOOLS.map(([id, label]) => [id, label]));
 const BIAS_NOTE = {
   nogozones: "Tidying only ever grows a no-go zone, so it never gets closer to what it protects.",
-  areas: "Tidying only ever shrinks an area, so the robot never mows past where it was taught.",
+  areas: "Tidying only ever shrinks an area, so the robot never works past where it was taught.",
   novisionzones: "Tidying only ever shrinks a no-vision zone.",
   pathways: "A pathway keeps its ends within the tolerance, so it still joins the same areas.",
   sidewalks: "Sidewalks cannot be sent to the robot yet, so the result stays in the draft.",

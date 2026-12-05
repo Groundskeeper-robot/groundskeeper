@@ -700,7 +700,7 @@ class Ops:
                           held_at=st["held_at"] or now,
                           owner={"activity_at": r.activity_at, "session": r.plan.session} if ours else None)
                 await self.notifier.send("guard", f"Guard: {st['why']}", f"{p['action']}: done, {meaning}" + (
-                    ". On a real mow, Return to dock ended the plan: the next schedule window starts it again"
+                    ". On a real run, Return to dock ended the plan: the next schedule window starts it again"
                     if key == "dark" else ""))
             elif now - p["at"] > timeout:
                 st["pending"] = None
@@ -881,8 +881,10 @@ class Ops:
         rtk_wait = tr.get("rtk_wait", False) and not robot_stuck and self._stuck_at is None
         if rtk_wait and not self._rtk_wait:
             self._rtk_wait = True
+            # Only a mower has blades to report; with any other head the wait is said without them (#134).
+            blades = ", blades stopped" if telemetry.head_kind(t.get("head_type")) == "mower" else ""
             await self.notifier.send("stuck", "Yarbo is waiting for an RTK fix",
-                                     f"{r.status()['state']}, blades stopped, no RTK fix for {tr['stalled_s'] / 60:.0f} "
+                                     f"{r.status()['state']}{blades}, no RTK fix for {tr['stalled_s'] / 60:.0f} "
                                      "min; it carries on by itself once the fix is back", url=url)
         elif self._rtk_wait and not tr.get("rtk_wait", False) and not tr["lost_contact"] \
                 and (tr.get("data_age_s") or 0) <= 60:          # stale data says nothing about the fix

@@ -2,7 +2,7 @@
 <!-- order: 40 -->
 
 The panel does the scheduling. The robot keeps schedules of its own only if you save one in the Yarbo app, and
-those start mows **without** any of the run rules (dry lawn, yard clear, someone home, daylight). The panel never
+those start runs **without** any of the run rules (dry lawn, yard clear, someone home, daylight). The panel never
 makes them; when the robot has one, this page shows it under **On the robot itself** and Events notes it. Remove it
 in the app to let the panel decide.
 

@@ -776,7 +776,9 @@ function renderColourControl() {
   const sel = $("#trackmetric");
   if (!sel) return;
   const cur = state.run ? state.metric : state.trackColor;
-  fill(sel, (state.run ? Object.keys(METRICS) : ["rtk", "edge"]).map((k) => h("option", { value: k, selected: k === cur || null, title: METRICS[k].label }, METRICS[k].short)));
+  const keys = !state.run ? ["rtk", "edge"]
+    : Object.keys(METRICS).filter((k) => k !== "blade" || runHasBlades(state.run.info));
+  fill(sel, keys.map((k) => h("option", { value: k, selected: k === cur || null, title: METRICS[k].label }, METRICS[k].short)));
   sel.value = cur;
 }
 
@@ -1636,6 +1638,15 @@ async function series(metric, hours, weather = false) {
 
 /* --------------------------------------------------------- live view */
 let conditionsCache = { at: 0, data: null };
+// What the lawn's state means, beside it. That it is good to mow is said to a mower only (#134): with the snow
+// blower, another head or none on the robot, Dry stands by itself.
+function lawnSummary(c) {
+  if (c.raining) return "raining now";
+  if (c.dry_by) return `dry by about ${clock(c.dry_by)}`;
+  const head = state.status && state.status.robot && state.status.robot.head_type;
+  return c.state === "Dry" && headKind(head) === "mower" ? "good to mow" : "";
+}
+
 async function conditionsCard() {
   if (Date.now() - conditionsCache.at > 30000) {
     try {
@@ -1648,7 +1659,7 @@ async function conditionsCard() {
     return card("Lawn conditions", h("p", { class: "muted" }, "Waiting for the first weather observation (one a minute, from the Tempest or Home Assistant)."));
   }
   const i = c.inputs;
-  const summary = c.raining ? "raining now" : c.dry_by ? `dry by about ${clock(c.dry_by)}` : c.state === "Dry" ? "good to mow" : "";
+  const summary = lawnSummary(c);
   // One line (the state and what it means) that opens for the rules and readings; open by default where there is
   // room, folded on a phone. A toggle holds for this page load.
   const open = conditionsCache.open ?? !STACKED.matches;
@@ -1690,6 +1701,27 @@ function headName(t) {
   return { 0: "no head", 1: "Snow Blower", 2: "Blower", 3: "Mower", 4: "Smart Cover", 5: "Mower Pro", 10: "Lawn Mini",
            11: "Plower", 99: "Trimmer" }[t] || "unknown head";
 }
+
+// What a head does, in the panel's words (#134): the one place the pages choose the verb and the noun. A mower mows
+// and the snow blower clears; any other head, no head, and a head not heard or not known get words true of every job.
+// The same table as app/telemetry.py HEAD_WORDS, which words the state, the alerts and the events
+// (tests/test_head_words.py keeps the two equal).
+const HEAD_KIND = { 1: "snow", 3: "mower", 5: "mower", 10: "mower" };
+const HEAD_WORDS = {
+  mower: { doing: "mowing", done: "mowed", run: "mow", runs: "mows" },
+  snow: { doing: "clearing", done: "cleared", run: "snow run", runs: "snow runs" },
+  other: { doing: "working", done: "covered", run: "run", runs: "runs" },
+};
+const headKind = (t) => (Number.isInteger(t) && HEAD_KIND[t]) || "other";
+/** The words for a head type: a run's own (`info.head_type`) on its page, the attached head's on Live. Given several
+ *  runs' head types, the words they share: all mows say "mows", a year of mows and snow runs says "runs". */
+function headWords(types) {
+  const kinds = new Set([].concat(types).map(headKind));
+  return HEAD_WORDS[kinds.size === 1 ? [...kinds][0] : "other"];
+}
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Blade readings are a mower's. A run recorded without its head keeps the ones it has.
+const runHasBlades = (info) => headKind(info.head_type) === "mower" || (info.head_type ?? null) === null;
 
 const METRICS = {
   rtk: { label: "RTK fix", short: "RTK fix", field: "rtk_status", categorical: true, expr: rtkColorExpr,
@@ -1771,12 +1803,13 @@ function drawRunsOverview(panel, runs, d) {
   const cell = (v, suffix = "", digits = 0) => (v === null || v === undefined ? "—" : `${num(v, digits)}${suffix}`);
   const ready = d && !d.error;
   const mows = ready ? d.mows : [], t = ready ? d.totals : null, few = mows.length < 2;
+  const w = headWords(mows.map((m) => m.head_type));        // mows, snow runs, or runs when the year holds both
   const byId = Object.fromEntries(mows.map((m) => [String(m.id), m]));
   const list = Array.isArray(runs) ? runs : [];
   const pts = (key) => mows.filter((m) => m[key] !== null && m[key] !== undefined).map((m) => [m.started, m[key]]);
   const row = (r) => {
     const m = byId[String(r.id)], used = r.battery_start !== null && r.battery_end !== null ? r.battery_start - r.battery_end : null;
-    return h("tr", { class: `click${m ? "" : " dim"}`, title: m ? "Open this run" : `Open this run (under ${ready ? d.min_run_m : 50} m, so not counted as a mow)`,
+    return h("tr", { class: `click${m ? "" : " dim"}`, title: m ? "Open this run" : `Open this run (under ${ready ? d.min_run_m : 50} m, so not in the totals)`,
                      tabindex: "0", onclick: () => openRun(r.id), onkeydown: (e) => { if (e.key === "Enter") openRun(r.id); } },
       h("td", null, `${day(r.started)} ${clock(r.started)}`),
       h("td", { class: "opt" }, headName(r.head_type)),
@@ -1792,11 +1825,11 @@ function drawRunsOverview(panel, runs, d) {
       h("td", { class: "muted opt" }, r.end_reason || (r.ended ? "—" : "in progress")));
   };
   const waiting = d && d.error ? stateLine("error", `Could not load the totals: ${d.error}`)
-    : stateLine("loading", "Adding up the mows… (the first visit works out each run's coverage once)");
+    : stateLine("loading", "Adding up the runs… (the first visit works out each run's coverage once)");
   fill(panel,
     h("div", { class: "healthbar" },
       h("p", { class: "muted small m-0" },
-        ready ? [`${t.mows} mow${t.mows === 1 ? "" : "s"} in the last year`, few ? " · trends appear from the second mow" : ""]
+        ready ? [`${t.mows} ${t.mows === 1 ? w.run : w.runs} in the last year`, few ? ` · trends appear from the second ${w.run}` : ""]
               : `${list.length} run${list.length === 1 ? "" : "s"} recorded`,
         " · a run is one plan; pauses and charging breaks stay inside it")),
     h("div", { class: "card", style: "margin:12px 12px 0" },
@@ -1809,23 +1842,23 @@ function drawRunsOverview(panel, runs, d) {
           h("tbody", null, list.map(row))))),
     !ready ? h("div", { class: "healthgrid" }, card("Totals", waiting))
     : !mows.length ? h("div", { class: "healthgrid" }, card("Totals",
-        h("p", { class: "muted" }, `No mows yet. A run of at least ${d.min_run_m} m counts as a mow; totals and trends start with the first one.`)))
+        h("p", { class: "muted" }, `No run of at least ${d.min_run_m} m yet. Totals and trends start with the first one.`)))
     : h("div", { class: "healthgrid" },
       h("div", { class: "card" },
         h("p", { class: "label" }, "Totals"),
         h("div", { class: "stats" },
-          stat("Mows", String(t.mows), t.days_between ? `every ${num(t.days_between, 1)} days` : null),
-          stat("Last mow", day(t.last_mow), `${num(t.days_since, 1)} days ago`),
-          stat("Time mowing", `${num(t.hours, 1)} h`),
+          stat(capFirst(w.runs), String(t.mows), t.days_between ? `every ${num(t.days_between, 1)} days` : null),
+          stat(`Last ${w.run}`, day(t.last_mow), `${num(t.days_since, 1)} days ago`),
+          stat(`Time ${w.doing}`, `${num(t.hours, 1)} h`),
           stat("Distance", `${num(t.distance_km, 1)} km`),
-          stat("Area mowed", `${num(t.covered_m2)} m²`, "summed over mows"),
+          stat(`Area ${w.done}`, `${num(t.covered_m2)} m²`, `summed over ${w.runs}`),
           stat("Coverage", cell(t.coverage_pct, "%"), "average, of the known area"),
           stat("Pace", cell(t.m2_per_hour, " m²/h"), "average"),
           stat("Energy", cell(t.energy_per_100m2, "%", 2), "battery per 100 m²"),
           stat("RTK fixed", cell(t.rtk_fixed_pct, "%"), "average"),
-          stat("Stuck spots", String(t.stuck_spots), "summed over mows"))),
+          stat("Stuck spots", String(t.stuck_spots), `summed over ${w.runs}`))),
       card("Trends",
-        ...(few ? [h("p", { class: "muted small" }, "One mow so far; the lines start with the next one.")] : [
+        ...(few ? [h("p", { class: "muted small" }, `One ${w.run} so far; the lines start with the next one.`)] : [
         chart("Coverage of the known area", [{ points: pts("coverage_pct"), color: GREEN }], "%", 0),
         chart("Pace", [{ points: pts("m2_per_hour"), color: SERIES[0] }], "m²/h", 0),
         chart("Battery per 100 m²", [{ points: pts("energy_per_100m2"), color: SERIES[1] }], "%", 2),
@@ -1834,13 +1867,13 @@ function drawRunsOverview(panel, runs, d) {
                                 { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0)])),
       h("div", { class: "card" },
         h("p", { class: "label" }, "Keeps coming back ",
-          h("span", { class: "tip", tabindex: "0", title: "Problem spots seen in two or more mows: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach)." }, "ⓘ")),
+          h("span", { class: "tip", tabindex: "0", title: `Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).` }, "ⓘ")),
         d.recurring.length
           ? h("ul", { class: "gaplist" }, d.recurring.map((p) => h("li", null,
               h("button", { type: "button", class: "btn slim", disabled: p.lon === null || null, onclick: () => showOnLiveMap(p) }, "Show"),
               h("span", null, h("b", { style: `color:${PROBLEM[p.cause].color}` }, PROBLEM[p.cause].label),
-                h("span", { class: "muted" }, ` · in ${p.runs} mows`), h("br"), h("span", { class: "small" }, p.evidence)))))
-          : h("p", { class: "muted small" }, few ? "Needs at least two mows to tell a one-off from a pattern." : "Nothing has come back so far."))));
+                h("span", { class: "muted" }, ` · in ${p.runs} ${w.runs}`), h("br"), h("span", { class: "small" }, p.evidence)))))
+          : h("p", { class: "muted small" }, few ? `Needs at least two ${w.runs} to tell a one-off from a pattern.` : "Nothing has come back so far."))));
 }
 
 // A run's length is its working time; a long break (a mow paused overnight, a charging stop) shows underneath (#62).
@@ -1864,9 +1897,10 @@ function stat(label, value, sub) {
 
 function replayText(row, idx) {
   if (!row) return "";
+  const blades = !state.run || runHasBlades(state.run.info);
   const parts = [clock(row[idx.ts]), `RTK ${row[idx.rtk_status] ?? "—"}`, `sats ${row[idx.sats] ?? "—"}`,
                  `battery ${num(row[idx.battery])}%`, `HaLow ${num(row[idx.halow])} dBm`];
-  if (row[idx.blade_cur] !== null && row[idx.blade_cur] !== undefined) parts.push(`blade ${num(row[idx.blade_cur], 1)} A`);
+  if (blades && row[idx.blade_cur] !== null && row[idx.blade_cur] !== undefined) parts.push(`blade ${num(row[idx.blade_cur], 1)} A`);
   return parts.join(" · ");
 }
 
@@ -1903,6 +1937,7 @@ function runDetail() {
   const known = areas.reduce((s, a) => s + a.covered_m2 + (a.uncovered_m2 ?? a.gap_m2), 0);
   const used = info.battery_start !== null && info.battery_end !== null ? info.battery_start - info.battery_end : null;
   const replay = rows[Math.min(state.replayIndex, rows.length - 1)];
+  const w = headWords(info.head_type);                  // this run's own head, whatever is on the robot now
   return h("div", { class: "card rundetail" },
     cardHead(`Run · ${when(info.started)}`,
       h("span", { class: "muted small" }, `${headName(info.head_type)} · ${info.end_reason || "in progress"}`)),
@@ -1937,7 +1972,7 @@ function runDetail() {
       areas.map((a) => kv(a.name, `${num(a.coverage_pct_of_known)}% · ${num(a.covered_m2)} m² · gaps ${num(a.gap_m2, 1)} m²`)),
       cov.earlier_runs && cov.earlier_runs.length && cov.covered_before_m2
         ? h("p", { class: "muted small" }, `Same plan as run ${cov.earlier_runs.join(", ")}: the ${num(cov.covered_before_m2)} m² `
-            + "mowed there count as done, so they are neither gaps nor in this run's share.") : null) : null,
+            + `${w.done} there count as done, so they are neither gaps nor in this run's share.`) : null) : null,
     ...runProblems(),
     plannedSection(),
     h("p", { class: "label mt-10" }, "Gaps (fixed-RTK coverage only)"),
@@ -1946,7 +1981,7 @@ function runDetail() {
           h("button", { type: "button", class: "btn slim", onclick: () => state.map.flyTo({ center: g.centroid_lonlat, zoom: 21 }) }, "Show"),
           h("span", null, h("b", null, `${num(g.area_m2, 1)} m²`), ` in ${g.area}`, h("span", { class: "muted" }, ` · ${g.cause}`)))))
       : h("p", { class: "muted small" }, cov ? "No gaps over 1 m² where the position was known." : "Coverage is being computed…"),
-    h("p", { class: "muted small" }, `Coverage uses a ${num(cov ? cov.deck_m : 0.53, 2)} m deck on a ${num(cov ? cov.cell_m : 0.25, 2)} m grid; stretches without an RTK fix count as unknown, never as gaps.`));
+    h("p", { class: "muted small" }, `Coverage uses a ${num(cov ? cov.deck_m : 0.53, 2)} m ${w.doing} width on a ${num(cov ? cov.cell_m : 0.25, 2)} m grid; stretches without an RTK fix count as unknown, never as gaps.`));
 }
 
 async function selectRun(id) {
@@ -1972,6 +2007,7 @@ async function selectRun(id) {
   if (String(state.selectedRun) !== String(id)) return;      // another run (or the last 24 h) was picked meanwhile
   if (state.layers.trouble) setTimeout(loadProblems, 0);
   if (state.metric === "rtk" || state.metric === "edge") state.metric = state.trackColor;   // follow the map's colour switch
+  if (state.metric === "blade" && !runHasBlades(detail.run)) state.metric = state.trackColor;   // a snow run has no blade load
   state.run = { id, info: detail.run, endWhy: detail.end_why, join: detail.join_previous, fields: pts.fields, rows: pts.rows, coverage: null, range: null };
   state.replayIndex = 0;
   state.replayOn = false;
@@ -2027,9 +2063,9 @@ function drawPlanned() {
 }
 
 function plannedSection() {
-  const run = state.run, p = run.planned;
+  const run = state.run, p = run.planned, w = headWords(run.info.head_type);
   const head = h("p", { class: "label mt-10" }, "Planned vs driven ",
-    h("span", { class: "tip", tabindex: "0", title: "The robot plans this run's areas (the app's route preview: it only computes) and the mowing part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out." }, "ⓘ"));
+    h("span", { class: "tip", tabindex: "0", title: `The robot plans this run's areas (the app's route preview: it only computes) and the ${w.doing} part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out.` }, "ⓘ"));
   const ask = btn(run.plannedBusy ? "Asking the robot to plan it…" : p ? "Compare again" : "Compare with the robot's plan",
                   comparePlanned, "btn slim", { disabled: run.plannedBusy || null, title: "About 10 s per area" });
   if (!p) return [head, h("div", { class: "row gap" }, ask)];
@@ -2037,7 +2073,7 @@ function plannedSection() {
   const show = () => { run.plannedShown = !run.plannedShown; drawPlanned(); renderRuns(); };
   return [head,
     h("p", { class: "small m-0 mb-4" },
-      h("b", null, `${num(p.on_plan_pct)}%`), " of the mowing track within 0.5 m of the plan · ",
+      h("b", null, `${num(p.on_plan_pct)}%`), ` of the ${w.doing} track within 0.5 m of the plan · `,
       h("b", null, `${stretches.length}`), ` stretch${stretches.length === 1 ? "" : "es"} off it (`, colored(OFFPLAN, "pink"), " on the map) · ",
       h("b", null, `${num(p.plan_driven_pct)}%`), " of the plan driven"),
     h("p", { class: "muted small m-0 mb-6" },
@@ -2350,16 +2386,36 @@ function brokerText(broker) {
   return kind === "new" ? "new broker" : kind === "legacy" ? "legacy broker" : broker || "not known yet";
 }
 
+// Health's own tiles for the head on the robot (#134): a mower's blade motors, and for every other head a line saying
+// that nothing is read from it, never another head's tiles. The snow blower's auger and chute values are not known
+// yet (#132), so it has none of its own. `blades` is null when the head is no mower: its charts were not asked for.
+function headTiles(t, blades) {
+  if (blades) {
+    return chart("Blade motors", [{ points: blades[0], color: SERIES[0], label: "left" },
+                                  { points: blades[1], color: SERIES[2], label: "right" }], "°C", 0);
+  }
+  return stateLine("empty", t === null || t === undefined ? "The robot has not said which head it has yet."
+    : t === 0 ? "No head on the robot, so there are no head readings."
+    : headKind(t) === "snow" ? "No readings from the snow blower yet: the panel does not know its auger and chute values."
+    : "No readings from this head yet.");
+}
+
 async function renderHealth() {
   const panel = $("#p-health");
   const hours = state.healthHours;
   fill(panel, stateLine("loading", "Loading…", null, "pad"));
-  const [hv, sats, dop, halow, battery, volt, cellmax, bladeL, bladeR, cpu] = await Promise.all([
+  const head = (state.status && state.status.robot && state.status.robot.head_type) ?? null;
+  const mower = headKind(head) === "mower";
+  state.healthHead = head;                  // the head these tiles are for; a status with another draws Health again
+  const ticket = state.healthTicket = (state.healthTicket || 0) + 1;
+  const [hv, sats, dop, halow, battery, volt, cellmax, blades, cpu] = await Promise.all([
     getJSON(`/api/health?hours=${hours}`).catch(() => null),
     series("sats", hours), series("heading_dop", hours), series("halow", hours), series("battery", hours),
-    series("voltage_mv", hours), series("cell_temp_max", hours), series("blade_temp_l", hours), series("blade_temp_r", hours),
+    series("voltage_mv", hours), series("cell_temp_max", hours),
+    mower ? Promise.all([series("blade_temp_l", hours), series("blade_temp_r", hours)]) : null,
     series("cpu_temp", hours),
   ]);
+  if (ticket !== state.healthTicket) return;          // a newer draw (another range, another head) is on its way
   const s = state.status, r = s && s.robot;
   const temps = (r && r.cell_temps) || [], tmax = Math.max(30, ...temps);
   const cells = temps.length ? h("div", { class: "cells", role: "img", "aria-label": "Battery cell temperatures now" },
@@ -2412,8 +2468,9 @@ async function renderHealth() {
         chart("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),
         chart("Voltage", [{ points: volt.map((p) => [p[0], p[1] / 1000]), color: SERIES[1] }], "V", 1),
         chart("Hottest cell", [{ points: cellmax, color: SERIES[2] }], "°C", 0)),
-      card("Deck and compute",
-        chart("Blade motors", [{ points: bladeL, color: SERIES[0], label: "left" }, { points: bladeR, color: SERIES[2], label: "right" }], "°C", 0),
+      card("Head and compute",
+        r ? kv("Head", r.head) : null,
+        headTiles(head, blades),
         chart("CPU temperature", [{ points: cpu, color: SERIES[1] }], "°C", 0)),
       card("Firmware",
         s ? Object.entries(s.firmware || {}).map(([k, v]) => kv(k.replace("_", " "), v)) : null,
@@ -2722,6 +2779,7 @@ function connectStream() {
     applyHeadDim(s);
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
+    if (state.view === "health" && (s.robot.head_type ?? null) !== state.healthHead) renderHealth();   // a head swap
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();
       if (state.view === "live") renderLive(s);

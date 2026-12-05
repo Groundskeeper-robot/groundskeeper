@@ -5,6 +5,21 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Changed
+
+- **The panel's words follow the head** (#134). With the snow blower on the robot the state reads *clearing*, not
+  *mowing* (top bar, Live, alerts, events, and the Home Assistant state sensor and `/api/ha/summary` `state`; the
+  `activity` key and the metrics keep `mowing`); with another head, none, or one the panel does not know it reads
+  *working*. A run's page speaks for the head the run was driven with, whatever is on the robot now: a snow run
+  says "cleared", "the clearing track" and "clearing width", and offers no blade load. The Runs overview says
+  "Snow runs" and "Time clearing" when every counted run is a snow run, "Mows" and "Time mowing" when every one is
+  a mow, and "Runs" and "Time working" when both are counted. "Good to mow" and the "blades stopped" in the RTK-wait
+  alert are said only with a mower. Run rules, Schedule and the Help pages say "run" where they meant any head.
+- **Health shows only the attached head's own readings.** The card is now **Head and compute**: it names the head,
+  shows the blade motors for a mower, and for the snow blower, another head or none says that nothing is read from
+  it (the snow blower's auger and chute values are not known yet) in place of a mower's chart. It redraws when the
+  head changes.
+
 ### Fixed
 
 - **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's

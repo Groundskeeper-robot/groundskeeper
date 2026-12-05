@@ -75,7 +75,7 @@ someone else on your network cannot claim the panel before you do. Sessions last
 - **Other web apps on the same host:** browsers send the panel's sign-in cookie to every port of that host. If you
   run apps there that you don't trust, give the panel its own hostname.
 - `/health` stays open for Docker and uptime checks. It reports the version, whether the robot is reachable and
-  whether it is busy mowing.
+  whether it is busy with a run.
 - **Version** ([This panel](#settings/panel) → Running): a pre-release image says which it is, for example
   `0.20.5 · nightly · 1a756d0` (the version, the channel, the commit). A release shows only the version and commit.
 - **Proxy that signs people in itself?** `PANEL_AUTH=off` turns the panel's own sign-in off. Never
