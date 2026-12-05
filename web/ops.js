@@ -976,11 +976,12 @@ async function renderMaintenance() {
     fill(panel, stateLine("error", `Could not load maintenance: ${e.message}`, renderMaintenance, "pad"));
     return;
   }
+  // A refusal keeps what was typed (no redraw); the server keeps when each item was last done and where its count starts.
   const saveItems = async (items) => {
-    try { await putJSON("/api/maintenance/items", items); } catch (e) { toast(e.message); }
+    try { await putJSON("/api/maintenance/items", items); } catch (e) { toast(e.message); return; }
     renderMaintenance();
   };
-  const raw = d.items.map(({ id, key, name, unit, interval, done_at, baseline, note, head }) => ({ id, key, name, unit, interval, done_at, baseline, note, head }));
+  const raw = d.items.map(({ id, key, name, unit, interval, note, head }) => ({ id, key, name, unit, interval, note, head }));
   const color = (due) => (due === "overdue" || due === "due" ? CORAL : due === "due soon" ? AMBER : due === "ok" ? GREEN : MUTED);
   const UNIT = { blade_hours: "h", distance_km: "km", mows: "runs", runs: "runs", snow_runs: "runs", charge_cycles: "charges", days: "days", head_change: "" };
   const count = (it, v) => `${num(v, ["mows", "runs", "snow_runs", "charge_cycles", "head_change"].includes(it.unit) ? 0 : 1)}${UNIT[it.unit] ? ` ${UNIT[it.unit]}` : ""}`;
@@ -1003,8 +1004,7 @@ async function renderMaintenance() {
       h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
       it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
         ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
-            onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit,
-                                                                   baseline: it.recommended.unit === it.unit ? x.baseline : (it.recommended.unit === "days" ? x.done_at / 86400 : d.counters[it.recommended.unit] || 0) } : x))) },
+            onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit } : x))) },
             `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
     it.pct !== null ? h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${Math.min(100, it.pct)}%;background:${color(it.due)}` })) : null,
     NO_COUNT.includes(it.unit) ? kv("Last done", when(it.done_at))
@@ -1021,12 +1021,12 @@ async function renderMaintenance() {
           saveItems(raw.filter((x) => x.id !== it.id));
       }, "btn slim", { "data-key": `maint-del-${it.id}`, "aria-label": `Delete ${it.name}` })));
   const active = d.items.filter((it) => !it.paused), paused = d.items.filter((it) => it.paused);
-  // Only the other of the two heads pauses an item, so every paused item gives the same reason.
+  // The attached head pauses every paused item, so they share one reason.
   const why = paused.length ? paused[0].paused_why.replace(/\.$/, "") : "";
   fill(panel,
     h("div", { class: "healthbar" },
       h("p", { class: "muted small m-0" }, "Counters come from recorded runs. Intervals start at Yarbo's own advice where it gives one; “Mark done” restarts the count."),
-      h("span", { class: "muted small" }, `blade ${num(d.counters.blade_hours, 1)} h · ${num(d.counters.distance_km, 1)} km · ${d.counters.runs} runs · ${d.counters.charge_cycles} charges`)),
+      h("span", { class: "muted small" }, `blade ${num(d.counters.blade_hours, 1)} h · ${num(d.counters.distance_km, 1)} km · ${d.counters.runs} runs (${d.counters.snow_runs} snow) · ${d.counters.charge_cycles} charges`)),
     active.length ? h("div", { class: "healthgrid" }, active.map(card))
       : stateLine("empty", paused.length ? "Every item is paused." : "No maintenance items yet. Add one below.", null,
         "pad"),
@@ -1044,12 +1044,12 @@ async function renderMaintenance() {
           h("select", { class: "field", id: "mnewunit" }, Object.entries(d.units).map(([k, v]) => h("option", { value: k }, v)))),
         h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"), h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
       btn("Add", () => {
-        const name = $("#mnew").value.trim();
+        const name = $("#mnew").value.trim(), unit = $("#mnewunit").value, head = $("#mnewhead").value;
         if (!name) { toast("Give it a name."); return; }
-        const unit = $("#mnewunit").value;
+        if (["head_on", "head_off"].includes(unit) && head === "any") { toast("Pick the head it goes on or comes off: Mower or Snow blower."); return; }
         const typed = $("#mnewint").value ? Number($("#mnewint").value) : null;
         const interval = NO_COUNT.includes(unit) ? (unit === "as_needed" ? null : 1) : typed;
-        saveItems([...raw, { name, unit, head: $("#mnewhead").value, interval, baseline: d.counters[unit] || 0 }]);
+        saveItems([...raw, { name, unit, head, interval }]);
       }, "btn pri")));
 }
 

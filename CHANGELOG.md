@@ -10,10 +10,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the
-  snow blower's are. The snow blower gets its own items from Yarbo's guidance, none counted in hours: the chute and
-  the auger, impeller and shear pins after every run; shear pins, scraper bar and skid shoes as needed; a pre-winter
-  check and lubrication when the snow blower goes on; storage when it comes off. Your existing items, intervals and
-  dates are kept. See Help → Maintenance.
+  snow blower's are, and with a blower, plower, trimmer or Smart Cover both are. The snow blower gets its own items
+  from Yarbo's guidance, none counted in hours: the chute and the auger, impeller and shear pins after every run;
+  shear pins, scraper bar and skid shoes as needed; lubrication when the snow blower goes on (Season service is its
+  pre-winter check); storage when another head goes on after it. Your existing items, intervals and dates are kept.
+  An item checked at every run shows due on the page but is left out of the daily alert. Lawn Mini runs now count as
+  mows. See Help → Maintenance. To go back to an earlier version afterwards, delete the snow blower items first:
+  the earlier version refuses every maintenance change while they are there.
 
 ### Fixed
 

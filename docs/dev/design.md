@@ -645,12 +645,15 @@ the panel's write support are summarised in [`map-writes.md`](map-writes.md).
 - **Maintenance timers:** by blade-motor hours, distance, mows, runs, charge cycles, days, or once per head change.
   Items start at Yarbo's published intervals where Yarbo gives a number. Due soon at 85 %, overdue and alerted at
   100 %.
-- **Maintenance by head:** an item is for the mower, the snow blower or any head. While the other of those two is
-  attached the item is paused: its count stands still, it is not due and no reminder is sent. Any other head report
-  (none attached, a blower, an unknown number) pauses nothing; no report changes nothing, so a restart doesn't wake
-  the other head's items. Yarbo publishes no hour or distance interval for the snow blower, so its defaults are per
-  snow blower run, as needed (never due), or once a season: due when the snow blower goes on, or, for storage, when
-  it comes off. An install from before heads keeps its items and counts (`maintenance.add_heads`).
+- **Maintenance by head:** an item is for the mower, the snow blower or any head. While another head the panel knows
+  (`telemetry.HEAD_TYPES`) is attached the item is paused: its count stands still, it is not due and no reminder is
+  sent. No head attached (0, as during a swap) or an unknown number pauses nothing; no report changes nothing, so a
+  restart doesn't wake the other head's items. Yarbo publishes no hour or distance interval for the snow blower, so
+  its defaults are per finished snow blower run (shown, not sent in the daily reminder), as needed (never due), or
+  once a season: lubrication when the snow blower goes on (its pre-winter check is the head-agnostic season item),
+  storage when another known head goes on after it. When an item was last done and where its count starts are the
+  server's: a client edit can't set them for an existing item (`maintenance.clean_items`). An install from before
+  heads keeps its items and counts (`maintenance.add_heads`).
 - **Blade dullness index: experimental.** Blade current is itself the grass-load proxy, so "current at a given load"
   is circular until grass height or wetness can be controlled for. The data is recorded; no reminder fires from it.
 

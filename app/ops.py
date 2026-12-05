@@ -851,9 +851,7 @@ class Ops:
                     await self.notifier.send("head_changed", "Head changed", f"now {self.rec.status()['robot']['head']}")
                 if head is not None:
                     self._head = head
-                if self.rec.head_type != self._maint_head:       # stamp a pause when the head changes, not at the
-                    self._maint_head = self.rec.head_type        # next look at the maintenance list
-                    self.maintenance()
+                self._maintenance_head()
                 if self.cloud.state == "needs login" and not self._cloud_alerted:
                     await self.notifier.send("cloud_login", "Yarbo cloud needs a new sign-in", "Settings → Robot")
                     self._cloud_alerted = True
@@ -862,7 +860,7 @@ class Ops:
                 today = datetime.now().strftime("%Y-%m-%d")
                 if today != last_maint_day and datetime.now().hour >= 8:
                     last_maint_day = today
-                    due = [i for i in self.maintenance()["items"] if i["due"] in ("overdue", "due", "due soon")]
+                    due = [i for i in self.maintenance()["items"] if i["remind"]]
                     if due:
                         await self.notifier.send("maintenance", "Maintenance due",
                                                  ", ".join(f"{i['name']} ({i['due']})" for i in due))
@@ -956,6 +954,14 @@ class Ops:
             await self.notifier.send("charging", f"Yarbo: {label}", meaning, url=url)   # the notifier logs the event
         else:
             self.store.event("charging", f"{label}: {meaning}")
+
+    def _maintenance_head(self) -> None:
+        """Pause or resume the maintenance items when the reported head changes, so a pause starts at the change and
+        not at the next look at the list. Remembered only once it worked: a failure is tried again next time."""
+        head = self.rec.head_type
+        if head != self._maint_head:
+            self.maintenance()
+            self._maint_head = head
 
     def maintenance(self) -> dict:
         counters = maintenance.counters_from(self.store, self.store.setting("head_changes", 0) or 0)
