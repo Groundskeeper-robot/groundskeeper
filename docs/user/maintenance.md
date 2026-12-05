@@ -45,8 +45,9 @@ Yarbo gives no hours or distance for the snow blower, so its items aren't counte
 
 A snow blower run counts each time it ends having moved. A job the robot picks up again (after a recharge, a pause
 or an error) shows as one run on the Runs page but counts once for each time it stopped, so an item due after the
-first stop stays due. A restart of the panel is not a stop: the job counts when it ends. Taking the head off for a
-moment (no head, then the snow blower again) sets nothing due.
+first stop stays due. A restart of the panel is not a stop: the job counts when it ends, if the panel sees it go
+on. A job that ends while the panel is down isn't counted. Taking the head off for a moment (no head, then the snow
+blower again) sets nothing due.
 
 An install from before these items keeps every item, interval and date it had. Its blades and deck items, and any
 item counted in blade-motor hours or mows, become mower items; the snow blower items are added beside them, with
