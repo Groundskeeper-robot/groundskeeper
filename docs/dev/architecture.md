@@ -172,6 +172,8 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
 - **Maintenance** (`app/maintenance.py`, Robot → Maintenance): items counted in blade-motor hours (from run samples
   with blade rpm > 0), km of runs, mows, runs, charge cycles, days, or head changes. Set the intervals from Yarbo's
   manual; "Mark done" restarts the count.
+  Each item has a head (mower, snow blower or any): one for a head that is not attached is paused while another
+  known head is on, with its count standing still. Snow blower items are per run, as needed or once a season.
 - **Presence**: an HA entity chosen in Settings (Alarmo `armed_away`/`armed_vacation` = nobody home). Needs the HA
   token.
 

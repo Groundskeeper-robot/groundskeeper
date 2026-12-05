@@ -22,6 +22,7 @@ from .frigate import Frigate
 from .ha import presence_from
 from .notify import Notifier
 from .runs import PROGRESSING
+from .runs import on_charger
 from .runs import parse_plan_feedback
 from .scheduler import Scheduler
 
@@ -105,6 +106,7 @@ class Ops:
         self._last_error = 0
         self._cloud_alerted = False
         self._head = None
+        self._maint_head = None             # the head the maintenance items were last paused or resumed for
         self._stuck_at: tuple | None = None   # (x, y) where the stuck alert fired
         self._lost_since: float | None = None
         self._rtk_wait = False                # told that the robot is standing still waiting for an RTK fix
@@ -280,7 +282,8 @@ class Ops:
 
     def write_hold(self, cmd: str) -> str | None:
         """The writer asks this at a write's first send (#69): a start still settling holds every write back, and
-        anything but backup bookkeeping needs the plan state known to be idle. Fails closed."""
+        anything but backup bookkeeping needs the plan state known to be idle and the robot on its charger
+        (ADR 0017). Fails closed."""
         why = self.controller.start_settling()
         if why or cmd in BOOKKEEPING:
             return why
@@ -291,6 +294,8 @@ class Ops:
             return "a plan is running; nothing was sent"
         if active is None:
             return "the robot's plan state is unknown; nothing was sent"
+        if not on_charger(self.rec.t):
+            return "the robot must be on its charger; nothing was sent"
         return None
 
     def beat_context(self) -> dict:
@@ -850,6 +855,7 @@ class Ops:
                     await self.notifier.send("head_changed", "Head changed", f"now {self.rec.status()['robot']['head']}")
                 if head is not None:
                     self._head = head
+                self._maintenance_head()
                 if self.cloud.state == "needs login" and not self._cloud_alerted:
                     await self.notifier.send("cloud_login", "Yarbo cloud needs a new sign-in", "Settings → Robot")
                     self._cloud_alerted = True
@@ -858,7 +864,7 @@ class Ops:
                 today = datetime.now().strftime("%Y-%m-%d")
                 if today != last_maint_day and datetime.now().hour >= 8:
                     last_maint_day = today
-                    due = [i for i in self.maintenance()["items"] if i["due"] in ("overdue", "due", "due soon")]
+                    due = [i for i in self.maintenance()["items"] if i["remind"]]
                     if due:
                         await self.notifier.send("maintenance", "Maintenance due",
                                                  ", ".join(f"{i['name']} ({i['due']})" for i in due))
@@ -955,19 +961,35 @@ class Ops:
         else:
             self.store.event("charging", f"{label}: {meaning}")
 
+    def _maintenance_head(self) -> None:
+        """Pause or resume the maintenance items when the reported head changes, so a pause starts at the change and
+        not at the next look at the list. Remembered only once it worked: a failure is tried again next time."""
+        head = self.rec.head_type
+        if head != self._maint_head:
+            self.maintenance()
+            self._maint_head = head
+
     def maintenance(self) -> dict:
         counters = maintenance.counters_from(self.store, self.store.setting("head_changes", 0) or 0)
         items = self.store.setting("maintenance_items")
+        have, saved = self.store.setting("maintenance_defaults") or 0, items
         if items is None:
             items = maintenance.default_items(counters)
+        elif have < maintenance.DEFAULTS_VERSION:
+            if have < 1:
+                items = maintenance.upgrade(items, counters)
+                self.store.event("maintenance_defaults",
+                                 "maintenance intervals set to Yarbo's recommendations where unset")
+            items = maintenance.add_heads(items, counters)
+            self.store.event("maintenance_defaults", "maintenance items carry a head: snow blower items added, and "
+                                                     "the other head's items pause")
+        # The last message that itself named a head (Recorder.head_type), as the schedule uses; None changes nothing.
+        items, changed = maintenance.apply_head(items, counters, self.rec.head_type)
+        if changed or items is not saved:
             self.store.set_setting("maintenance_items", items)
             self.store.set_setting("maintenance_defaults", maintenance.DEFAULTS_VERSION)
-        elif (self.store.setting("maintenance_defaults") or 0) < maintenance.DEFAULTS_VERSION:
-            items = maintenance.upgrade(items, counters)
-            self.store.set_setting("maintenance_items", items)
-            self.store.set_setting("maintenance_defaults", maintenance.DEFAULTS_VERSION)
-            self.store.event("maintenance_defaults", "maintenance intervals set to Yarbo's recommendations where unset")
-        return {"counters": counters, "items": maintenance.status(items, counters), "units": maintenance.UNITS}
+        return {"counters": counters, "items": maintenance.status(items, counters), "units": maintenance.UNITS,
+                "heads": maintenance.HEAD_NAMES}
 
     # -- follow-cam --------------------------------------------------------------------------------------------
     FOLLOW_HOLD_S = 10

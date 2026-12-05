@@ -1653,11 +1653,11 @@ function snowSettings(row) {
   const kind = row.kind, fine = studio.advanced;
   const mine = studio.snow && studio.snow.id === row.id && studio.snow.kind === kind;
   const sn = mine ? studio.snow : loadSnow(kind, row.id);
-  // Refresh and Try again share a data-key and stay focusable while loading (aria-disabled, not disabled), so keyboard
-  // focus stays on the button across the redraws.
-  const again = (label) => btn(label, () => { if (!sn.loading) { loadSnow(kind, row.id); renderStudioPanel(); } },
-    "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
-                  title: "Read the settings from the robot again" });
+  // Refresh is drawn in every state and stays focusable while loading (aria-disabled, not disabled), so keyboard focus
+  // stays on it across the redraws, a failed read included. Try again is the state line's own button, gone once the
+  // read starts: focus moves to Refresh, which does the same thing, rather than dropping to the page.
+  const read = () => { if (!sn.loading) { loadSnow(kind, row.id); renderStudioPanel(); } };
+  const retry = () => { read(); $('[data-key="snow:refresh"]')?.focus({ preventScroll: true }); };
   const fineSwitch = h("label", { class: "switch small", title: "Show the robot's values the app does not show" },
     h("input", { type: "checkbox", role: "switch", "aria-label": "Fine control", "data-key": "snow:advanced",
                  checked: fine || null,
@@ -1667,17 +1667,18 @@ function snowSettings(row) {
                    renderStudioPanel();
                  } }),
     h("span", { class: "track", "aria-hidden": "true" }), h("span", { class: "muted small" }, "Fine control"));
-  const head = h("div", { class: "row gap between items-center" },
-    h("p", { class: "label m-0" }, "Snow settings ",
+  const head = cardHead(["Snow settings ",
       tip("Read from the robot and laid out as in the Yarbo app, where they are changed. Each value is the number the "
-          + "robot stores, with the app's name for it where the panel can tell.")),
-    sn.error ? null : h("span", { class: "row gap items-center" }, fineSwitch, again("Refresh")));
+          + "robot stores, with the app's name for it where the panel can tell. Fine control adds the robot's values "
+          + "the app does not show.")],
+    h("span", { class: "row gap items-center" }, sn.error ? null : fineSwitch,
+      btn("Refresh", read, "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
+                                         title: "Read the settings from the robot again" })));
   const box = (...kids) => h("div", { class: "tidybox", "data-key": "snow" }, head, ...kids);
-  if (sn.loading) return box(h("p", { class: "muted small m-0" }, "Loading…"));
+  if (sn.loading) return box(stateLine("loading", "Loading…"));
   if (sn.error) {
     const why = String(sn.error).replace(/\.$/, "");
-    return box(h("p", { class: "small snowbad" }, `Could not load the snow settings: ${why}.`),
-               h("div", { class: "row gap" }, again("Try again")));
+    return box(stateLine("error", `Could not load the snow settings: ${why}.`, retry));
   }
   const fields = (sn.data.fields || []).filter((f) => fine || f.section !== "Not in the app");
   const sections = [];

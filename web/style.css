@@ -292,6 +292,8 @@ a { color: var(--link); }
 .sharerow.netrow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar { height: 8px; border-radius: var(--radius-4); background: var(--sel); overflow: hidden; }
 .fillbar { height: 100%; border-radius: var(--radius-4); }
+.maintfold { margin-top: var(--space-12); }
+.maintfold > summary { padding: var(--space-8) var(--space-16); cursor: pointer; }
 
 /* ---- phase 2 ---- */
 .card.attention { border-color: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
@@ -1043,7 +1045,8 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 .plans .planwhy { margin: var(--space-6) 0 0; }
 .plans .planwarn { margin: var(--space-6) 0 0; color: var(--warn); }
 .plans .planbad { margin: 0 0 var(--space-8); color: var(--bad); }
-.snowbad { margin: 0; color: var(--bad); }
+/* The Snow tab's header is a cardHead inside a .tidybox, whose gap already spaces it. */
+.tidybox > .cardhead { margin-bottom: 0; }
 .plans .planbtns { margin-top: var(--space-8); }
 .plans .planend { margin-left: auto; }
 .plans .planrow { flex-wrap: wrap; }

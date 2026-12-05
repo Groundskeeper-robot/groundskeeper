@@ -261,8 +261,9 @@ the id asked for or 0, refuses another id, no id or a `state` other than 0, and 
 dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
 60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
 any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
-the stored number, with the app's 71 − value (50 − value on Snow24) worked out in its tooltip, since the body is not
-known; the auger height is the table above, interpolated between 0, 10, 60 and 64.
+the stored number and, since the body is not known, the app's degrees both ways, 71 − value and 50 − value "on
+Snow24", on the row itself (a tooltip can't be read on a touch screen); the auger height is the table above,
+interpolated between 0, 10, 60 and 64.
 
 Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
 what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces
