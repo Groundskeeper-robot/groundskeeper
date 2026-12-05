@@ -69,7 +69,7 @@ the Plower.)
 - An area with no throw direction set makes the robot refuse a snow plan (robot error −25); the panel names it, and a
   condition being met doesn't change that.
 - Each rule needs guard tests for the snow blower and for a head that does not relax anything (ADR 0009).
-- Clearing after dark stays as ADR 0009 left it, to be revisited once snow runs have been recorded (#239).
+- Clearing after dark is ADR 0018's decision: the after-dark guard is not for a snow run (#239).
 - Becomes Accepted in the PR that builds #156 with #154 and the rest of #126.
 
 ## Enforced by

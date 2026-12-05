@@ -64,7 +64,7 @@ The code and tests that hold the decision in place.
 | [0006](0006-rtk-not-a-start-gate.md) | RTK is not a panel-side start gate | Accepted |
 | [0007](0007-yarbo-cloud-only.md) | Yarbo cloud only: no local route | Accepted |
 | [0008](0008-sdk-noncommercial-licence.md) | Use Yarbo SDK 0.3.0 under PolyForm Noncommercial | Accepted |
-| [0009](0009-head-aware-run-rules.md) | Run rules depend on the attached head | Accepted |
+| [0009](0009-head-aware-run-rules.md) | Run rules depend on the attached head (the after-dark guard: see 0018) | Accepted |
 | [0010](0010-robot-video-through-yarbos-agora.md) | Robot video through Yarbo's Agora channel, as a host that publishes nothing | Accepted |
 | [0011](0011-bluetooth-local-control-open.md) | Bluetooth local control: open to contributors, not planned | Accepted |
 | [0012](0012-start-part-way-through-a-plan.md) | A start may begin part-way through the plan | Accepted |
@@ -73,3 +73,4 @@ The code and tests that hold the decision in place.
 | [0015](0015-plan-must-be-for-the-attached-head.md) | A plan must be for the attached head (hard start check, labels from the robot's map) | Accepted |
 | [0016](0016-snow-starts-wait-for-measured-snow.md) | Snow starts wait for measured snow and never loosen a check | Proposed |
 | [0017](0017-writes-need-the-robot-on-its-charger.md) | Every write but backup bookkeeping needs the robot on its charger | Accepted |
+| [0018](0018-after-dark-guard-not-for-a-snow-run.md) | The after-dark guard is not for a snow run; every other run keeps it | Accepted |
