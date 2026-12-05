@@ -166,9 +166,11 @@ labels with tooltips, works at phone width. Regenerate the screenshots.
   it. Interlocks live in `control.check`, are enforced on the server (never only in the UI), and new ones
   fail closed: an unknown state blocks. Every run command and write the panel sends is logged
   (`store.log_control`).
-- Only the snow blower relaxes a run rule, and only the rules ADR 0009 lists, fixed in code, never by a setting; for
-  those rules any other head, no head, or an unknown or stale head report gets the full mower rules. A new rule
-  that depends on the head is tested with the snow blower and with a head it doesn't relax.
+- Only the snow blower relaxes a run rule, and only the rules ADR 0009 and ADR 0018 list, fixed in code, never by
+  a setting; for those rules any other head, no head, or an unknown or stale head report gets the full mower rules.
+  The one rule read differently is the after-dark guard (ADR 0018): it is left out for a run in which a message has
+  named the snow blower, until that run ends. A new rule that depends on the head is tested with the snow blower and
+  with a head it doesn't relax.
 - Never loosen a default. A new install has control, map writing, guard auto-resume, assistant commands, the MCP
   server, robot video and the metrics endpoint all off.
 - Every map or settings write is read back, compared, and put back on a mismatch (`app/mapwrite.py`,

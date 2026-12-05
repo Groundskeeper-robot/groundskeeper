@@ -76,9 +76,14 @@ Resuming after a guard is off unless you switch it on, because resuming spins th
 
 **With the snow blower attached:** sleet and wet snow read as rain, and that is when it is needed. So the rain
 guard only notifies, whatever it is set to (set to ignore, it stays silent), and stopping the run is your call.
-The other guards work as they do for mowing. This is fixed, not a setting, and it applies only while the robot has
-named the snow blower as its head within the last 2 minutes: any other head, no head, or no such report gets the
-mowing rules. With resume after a guard pause switched on, a pause is not resumed while rain is still reported.
+The person guard and the everyone-left guard work as they do for mowing, by night as by day. This is fixed, not a
+setting, and it applies only while the robot has named the snow blower as its head within the last 2 minutes: any
+other head, no head, or no such report gets the mowing rules. With resume after a guard pause switched on, a pause
+is not resumed while rain is still reported; at night it is resumed as it would be by day.
+
+Snow is also cleared when it falls, often at night, so the after-dark guard does not apply to a snow run at all: a
+clear that stopped to charge goes back out and finishes, with no notice. That holds for the whole run once the robot
+has named the snow blower during it, through a loss of contact too. Every other run keeps the guard as you set it.
 
 ## Map writes
 

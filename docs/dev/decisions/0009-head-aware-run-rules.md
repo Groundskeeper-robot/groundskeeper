@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-11 (revised before acceptance)
-- **Links:** #126, #127, #128, #136
+- **Links:** #126, #127, #128, #136; ADR 0018 replaces what this says about the after-dark guard
 
 ## Context
 The robot carries different heads, and every run records the head type (`HeadMsg.head_type`: 0 none, 1 snow blower,

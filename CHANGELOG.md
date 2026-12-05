@@ -14,6 +14,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   editors show that reason. A robot whose charging state isn't known is refused too. The panel also asks it again just
   before any write sends its first command. Saving, renaming and deleting a robot backup can still go off the charger
   or during a plan (ADR 0017).
+- **The after-dark guard is not for a snow run** (#239, ADR 0018). Snow is cleared when it falls, often at night,
+  and a clear that stopped to charge was sent home part way when it went out again after dark. For a run in which
+  the robot has named the snow blower the guard now does nothing and sends no notice, whatever it is set to, until
+  the run ends; a loss of contact in the middle does not bring it back. Every other head, no head and a run that
+  has not named its head keep the guard as set. The person guard, the everyone-left guard and every start check work
+  at night as before.
 
 ### Fixed
 
