@@ -272,7 +272,7 @@ class FakeRec:
         self.clock = clock
         self.run_id, self.activity, self.activity_at = 7, "mowing", 0.0
         self.t, self.conditions = dict(MOWING), {"raining": False}
-        self.head_type, self.head_at = None, 0.0
+        self.head_type, self.head_at, self.run_started = None, 0.0, clock[0]
         self.plan = parse_plan_feedback(FEEDBACK)
         self.foreign_cmd_at, self.app_stream_at = 0.0, 0.0
         self.feedback = FEEDBACK
@@ -1180,6 +1180,121 @@ def test_without_the_yards_location_the_after_dark_guard_stays_quiet(tmp_path, m
     o.rec.gps_ref = None
     _heads_out(o, clock)
     assert o.controller.sent == []
+
+
+# -- ADR 0018: the after-dark guard is not for a run that has named the snow blower --------------------------------
+def _head_tick(o, clock, secs=5, n=1, named=True):
+    """Guard ticks; on each one the robot's report names its head again, unless named is False (a dropout, or
+    reports that leave the head out)."""
+    for _ in range(n):
+        clock[0] += secs
+        if named:
+            o.rec.head_at = clock[0] - 1
+        asyncio.run(o._guard_tick())
+
+
+def _out_after_dark(tmp_path, monkeypatch, head, in_run=True, later=True, gates=None):
+    """A run that charged mid-plan heads back out by itself after dark. The head was last named during the run
+    (in_run) or only before it began; later=False stops the reports naming it once the run is under way."""
+    o, clock = _ops(tmp_path, monkeypatch, gates or {})
+    clock[0] = NIGHT
+    o.rec.gps_ref, o.rec.head_type = ANNAPOLIS, head
+    o.rec.run_started = clock[0]
+    o.rec.head_at = clock[0] + (1 if in_run else -60)
+    o.rec.set(RETURNING, "charging_break")
+    _head_tick(o, clock, named=in_run and later)
+    o.rec.set(MOWING, "mowing")
+    _head_tick(o, clock, n=3, named=in_run and later)
+    return o, clock
+
+
+@pytest.mark.parametrize("action", ["dock", "notify", "pause"])
+def test_a_snow_run_leaving_the_charger_after_dark_is_left_alone_and_not_notified(tmp_path, monkeypatch, action):
+    o, _ = _out_after_dark(tmp_path, monkeypatch, 1, gates={"guard_after_dark": action})
+    assert o.controller.sent == [] and o.notifier.msgs == [] and "dark" not in o.guards
+
+
+@pytest.mark.parametrize("head", [None, 0, 2, 3, 4, 5, 10, 11, 99, "1", True, 1.0])
+def test_every_other_head_leaving_the_charger_after_dark_is_still_sent_home(tmp_path, monkeypatch, head):
+    o, _ = _out_after_dark(tmp_path, monkeypatch, head)
+    assert o.controller.sent == ["cmd_recharge"]
+
+
+def test_a_snow_blower_named_only_before_the_run_began_gets_the_after_dark_guard(tmp_path, monkeypatch):
+    o, _ = _out_after_dark(tmp_path, monkeypatch, 1, in_run=False)
+    assert o.controller.sent == ["cmd_recharge"]
+
+
+def test_no_open_run_gets_the_after_dark_guard_whatever_the_head(tmp_path, monkeypatch):
+    o, clock = _ops(tmp_path, monkeypatch, {})
+    o.rec.head_type, o.rec.head_at, o.rec.run_started = 1, clock[0], clock[0] - 10
+    assert o._snow_run()
+    o.rec.run_id = None                            # a plan with no run recorded: not known to be a snow run
+    assert not o._snow_run()
+    o.rec.run_id, o.rec.run_started = 7, 0.0       # a run with no start time
+    assert not o._snow_run()
+
+
+def test_a_snow_run_stays_left_alone_when_the_reports_stop_before_it_heads_out(tmp_path, monkeypatch):
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1, later=False)   # named once in the run, never again
+    _head_tick(o, clock, secs=60, n=10, named=False)                    # well past the Robot online limit
+    assert clock[0] - o.rec.head_at > control.ONLINE_S
+    assert o.controller.sent == [] and o.notifier.msgs == [] and "dark" not in o.guards
+
+
+def test_a_snow_run_stays_left_alone_through_a_dropout_after_it_headed_out(tmp_path, monkeypatch):
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1)
+    o.controller.refuse = 99                       # out of reach for ten minutes
+    _head_tick(o, clock, secs=60, n=10, named=False)
+    o.controller.refuse = 0                        # back, naming the snow blower again
+    _head_tick(o, clock, n=3)
+    assert o.controller.sent == [] and o.notifier.msgs == [] and "dark" not in o.guards
+
+
+def test_a_run_whose_reports_come_to_name_another_head_gets_the_after_dark_guard(tmp_path, monkeypatch):
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1)
+    o.rec.head_type = 3                            # (the recorder ends such a run; the guard does not wait for that)
+    _head_tick(o, clock, n=2)
+    assert o.controller.sent == ["cmd_recharge"]
+
+
+def test_rain_still_goes_by_a_fresh_report_for_a_snow_run(tmp_path, monkeypatch):
+    """ADR 0009's rule is untouched: through a dropout the rain guard treats the head as unknown and acts."""
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1, gates={"guard_rain": "dock"})
+    o.rec.conditions = {"raining": True}
+    _head_tick(o, clock, secs=control.ONLINE_S, n=2, named=False)
+    assert o.controller.sent == ["cmd_recharge"] and "dark" not in o.guards
+
+
+def test_the_everyone_left_guard_still_sends_a_snow_run_home_after_dark(tmp_path, monkeypatch):
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1, gates={"guard_everyone_left": "dock"})
+
+    async def nobody_home():
+        return False
+
+    o.presence = nobody_home
+    _head_tick(o, clock, n=2)
+    assert o.controller.sent == ["cmd_recharge"] and "dark" not in o.guards
+
+
+def test_the_person_guard_still_pauses_a_snow_run_after_dark(tmp_path, monkeypatch):
+    o, clock = _out_after_dark(tmp_path, monkeypatch, 1)
+    o.yard["person"] = True
+    _head_tick(o, clock, n=2)
+    assert o.controller.sent == ["pause"]
+
+
+@pytest.mark.parametrize("head, gates, resumed", [(1, {}, True), (3, {"guard_after_dark": "notify"}, False)])
+def test_a_person_pause_at_night_is_resumed_for_a_snow_run_only(tmp_path, monkeypatch, head, gates, resumed):
+    """The guard is not active for a snow run, so it holds back no resume; for a mower it is, even when it only
+    notifies, and resuming waits for every active guard."""
+    o, clock = _out_after_dark(tmp_path, monkeypatch, head, gates={**RESUME_ON, **gates})
+    o.yard["person"] = True
+    _head_tick(o, clock, n=3)
+    assert o.controller.sent == ["pause"]
+    o.yard["person"] = False
+    _head_tick(o, clock, secs=60, n=7)
+    assert o.controller.sent == (["pause", "resume"] if resumed else ["pause"])
 
 
 def _elevation(ts, lat, lon):

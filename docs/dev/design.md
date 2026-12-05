@@ -321,9 +321,10 @@ A skipped window records why and what would fix it.
 - Two mowing rules are relaxed for the snow blower, and only for it, while a message has named it within the
   Robot online limit (`control.snow_blower`; `Recorder.head_type` and `head_at`, kept apart from the merged
   snapshot, whose head outlives the message it came in): "Lawn dry" is listed but not checked, and the rain guard
-  only notifies
-  ([ADR 0009](decisions/0009-head-aware-run-rules.md)). Every other head, no head and a stale report get the
-  mowing rules. Snow rules of its own are not built (#126).
+  only notifies ([ADR 0009](decisions/0009-head-aware-run-rules.md)). Every other head, no head and a stale report
+  get the mowing rules. A third, the after-dark guard, is left out for a whole run once a message during it has
+  named the snow blower (`Ops._snow_run`), so a dropout mid-clear does not bring it back
+  ([ADR 0018](decisions/0018-after-dark-guard-not-for-a-snow-run.md)). Snow rules of its own are not built (#126).
 - The words and the head's own tiles follow the head (#134). One table per side chooses them: `telemetry.HEAD_WORDS`
   (`head_words`) for the state label (`runs.activity_label`), the alerts and the events, and `HEAD_WORDS`
   (`headWords`) in `web/app.js` for the pages; `tests/test_head_words.py` keeps the two equal. A mower mows, the

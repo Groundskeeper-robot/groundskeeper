@@ -590,9 +590,15 @@ class Ops:
         now = time.time()
         # ADR 0009: sleet and wet snow read as rain, and that is when the snow blower is needed. With it attached (by a
         # fresh report) the rain guard only notifies, whatever its setting; "ignore" is not in conds at all.
-        if actions["rain"] in ("pause", "dock") and "rain" in conds and self._snow_blower(now):
+        snow = self._snow_blower(now)
+        if actions["rain"] in ("pause", "dock") and "rain" in conds and snow:
             actions["rain"] = "notify"
             conds["rain"] = (conds["rain"][0], "rain (the snow blower carries on)")
+        # ADR 0018: snow is cleared when it falls, often at night. For a run that has named the snow blower the
+        # after-dark guard does not apply: dropped here like a guard set to "ignore", so nothing is sent and nothing
+        # is notified. Judged for the run, not by a fresh report, so a dropout mid-clear does not bring the guard back.
+        if self._snow_run():
+            conds.pop("dark", None)
         for key in [k for k in self.guards if k not in conds]:      # switched to "ignore" since
             self.guards.pop(key)
         for key, (active, why) in conds.items():
@@ -617,6 +623,15 @@ class Ops:
         """Is the snow blower attached, by the last message that named a head, while it is fresh?"""
         r = self.rec
         return control.snow_blower(r.head_type, now - r.head_at if r.head_at else None)
+
+    def _snow_run(self) -> bool:
+        """ADR 0018: has a message during the open run named the snow blower? A head change ends the run
+        (Recorder._head_swapped), so a run that named it once is a snow run until it ends, however old that report
+        is by now. No open run, a head not named since the run began, a later message naming another head or no
+        whole number at all: not a snow run (fail closed)."""
+        r = self.rec
+        return (r.run_id is not None and type(r.head_type) is int and r.head_type == control.SNOW_BLOWER
+                and r.head_at >= r.run_started > 0)
 
     def _guard_carried(self, key: str, now: float) -> bool:
         """Is this the same detection as one the previous process already notified (same run, seen within
