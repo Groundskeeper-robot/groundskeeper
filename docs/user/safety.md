@@ -79,7 +79,8 @@ guard only notifies, whatever it is set to (set to ignore, it stays silent), and
 The person guard and the everyone-left guard work as they do for mowing, by night as by day. This is fixed, not a
 setting, and it applies only while the robot has named the snow blower as its head within the last 2 minutes: any
 other head, no head, or no such report gets the mowing rules. With resume after a guard pause switched on, a pause
-is not resumed while rain is still reported; at night it is resumed as it would be by day.
+is not resumed while rain is still reported, unless the rain guard is set to ignore; at night it is resumed as it
+would be by day.
 
 Snow is also cleared when it falls, often at night, so the after-dark guard does not apply to a snow run at all: a
 clear that stopped to charge goes back out and finishes, with no notice. That holds for the whole run once the robot
