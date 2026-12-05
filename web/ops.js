@@ -926,14 +926,14 @@ async function renderSchedule() {
                    : h("p", { class: "muted small" }, "Nothing yet.")));
 }
 
-// Schedules saved in the Yarbo app live on the robot and start mows without any of the panel's run rules (#64). The
+// Schedules saved in the Yarbo app live on the robot and start runs without any of the panel's run rules (#64). The
 // panel never writes them; it says they are there.
 function robotSchedulesCard(list, planName) {
   if (!list || !list.length) return null;
   return h("div", { class: "card", style: "margin:12px" },
     h("p", { class: "label" }, h("span", { style: `color:${AMBER}` }, "On the robot itself")),
     h("p", { class: "small m-0 mb-6" },
-      `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start mows without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
+      `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
     list.map((s) => kv(s.name || `Schedule ${s.id}`,
       `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)));
 }

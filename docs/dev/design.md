@@ -323,9 +323,17 @@ A skipped window records why and what would fix it.
   snapshot, whose head outlives the message it came in): "Lawn dry" is listed but not checked, and the rain guard
   only notifies
   ([ADR 0009](decisions/0009-head-aware-run-rules.md)). Every other head, no head and a stale report get the
-  mowing rules. Snow rules of its own are not built (#126). Apart from the plan list and the settings tabs above, the
-  UI shows the same controls and wording for every head (#134), and the 3D model carries the Snow Blower when that
-  is the head (`web/robot3d.js` `r3dHead`: live the attached head, in a replay the run's).
+  mowing rules. Snow rules of its own are not built (#126).
+- The words and the head's own tiles follow the head (#134). One table per side chooses them: `telemetry.HEAD_WORDS`
+  (`head_words`) for the state label (`runs.activity_label`), the alerts and the events, and `HEAD_WORDS`
+  (`headWords`) in `web/app.js` for the pages; `tests/test_head_words.py` keeps the two equal. A mower mows, the
+  snow blower clears, and any other head, no head or one not known gets neutral words (working, covered, runs). A
+  run's page uses the run's own `head_type`; Live, the state and Health the head on the robot; the Runs overview
+  the words its counted runs share (neutral when they are of two kinds). The activity key stays `mowing` for
+  every head: only its label changes. Blade readings (Health's blade motors, a run's blade load) show for a mower
+  only; the snow blower has no tiles of its own until its auger and chute values are known (#132). The 3D model
+  carries the Snow Blower when that is the head (`web/robot3d.js` `r3dHead`: live the attached head, in a replay
+  the run's).
 
 ---
 

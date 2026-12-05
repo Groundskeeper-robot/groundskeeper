@@ -1298,7 +1298,7 @@ async def run_planned(request: Request, run_id: int):
         cov = await r.analyze_run(run_id)
         area_ids = [a["id"] for a in (cov or {}).get("areas") or [] if (a.get("covered_m2") or 0) >= 20]
     if not area_ids:
-        raise HTTPException(409, "this run mowed no area to compare with")
+        raise HTTPException(409, "this run covered no area to compare with")
     # The robot's own plan for an area, kept while the run went (get_plan_feedback): every pass (edge and fill), each
     # from where the robot stood on it when this run began, passes it had already finished left out. Used when it can
     # be placed on the area; otherwise the robot plans the area again now (its route preview).
@@ -1624,7 +1624,7 @@ async def robot_from_account(request: Request, body: dict = Body(...)):
     if not any(d.get("sn") == sn for d in o.cloud.devices):
         raise HTTPException(400, "that robot is not on the signed-in Yarbo account")
     if (rec(request).run_id or rec(request).plan_active() is True) and rec(request).sn not in (None, sn):
-        raise HTTPException(409, "the robot the panel follows now is mowing; switch when it has finished")
+        raise HTTPException(409, "the robot the panel follows now is on a run; switch when it has finished")
     if ops(request).map_writer.lock.locked() and rec(request).sn not in (None, sn):
         raise HTTPException(409, "a write to the robot is in progress; switch when it has finished")
     if not rec(request).use_found_sn(sn):
