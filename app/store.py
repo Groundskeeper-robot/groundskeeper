@@ -298,12 +298,38 @@ class Store:
         return cur.lastrowid
 
     def end_run(self, run_id: int, ended: float, reason: str, stats) -> None:
+        self.run_ends()                     # the count starts from the runs on record, before this one ends
         self.db.execute(
             "UPDATE runs SET ended=?, end_reason=?, distance_m=?, points=?, rtk_fixed_pct=?, battery_start=?, "
             "battery_end=?, max_error=? WHERE id=?",
             (ended, reason, round(stats.distance_m, 1), stats.points, stats.fixed_pct, stats.battery_start,
              stats.battery_end, stats.max_error, run_id))
         self.recompute_run(run_id)          # the stored rows are the whole run, the live counters maybe not
+        self._count_run_end(run_id)
+
+    # How many times a run with each head ended having moved, kept as it happens. Counting the runs on record is not
+    # the same: a run the recorder joins to the one before (one plan session, resumed after a recharge) is reopened
+    # and the two become one row, so a count of ended runs drops while it goes on and an end is lost. This one only
+    # goes up. The maintenance items counted per snow blower run use it (§15).
+    RUN_ENDS = "run_ends"
+
+    def run_ends(self) -> dict:
+        """{head_type as text: times a run with that head ended having moved}. The first time, it starts from the
+        ended runs on record, so a count kept before carries on from the same number."""
+        ends = self.setting(self.RUN_ENDS)
+        if ends is None:
+            ends = {str(h): n for h, n in self.db.execute(
+                "SELECT head_type, COUNT(*) FROM runs WHERE ended IS NOT NULL AND COALESCE(distance_m, 0) > 0 "
+                "AND head_type IS NOT NULL GROUP BY head_type")}
+            self.set_setting(self.RUN_ENDS, ends)
+        return ends
+
+    def _count_run_end(self, run_id: int) -> None:
+        r, ends = self.run(run_id), self.run_ends()
+        if r and r.get("ended") is not None and type(r.get("head_type")) is int and (r.get("distance_m") or 0) > 0:
+            key = str(r["head_type"])
+            ends[key] = ends.get(key, 0) + 1
+            self.set_setting(self.RUN_ENDS, ends)
 
     def recompute_run(self, run_id: int):
         """Work a run's totals out again from its stored telemetry. The live counters (RunStats) are in memory and
@@ -412,11 +438,13 @@ class Store:
             (r["plan_session"], r["started"], run_id))]
 
     def close_orphan_runs(self) -> int:
+        self.run_ends()                     # before they end: each is counted once below
         ids = [r[0] for r in self.db.execute("SELECT id FROM runs WHERE ended IS NULL").fetchall()]
         n = self.db.execute("UPDATE runs SET ended = (SELECT MAX(ts) FROM telemetry t WHERE t.run_id = runs.id), "
                             "end_reason = 'recorder restarted' WHERE ended IS NULL").rowcount
         for rid in ids:                     # its totals were never written (the counters were in memory)
             self.recompute_run(rid)
+            self._count_run_end(rid)
         return n
 
     def runs(self, limit: int = 100) -> list[dict]:

@@ -32,9 +32,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   from Yarbo's guidance, none counted in hours: the chute and the auger, impeller and shear pins after every run;
   shear pins, scraper bar and skid shoes as needed; lubrication when the snow blower goes on (Season service is its
   pre-winter check); storage when another head goes on after it. Your existing items, intervals and dates are kept.
-  An item checked at every run shows due on the page but is left out of the daily alert. Lawn Mini runs now count as
-  mows. See Help → Maintenance. To go back to an earlier version afterwards, delete the snow blower items first:
-  the earlier version refuses every maintenance change while they are there.
+  An item checked at every run shows due on the page but is left out of the daily alert, and counts each time a run
+  ends, including each stop of a job the robot picks up again (after a recharge, a pause or an error). Lawn Mini
+  runs now count as mows; an item already counted in mows keeps the count it showed. See Help → Maintenance. To go
+  back to an earlier version afterwards, delete the snow blower items first: the earlier version refuses every
+  maintenance change while they are there.
 ### Changed
 
 - **Plans and settings are saved only while the robot is on its charger.** The help said every write needs the robot

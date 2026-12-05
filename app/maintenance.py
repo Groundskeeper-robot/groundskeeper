@@ -122,6 +122,29 @@ def upgrade(items: list[dict], counters: dict) -> list[dict]:
     return out
 
 
+# The heads "mower runs" counted before defaults version 2, which added the Lawn Mini.
+FIRST_MOW_HEADS = {3, 5}
+
+
+def mows_added(store) -> int:
+    """Runs that count as mower runs since defaults version 2 and didn't before (the Lawn Mini's)."""
+    return _count_runs(store.db, HEADS["mower"] - FIRST_MOW_HEADS)
+
+
+def keep_mow_counts(items: list[dict], added: int) -> list[dict]:
+    """Version 2 counts Lawn Mini runs as mower runs. An item counted in mower runs keeps the count it showed: its
+    start moves by the runs that joined the count (all of them, before and after it was last done, since the old
+    count had none of them). Run once, with the stored items, before anything is added."""
+    if not added:
+        return items
+    out = []
+    for it in items:
+        if it.get("unit") == "mows":
+            it = {**it, "baseline": (it.get("baseline") or 0) + added}     # none is paused: pausing came with v2
+        out.append(it)
+    return out
+
+
 def add_heads(items: list[dict], counters: dict) -> list[dict]:
     """Bring an install made before items had a head up to them, once (defaults version 2). Every stored item keeps
     its id, interval, count and note and gains a head: the mower for the mower defaults and for anything counted in
@@ -268,9 +291,11 @@ def counters_from(store, head_changes: int) -> dict:
     distance = db.execute("SELECT COALESCE(SUM(distance_m), 0) FROM runs").fetchone()[0] or 0
     mows = _count_runs(db, HEADS["mower"])
     runs = db.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
-    # A snow blower run counts once it has ended having moved: "after every run", and a start that went nowhere is no
-    # run to check the chute after.
-    snow_runs = _count_runs(db, HEADS["snow"], " AND ended IS NOT NULL AND COALESCE(distance_m, 0) > 0")
+    # A snow blower run counts each time it ends having moved: "after every run", and a start that went nowhere is no
+    # run to check the chute after. Counted as the ends happen (Store.run_ends), so a job resumed after a recharge,
+    # which the recorder joins into one run, counts both ends and never goes back.
+    ends = store.run_ends()
+    snow_runs = sum(ends.get(str(h), 0) for h in HEADS["snow"])
     cycles, last = 0, None
     for (charging,) in db.execute("SELECT charging FROM telemetry WHERE charging IS NOT NULL ORDER BY ts"):
         on = charging > 0

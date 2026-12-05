@@ -976,6 +976,8 @@ class Ops:
         if items is None:
             items = maintenance.default_items(counters)
         elif have < maintenance.DEFAULTS_VERSION:
+            if have < 2:                    # first: the stored counts, before anything new is counted from now
+                items = maintenance.keep_mow_counts(items, maintenance.mows_added(self.store))
             if have < 1:
                 items = maintenance.upgrade(items, counters)
                 self.store.event("maintenance_defaults",
