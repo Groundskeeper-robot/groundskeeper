@@ -548,21 +548,22 @@ def test_the_first_run_to_end_after_the_update_counts_once(tmp_path):
     assert maintenance.counters_from(store, 0)["snow_runs"] == 2
 
 
-def test_runs_closed_at_a_restart_count_once_each(tmp_path):
-    """Also the first start after the update, before the count was kept: the closed runs must not count twice."""
-    store = Store(str(tmp_path))
+def test_a_restart_of_the_panel_in_a_job_is_not_a_stop(tmp_path):
+    """The panel closes the run it was recording when it starts again, but the robot went on: nothing comes due then,
+    and the job counts once, when the run it is joined back into ends. Also the first start after the update."""
+    store, o, _ = panel(tmp_path, SNOW)
     rid = store.start_run(0, SNOW, None)
     store.db.execute("UPDATE runs SET ended=5, distance_m=40 WHERE id=?", (rid,))
-    for start in (10, 100):                              # open when the panel stopped: rows, never totals
-        rid = store.start_run(start, SNOW, None)
-        for i in range(30):
-            store.add_telemetry({"ts": start + i, "run_id": rid, "x": float(i), "y": 0.0, "odom_ts": float(start + i)})
-    rid = store.start_run(200, SNOW, None)               # and one with totals but no rows: it gets no end to count
-    store.db.execute("UPDATE runs SET distance_m=70 WHERE id=?", (rid,))
-    assert store.close_orphan_runs() == 3
-    assert maintenance.counters_from(store, 0)["snow_runs"] == 3
-    store.close_orphan_runs()                            # the next restart finds that one open again
-    assert maintenance.counters_from(store, 0)["snow_runs"] == 3
+    a = store.start_run(10, SNOW, None)                  # open when the panel stopped: rows, never totals
+    for i in range(30):
+        store.add_telemetry({"ts": 10 + i, "run_id": a, "x": float(i), "y": 0.0, "odom_ts": float(10 + i)})
+    assert store.close_orphan_runs() == 1                # before any page has read the count
+    assert store.run(a)["ended"] is not None and store.run(a)["distance_m"] > 0
+    assert chute(o)["due"] == "ok" and maintenance.counters_from(store, 0)["snow_runs"] == 1
+    b = store.start_run(100, SNOW, None)                 # the job goes on: the recorder joins it back
+    assert store.merge_runs(a, b, reopen=True)
+    ended(store, a, 120)
+    assert chute(o)["due"] == "due" and maintenance.counters_from(store, 0)["snow_runs"] == 2
 
 
 # -- the upgrade keeps mower-run counts while Lawn Mini runs join them ---------------------------------------------

@@ -666,7 +666,8 @@ the panel's write support are summarised in [`map-writes.md`](map-writes.md).
   heads keeps its items and counts (`maintenance.add_heads`); Lawn Mini runs, mower runs only from defaults version
   2, are added to where each item counted in mows starts, so its count doesn't jump (`maintenance.keep_mow_counts`).
   Snow blower runs are counted as they end, per head, in a setting started from the stored runs (`Store.run_ends`):
-  a job the recorder joins into one run (resumed after a recharge, a stop or a panel restart) still counts each end, and the count never goes back.
+  a job the recorder joins into one run (resumed after a recharge or a stop) still counts each end, and a run closed
+  at a panel restart counts only when it really ends, and the count never goes back.
 - **Blade dullness index: experimental.** Blade current is itself the grass-load proxy, so "current at a given load"
   is circular until grass height or wetness can be controlled for. The data is recorded; no reminder fires from it.
 
