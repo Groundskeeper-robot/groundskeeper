@@ -326,3 +326,60 @@ def test_only_a_start_being_sent_asks_for_fresh_labels(tmp_path):
     after_start, after_fail = run(scenario())
     assert seen == [False, True, False, True]
     assert after_start is False and after_fail is False
+
+
+@pytest.mark.parametrize("ends_in", ["yard_status", "presence"])
+def test_a_write_that_ends_while_the_context_is_read_still_refuses_the_start(tmp_path, monkeypatch, ends_in):
+    """#269: with the writer's lock held the labels are the map's from before the write. If the write ended during
+    a later await of the context, the start was judged on those labels, and the send-time re-check passed too."""
+    from tests.test_phase2 import _ops
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.map_raw, o.rec.plans = {"areas": MOW_MAP}, PLANS       # the write is relabelling area 34 for the snow blower
+    lock = o.map_writer.lock
+    real = getattr(o, ends_in)
+
+    async def write_ends(*a):
+        await lock.__aexit__(None, None, None)
+        return await real(*a)
+    setattr(o, ends_in, write_ends)
+
+    async def start():
+        await lock.__aenter__()
+        token = control.FRESH_LABELS.set(True)
+        try:
+            return await o.context({"plan_id": 1})
+        finally:
+            control.FRESH_LABELS.reset(token)
+    got = run(start())
+    assert got["area_labels"][34] == [MOW] and o.controller.writing() is False   # pre-write labels; lock free now
+    checks = control.check("start_plan", {"plan_id": 1}, got, dict(control.GATE_DEFAULTS), "user")
+    c = next(c for c in checks if c["name"] == "No write to the robot in progress")
+    assert got["writing"] is True and c["ok"] is False and c["hard"] is True
+
+
+@pytest.mark.parametrize("runs_in", ["yard_status", "presence"])
+def test_a_whole_write_run_while_the_context_is_read_refuses_the_start(tmp_path, monkeypatch, runs_in):
+    """#269: no write at the start of the context read or at its end, but one ran in between, after the labels were
+    read: the start must not be judged on the labels from before it."""
+    from tests.test_phase2 import _ops
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.map_raw, o.rec.plans = {"areas": MOW_MAP}, PLANS
+    real = getattr(o, runs_in)
+
+    async def write_runs(*a):
+        async with o.map_writer.lock:                                # relabels area 34 for the snow blower
+            o.rec.map_raw = {"areas": [MOW_MAP[0], {"id": 34, "labels": [SNOW]}]}
+        return await real(*a)
+    setattr(o, runs_in, write_runs)
+
+    async def start():
+        token = control.FRESH_LABELS.set(True)
+        try:
+            return await o.context({"plan_id": 1})
+        finally:
+            control.FRESH_LABELS.reset(token)
+    got = run(start())
+    assert got["area_labels"][34] == [MOW] and o.controller.writing() is False   # pre-write labels; lock free now
+    checks = control.check("start_plan", {"plan_id": 1}, got, dict(control.GATE_DEFAULTS), "user")
+    c = next(c for c in checks if c["name"] == "No write to the robot in progress")
+    assert got["writing"] is True and c["ok"] is False and c["hard"] is True
