@@ -292,6 +292,8 @@ a { color: var(--link); }
 .sharerow.netrow > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar { height: 8px; border-radius: var(--radius-4); background: var(--sel); overflow: hidden; }
 .fillbar { height: 100%; border-radius: var(--radius-4); }
+.maintfold { margin-top: var(--space-12); }
+.maintfold > summary { padding: var(--space-8) var(--space-16); cursor: pointer; }
 
 /* ---- phase 2 ---- */
 .card.attention { border-color: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
