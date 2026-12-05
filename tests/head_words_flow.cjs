@@ -1,5 +1,6 @@
 // The pages' wording and tiles by head (#134): headWords, the Runs overview, a run's page, the colour choice, the lawn
-// summary and Health's head tiles, from web/app.js. Run by tests/test_head_words.py. Synthetic values only.
+// summary and Health (its head tiles, what it asks the server for, and its redraw on a head swap), from web/app.js.
+// Run by tests/test_head_words.py, which passes the head types to word as JSON. Synthetic values only.
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
@@ -18,11 +19,11 @@ const text = (n) => (n === null || n === undefined ? "" : typeof n !== "object" 
   : Array.isArray(n) ? n.map(text).join(" ")
   : [n.attrs && n.attrs.title, ...(n.kids || []).map(text)].filter(Boolean).join(" "));
 
-const drawn = {};
+const drawn = {}, fills = [], asked = [];
 const box = {
-  h, drawn,
-  state: { status: null, run: null, replayIndex: 0, metric: "rtk", trackColor: "rtk", selectedRun: null },
-  fill: (el, ...kids) => { drawn[el.id] = kids.flat(Infinity); },
+  h, drawn, Math,
+  state: { status: null, run: null, replayIndex: 0, metric: "rtk", trackColor: "rtk", selectedRun: null, healthHours: 24 },
+  fill: (el, ...kids) => { drawn[el.id] = kids.flat(Infinity); fills.push(text(drawn[el.id])); },
   $: (sel) => ({ id: sel, value: null }),
   num: (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d)),
   dur: (s) => `${Math.round(s / 60)} min`, clock: () => "9:00", when: () => "today 9:00",
@@ -35,23 +36,31 @@ const box = {
   openRun() {}, showOnLiveMap() {}, comparePlanned() {}, fitTo() {}, togglePlay() {}, stopPlay() {}, setReplay() {},
   rtkColorExpr: null, edgeColorExpr: null, MAP: {}, MUTED: "m", EDGE: "e", GREEN: "g", CORAL: "c", AMBER: "a", OFFPLAN: "o",
   SERIES: ["s0", "s1", "s2", "s3"], PROBLEM: { stuck: { color: "c", label: "Stuck" } },
+  // Health's own needs: every series answers a tick later with one reading, and the server's summary is not there.
+  getJSON: () => Promise.resolve(null),
+  series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
+  mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, brokerText: (b) => b,
+  chargingNote: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
 };
 vm.createContext(box);
 vm.runInContext([
   fn("headName"), cut("const HEAD_KIND", "?? null) === null;\n"),
   cut("const METRICS", "\n};\n"), cut("const OPT_COLS", ";\n"), cut("const kmOrM", ";\n"),
   fn("renderColourControl"), fn("lawnSummary"), fn("drawRunsOverview"), fn("pausedFor"), fn("runDuration"), fn("stat"),
-  fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"),
-  "this.api = { headKind, headWords, runHasBlades, renderColourControl, lawnSummary, drawRunsOverview, runDetail, headTiles };",
+  fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"), fn("runMetric"),
+  cut("const healthHeadChanged", ";\n"), cut("async function renderHealth(", "\n}\n"),
+  "this.api = { HEAD_KIND, headKind, headWords, runHasBlades, renderColourControl, lawnSummary, drawRunsOverview, runDetail,",
+  "             headTiles, runMetric, healthHeadChanged, renderHealth };",
 ].join("\n"), box);
 const api = box.api;
 
 // --- the words, for each head type the robot can name and for values that are no head type at all
-const TYPES = [1, 3, 5, 10, 0, 2, 4, 11, 99, 7, null, "1", 1.5, true];
+const TYPES = JSON.parse(process.argv[2]);
 const words = TYPES.map((t) => ({ type: t, kind: api.headKind(t), words: api.headWords(t) }));
 const shared = {
   mows: api.headWords([5, 3, 10]), snow: api.headWords([1, 1]), both: api.headWords([5, 1]),
-  unknown: api.headWords([null, 5]), none: api.headWords([]),
+  mowsAndNotHeard: api.headWords([5, null, 3, undefined]), notHeard: api.headWords([null]), single: api.headWords(null),
+  otherAndMow: api.headWords([7, 5]), none: api.headWords([]),
 };
 
 // --- Runs → overview: three finished runs of one head, or of two
@@ -97,11 +106,55 @@ const tiles = (head, blades) => {
 };
 const temps = [[[1, 30], [2, 31]], [[1, 29], [2, 30]]];
 
-process.stdout.write(JSON.stringify({
-  words, shared,
-  overview: { mows: overview([5, 5, 3]), snow: overview([1, 1, 1]), both: overview([5, 1, 5]), unknown: overview([null, 7, 0]) },
+// --- the colour a run opens with, after a run coloured by each metric; the map's own switch is on edge
+const metrics = () => {
+  box.state.trackColor = "edge";
+  const out = {};
+  for (const metric of ["rtk", "edge", "blade", "sats"]) {
+    out[metric] = { mower: api.runMetric(metric, { head_type: 5 }), snow: api.runMetric(metric, { head_type: 1 }),
+                    none: api.runMetric(metric, { head_type: 0 }), notRecorded: api.runMetric(metric, { head_type: null }) };
+  }
+  box.state.trackColor = "rtk";
+  return out;
+};
+
+// --- Health: what it asks for and draws with each head, and its redraw on a head swap
+const status = (head) => ({ activity: "docked", transport: { robot: { via: "local", connected: true, received: 1, read_requests_sent: 0 } },
+  firmware: {}, robot: { head_type: head, head: head === 1 ? "Snow Blower" : head === 5 ? "Mower Pro" : "none", rtk: { status: 4, label: "RTK fixed",
+  sats: 30, heading_dop: 1, rtcm_age: 1 }, halow_dbm: -60, battery: 90, battery_health: 99, voltage_v: 29, current_a: 1,
+  cell_temps: [], error_code: 0 } });
+const health = async (head) => {
+  box.state.status = head === undefined ? null : status(head);
+  asked.length = 0; fills.length = 0;
+  await api.renderHealth();
+  return { asked: [...asked], drawn: fills[fills.length - 1], draws: fills.length };
+};
+const swap = async () => {
+  // A draw for the mower is under way when the snow blower is reported: the stream draws Health again, and only the
+  // newer draw may reach the page. The older one finishes first here and must draw nothing.
+  box.state.status = status(5); fills.length = 0;
+  const first = api.renderHealth();
+  box.state.view = "health";
+  const after = status(1), changed = api.healthHeadChanged(after);
+  box.state.status = after;
+  const second = changed ? api.renderHealth() : null;
+  await Promise.all([first, second]);
+  const out = { changed, draws: fills.filter((f) => f !== "Loading…").length, drawn: fills[fills.length - 1],
+                sameAgain: api.healthHeadChanged(status(1)), firstHeard: null, notOnHealth: null };
+  box.state.healthHead = null; out.firstHeard = api.healthHeadChanged(status(5));
+  box.state.view = "live"; out.notOnHealth = api.healthHeadChanged(status(5));
+  return out;
+};
+
+(async () => process.stdout.write(JSON.stringify({
+  words, shared, headKindTable: api.HEAD_KIND,
+  overview: { mows: overview([5, 5, 3]), snow: overview([1, 1, 1]), both: overview([5, 1, 5]), unknown: overview([0, 7, 0]),
+              mowsAndNotHeard: overview([5, null, 5]) },
   run: { mower: runPage(5), snow: runPage(1), none: runPage(0), unknown: runPage(7), notRecorded: runPage(null) },
   lawn: { mower: lawn(5), snow: lawn(1), none: lawn(0), unknown: lawn(7), notHeard: lawn(null), noStatus: lawn(undefined) },
   tiles: { mower: tiles(5, temps), snow: tiles(1, null), none: tiles(0, null), unknown: tiles(7, null),
            notHeard: tiles(null, null) },
-}));
+  metrics: metrics(),
+  health: { mower: await health(5), snow: await health(1), none: await health(0), noStatus: await health(undefined) },
+  swap: await swap(),
+})))();

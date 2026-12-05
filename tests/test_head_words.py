@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app import telemetry
+from app import control, scheduler, telemetry
 from app.runs import ACTIVITY_LABELS, activity_label
 from tests.test_poses import _recorder
 from tests.test_runs import _alert_ops
@@ -35,6 +35,13 @@ def test_a_mower_mows_and_the_snow_blower_clears():
 def test_no_head_another_head_and_an_unknown_one_get_words_true_of_every_job(head):
     assert telemetry.head_kind(head) == "other"
     assert telemetry.head_words(head) == {"doing": "working", "done": "covered", "run": "run", "runs": "runs"}
+
+
+def test_the_heads_are_grouped_the_same_for_the_words_and_the_run_rules():
+    # One grouping: a mower added to one table and not the other would be worded as a mower and ruled as another head
+    assert telemetry.MOWER_HEADS == scheduler.HEADS["mower"] and telemetry.SNOW_HEADS == scheduler.HEADS["snow"]
+    assert telemetry.SNOW_HEADS == {control.SNOW_BLOWER}
+    assert telemetry.MOWER_HEADS <= telemetry.HEAD_TYPES.keys() and telemetry.SNOW_HEADS <= telemetry.HEAD_TYPES.keys()
 
 
 def test_only_the_plans_own_work_is_worded_by_the_head():
@@ -78,9 +85,14 @@ def test_the_rtk_wait_alert_names_the_blades_for_a_mower_only(tmp_path, head, bl
 _flow: dict = {}
 
 
+# Every head type the panel names, the groups' own, one it does not know, and values that are no head type at all.
+TYPES = sorted(telemetry.HEAD_TYPES.keys() | telemetry.MOWER_HEADS | telemetry.SNOW_HEADS) + [UNKNOWN, None, "1", 1.5,
+                                                                                               True]
+
+
 def flow() -> dict:
     if not _flow:
-        out = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "head_words_flow.cjs")],
+        out = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "head_words_flow.cjs"), json.dumps(TYPES)],
                              capture_output=True, encoding="utf-8", timeout=60, check=True).stdout
         _flow.update(json.loads(out))
     return _flow
@@ -92,6 +104,9 @@ SNOW_ONLY = ("clearing", "cleared", "snow run")
 
 @needs_node
 def test_the_pages_and_the_server_choose_the_same_words():
+    assert {int(t): kind for t, kind in flow()["headKindTable"].items()} == {
+        **{t: "mower" for t in telemetry.MOWER_HEADS}, **{t: "snow" for t in telemetry.SNOW_HEADS}}
+    assert len(flow()["words"]) == len(TYPES)
     for row in flow()["words"]:
         assert row["kind"] == telemetry.head_kind(row["type"]), row
         assert row["words"] == telemetry.head_words(row["type"]), row
@@ -101,7 +116,16 @@ def test_the_pages_and_the_server_choose_the_same_words():
 def test_runs_of_one_head_share_its_words_and_a_mix_gets_the_neutral_ones():
     shared = flow()["shared"]
     assert shared["mows"]["runs"] == "mows" and shared["snow"]["runs"] == "snow runs"
-    assert shared["both"] == shared["unknown"] == shared["none"] == telemetry.HEAD_WORDS["other"]
+    assert shared["both"] == shared["otherAndMow"] == shared["none"] == telemetry.HEAD_WORDS["other"]
+
+
+@needs_node
+def test_a_run_whose_head_was_never_heard_does_not_change_the_words_of_the_others():
+    shared = flow()["shared"]
+    assert shared["mowsAndNotHeard"] == telemetry.HEAD_WORDS["mower"]
+    assert shared["notHeard"] == shared["single"] == telemetry.HEAD_WORDS["other"]       # alone, it is neutral
+    page = flow()["overview"]["mowsAndNotHeard"]
+    assert "Totals Mows" in page and "Time mowing" in page and "Time working" not in page
 
 
 @needs_node
@@ -185,3 +209,32 @@ def test_health_shows_the_blade_tiles_for_a_mower_only():
     assert "snow blower" in tiles["snow"]["text"] and "auger and chute" in tiles["snow"]["text"]
     assert tiles["none"]["text"].startswith("No head on the robot")
     assert tiles["notHeard"]["text"] == "The robot has not said which head it has yet."
+
+
+@needs_node
+def test_a_run_opens_without_blade_load_when_it_had_no_blades():
+    m = flow()["metrics"]
+    assert m["blade"] == {"mower": "blade", "snow": "edge", "none": "edge", "notRecorded": "blade"}
+    assert all(v == "edge" for k in ("rtk", "edge") for v in m[k].values())     # the map's own switch
+    assert set(m["sats"].values()) == {"sats"}
+
+
+@needs_node
+def test_health_asks_for_the_blade_motors_with_a_mower_only():
+    health = flow()["health"]
+    blades = {"blade_temp_l", "blade_temp_r"}
+    assert blades <= set(health["mower"]["asked"]) and "Head Mower Pro Blade motors CPU" in health["mower"]["drawn"]
+    for which in ("snow", "none", "noStatus"):
+        assert not blades & set(health[which]["asked"]), which
+        assert "lade" not in health[which]["drawn"], which
+    assert "Head Snow Blower No readings from the snow blower yet" in health["snow"]["drawn"]
+    assert "The robot has not said which head it has yet." in health["noStatus"]["drawn"]
+
+
+@needs_node
+def test_health_is_drawn_again_for_a_new_head_and_an_older_draw_is_dropped():
+    swap = flow()["swap"]
+    assert swap["changed"] and swap["draws"] == 1                 # the mower's draw, overtaken, drew nothing
+    assert "snow blower" in swap["drawn"] and "Blade motors" not in swap["drawn"]
+    assert swap["firstHeard"]                                      # opened before any head was heard
+    assert not swap["sameAgain"] and not swap["notOnHealth"]

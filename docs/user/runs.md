@@ -27,7 +27,8 @@ with the mower on now), and a run with no head, or one the panel does not know, 
   compared with it. Off-plan stretches are pink: across the stripes, or away from the plan.
 - **Problems in this run:** stuck spells, place-related errors, steep ground, weak positioning (naming a weak HaLow
   link or late corrections where there was one) and hard going.
-- **Colour:** the track by RTK, satellites, HaLow, battery, slope, speed or wheel slip, and for a mow by blade load.
+- **Colour:** the track by RTK, satellites, HaLow, battery, slope, speed or wheel slip, and by blade load for a mow
+  (or a run recorded before its head was heard).
 - **Join with previous:** one job split into two runs (a long charge break) can be joined.
 - **A head change ends a run.** Swapping heads with a run open (the mower off, the snow blower on) ends that run as
   "head changed", recorded with the head it had; driving with the new head is a run of its own.

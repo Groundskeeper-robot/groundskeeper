@@ -1714,14 +1714,21 @@ const HEAD_WORDS = {
 };
 const headKind = (t) => (Number.isInteger(t) && HEAD_KIND[t]) || "other";
 /** The words for a head type: a run's own (`info.head_type`) on its page, the attached head's on Live. Given several
- *  runs' head types, the words they share: all mows say "mows", a year of mows and snow runs says "runs". */
+ *  runs' head types, the words they share: all mows say "mows", a year of mows and snow runs says "runs". A run
+ *  whose head was never heard has no say among others: a year of mows with one of them says "mows". */
 function headWords(types) {
-  const kinds = new Set([].concat(types).map(headKind));
+  const heard = [].concat(types).filter((t) => (t ?? null) !== null);
+  const kinds = new Set(heard.map(headKind));
   return HEAD_WORDS[kinds.size === 1 ? [...kinds][0] : "other"];
 }
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // Blade readings are a mower's. A run recorded without its head keeps the ones it has.
 const runHasBlades = (info) => headKind(info.head_type) === "mower" || (info.head_type ?? null) === null;
+// The colour a run opens with: RTK and edge follow the map's own switch, and blade load falls back to it for a run
+// that had no blades (a snow run). Anything else carries over from the run shown before.
+function runMetric(metric, info) {
+  return metric === "rtk" || metric === "edge" || (metric === "blade" && !runHasBlades(info)) ? state.trackColor : metric;
+}
 
 const METRICS = {
   rtk: { label: "RTK fix", short: "RTK fix", field: "rtk_status", categorical: true, expr: rtkColorExpr,
@@ -2006,8 +2013,7 @@ async function selectRun(id) {
                                            getJSON(`/api/runs/${encodeURIComponent(id)}/points`)]);
   if (String(state.selectedRun) !== String(id)) return;      // another run (or the last 24 h) was picked meanwhile
   if (state.layers.trouble) setTimeout(loadProblems, 0);
-  if (state.metric === "rtk" || state.metric === "edge") state.metric = state.trackColor;   // follow the map's colour switch
-  if (state.metric === "blade" && !runHasBlades(detail.run)) state.metric = state.trackColor;   // a snow run has no blade load
+  state.metric = runMetric(state.metric, detail.run);
   state.run = { id, info: detail.run, endWhy: detail.end_why, join: detail.join_previous, fields: pts.fields, rows: pts.rows, coverage: null, range: null };
   state.replayIndex = 0;
   state.replayOn = false;
@@ -2399,6 +2405,9 @@ function headTiles(t, blades) {
     : headKind(t) === "snow" ? "No readings from the snow blower yet: the panel does not know its auger and chute values."
     : "No readings from this head yet.");
 }
+// Health shows the tiles of the head it was drawn for; a status naming another (a swap, or the first head heard
+// after Health opened) draws it again.
+const healthHeadChanged = (s) => state.view === "health" && (s.robot.head_type ?? null) !== state.healthHead;
 
 async function renderHealth() {
   const panel = $("#p-health");
@@ -2779,7 +2788,7 @@ function connectStream() {
     applyHeadDim(s);
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
-    if (state.view === "health" && (s.robot.head_type ?? null) !== state.healthHead) renderHealth();   // a head swap
+    if (healthHeadChanged(s)) renderHealth();
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();
       if (state.view === "live") renderLive(s);

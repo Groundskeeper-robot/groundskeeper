@@ -32,10 +32,8 @@ GONE_FROM_PAGES = ["Time mowing", "Area mowed", "Last mow\"", "\"Mows\"", "mowin
 GONE_FROM_HELP = ["across mows", "two mows or more", "a mow paused", "what that run mowed", "one mow split",
                   "Deck and CPU", "with every mow", "a mow that was stopped", "the last mow went", "while it mows",
                   "a mow that is already", "spins the blades", "start mows", "busy mowing"]
-
-
-def _line_with(text: str, start: str) -> str:
-    return next(line for line in text.splitlines() if line.lstrip().startswith(start))
+GONE_FROM_SERVER = ["mowed no area", "follows now is mowing", "next mow adds", "a running mow", "blades stopped, no RTK",
+                    "On a real mow", "start mows"]
 
 
 def test_the_pages_hold_no_fixed_mower_only_wording():
@@ -62,9 +60,13 @@ def test_the_words_for_a_head_are_chosen_in_one_place():
         assert "good to mow" not in text and '"mowed"' not in text and '"cleared"' not in text, name
 
 
-def test_health_asks_for_the_blade_motors_for_a_mower_only():
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert app.count('series("blade_temp_l", hours)') == 1 and app.count('"Blade motors"') == 1
-    assert _line_with(app, "mower ? Promise.all([series(\"blade_temp_l\"").rstrip().endswith(": null,")
-    assert "headTiles(head, blades)," in app and 'card("Head and compute",' in app
-    assert "**Head and CPU:**" in (DOCS / "health.md").read_text(encoding="utf-8")
+def test_the_server_says_no_mow_for_every_head():
+    for path in (WEB.parent / "app").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for phrase in GONE_FROM_SERVER:
+            assert phrase not in text, f"{path.name}: “{phrase}” is said for every head"
+
+
+def test_the_help_names_healths_head_card_as_the_page_does():
+    assert 'card("Head and compute",' in (WEB / "app.js").read_text(encoding="utf-8")
+    assert "**Head and compute:**" in (DOCS / "health.md").read_text(encoding="utf-8")

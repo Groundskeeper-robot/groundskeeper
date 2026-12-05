@@ -31,7 +31,7 @@ to read the value at that time.
   in amber (the battery is overheating). A **No-charging period** you scheduled (the robot does not charge then)
   is plain text here and on the status card, with no chip. Each is an event (*charging*) when the robot enters it;
   Charging failed is also a notification.
-- **Head and CPU:** the head on the robot and its own readings, then the CPU temperature. A mower shows its blade
+- **Head and compute:** the head on the robot and its own readings, then the CPU temperature. A mower shows its blade
   motors' temperatures. Nothing is read from the snow blower yet (its auger and chute values are not known to the
   panel), and the card says so, as it does for any other head or none. Another head's readings are never shown.
 - **Firmware history** and **error codes**, with a dictionary of the robot's status codes.
