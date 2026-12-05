@@ -7,6 +7,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
+  drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
+  the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
+  areas keep theirs.
 - **The panel's words follow the head** (#134). With the snow blower on the robot the state reads *clearing*, not
   *mowing* (top bar, Live, alerts, events, and the Home Assistant state sensor and `/api/ha/summary` `state`; the
   `activity` key and the metrics keep `mowing`); with another head, none, or one the panel does not know it reads

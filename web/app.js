@@ -465,7 +465,7 @@ async function loadZones() {
   const px22 = (m) => m / ((156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** 22);
   const wide = (m, least) => ["interpolate", ["exponential", 2], ["zoom"], 16, least, 19, Math.max(least + 1, px22(m) / 8), 22, px22(m)];
   const roads = ["in", ["get", "kind"], ["literal", ["pathways", "deadends"]]];
-  // Areas take the colour of the head they are for (their labels: lawn mower green, snow blower ice blue); one for two
+  // Areas take the colour of the head they are for (their labels: lawn mower magenta, snow blower ice blue); one for two
   // heads gets the first head's line with the next head's dashed over it; one with no heads set, a dashed grey line.
   const headIs = (k) => ["all", kind("areas"), ["==", ["get", "head"], k]];
   const colour = (part) => ["match", ["get", "head"], ...Object.entries(HEAD_COLOURS).flatMap(([k, c]) => [k, c[part]]),
@@ -573,7 +573,7 @@ function addZoneLabels(fc) {
   applyLayerVisibility();
 }
 
-// The robot is sky blue (amber while held mid-plan) so it never blends into the green areas and track; while it
+// The robot is sky blue (amber while held mid-plan) so it never blends into the areas and the green track; while it
 // works, a ring pulses out from it to draw the eye.
 // The ring is an HTML marker animated in CSS, so it costs nothing on the map canvas.
 // An arrowhead inside the dot points where the robot is heading (#19): CombinedOdom.phi, which matched the driven

@@ -47,7 +47,7 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--fence` | yellow `#E8D44D` | electric fence |
 | | `--road` | grey `#69736E` road | pathways |
 | | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
-| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | green, ice blue, amber, violet | areas by head |
+| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | magenta, ice blue, amber, violet | areas by head |
 | Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
 | On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |
 | Track | `--trk-fixed` / `--trk-float` | green / amber | RTK fixed / float |
@@ -64,6 +64,9 @@ Problems these rules prevent, all seen in an earlier palette:
    so the coverage swath merged with the area outline).
 3. **The error colour on weak-but-normal data** (a single-point track drawn in the error colour reads as a fault).
 4. **Status colours on neutral data** (one blade motor in amber, the other in coral, read as "bad").
+
+A lawn mower area is magenta, not green, because of problem 2: green is `--ok` and the RTK-fixed track, which is drawn
+inside mowing areas. `tests/test_area_colours.py` keeps the mower colour away from both.
 
 The robot marker is sky blue with a pulsing ring while it works and amber when held mid-plan. The Problem areas
 overlay keeps its own five colours (`--prob-*`), because it is shown on its own. The 3D map's robot model has its own
