@@ -1043,7 +1043,8 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 .plans .planwhy { margin: var(--space-6) 0 0; }
 .plans .planwarn { margin: var(--space-6) 0 0; color: var(--warn); }
 .plans .planbad { margin: 0 0 var(--space-8); color: var(--bad); }
-.snowbad { margin: 0; color: var(--bad); }
+/* The Snow tab's header is a cardHead inside a .tidybox, whose gap already spaces it. */
+.tidybox > .cardhead { margin-bottom: 0; }
 .plans .planbtns { margin-top: var(--space-8); }
 .plans .planend { margin-left: auto; }
 .plans .planrow { flex-wrap: wrap; }

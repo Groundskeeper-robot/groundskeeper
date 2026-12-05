@@ -7,6 +7,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Snow settings show the deflector's degrees on the row.** Map Studio's Snow tab gave the app's degrees for the
+  deflector angle only in a tooltip, which a phone can't show. Each deflector row now reads the stored number and
+  the degrees the app shows, for either robot body ("42 · 29° (8° on Snow24)"). The tab's header and its loading and
+  error lines are now the same parts as the rest of the panel, with **Try again** in the error's own sentence.
 - **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's
   labels from before a Map Studio write: if the write ended, or started and ended, while the other checks were still
   being read, the start could pass on those labels. The start is now refused as "a write to the robot is in

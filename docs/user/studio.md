@@ -71,9 +71,9 @@ as "—".
     which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
     number (1700 is Balanced on the one body that has it; 1600 is Quiet on one body and Power on another, so it stays
     a number).
-  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider, as stored. The app shows 71 minus
-    the number in degrees (50 minus it on the body it calls Snow24), so 42 is 29° or 8°; the row's tooltip works it
-    out for the stored number.
+  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider. The app shows 71 minus the stored
+    number in degrees (50 minus it on the body it calls Snow24), and the panel doesn't know the body, so the row
+    gives the stored number and both: "42 · 29° (8° on Snow24)".
   - **Auger minimum height**: a push-rod position, 10 to 64; a larger number is a lower auger (10 is about 5.1 cm,
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
