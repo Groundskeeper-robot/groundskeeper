@@ -22,6 +22,7 @@ from .frigate import Frigate
 from .ha import presence_from
 from .notify import Notifier
 from .runs import PROGRESSING
+from .runs import on_charger
 from .runs import parse_plan_feedback
 from .scheduler import Scheduler
 
@@ -280,7 +281,8 @@ class Ops:
 
     def write_hold(self, cmd: str) -> str | None:
         """The writer asks this at a write's first send (#69): a start still settling holds every write back, and
-        anything but backup bookkeeping needs the plan state known to be idle. Fails closed."""
+        anything but backup bookkeeping needs the plan state known to be idle and the robot on its charger
+        (ADR 0017). Fails closed."""
         why = self.controller.start_settling()
         if why or cmd in BOOKKEEPING:
             return why
@@ -291,6 +293,8 @@ class Ops:
             return "a plan is running; nothing was sent"
         if active is None:
             return "the robot's plan state is unknown; nothing was sent"
+        if not on_charger(self.rec.t):
+            return "the robot must be on its charger; nothing was sent"
         return None
 
     def beat_context(self) -> dict:

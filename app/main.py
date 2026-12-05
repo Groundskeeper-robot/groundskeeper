@@ -51,6 +51,7 @@ from . import mcp_server
 from .ops import Ops
 from .paths import ROOT, report as report_data_root
 from .recorder import Recorder
+from .runs import on_charger
 from .runtime import GROUPS, Runtime, found_sn
 from .store import Store
 
@@ -963,6 +964,8 @@ def _robot_pathway(r, pid: int) -> dict:
 
 
 def _pathway_write_block(request: Request) -> str | None:
+    """Why a plan or a settings write (area, pathway, dead end) may not go now; None when it may. Asked by the route
+    and again by the write once it holds the writer's lock."""
     r, o = rec(request), ops(request)
     if not r.store.setting("map_write_enabled", False):
         return "map writing is switched off (Settings → Safety)"
@@ -971,9 +974,11 @@ def _pathway_write_block(request: Request) -> str | None:
         return "no recent data from the robot"
     active = r.plan_active()
     if r.run_id or active:
-        return "a plan is running; change settings while the robot is idle"
+        return "a plan is running; change settings while the robot is docked and idle"
     if active is None:
         return "the robot's plan state is unknown"
+    if not on_charger(r.t):                # ADR 0017; no charging state reported is not on the charger
+        return "the robot must be on its charger"
     if o.link.why_no_writes():
         return o.link.why_no_writes()
     return o.controller.start_settling()
@@ -2179,7 +2184,7 @@ def _write_checks(request: Request, d: dict, issues: list, plan: dict) -> list[d
         ("Map writing switched on", on, "on" if on else "off (switch it on below)"),
         ("Yarbo cloud connected", not no_write, no_write or cloud),
         ("Robot online", snap_age is not None and snap_age < 120, f"last snapshot {snap_age} s ago" if snap_age else "no data"),
-        ("Docked", (t.get("charging") or 0) > 0, "on the charger" if (t.get("charging") or 0) > 0 else "not on the charger"),
+        ("Docked", on_charger(t), "on the charger" if on_charger(t) else "not on the charger"),
         ("Idle", not running, "a plan is running" if running else "idle"),
         ("No start just sent", not starting, starting or "none"),
         ("Draft is valid", not errors, f"{len(errors)} error(s)" if errors else "no errors"),
@@ -2318,7 +2323,7 @@ def _backup_block(request: Request, restore: bool) -> str | None:
         age = time.time() - r.snapshot_at if r.snapshot_at else None
         if age is None or age > 120:
             return "no recent data from the robot"
-        if not (t.get("charging") or 0) > 0:
+        if not on_charger(t):
             return "the robot must be on its charger"
         if r.run_id or r.plan_active() is not False:
             return "a plan may be running (the robot's plan state is not idle)"
@@ -2424,7 +2429,7 @@ def _network_write_block(request: Request, held: bool = False) -> str | None:
     age = time.time() - r.snapshot_at if r.snapshot_at else None
     if age is None or age > 120:
         return "no recent data from the robot"
-    if not (t.get("charging") or 0) > 0:
+    if not on_charger(t):
         return "the robot must be on its charger"
     if r.run_id or r.plan_active() is not False:
         return "a plan may be running (the robot's plan state is not idle)"

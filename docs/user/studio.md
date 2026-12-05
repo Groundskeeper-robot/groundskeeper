@@ -13,7 +13,7 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   plan with a sidewalk is a snow plan: after each change the panel checks the plan the way a send would and, if it
   would be refused (an area that isn't for the snow blower beside a sidewalk, a name already used), says why under
   the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
-  on and the robot idle); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
+  on and the robot on its charger with no plan running); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
   for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
   amber at the end) with the time it expects; driving between areas is not included.
@@ -50,7 +50,8 @@ undoes everything sent.
 
 A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
 sensing, trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an
-area's.
+area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
+and the robot on its charger with no plan running. Otherwise they are shown read-only, with the reason.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
 for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
