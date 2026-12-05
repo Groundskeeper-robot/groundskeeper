@@ -45,7 +45,8 @@ def test_a_failed_read_says_why_and_offers_try_again(r):
     assert r["error"] == [["stateline error", "alert",
                            "Could not load the snow settings: the robot did not answer (TimeoutError). Try again"]]
     assert r["errorHead"] == "cardhead"
-    assert r["errorButtons"] == [["Try again", "linkbtn"]]           # the state line's own; no Refresh beside it
+    # Refresh stays in the header (no Fine control: there is nothing to show); Try again is the state line's own
+    assert r["errorButtons"] == [["Refresh", "btn slim", "snow:refresh"], ["Try again", "linkbtn", None]]
     assert r["recovered"] == 5
 
 
@@ -59,6 +60,8 @@ def test_refresh_stays_focusable_while_loading_and_try_again_hands_focus_to_it(r
     assert r["callsWhileBusy"] == 1
     # Try again reads once and is gone with the error, so focus is put on Refresh rather than left to drop
     assert r["retry"] == {"focused": ['[data-key="snow:refresh"]'], "calls": 3, "refresh": ["snow:refresh"]}
+    # a read that fails again still draws Refresh, so the focus put there survives the redraw
+    assert r["failedTwice"] == ["snow:refresh", "Try again"]
 
 
 def test_the_read_is_kept_for_the_open_feature_and_forgotten_when_the_selection_moves_on(r):

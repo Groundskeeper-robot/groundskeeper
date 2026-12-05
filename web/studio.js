@@ -1653,9 +1653,9 @@ function snowSettings(row) {
   const kind = row.kind, fine = studio.advanced;
   const mine = studio.snow && studio.snow.id === row.id && studio.snow.kind === kind;
   const sn = mine ? studio.snow : loadSnow(kind, row.id);
-  // Refresh stays focusable while loading (aria-disabled, not disabled), so keyboard focus stays on it across the
-  // redraws. Try again is the state line's own button, gone once the read starts: focus moves to Refresh, which does
-  // the same thing, rather than dropping to the page.
+  // Refresh is drawn in every state and stays focusable while loading (aria-disabled, not disabled), so keyboard focus
+  // stays on it across the redraws, a failed read included. Try again is the state line's own button, gone once the
+  // read starts: focus moves to Refresh, which does the same thing, rather than dropping to the page.
   const read = () => { if (!sn.loading) { loadSnow(kind, row.id); renderStudioPanel(); } };
   const retry = () => { read(); $('[data-key="snow:refresh"]')?.focus({ preventScroll: true }); };
   const fineSwitch = h("label", { class: "switch small", title: "Show the robot's values the app does not show" },
@@ -1671,7 +1671,7 @@ function snowSettings(row) {
       tip("Read from the robot and laid out as in the Yarbo app, where they are changed. Each value is the number the "
           + "robot stores, with the app's name for it where the panel can tell. Fine control adds the robot's values "
           + "the app does not show.")],
-    sn.error ? null : h("span", { class: "row gap items-center" }, fineSwitch,
+    h("span", { class: "row gap items-center" }, sn.error ? null : fineSwitch,
       btn("Refresh", read, "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
                                          title: "Read the settings from the robot again" })));
   const box = (...kids) => h("div", { class: "tidybox", "data-key": "snow" }, head, ...kids);

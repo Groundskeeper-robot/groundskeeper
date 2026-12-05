@@ -65,12 +65,20 @@ const FIELDS = [
   out.error = find(v3, (n) => n.attrs && /^stateline/.test(n.attrs.class || ""))
     .map((n) => [cls(n), n.attrs.role, text(n)]);
   out.errorHead = cls(v3.kids[0]);
-  out.errorButtons = find(v3, (n) => n.tag === "button").map((n) => [text(n), cls(n)]);
+  out.errorButtons = find(v3, (n) => n.tag === "button").map((n) => [text(n), cls(n), n.attrs["data-key"] || null]);
   answer = () => Promise.resolve({ fields: FIELDS, defaults: false });
   find(v3, (n) => n.tag === "button" && text(n) === "Try again")[0].attrs.onclick();
   // Try again is gone once the read starts: focus goes to Refresh, which is drawn again (inert while loading)
   out.retry = { focused: box.focused.slice(), calls: calls.length,
                 refresh: find(box.snowSettings(row), (n) => n.tag === "button").map((n) => n.attrs["data-key"]) };
+  await tick();
+  // and when that read fails too, Refresh is still there for focus to stay on
+  answer = () => Promise.reject(new Error("the robot did not answer (TimeoutError)"));
+  find(box.snowSettings(row), (n) => n.tag === "button" && text(n) === "Refresh")[0].attrs.onclick();
+  await tick();
+  out.failedTwice = find(box.snowSettings(row), (n) => n.tag === "button").map((n) => n.attrs["data-key"] || text(n));
+  answer = () => Promise.resolve({ fields: FIELDS, defaults: false });
+  find(box.snowSettings(row), (n) => n.tag === "button" && text(n) === "Try again")[0].attrs.onclick();
   await tick();
   out.recovered = find(box.snowSettings(row), (n) => n.attrs && n.attrs.class === "pwrow ro").length;
   out.other = (box.snowSettings({ kind: "areas", id: 7 }), calls[calls.length - 1]);  // another feature: its own read
