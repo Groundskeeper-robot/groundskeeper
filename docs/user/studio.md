@@ -13,7 +13,7 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   plan with a sidewalk is a snow plan: after each change the panel checks the plan the way a send would and, if it
   would be refused (an area that isn't for the snow blower beside a sidewalk, a name already used), says why under
   the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
-  on and the robot idle); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
+  on and the robot on its charger with no plan running); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
   for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
   amber at the end) with the time it expects; driving between areas is not included.
@@ -50,7 +50,8 @@ undoes everything sent.
 
 A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
 sensing, trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an
-area's.
+area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
+and the robot on its charger with no plan running. Otherwise they are shown read-only, with the reason.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
 for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
@@ -71,9 +72,9 @@ as "—".
     which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
     number (1700 is Balanced on the one body that has it; 1600 is Quiet on one body and Power on another, so it stays
     a number).
-  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider, as stored. The app shows 71 minus
-    the number in degrees (50 minus it on the body it calls Snow24), so 42 is 29° or 8°; the row's tooltip works it
-    out for the stored number.
+  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider. The app shows 71 minus the stored
+    number in degrees (50 minus it on the body it calls Snow24), and the panel doesn't know the body, so the row
+    gives the stored number and both: "42 · 29° (8° on Snow24)".
   - **Auger minimum height**: a push-rod position, 10 to 64; a larger number is a lower auger (10 is about 5.1 cm,
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.

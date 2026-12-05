@@ -58,7 +58,7 @@ def test_too_few_heights_say_so(tmp_path):
     import asyncio
     import pytest
     e = el.Elevation(str(tmp_path))
-    with pytest.raises(LookupError, match="next mow"):
+    with pytest.raises(LookupError, match="next run"):
         asyncio.run(e.ensure_robot([(BOX[0], BOX[1], 280.0)] * 5, [BOX[0], BOX[1], BOX[2], BOX[3]], 2000, 1))
 
 

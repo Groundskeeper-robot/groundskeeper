@@ -172,9 +172,10 @@ labels with tooltips, works at phone width. Regenerate the screenshots.
 - Never loosen a default. A new install has control, map writing, guard auto-resume, assistant commands, the MCP
   server, robot video and the metrics endpoint all off.
 - Every map or settings write is read back, compared, and put back on a mismatch (`app/mapwrite.py`,
-  `app/areasettings.py`). Writes to the robot are serialised and need the map-writing switch on. Plan and settings
-  writes need no plan running; a map change from Map Studio, a backup restore and a Wi-Fi join or forget also need
-  the robot docked; only backup bookkeeping (`mapwrite.BOOKKEEPING`) may go during a plan.
+  `app/areasettings.py`). Writes to the robot are serialised and need the map-writing switch on. Every write (a map
+  change from Map Studio, a plan, a feature's settings, a backup restore, a Wi-Fi join or forget) needs no plan
+  running and the robot on its charger (`runs.on_charger`; ADR 0017); only backup bookkeeping
+  (`mapwrite.BOOKKEEPING`) may go during a plan or off the charger.
 - Robot replies are matched by topic name only. Anything per-id must be serialised and must check the reply's
   `id`. Never trust `StateMSG.stuck` alone (`app/recorder.py` has the panel's own stall detection).
 - Demo mode (`DEMO=1`) must never reach a real robot, the cloud, Home Assistant, Frigate or Tempest.

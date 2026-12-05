@@ -449,7 +449,7 @@ function setupSafety(d) {
            "the panel change the robot's map", "Map writing is off.", "Map writing is on."),
     srow("Yard must be clear to start", ["No start while a yard camera sees a person or pet. Needs ", slink("#settings/cameras", "yard cameras"), "; without them the check says unknown."],
       rec(g.yard_clear_required, "on"), switchCtl("Yard must be clear to start", g.yard_clear_required, (v) => gate("yard_clear_required", v), "yard_clear_required")),
-    srow("Resume after a guard pause", "When on, a run a guard paused (someone walked in) resumes by itself once the yard is clear again. Resuming spins the blades.",
+    srow("Resume after a guard pause", "When on, a run a guard paused (someone walked in) resumes by itself once the yard is clear again. Resuming starts the blades or the auger again.",
       rec(!g.guard_resume, "off"), switchCtl("Resume after a guard pause", g.guard_resume, (v) => gate("guard_resume", v), "guard_resume")),
     srow("All at once", safe ? "Everything is at the recommended value." : "Sets all four to the safe values. Nothing is sent to the robot.",
       safe ? sstate(GREEN, "recommended") : sbtn("Use the recommended", async () => {
@@ -598,8 +598,8 @@ function peopleNote(g, where, controlOn) {
   const startOn = !!g.yard_clear_required, guardActs = !!controlOn && ["pause", "dock"].includes(g.guard_person);
   if (startOn === guardActs) return null;
   const text = where === "start"
-    ? (startOn ? null : `Off for starts, but the person guard still ${g.guard_person === "dock" ? "sends a running mow home" : "pauses a running mow"} when it sees someone.`)
-    : (guardActs ? null : controlOn ? "The guard won't stop a running mow for people; they only block a start."
+    ? (startOn ? null : `Off for starts, but the person guard still ${g.guard_person === "dock" ? "sends a run home" : "pauses a run"} when it sees someone.`)
+    : (guardActs ? null : controlOn ? "The guard won't stop a run for people; they only block a start."
                                     : "With control off the guard only notifies; people only block a start.");
   return text ? ssub(srow("", text, null)) : null;
 }
@@ -623,7 +623,7 @@ function secRules(d) {
       srow("Someone must be home", ["By the presence entity in ", slink("#settings/ha", "Home Assistant"), ". Unknown counts as nobody home."],
         switchCtl("Someone must be home", g.presence_required, (v) => gate("presence_required", v), "presence_required")),
       srow("Yard must be clear to start", ["No person or pet on a ", slink("#settings/cameras", "yard camera"),
-        ". Only before a start: a mow already running is the person guard's (During a run, below)."],
+        ". Only before a start: a run already going is the person guard's (During a run, below)."],
         switchCtl("Yard must be clear to start", g.yard_clear_required, (v) => gate("yard_clear_required", v), "yard_clear_required")),
       peopleNote(g, "start", d.st.control_enabled),
       g.yard_clear_required ? ssub(srow("Clear for", null,
@@ -638,7 +638,7 @@ function secRules(d) {
         numCtl({ key: "phone_app_quiet_s", value: g.phone_app_quiet_s, min: 0, max: 3600, unit: "s", onsave: (v) => gate("phone_app_quiet_s", v) }))),
     scard("During a run",
       snote("Checked every 5 seconds while the robot works. With control off, each of these can only notify."),
-      srow("Person guard", "A person or pet appears on a yard camera (inside its drawn coverage) while a mow runs. Separate from the start check above.",
+      srow("Person guard", "A person or pet appears on a yard camera (inside its drawn coverage) during a run. Separate from the start check above.",
         selCtl({ key: "guard_person", value: g.guard_person, options: ACTIONS, onsave: (v) => gate("guard_person", v) })),
       peopleNote(g, "guard", d.st.control_enabled),
       srow("Rain starts", ["From the weather station. Only notifies for the ", slink("#help/safety", "snow blower"),
@@ -679,7 +679,7 @@ function secLawn(d) {
       now && now.state ? [
         h("div", { class: "row gap", style: "align-items:baseline;flex-wrap:wrap;margin:10px 0 4px" },
           h("span", { class: "big", style: `color:${STATE_COLOR[now.state]}` }, now.state),
-          h("span", { class: "muted" }, now.raining ? "raining now" : now.dry_by ? `dry by about ${clock(now.dry_by)}` : now.state === "Dry" ? "good to mow" : "")),
+          h("span", { class: "muted" }, lawnSummary(now))),
         h("ul", { class: "rules", style: "margin-bottom:12px" }, (now.rules || []).map((r) => h("li", null, dot(STATE_COLOR[r.state]),
           h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail)))))]
         : snote("Waiting for the first observation from the weather station."),

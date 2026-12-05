@@ -358,7 +358,8 @@ class PanelMCP:
 
         @t(annotations=READ)
         async def maintenance() -> dict:
-            """Maintenance items with their counters, intervals and due state."""
+            """Maintenance items with their counters, intervals and due state. An item for the head that is not
+            attached is paused (due "paused", with paused_why): not due, no reminder."""
             return await self.api("GET", "/api/maintenance")
 
         @t(annotations=READ)
@@ -547,8 +548,9 @@ class PanelMCP:
 
         @t(annotations=SETUP)
         async def set_maintenance_items(items: list[dict], confirm: bool = False) -> dict:
-            """Replace the maintenance items (name, unit, interval, note); see maintenance for the current list. When
-            each was last done stays as recorded (use maintenance_done)."""
+            """Replace the maintenance items (name, unit, interval, note, head: any, mower or snow); see maintenance
+            for the current list. When each was last done and where its count starts stay as recorded (use
+            maintenance_done); a new unit starts its count again. An item sent without a head keeps the one it has."""
             have = {i.get("id"): i for i in ((await self._api("GET", "/api/maintenance")) or {}).get("items", [])}
             items = [{**i, **({k: have[i["id"]][k] for k in ("done_at", "baseline", "key") if k in have[i["id"]]}
                               if i.get("id") in have else {})} for i in items]
