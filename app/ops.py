@@ -302,6 +302,11 @@ class Ops:
 
     async def context(self, args: dict) -> dict:
         r = self.rec
+        writer = getattr(self, "map_writer", None)
+        # Read before the first await too (#269): with the lock held the labels below are the map's from before the
+        # write, and a write that ends, or starts and ends, during a later await must not let a start be judged on
+        # them. Fails closed.
+        wrote, holds = bool(writer and writer.lock.locked()), writer.lock.holds if writer else None
         # Awaited first: the head and its age below are read together, with no await between them (a head report
         # arriving during a read must not pair one report's head with another's time).
         area_labels = await self._plan_area_labels(args)
@@ -320,7 +325,7 @@ class Ops:
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
             "presence": await self.presence(),
-            "writing": self.map_writer.lock.locked() if getattr(self, "map_writer", None) else None,
+            "writing": (wrote or writer.lock.locked() or writer.lock.holds != holds) if writer else None,
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
             "head_type": r.head_type,

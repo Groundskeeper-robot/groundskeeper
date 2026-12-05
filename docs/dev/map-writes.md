@@ -49,7 +49,8 @@ Do **not** send back the robot-computed keys (`area`, `mapping_module_type`, `mu
   the robot's head numbers (`robot-states.md`).
 - **Changing the labels** (which heads the area is for) is this same save with only `labels` changed: Map Studio's
   head toggles (op `labels`) put one or more of 1–4 in the robot's own record, and the map read back must show them
-  (a read back without labels counts as a mismatch and is undone). The app's area page edits the same field.
+  (a read back without labels counts as a mismatch and is undone). The app's area page edits the same field. The
+  undo's read-back must show the original heads again, or the undo is reported as not done.
   **Replayed on a robot** (a snow blower area `[1]`: the lawn mower added, then removed): both saves were read back
   and verified. After the first, the robot's map and its own area record (`read_all_clean_area`) both showed
   `[1, 3]`; after the second, `[1]` again, with the same points and `push_snow_dir`. The reply to `save_clean_area`

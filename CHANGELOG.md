@@ -7,6 +7,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A start is refused when a map write ran while its checks were read** (#269). The head check could use an area's
+  labels from before a Map Studio write: if the write ended, or started and ended, while the other checks were still
+  being read, the start could pass on those labels. The start is now refused as "a write to the robot is in
+  progress"; start it again.
+- **An undo of a head-label write is now checked against the original labels.** When a Map Studio write that changed
+  an area's heads failed its read-back and the robot took the undo's save but kept the new heads, the panel said the
+  undo was fine while the area was still for the other head. It now reports the undo as not done (check the map in
+  the app) when the heads read back differ from before or can't be read.
 - **Send to robot sends only the draft you confirmed.** An edit that landed while the confirm dialogs were open (a
   rename fired by a field losing focus, say) could replace the draft, and the request then carried the new version, so
   steps you never saw were written. It now carries the version you confirmed; if the draft has changed since, the panel
