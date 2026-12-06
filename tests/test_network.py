@@ -380,3 +380,11 @@ def test_a_network_that_is_not_saved_still_needs_its_password():
 ])
 def test_the_connected_network_reply_as_the_robot_sends_it(data, name):
     assert network.parse_connected({"state": 0, "msg": "", "data": data, "topic": "get_connect_wifi_name"}) == name
+
+
+def test_an_open_twin_of_a_secured_network_does_not_make_it_open():
+    rows = network.parse_list({"wifi_list": [
+        {"wifi_name": "Home", "signal": 90, "security": ""},
+        {"wifi_name": "Home", "signal": 40, "security": "WPA2"},
+    ]})
+    assert rows == [{"name": "Home", "signal": 90.0, "security": "WPA2", "saved": False}]

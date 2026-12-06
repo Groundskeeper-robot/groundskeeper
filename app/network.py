@@ -54,7 +54,9 @@ def halow_level(dbm) -> str | None:
 
 
 def parse_list(data) -> list[dict] | None:
-    """A get_wifi_list reply's networks, strongest first, one row per name (the strongest of its access points)."""
+    """A get_wifi_list reply's networks, strongest first, one row per name (the strongest of its access points). A name
+    is open only when none of its access points reports security: an open twin of a secured network must not turn it
+    into a passwordless join."""
     body = decode_any(data)
     items = body.get("wifi_list") if isinstance(body, dict) else body
     if not isinstance(items, list):
@@ -76,6 +78,8 @@ def parse_list(data) -> list[dict] | None:
             best[name] = {"name": name, "signal": signal, "security": str(it.get("security") or ""), "saved": saved}
         else:
             row["saved"] = row["saved"] or saved
+            if not row["security"] and it.get("security"):    # open only if no access point of that name is secured
+                row["security"] = str(it["security"])
             if signal is not None and (row["signal"] is None or signal > row["signal"]):
                 row["signal"] = signal
     return sorted(best.values(), key=lambda r: -(r["signal"] if r["signal"] is not None else -1))
