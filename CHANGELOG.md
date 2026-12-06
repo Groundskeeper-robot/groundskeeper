@@ -55,7 +55,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **Sidewalks can be sent from Map Studio** (#16). **+ Sidewalk** draws a new one for the snow blower. Reshaping or
   renaming one changes it in place on the robot, so it keeps its place in your plans and its snow settings. Deleting
-  one asks first and is refused while a plan uses it. Every change is read back and undone on a mismatch. Patrol
+  one asks first and is refused while a plan uses it. Every change is read back and undone on a mismatch, except
+  that a deleted sidewalk comes back with a new id and without its plan links or snow settings. Patrol
   lines and path memory are still changed in the Yarbo app.
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
   since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow

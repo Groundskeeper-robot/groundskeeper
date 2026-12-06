@@ -30,3 +30,8 @@ def test_a_draft_changed_while_the_big_changes_dialog_is_open_is_sent_with_the_c
 
 def test_an_unchanged_draft_is_sent_with_its_stamp(r):
     assert r["steady"] == {"bases": ["stamp-1"], "allowBig": [True], "url": "/api/studio/draft/apply"}
+
+
+def test_the_send_names_the_changes_the_dialog_showed(r):
+    # the server refuses any step not among them (app/mapwrite.py write(confirmed=...))
+    assert r["confirmed"] == {"steady": ["Add a no-go zone", "Grow an area by half"], "edited": ["Add a no-go zone"]}

@@ -2079,7 +2079,8 @@ async function sendDraft() {
   selectFeature(null);
   toast("Sending to the robot…");
   try {
-    const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base, allow_big: big.length > 0 });
+    const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base, allow_big: big.length > 0,
+                                                                 confirmed: d.send.steps.map((st) => st.label) });
     toast(`Written and verified: ${r.steps.length} command${r.steps.length === 1 ? "" : "s"}.` +
           (r.kept_in_draft?.length ? ` Kept in the draft (can't be sent yet): ${r.kept_in_draft.join(", ")}.` : "") +
           robotBackupText(r.robot_backup));

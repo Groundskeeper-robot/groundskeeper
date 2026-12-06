@@ -42,5 +42,7 @@ async function run(steps, midDialog) {
   // nothing changes: the request carries the stamp as it was
   const c = await run([small, bigStep], () => {});
   out.steady = { bases: c.sent.map((s) => s.body.base), allowBig: c.sent.map((s) => s.body.allow_big), url: c.sent[0].url };
+  // the labels sent as confirmed are those of the steps the dialog showed, not of a draft that replaced it
+  out.confirmed = { steady: c.sent[0].body.confirmed, edited: a.sent[0].body.confirmed };
   process.stdout.write(JSON.stringify(out));
 })();

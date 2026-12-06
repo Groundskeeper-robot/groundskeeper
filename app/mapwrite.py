@@ -834,10 +834,12 @@ class MapWriter:
         return hits[0] if len(hits) == 1 and isinstance(hits[0], int) else None
 
     async def write(self, current: dict, draft: dict, gps_ref, allow_big: bool = False, plans_seen: list | None = None,
-                    read_plans=None) -> dict:
+                    read_plans=None, confirmed: list | None = None) -> dict:
         """`plans_seen`: the plans the person's view was planned with; `read_plans`: an async read of the robot's
         plans now. A sidewalk delete goes only if neither names it: the read is made under the lock (as a plan save
-        is), and a fresh read can only hold a delete back, never add one the person did not see."""
+        is), and a fresh read can only hold a delete back, never add one the person did not see. `confirmed`: the
+        labels of the steps the person confirmed; a step not among them (a delete blocked in their view whose plan
+        has since gone) refuses the write, so nothing is sent that they did not see."""
         async with self.lock:
             # Another write or a restore may have held the lock: plan only against the map as it is now.
             try:
@@ -858,6 +860,11 @@ class MapWriter:
                 seen = plans_list(plans_seen)
                 plans = seen + fresh if seen is not None and fresh is not None else None
             p = plan(current, draft, gps_ref, plans)
+            if confirmed is not None:
+                unseen = [s["label"] for s in p["steps"] if s["label"] not in set(confirmed)]
+                if unseen:
+                    raise WriteRefused("these changes were not in what you confirmed: " + "; ".join(unseen)
+                                       + "; review the draft and send it again")
             if not p["steps"]:
                 raise WriteRefused("nothing to write" + (" the robot can take yet: " + "; ".join(
                     f"{b.get('label', '')} “{b.get('name', '')}”: {b['why']}" for b in p["blocked"]) if p["blocked"] else ""))

@@ -2304,7 +2304,8 @@ def _draft_view(request: Request) -> dict:
             "diff": changes, "overlay": mapstudio.diff_geojson(cur, d["map"], ref, changes),
             "checks": _write_checks(request, d, issues, plan),
             "send": {"steps": [{"label": s["label"], "cmd": s["cmd"],
-                                "big": bool(s.get("big")) or (s["op"] == "update" and d.get("from") != "current")}
+                                "big": bool(s.get("big")) or (d.get("from") != "current" and (
+                                    s["op"] == "update" or (s["op"] == "add" and s["kind"] == "sidewalks")))}
                                for s in plan["steps"]],
                      "blocked": plan["blocked"], "enabled": bool(r.store.setting("map_write_enabled", False))},
             "last_write": r.store.setting("map_last_write"),
@@ -2749,6 +2750,10 @@ async def _apply_draft(request: Request, body: dict):
     # needs the explicit OK; a backup's extra copies of sidewalks would otherwise go out as new ones.
     from_old = d.get("from") != "current" and any(s["op"] == "update" or (s["op"] == "add" and s["kind"] == "sidewalks")
                                                   for s in plan["steps"])
+    confirmed = body.get("confirmed")
+    if not isinstance(confirmed, list) or not all(isinstance(c, str) for c in confirmed):
+        return JSONResponse({"sent": False, "refused": "the list of changes you confirmed is missing; send it from "
+                             "Map Studio again"}, status_code=409)
     if from_old and body.get("allow_big") is not True:
         return JSONResponse({"sent": False, "refused": "this draft puts areas, no-vision zones or sidewalks back from "
                              "an older version or a backup; confirm those changes to send it"}, status_code=409)
@@ -2756,14 +2761,14 @@ async def _apply_draft(request: Request, body: dict):
     async def read_plans():          # for a sidewalk delete, under the writer's lock; anything odd refuses
         reply = await r.request("read_all_plan")
         data = reply.get("data")
-        if reply.get("state", 0) != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
+        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
             raise ValueError("the robot returned no plan list")
         return data["data"]
     try:
         # The plans the person's view showed and a fresh read: a sidewalk delete goes only if neither names it.
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),
                                                      allow_big=body.get("allow_big") is True, plans_seen=r.plans,
-                                                     read_plans=read_plans)
+                                                     read_plans=read_plans, confirmed=confirmed)
     except mapwrite.WriteRefused as exc:
         return JSONResponse({"sent": False, "refused": str(exc)}, status_code=409)
     result["at"] = time.time()

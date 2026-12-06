@@ -241,6 +241,22 @@ def test_a_delete_goes_only_if_both_the_shown_and_a_fresh_read_of_the_plans_leav
     assert sent(robot) == []
 
 
+def test_a_delete_not_among_the_confirmed_changes_is_refused(tmp_path):
+    # Map Studio showed it blocked (a plan used it), the plan has gone since, and the OK given was for other changes:
+    # nothing goes that the person did not see in the confirm dialog.
+    base, draft = deleted()
+    robot = WalkRobot(base)
+    store, w = writer(robot, tmp_path)
+    with pytest.raises(mw.WriteRefused, match="not in what you confirmed"):
+        asyncio.run(w.write(base, draft, REF, allow_big=True, plans_seen=[], read_plans=plans_now([]),
+                            confirmed=["Grow an area by half"]))
+    assert sent(robot) == []
+    label = mw.plan(base, draft, REF, [])["steps"][0]["label"]
+    r = asyncio.run(w.write(base, draft, REF, allow_big=True, plans_seen=[], read_plans=plans_now([]),
+                            confirmed=[label]))
+    assert r["ok"] and sent(robot) == ["del_sidewalk"]
+
+
 def test_a_sidewalk_delete_that_has_to_be_undone_says_it_is_not_as_it_was(tmp_path):
     base, draft = deleted()
 
