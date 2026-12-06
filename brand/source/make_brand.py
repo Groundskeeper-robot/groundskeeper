@@ -91,6 +91,35 @@ def tile(x=0, y=0, scale=1.0, simple=False, uid="t"):
 
 
 # ---------------------------------------------------------------- type as outlines
+# ---------------------------------------------------------------- the winter mark
+# Shown in the nav while the winter theme is on. The same tile, monogram and robot; the grass gives way to snow: a
+# pile still deep ahead of the robot, the ground cleared behind it (a thin layer left), and a few flakes of the
+# snow blower's throw arcing back from it. The flakes drop out of the small mark.
+SNOW = "#EEF4F8"         # the pile and the cleared layer
+SNOW_BACK = "#8FA9BF"    # the shaded back of the pile
+WINTER_DOT = (25, 56.5, 4.5)
+WINTER_DOT_SIMPLE = (24, 55.5, 5.5)
+
+
+def snow(simple=False):
+    if simple:   # 16 to 23 px: the pile and the ground, no back layer, no flakes
+        return f'<path fill="{SNOW}" d="M0 61H64V66H0Z M29 62C34 52 42 46.5 50 46.5C58 46.5 63 50 66 53V62Z"/>'
+    back = "M33 62C37 51 44 45 51 44.5C58 44 64 47 67 50V62Z"
+    front = ("M27 62C32 54 39 49.5 46 49C53 48.5 60 50.5 66 55V62Z"
+             "M0 62.5C10 61.8 18 61.8 22 62.2C30 61.6 50 61.4 66 61.8V66H0Z")
+    flakes = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{SNOW}"/>'
+                     for x, y, r in ((19.5, 51, 1.5), (15.5, 48.2, 1.3), (11.8, 46.6, 1.1), (8.3, 46, 0.9)))
+    return f'<path fill="{SNOW_BACK}" d="{back}"/><path fill="{SNOW}" d="{front}"/>{flakes}'
+
+
+def winter_tile(simple=False, uid="w"):
+    cx, cy, r = WINTER_DOT_SIMPLE if simple else WINTER_DOT
+    return (f'<g><clipPath id="{uid}"><rect width="64" height="64" rx="14"/></clipPath>'
+            f'<rect width="64" height="64" rx="14" fill="{TURF}"/>'
+            f'<g clip-path="url(#{uid})">{gk(INK_DARK_BG, simple)}{snow(simple)}'
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{ROBOT}"/></g></g>')
+
+
 def text_path(fontfile, text, size, x0, baseline, tracking_em=0.0):
     blob = hb.Blob.from_file_path(fontfile)
     face = hb.Face(blob)
@@ -128,6 +157,8 @@ NAME, TRACK = "Groundskeeper", -0.005
 # marks
 write("groundskeeper-mark.svg", svg(64, 64, tile(uid="m"), "Groundskeeper"))
 write("groundskeeper-mark-small.svg", svg(64, 64, tile(simple=True, uid="ms"), "Groundskeeper"))
+write("groundskeeper-mark-winter.svg", svg(64, 64, winter_tile(uid="mw"), "Groundskeeper"))
+write("groundskeeper-mark-winter-small.svg", svg(64, 64, winter_tile(simple=True, uid="mws"), "Groundskeeper"))
 write("groundskeeper-glyph-on-dark.svg", svg(64, 64, glyph(INK_DARK_BG, GRASS, GRASS_BACK, ROBOT), "Groundskeeper"))
 write("groundskeeper-glyph-on-light.svg", svg(64, 64, glyph(INK_LIGHT_BG, GRASS_DEEP, GRASS_BACK_LIGHT, ROBOT_DEEP), "Groundskeeper"))
 write("groundskeeper-glyph-mono-dark.svg", svg(64, 64, glyph(INK_LIGHT_BG, INK_LIGHT_BG, None, INK_LIGHT_BG), "Groundskeeper"))

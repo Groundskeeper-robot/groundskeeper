@@ -370,6 +370,10 @@ both are on; the panel never writes them.
   only; the snow blower has no tiles of its own until its auger and chute values are known (#132). The 3D model
   carries the Snow Blower when that is the head (`web/robot3d.js` `r3dHead`: live the attached head, in a replay
   the run's).
+- The map follows the head too (#155): with the snow blower (live the attached head, a run's page the run's) the
+  areas it clears are drawn snow-covered and the driven path is cut out at its width; the RTK track moves behind
+  the Track tool. Drawing only, never a reading of the snow (`docs/dev/ui-design.md` → Snow on the map). The winter
+  theme (#135) follows the attached head in the same way unless set Off or Always.
 
 ---
 

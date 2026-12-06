@@ -20,7 +20,7 @@ It is open when you go to Settings and closes once you choose a section.
 | [Notifications](#settings/alerts) | The HA notify service and/or a webhook |
 | [AI assistant](#settings/assistant) | Optional: a token and connect snippets so an assistant can read the panel and help by conversation ([more](#help/mcp)) |
 | [Access](#settings/access) | The admin password, signing out, who is signed in (and ending one person's sessions), and API tokens for programs such as Home Assistant |
-| [This panel](#settings/panel) | Polling, retention, version, data directory, API, theme |
+| [This panel](#settings/panel) | Polling, retention, version, data directory, API, theme, winter theme |
 | [Raw data](#settings/data) | Every field the robot and the panel report |
 
 ## A suggested order
@@ -182,3 +182,16 @@ The panel asks the SDK not to send Agora usage statistics or upload logs, and sw
 a network check while video played saw only Agora's gateway, edge and media servers. Agora still sees your
 browser's address, the panel's address (the `Origin` and `Referer` of the SDK's requests) and the camera's
 channel name, which carries the robot's serial number.
+
+## Theme and winter theme
+
+[This panel](#settings/panel) → **Theme** picks light or dark for this browser (System follows your device; the
+sun / moon button in the top bar switches between the two). **Winter theme** lays cooler surfaces and an ice-blue
+accent over either of them, also for this browser only:
+
+- **Auto** (the default): on while the snow blower is the head on the robot, off with any other head or none. While
+  the panel hears no head (the robot offline) it keeps what it last saw.
+- **Always** or **Off**: whatever the head.
+
+It changes no status or map colour, so the map, the track and the warnings read the same with it on. Snow on
+the map follows the head, not this setting ([Live](#help/live)).

@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) { /* no storage */ }</script>
+<script>// The winter theme before the first paint: Always, or Auto with the snow blower last seen (app.js applyWinter)
+try {
+  const w = localStorage.getItem("winter"), snowHead = localStorage.getItem("winter.snow") === "1";
+  if (w === "always" || (w !== "off" && snowHead)) document.documentElement.dataset.winter = "";
+} catch (e) { /* no storage */ }</script>
 <title>Groundskeeper</title>
 <link rel="icon" href="/brand/favicon.svg?v=2" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
@@ -19,6 +24,7 @@
   <nav class="side" aria-label="Sections">
     <div class="brand">
       <img class="brandmark" src="/brand/groundskeeper-mark.svg" width="28" height="28" alt="">
+      <img class="brandmark winter" src="/brand/groundskeeper-mark-winter.svg" width="28" height="28" alt="">
       <span class="brandname">Groundskeeper<small class="brandsub">for Yarbo</small></span>
     </div>
     <a class="nav" href="#live" data-view="live"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle><path d="M12 1v3M12 20v3M1 12h3M20 12h3"></path></svg>Live</a>
@@ -91,6 +97,12 @@
           <span><i class="sw novis"></i>No-vision</span>
           <span><i class="sw path"></i>Pathway</span>
           <span id="legend-throw" hidden title="Snow-throw direction line (as drawn in the app)"><i class="sw throw"></i>Snow throw</span>
+          <span id="legend-snow" hidden
+                title="The areas the snow blower clears, drawn snow-covered while it is the head. Not a measured depth"
+                ><i class="sw snowcover"></i>Snow</span>
+          <span id="legend-cleared" hidden
+                title="The path driven, at the snow blower's width: the photo shows through. The track is under Track"
+                ><i class="sw cleared"></i>Cleared</span>
           <span id="legend-track" class="legendgroup"><span><i class="sw fixed"></i>RTK fixed</span>
           <span><i class="sw float"></i>Float</span>
           <span><i class="sw single"></i>Single</span></span>

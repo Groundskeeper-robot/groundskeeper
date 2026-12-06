@@ -48,6 +48,7 @@ Live map: behind it the lawn is mowed short, ahead of it the grass is still long
 |---|---|
 | App icon, nav, anything 24 px and up | `groundskeeper-mark.svg` |
 | 16 to 23 px, browser tab | `groundskeeper-mark-small.svg` or `favicon.svg` (bigger letters, a few chunky blades) |
+| The nav while the winter theme is on | `groundskeeper-mark-winter.svg` (`-small` below 24 px) |
 | A header with room, on `bg` dark / light | `groundskeeper-lockup-on-dark.svg` / `-on-light.svg` |
 | Where the robot must be named | `groundskeeper-lockup-for-yarbo-on-dark.svg` / `-on-light.svg` |
 | A square space | `groundskeeper-lockup-stacked-on-dark.svg` / `-on-light.svg` |
@@ -83,6 +84,10 @@ theme; light follows the device or Settings → This panel → Theme.
   One colour, one meaning: a shape never shares a colour with a measurement, and Live and Map Studio draw the same
   thing the same way.
 - **Focus:** a solid 2 px `info` outline, offset 2 px (inset 2 px inside tabs and icon buttons).
+- **Winter:** the winter theme (Settings → This panel → Winter theme) gives the surfaces, borders, `link` and
+  `barfill` cooler values (`winter-dark`, `winter-light` in `tokens.json`, overlays of `dark` and `light`), a
+  slightly darker `label` in light, and the `frost` accent. Status and map colours do not change. `snow` and
+  `snow-wall` are map colours for snow on the map.
 
 ## Type
 
