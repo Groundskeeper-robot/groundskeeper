@@ -189,7 +189,8 @@ cutting below 2.7 in.
 ### Snow blower area settings: `save_area_params` (#131)
 
 What the official app's snow blower area settings page reads and saves. **[static read]** (Yarbo app 3.19.7; 3.19.10
-was not read for this, so check a later app before relying on a value). Nothing was run or sent. It adds to the
+was not read for this, so check a later app before relying on a value). Nothing was run or sent, except in the
+bullet marked Captured. It adds to the
 captured `read_area_params` / `save_area_params` payloads in #131. The app's small integers follow the doubling rule
 described under the patrol line's `head_type` (Not yet known, below).
 
@@ -205,11 +206,24 @@ described under the patrol line's `head_type` (Not yet known, below).
   - each pass has `roller_speed`, `chute_0_angle`, `chute_180_angle`, `pitch_0_angle`, `pitch_45_angle`,
     `land_push_pod_place`, `plan_speed` and `heavy_snow_mode`, plus `obs_avoid` only when the read had it.
 - **`rotate_push_pod_place` is never sent.** It is not in the snow blower page's model; only the push-snow model knows
-  the key. That fits the captured save leaving it out of both passes. Whether the robot keeps its old value is not
-  shown.
+  the key. That fits the captured save leaving it out of both passes. A read after such a save still had it
+  (Captured, below), but that area had never been saved, so whether the robot keeps a stored value or falls back to
+  its default is not shown.
 - **The `id` sent is the area's id from the map**, not the one in the reply, which matters for the capture's "read
   for id 1, reply says id 0" case. If the area itself changed on the same screen, the app also saves the area.
   **Inferred**: that routine's command was not traced; the capture shows `save_clean_area` right after.
+- **Captured: the app saves on opening.** In the docked capture (`protocol.md`, app 3.20.2) opening a snow area's,
+  a pathway's and a sidewalk's settings and backing out with nothing changed sent `save_area_params`,
+  `save_pathway_params` and `save_sidewalk_params`, with the values as read. Each answered state 0 with empty
+  `data` (the area save with "Area settings saved successfully."). The area read id 0 before and its own id after,
+  so id 0 means nobody has opened that feature's settings in the app, not that its settings were never chosen.
+  - The area save sends `id` (the map's), `gap`, `clean_times`, `contract_dis` and both passes, and leaves out
+    `rotate_push_pod_place`, as the static read says. The read after the save still had the key.
+  - The pathway save sends the record's pass keys, `obs_avoid` and `id`, adds `heavy_snow_mode: null`, and leaves out
+    `rotate_push_pod_place` and `sensor_switch`.
+  - The sidewalk save sends `id`, `clean_times`, the patrol keys, `turning_mode` and both passes, adds `gap: 0.0`
+    (the read has no `gap`) and `heavy_snow_mode: null` in each pass, and leaves out `tow_length`, `tow_width` and
+    `rotate_push_pod_place`.
 
 Per pass (the Work Twice box repeats the same controls for `double_clean_params`):
 
@@ -255,9 +269,10 @@ plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Stud
 (`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
 labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. The
 `read_area_params` answer in the #131 capture (firmware 3.14.11, through the robot's own broker) has the record itself
-as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and no
-`read_sidewalk_params` answer has been seen. So the panel also takes `data` as JSON text or wrapped once more, accepts
-the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing key as "—". As for
+as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and all
+three replies are in a later docked capture (`protocol.md`). So the panel also takes `data` as JSON text or wrapped
+once more, accepts the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing
+key as "—". As for
 dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
 60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
 any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
@@ -266,8 +281,8 @@ Snow24", on the row itself (a tooltip can't be read on a touch screen); the auge
 interpolated between 0, 10, 60 and 64.
 
 Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
-what the robot does with a save that leaves out `rotate_push_pod_place`; and whether a partial save merges or replaces
-(next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs
+what the robot does with a save that leaves out `rotate_push_pod_place` (the key was still there after one, but only
+on a record that had never been saved); and whether a partial save merges or replaces (next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs
 the test-object replay on a real robot.
 
 ### Dead-reckoning limits (#51)
@@ -297,6 +312,8 @@ in `protocol.md`.
 - **Open risk: a partial `save_area_params` may merge or replace.** A replace would drop a snow area's settings
   (above) or a mower area's. The test-object replay must read the area back before and after (`read_area_params`, and
   `read_mower_area_params` for a mower area) as well as `read_low_cfd_config`, and put the old record back on a change.
+  The docked capture does not settle it: the keys its saves left out had never been saved. The test needs a left-out
+  key holding a value other than the default.
 - **Not settled.** Whether the robot accepts `save_low_cfd_config` over the cloud and keeps each key; which of
   `area_low_cfd_configs` and the per-area save wins if they disagree.
 
@@ -409,6 +426,37 @@ because a robot-side schedule starts without the panel's gates.
 - Constant in the captures, meaning not yet known: `schedule_type 3`, `return_method 1`, `enable_last_progress
   false`, `last_progress 0` (presumably "continue from last progress"). Only weekly windows with one plan were seen;
   one-off, interval and weather-aware schedules (`is_weather_schedule`, `interval_time`, `times`) were not exercised.
+- **Snow schedule switches are global settings, not schedule records** (Global settings, below). In the docked
+  capture (`protocol.md`, app 3.20.2) switching one on sent `save_global_params` with `enable_weather_schedule:
+  true`, and `read_schedules` stayed `[]`.
+- **Auto schedules** **[static read]** (app 3.20.2): the app's Schedule page splits schedules into Manual and Auto
+  tabs; a schedule with `is_weather_schedule` 1 is listed under Auto (with a weather icon). The app never sets
+  `is_weather_schedule` to 1 itself, so such schedules are made by the robot or Yarbo's cloud; none has been seen.
+
+## Global settings
+
+`read_global_params {id}` answers with about 70 keys (`protocol.md`); the app saves them with `save_global_params`.
+From the docked capture (app 3.20.2):
+
+| Command | Payload | Reply |
+|---|---|---|
+| `save_global_params` | The record as read, **less 12 keys**: `close_blade_battery`, `close_blower_battery`, `fence_mini_area`, `low_battery_shutdown_enable`, `max_blower_speed`, `max_vel`, `min_vel`, `over_time`, `push_pod_min_place_24`, `stop_blower_speed`, `tolerance_location`, `use_global_low_cfd_dis` | State 0, empty `data`; "Global parameters updated successfully." when something changed, "No changes detected, parameters unchanged." when nothing did |
+
+- A read after the saves still had the 12 left-out keys, unchanged; only the changed key and `id` differed. The
+  record had never been saved (`id` 0), so this does not tell a merge from a replace that falls back to defaults.
+- `id` was 0 before the app's two saves and 1 after; which of them set it is not shown. The app reads with
+  `{"id": 1}` (Not yet known, below), like the area read that answers id 0 to a request for id 1.
+- **The snow schedule switches** **[static read]** (app 3.20.2), on the Schedule page and shown only while the snow
+  blower is attached:
+  - **Snowfall Notification** is `enable_weather_schedule` (bool). The docked capture switched this one on.
+  - **Automatically Schedules** is `enable_no_notice` (bool), shown only while Snowfall Notification is on. The app
+    describes it as creating a schedule directly to automate snow blowing, so a run could start without anyone
+    pressing start, and without the panel's checks. What the robot or cloud does with it is not shown.
+  - Both default to false and are sent in a whole `save_global_params`. The app refuses both on robot firmware
+    below 3.4.0.
+- **`enable_charging_retry`** (bool or null) is the one global key new in app 3.20.2; the app has no control for it
+  and sends back what it read.
+- The panel neither reads nor writes global settings yet.
 
 ## Map backups
 

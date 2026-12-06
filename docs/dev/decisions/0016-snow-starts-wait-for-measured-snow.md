@@ -51,8 +51,12 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   Auto Schedule off when the panel schedules snow.
 
 ## Open before this can be accepted
-A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it, and whether the app's toggle itself
-can be read. (Settled on 2026-12-05 and now in the Decision: what counts as an estimate, the cold floor's figure, and
+A capture of an Auto Schedule record, to confirm `is_weather_schedule` marks it (a static read of app 3.20.2 shows
+the app lists such records in an Auto tab but never makes one itself). The switches themselves can be read: they are
+global settings, `enable_weather_schedule` (Snowfall Notification) and `enable_no_notice` (Automatically Schedules),
+seen in a docked capture and the static read (`docs/dev/map-writes.md`, Global settings), so the panel could read
+them with `read_global_params`. The Decision's "flagged, not fought" point should be rewritten around that before
+this is accepted. (Settled on 2026-12-05 and now in the Decision: what counts as an estimate, the cold floor's figure, and
 the Plower.)
 
 ## Consequences

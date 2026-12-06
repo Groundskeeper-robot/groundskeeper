@@ -62,9 +62,10 @@ Left and Right arrow keys once one has focus. Blow and Smart Cover say they are 
 
 **Snow settings** are read from the robot when the tab opens (**Refresh** reads them again) and are read only:
 change them in the Yarbo app. Each row shows the number the robot stores and, where the panel can tell, the
-app's name for it. The app's words come from a reading of its code, and the robot's answer has been seen only in an
-older recording of the app (#131), so a value the panel can't place shows as the bare number, and a missing one
-as "—".
+app's name for it. The app's words come from a reading of its code, and the robot's answers have been seen from a
+real robot only a few times, so a value the panel can't place shows as the bare number, and a missing one as "—".
+"On the robot's defaults" means nobody has opened those settings in the Yarbo app yet: the app saves them when they
+are only opened, even with nothing changed.
 
 - **First pass** (and **Second pass** when Work twice is on, with its **Offset**, the second pass shifted by half
   the line spacing):
