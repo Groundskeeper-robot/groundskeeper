@@ -298,8 +298,15 @@ between 0, 10, 60 and 64.
 
 ### Snow blower settings: the saves (#131)
 
-**[static read]** (Yarbo app 3.20.2) unless marked otherwise; it agrees with the docked capture above. **Not yet
-replayed on a robot**: the first send needs the owner's go, on a test feature, before it is used on real ones.
+**[static read]** (Yarbo app 3.20.2) unless marked otherwise; it agrees with the docked capture above.
+
+**Replayed on a robot** (one snow blower area, one pathway and one sidewalk, docked: Moving speed changed, then put
+back, through the panel's save, `PUT /api/snow-settings`): every save answered state 0 and read back as sent, every
+other field as before, and each put-back restored the first read in full. The panel's robot backup was made before
+each send. The keys the save leaves out (`rotate_push_pod_place`, a pathway's `sensor_switch`, a sidewalk's
+`tow_length` and `tow_width`) read the same after every save. They held the same value on all three features, likely
+the robot's default, so this does not show whether the robot keeps a stored value or resets it to its default (still
+open, below).
 
 - **Commands.** An area saves with `save_area_params`, a pathway with `save_pathway_params`, a sidewalk with
   `save_sidewalk_params`. Each waits 15 s for its `data_feedback` and treats a `state` other than 0 as failed. The
@@ -363,10 +370,10 @@ changes, saves a version, makes the robot backup, sends, reads back and compares
 
 Still open for #131: the units of `roller_speed` and the angles; whether Snow24 is EssentialCore and also takes in the
 Y40 bodies (and so whether the deflector may reach 55); which table the pathway page's Auger speed mode uses; the values
-of `turning_mode`; what the robot does with a save that leaves out `rotate_push_pod_place` (the key was still there
-after one, but only on a record that had never been saved); and whether a partial save merges or replaces (next
-section). Under ADR 0014 the payload is documentable from this read plus the capture, but the write still needs the
-test-object replay on a real robot.
+of `turning_mode`; what the robot does with a save that leaves out `rotate_push_pod_place`, `sensor_switch` or
+`tow_length` and `tow_width` (they read the same after every replayed save, but only ever holding what looks like the
+default, so keeping and resetting look alike); and whether a partial save merges or replaces (next section). Settling
+the first needs a feature whose left-out key holds a value other than the default.
 
 ### Dead-reckoning limits (#51)
 
