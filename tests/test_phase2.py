@@ -22,7 +22,8 @@ def good_ctx(**over):
     ctx = {"snapshot_age_s": 5, "route_state": "connected", "plans": [{"id": 1, "name": "Mow All"}], "error_code": 0,
            "battery": 90, "running": False, "yard": {"ok": True, "detail": "clear", "events": []},
            "phone_app_active": False, "conditions": "Dry", "presence": True, "writing": False,
-           "head_type": 3, "head_age_s": 5.0}          # a fresh report of the lawn mower (Plan is for the attached head)
+           "head_type": 3, "head_age_s": 5.0,          # a fresh report of the lawn mower (Plan is for the attached head)
+           "connectivity": {"disconnected": [], "invalid": []}}    # the robot's answer: every area connected (#229)
     ctx.update(over)
     return ctx
 
