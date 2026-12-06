@@ -714,6 +714,8 @@ class DemoTransport:
             return -1, "dead end not found", None
         if cmd in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
             return 0, "", snow_params(cmd)
+        if cmd == "read_global_params":
+            return 0, "", {"id": 1, "enable_weather_schedule": False, "enable_no_notice": False}
         if cmd == "read_tow_params":
             return 0, "", {"enable": False, "move_speed": 0.3}
         if cmd == "get_all_map_backup":

@@ -71,6 +71,6 @@ The code and tests that hold the decision in place.
 | [0013](0013-patch-mow-temporary-area.md) | Mow a patch through a temporary area the panel adds and removes | Rejected |
 | [0014](0014-commands-from-captures-or-static-reads.md) | Robot commands from a capture or a static read of the official app; writes proved, read back and undone | Accepted |
 | [0015](0015-plan-must-be-for-the-attached-head.md) | A plan must be for the attached head (hard start check, labels from the robot's map) | Accepted |
-| [0016](0016-snow-starts-wait-for-measured-snow.md) | Snow starts wait for measured snow and never loosen a check | Proposed |
+| [0016](0016-snow-starts-wait-for-measured-snow.md) | Snow starts wait for measured snow and never loosen a check | Accepted |
 | [0017](0017-writes-need-the-robot-on-its-charger.md) | Every write but backup bookkeeping needs the robot on its charger | Accepted |
 | [0018](0018-after-dark-guard-not-for-a-snow-run.md) | The after-dark guard is not for a snow run; every other run keeps it | Accepted |

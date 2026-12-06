@@ -36,6 +36,17 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   anew, and a kept route says when it was asked. It is not asked for while a plan is running.
 ### Added
 
+- **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
+  since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow
+  still falling; all or any of them. While they are not met the window waits quietly. Only measured depth readings
+  let an auto-start window start by itself: one met on an estimate or on whether it is snowing asks you first. A
+  window can **start again the same day after each clear**: after a clear that finished its plan, once its
+  conditions have gone and come back, and at least an hour after its last start; a dismissed, expired or failed
+  start ends its repeats for the day. One bad depth reading never starts anything (each depth is the median of
+  three), and an automatic start waits for its conditions to hold for 10 minutes. Every start check still applies. Schedule shows each window's conditions as
+  they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
+  Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
+  snow runs with none of the panel's checks.
 - **A robot backup before every map write** (#230). Before a Map Studio send or an area, pathway or dead-end
   settings save, the panel saves a robot backup named "Groundskeeper before …". It keeps one slot of the robot's ten
   for these, replacing its last one each time, and never touches your own backups; rename one in History to keep it.
@@ -89,6 +100,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   that has stopped reporting counts as no reading. It also holds while the panel cannot tell which head is on. A
   snow schedule window now also runs with the Plower, which keeps the dry-lawn rule: with **Lawn must be dry** on,
   its window waits for a dry lawn. A snow window needs a temperature source (Settings → Lawn conditions).
+- **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
+  at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
+  not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;
+  snowfall is always an estimate. A depth sensor that gives the distance down to the surface takes its height above
+  bare ground. Live's Lawn conditions card shows them, and a depth to draw when nothing is measured (3 in) is set
+  beside them. Nothing starts or stops on them yet: start conditions follow in #156.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

@@ -896,6 +896,7 @@ async function renderSchedule() {
       kv("Plan", planName(w.plan_id)),
       kv("When", `${w.days.map((x) => DAYS[x]).join(", ") || "no days"} · ${w.start}–${w.end}`),
       kv("Head", w.head), kv("Start", w.auto_start ? "automatically (if control is on)" : "ask me first"),
+      u.conditions_now ? conditionsView(u.conditions_now, d.snow, w) : null,
       u.today ? kv("Today", u.today) : null,
       u.wont_charge ? whyList([u.wont_charge]) : null,
       ev ? h("div", null,
@@ -914,7 +915,7 @@ async function renderSchedule() {
       h("p", { class: "muted small m-0" }, "The panel owns scheduling. Inside a window it checks the gates every minute and asks you to confirm once they all pass."),
       h("button", { type: "button", class: "btn pri", onclick: () => { ops.editing = { days: [1, 4], start: "09:00", end: "14:00", head: "mower", plan_id: d.plans[0]?.id ?? null, enabled: true, auto_start: false, name: "" }; renderSchedule(); } }, "Add window")),
     d.pending ? h("div", { class: "pad0" }, pendingCard(d.pending, state.status?.ops?.control_enabled)) : null,
-    robotSchedulesCard(d.robot_schedules, planName),
+    robotSchedulesCard(d.robot_schedules, planName, d.snow_switches),
     ops.editing ? windowEditor(ops.editing, d, save) : null,
     h("div", { class: "healthgrid" },
       h("div", { class: "card" },
@@ -929,12 +930,19 @@ async function renderSchedule() {
 }
 
 // Schedules saved in the Yarbo app live on the robot and start runs without any of the panel's run rules (#64). The
-// panel never writes them; it says they are there.
-function robotSchedulesCard(list, planName) {
-  if (!list || !list.length) return null;
+// panel never writes them; it says they are there. So for the app's Automatically Schedules switch (ADR 0016), which
+// has the robot or Yarbo's cloud make snow schedules by itself.
+function robotSchedulesCard(list, planName, switches) {
+  const auto = switches && switches.creates_schedules;
+  if ((!list || !list.length) && !auto) return null;
+  list = list || [];
   return h("div", { class: "card", style: "margin:12px" },
     h("p", { class: "label" }, h("span", { style: `color:${AMBER}` }, "On the robot itself")),
-    h("p", { class: "small m-0 mb-6" },
+    auto ? h("p", { class: "small m-0 mb-6" },
+      "Automatically Schedules is on in the Yarbo app: the robot may start snow runs by itself, with none of the "
+      + "panel's checks. Switch it off on the app's Schedule page (shown with the snow blower attached) while the "
+      + `panel schedules snow. (As of ${when(switches.at)}.)`) : null,
+    list.length === 0 ? null : h("p", { class: "small m-0 mb-6" },
       `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
     list.map((s) => kv(s.name || `Schedule ${s.id}`,
       `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)));
@@ -951,8 +959,13 @@ function windowEditor(w, d, save) {
         d.plans.map((p) => h("option", { value: p.id, selected: p.id === w.plan_id }, planOption(p))))),
       field("From", h("input", { class: "field", type: "time", value: w.start, oninput: (e) => { w.start = e.target.value; } })),
       field("To", h("input", { class: "field", type: "time", value: w.end, oninput: (e) => { w.end = e.target.value; } })),
-      field("Head", h("select", { class: "field", onchange: (e) => { w.head = e.target.value; } },
+      field("Head", h("select", { class: "field", onchange: (e) => {
+        w.head = e.target.value;
+        if (w.head !== "snow") { w.conditions = null; w.repeat = false; }       // start conditions are snow-only
+        renderSchedule();
+      } },
         ["mower", "snow", "any"].map((x) => h("option", { value: x, selected: x === w.head }, x))))),
+    w.head === "snow" ? conditionsEditor(w, d.snow) : null,
     h("fieldset", { class: "days" }, h("legend", { class: "muted small" }, "Days"),
       DAYS.map((name, i) => h("label", null, h("input", { type: "checkbox", checked: w.days.includes(i) || null,
         onchange: (e) => { w.days = e.target.checked ? [...new Set([...w.days, i])] : w.days.filter((x) => x !== i); } }), name))),
@@ -964,6 +977,70 @@ function windowEditor(w, d, save) {
         getJSON("/api/schedule").then((cur) => save(w.id ? cur.windows.map((x) => (x.id === w.id ? w : x)) : [...cur.windows, w]));
       } }, "Save"),
       h("button", { type: "button", class: "btn", onclick: () => { ops.editing = null; renderSchedule(); } }, "Cancel")));
+}
+
+/* ------------------------------------------------- snow start conditions (#156) */
+// A reading's value in the user's units: lengths are stored in mm and shown in cm or in; minutes stay minutes.
+const condUnit = (unit, units) => (unit === "mm" ? (units === "us" ? "in" : "cm") : unit === "min" ? "min" : "");
+const condShow = (unit, units, v) => (unit === "mm" ? Math.round(v / (units === "us" ? 25.4 : 10) * 10) / 10 : v);
+const condStore = (unit, units, v) => (unit === "mm" ? Math.round(v * (units === "us" ? 25.4 : 10) * 10) / 10 : v);
+const COND_START = { mm: 50, min: 30 };      // a new condition's first value: about 2 in, half an hour
+const COND_TIP = "Only a measured snow depth lets an automatic window start by itself; a start that rests on an "
+  + "estimate or on whether it is snowing asks you first. Unknown counts as not met. New snow counts from the end of "
+  + "the last snow run that finished its plan.";
+
+function conditionsView(c, snow, w) {
+  const units = snow && snow.units;
+  const len = (unit, v) => `${num(condShow(unit, units, v), 1)} ${condUnit(unit, units)}`;
+  const now = (i) => (i.now == null ? "unknown" : i.unit ? len(i.unit, i.now) : i.now ? "yes" : "no");
+  return h("div", null,
+    kv(titled(h("span", null, "Starts when"), COND_TIP), `${c.mode === "all" ? "all of these" : "any of these"} are met`
+      + `${w.repeat ? ", again after each clear" : ""}`),
+    c.items.map((i) => kv(i.label,
+      colored(i.met ? GREEN : MUTED, i.met ? "met" : "not yet"),
+      ` · now ${now(i)}${i.value != null ? ` · needs ${len(i.unit, i.value)}` : ""}`)),
+    c.met && w.auto_start && !c.measured_only ? h("p", { class: "muted small m-0" },
+      "Met on an estimate, so it will ask you first.") : null);
+}
+
+function conditionsEditor(w, snow) {
+  const units = snow && snow.units, readings = (snow && snow.readings) || {};
+  const conds = w.conditions || { mode: "all", items: [] };
+  const set = (next) => {
+    w.conditions = next.items.length ? next : null;
+    if (!w.conditions) w.repeat = false;
+    renderSchedule();
+  };
+  const row = (it, idx) => {
+    const r = readings[it.reading] || {};
+    return h("div", { class: "row gap items-center wrap" },
+      h("select", { class: "field", "aria-label": "Reading", onchange: (e) => {
+        const nr = readings[e.target.value] || {};
+        const fresh = { reading: e.target.value, value: nr.range ? COND_START[nr.unit] : null };
+        set({ ...conds, items: conds.items.map((x, j) => (j === idx ? fresh : x)) });
+      } }, Object.entries(readings).map(([k, v]) => h("option", { value: k, selected: k === it.reading }, v.label))),
+      r.range ? h("input", { class: "field condnum", type: "number", step: "any", "aria-label": `${r.label} at least`,
+        value: it.value == null ? "" : condShow(r.unit, units, it.value),
+        onchange: (e) => {
+          it.value = e.target.value === "" ? null : condStore(r.unit, units, Number(e.target.value));
+        } }) : null,
+      r.range ? h("span", { class: "muted small" }, condUnit(r.unit, units)) : null,
+      btn("Remove", () => set({ ...conds, items: conds.items.filter((_, j) => j !== idx) }), "btn slim"));
+  };
+  return h("fieldset", { class: "conds" },
+    h("legend", { class: "muted small" }, titled(h("span", null, "Start conditions (optional)"), COND_TIP)),
+    conds.items.length > 1 ? h("label", null, "Start when",
+      h("select", { class: "field", onchange: (e) => set({ ...conds, mode: e.target.value }) },
+        h("option", { value: "all", selected: conds.mode === "all" || null }, "all are met"),
+        h("option", { value: "any", selected: conds.mode === "any" || null }, "any is met"))) : null,
+    conds.items.map(row),
+    conds.items.length < 6 ? btn("Add a condition", () => set({ ...conds, items: [...conds.items,
+      { reading: "new_snow", value: COND_START.mm }] }), "btn slim") : null,
+    conds.items.length ? h("label", null,
+      h("input", { type: "checkbox", checked: w.repeat || null, onchange: (e) => { w.repeat = e.target.checked; } }),
+      titled(h("span", null, "Start again the same day after each clear"),
+        "After a start, it waits for its conditions to be unmet and then met again, at least an hour later. A clear "
+        + "that was stopped does not count, so it never starts over and over.")) : null);
 }
 
 /* ---------------------------------------------------------- maintenance */

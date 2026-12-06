@@ -128,6 +128,30 @@ def wrong_head(wanted: str) -> dict:
                   f"Fit the {wanted} head, or set the window's head to any", "", "#schedule", source="schedule")
 
 
+def conditions_unmet(cond: dict) -> dict:
+    """A snow window waiting for its start conditions (#156): not a fault, so it is info, and nobody is told."""
+    waiting = [i["label"] + ("" if i["now"] is not None else " (unknown)")
+               for i in cond.get("items", []) if not i["met"]]
+    return reason("conditions", "Waiting for its snow conditions",
+                  "It starts when they are met; the window's conditions are on Schedule",
+                  ("Not yet: " if cond.get("mode") == "all" else "None yet of: ") + ", ".join(waiting), "#schedule",
+                  "info", "schedule")
+
+
+def conditions_holding(held_s: float) -> dict:
+    """An auto-start window whose conditions are met, waiting for them to hold (startconds.AUTO_HOLD_S)."""
+    return reason("conditions", "Its snow conditions are met; checking they hold",
+                  "It starts by itself once they have held for 10 minutes without a break",
+                  f"Met for {int(held_s // 60)} min", "#schedule", "info", "schedule")
+
+
+def repeat_waiting() -> dict:
+    """A repeating snow window that already started today (#156)."""
+    return reason("conditions", "Started today; waiting to start again",
+                  "It starts again after a clear that finishes its plan, once its conditions have gone and come back, "
+                  "at least an hour after the last start", "", "#schedule", "info", "schedule")
+
+
 def wont_charge(battery, minimum, until: float) -> dict:
     """On the dock below the start minimum, inside a no-charging period that lasts to a window's end (#246).
     `until` (epoch s) is when the period ends, for the page to show in the viewer's own clock."""

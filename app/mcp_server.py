@@ -532,9 +532,10 @@ class PanelMCP:
 
         @t(annotations=SETUP)
         async def set_schedule_windows(windows: list[dict], confirm: bool = False) -> dict:
-            """Replace the schedule windows (days, start, end, plan_id, head, enabled). Each start still needs the
-            user's confirmation. Auto-start windows are the user's: they may be kept exactly as they are, or left out
-            to remove them, never made or changed."""
+            """Replace the schedule windows (days, start, end, plan_id, head, enabled; a snow window may have
+            conditions and repeat, see the schedule help page). Each start still needs the user's confirmation.
+            Auto-start windows are the user's, start conditions included: they may be kept exactly as they are, or
+            left out to remove them, never made or changed."""
             current = {w.get("id"): w for w in ((await self._api("GET", "/api/schedule")) or {}).get("windows", [])}
             ids = [w.get("id") for w in windows if w.get("id") is not None]
             if len(ids) != len(set(ids)):

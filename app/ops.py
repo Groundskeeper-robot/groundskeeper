@@ -27,6 +27,7 @@ from .runs import PROGRESSING
 from .runs import on_charger
 from .runs import parse_plan_feedback
 from . import scheduler as scheduler_mod
+from . import startconds
 from .scheduler import Scheduler
 
 log = logging.getLogger(__name__)
@@ -531,6 +532,8 @@ class Ops:
         await self.notifier.send(
             "start_pending", f"Ready to start {pending['plan']}",
             "All gates pass. Open the panel to confirm (expires in 30 min)."
+            + (" Its snow conditions rest on an estimate, not a measured depth, so it asks first."
+               if w.get("auto_start") else "")
             + ("" if self.controller.enabled() else " Control is switched off, so confirming will not start it yet."),
             url=f"{base}/#live" if base else None,
             image=self._signed_snapshot(base, cam))
@@ -573,8 +576,8 @@ class Ops:
         return bool(failed) and all(c["name"] == "Areas connected" and c["ok"] is None for c in failed)
 
     async def _skipped(self, w: dict, why: list[dict], reason: str = "") -> None:
-        if any(r["code"] == "wrong_head" for r in why):
-            return                                   # a mower window through the snow season: not news every day
+        if any(r["code"] in ("wrong_head", "conditions") for r in why):
+            return          # a mower window through the snow season, a snow window with no snow: not news every day
         base = self.cfg.panel_url
         await self.notifier.send("skipped", f"Skipped {w.get('name') or self.plan_name(w.get('plan_id'))} today",
                                  reasons.lines(why) or (reason if reason and reason != "ok" else
@@ -598,6 +601,23 @@ class Ops:
             self.scheduler.clear_pending()
         return {"ok": True}
 
+    def snow_readings(self, now: float | None = None) -> dict:
+        """The start-condition readings now (#156), from the weather rows and the end of the last finished clear."""
+        now = time.time() if now is None else now
+        clear_end = self.store.last_clear_end()
+        rows = self.store.weather_since(now - startconds.LOOKBACK_S)
+        return {"values": startconds.readings(rows, now, clear_end), "clear_end": clear_end}
+
+    def _conditions_for_tick(self):
+        """conditions(window) for one scheduler tick: the weather is read once, at the first window that needs it."""
+        values: list = []
+
+        def conditions(w: dict) -> dict:
+            if not values:
+                values.append(self.snow_readings()["values"])
+            return startconds.evaluate(w["conditions"], values[0])
+        return conditions
+
     def _window_head(self):
         """The head a schedule window is matched against: the last message that itself named a head (Recorder.head_type,
         an int or None), not the merged snapshot's. Its age doesn't matter here: matching only ever skips a window
@@ -608,7 +628,8 @@ class Ops:
         while True:
             try:
                 await self.scheduler.tick(datetime.now(), self._window_head(), self._evaluate_window,
-                                          self._raise_pending, self._auto_start, self._skipped)
+                                          self._raise_pending, self._auto_start, self._skipped,
+                                          self._conditions_for_tick())
             except Exception:
                 log.exception("scheduler tick failed")
             await asyncio.sleep(60)

@@ -481,12 +481,23 @@ def _value(state: dict, key: str) -> str:
     return f"{st} {unit}" if unit else str(st)
 
 
+def _modelled(state: dict, forecasts: set[str]) -> bool:
+    """A sensor that is most likely a weather service's model, not a measurement in the yard: weather and forecast
+    integrations set an `attribution` (their data source), and their sensors are named after their weather entity
+    (`weather.home` → `sensor.home_snow_depth`)."""
+    if _attrs(state).get("attribution"):
+        return True
+    obj = str(state.get("entity_id") or "").split(".", 1)[-1]
+    return any(obj.startswith(f"{f}_") for f in forecasts if f)
+
+
 def candidates(states: list[dict]) -> dict:
     """Per input, the entities that fit it, likely ones first (an outdoor / rain / soil name, or a weather
     station), plus `all`: every sensor and binary sensor with a number or an on/off state, for integrations that
     set no device class. Each entry: entity, name, value (as HA shows it), why (what kind of source), likely."""
     picks: dict[str, list] = {k: [] for k in (*INPUTS, "soil", *SNOW_INPUTS)}
     every = []
+    forecasts = {str(st.get("entity_id"))[len("weather."):] for st in states or [] if _is_weather(st)}
     for st in states or []:
         ent = str(st.get("entity_id") or "")
         if not ENTITY.fullmatch(ent) or st.get("state") in ("unavailable", "unknown"):
@@ -495,7 +506,11 @@ def candidates(states: list[dict]) -> dict:
         text = f"{ent} {name}".lower()
         for key, (rank, why) in _fits(st).items():
             likely = not _is_weather(st) and any(w in text for w in LIKELY[key])     # a weather entity is the last resort
+            modelled = key == "snow_depth" and _modelled(st, forecasts)
+            if modelled:                # only a sensor in the yard counts as measured (ADR 0016)
+                likely, why = False, "a weather service's model, not a sensor in the yard: not measured"
             picks[key].append({"entity": ent, "name": name, "value": _value(st, key), "why": why, "likely": likely,
+                               **({"modelled": True} if modelled else {}),
                                "_rank": (rank, not likely, name.lower())})
         if ent.split(".", 1)[0] in ("sensor", "binary_sensor") and (st.get("state") in ("on", "off") or _number(st) is not None):
             every.append({"entity": ent, "name": name, "value": _value(st, "")})
