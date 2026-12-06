@@ -988,6 +988,15 @@ class MapWriter:
                     r = await self._send(s["cmd"], s["payload"])
                     if not r["ok"]:
                         error = f"{s['label']}: {r.get('error') or r.get('msg')}"
+                        if r["sent"]:
+                            # A delete can land with its reply lost (#306): undo only covers it if it is counted as
+                            # done, and counting one that didn't land would put a copy back beside it. So look.
+                            gone = await self._gone(s["kind"], s["robot_id"])
+                            if gone:
+                                done.append(s)
+                            elif gone is None:
+                                error += ("; the map could not be read to see whether it was deleted - check it in "
+                                          "the app")
                         break
                     done.append(s)
             result = {"steps": [{"label": s["label"], "cmd": s["cmd"], "new_id": s.get("new_id")} for s in done],
@@ -1069,6 +1078,14 @@ class MapWriter:
             self.store.event("map_write_failed", f"{error or 'verification failed'}; rolled back "
                                                  f"({'ok' if result['rollback_ok'] else 'CHECK THE MAP'})")
             return result
+
+    async def _gone(self, kind: str, fid) -> bool | None:
+        """After a delete that failed or got no reply: True when the feature is no longer on the robot, False when it
+        still is, None when the map can't be read."""
+        now = await self._read_back()
+        if now is None:
+            return None
+        return mapstudio.find(now, kind, fid) is None
 
     async def _read_back(self):
         """get_map after a write; one retry. None when the robot cannot be read."""

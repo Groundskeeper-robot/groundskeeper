@@ -17,13 +17,15 @@ P_FULL = {"blade_height": 0, "blade_speed": 80, "current_offset": -1.0, "en_blad
 class FakeRobot:
     """Answers like the robot did in capture C2: ids assigned on save, the saved feature in the reply."""
 
-    def __init__(self, raw, fail=(), mangle=None):
+    def __init__(self, raw, fail=(), mangle=None, silent=(), ignore=()):
         self.map = copy.deepcopy(raw)
         self.next_id = 900
         self.sent = []
         self.fail = set(fail)
         self.mangle = mangle
         self.pending = {}
+        self.silent = set(silent)        # carried out, but the reply is lost
+        self.ignore = set(ignore)        # not carried out, and the reply is lost
 
     def expect(self, cmd):
         fut = asyncio.get_running_loop().create_future()
@@ -32,7 +34,13 @@ class FakeRobot:
 
     def publish(self, cmd, payload):
         self.sent.append((cmd, copy.deepcopy(payload)))
+        if cmd in self.ignore:
+            self.ignore.discard(cmd)
+            return
         reply = self._apply(cmd, payload)
+        if cmd in self.silent:
+            self.silent.discard(cmd)
+            return
         for fut in self.pending.pop(cmd, []):
             fut.set_result(reply)
 
@@ -177,3 +185,45 @@ def test_only_map_write_commands_go_out(tmp_path):
     with pytest.raises(mw.WriteRefused):
         asyncio.run(w._send("cmd_vel", {"vel": 1}))
     assert robot.sent == []
+
+
+def test_a_delete_that_landed_without_a_reply_is_put_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "REPLY_TIMEOUT_S", 0.05)
+    base, draft = a_draft()
+    robot = FakeRobot(base, silent={"del_nogozone"})                 # deleted, the reply lost (#306)
+    _, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert not r["ok"] and "no reply" in r["error"], r
+    assert r["rollback_ok"] and mw._same_shapes(base, robot.map, REF), r
+    assert [f["name"] for f in robot.map["nogozones"]] == ["bed"]    # back once, the new zone removed
+
+
+def test_a_delete_that_did_not_land_is_not_put_back_twice(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "REPLY_TIMEOUT_S", 0.05)
+    base, draft = a_draft()
+    robot = FakeRobot(base, ignore={"del_nogozone"})                 # never carried out, no reply
+    _, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert not r["ok"] and r["rollback_ok"], r
+    assert [f["name"] for f in robot.map["nogozones"]] == ["bed"]    # no duplicate beside the one still there
+
+
+def test_a_delete_whose_reply_is_lost_and_the_map_unreadable_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "REPLY_TIMEOUT_S", 0.05)
+    base, draft = a_draft()
+    robot = FakeRobot(base, silent={"del_nogozone"})
+    _, w = writer(robot, tmp_path)
+    real, reads = robot.read_map, []
+
+    async def flaky():
+        reads.append(1)
+        if any(c == "del_nogozone" for c, _ in robot.sent) and len(reads) <= 3:
+            raise TimeoutError()
+        return await real()
+    w.read_map = flaky
+
+    async def no_wait(_):
+        return None
+    monkeypatch.setattr(mw.asyncio, "sleep", no_wait)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert not r["ok"] and "could not be read to see whether it was deleted" in r["error"], r
