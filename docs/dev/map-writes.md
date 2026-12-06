@@ -489,8 +489,16 @@ The panel (`app/mapwrite.py`) writes only the snow blower's sidewalks (`head_typ
   `trimming_edges` as sent; a mismatch undoes it. A delete can't be undone as it was: it comes back as a new
   sidewalk with a new id, no links and default snow settings, and the panel says so (not "everything undone").
 
-**Inferred**, to settle on the replay: whether the robot computes a new sidewalk's links as it does a pathway's,
-what the edit's reply holds, and that an edit keeps the id.
+**Replayed on a robot** (a test sidewalk of three points beside an existing one, docked, through the panel's Map
+Studio send with each step confirmed): add, rename, reshape (the middle point moved 0.6 m) and delete each answered
+state 0, read back as sent and verified; the panel's robot backup was made before each send, and the existing
+sidewalk read back unchanged throughout. The create came back with a new id and the keys the third-party record
+shows (`start_id`, `end_id`, `connectd_points`, `first_finish`, `humps`, `tow_length`, `tow_width`), `head_type` 1
+as sent, `connectids` and `snowPiles` empty. The robot set `start_id` and `end_id` itself (the same id at both ends): it
+fills a sidewalk's ends as it does a pathway's, but adds no `connectids`. The rename and the reshape kept the id
+and both ends; the reshape left the end points exactly where they were. After the delete the sidewalk was gone and
+the other one unchanged. Sends that left the delete out of the confirmed list, or lacked the explicit OK, were
+refused with nothing sent. Still open: what an edit's reply carries (the panel only needs its state).
 
 ## No-vision zones
 
