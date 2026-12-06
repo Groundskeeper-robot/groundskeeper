@@ -691,6 +691,7 @@ def panel(client, monkeypatch):
     signed_in(client)
     ops = SimpleNamespace(scheduler=scheduler.Scheduler(client.store), store=client.store)
     ops.snow_readings = lambda now=None: Ops.snow_readings(ops, now)
+    ops.wont_charge = lambda *a, **k: None                       # no-charging periods (#246): none here
     monkeypatch.setattr(main.app.state, "ops", ops)
     for k, v in (("plans", []), ("map_raw", None), ("robot_schedules", None), ("snow_switches_now", lambda: None)):
         monkeypatch.setattr(main.app.state.rec, k, v, raising=False)

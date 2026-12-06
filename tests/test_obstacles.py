@@ -102,6 +102,8 @@ def _with_demo(r, coro_fn):
         ticker = asyncio.create_task(ticking())
         try:
             await r.refresh_map()
+            if getattr(r, "_switches_task", None):             # the map refresh's own settings read (#156)
+                await r._switches_task
             return await coro_fn()
         finally:
             ticker.cancel()
