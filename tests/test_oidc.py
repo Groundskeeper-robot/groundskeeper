@@ -320,6 +320,28 @@ def test_a_rotated_key_without_a_key_id_signs_in_on_the_first_try(panel):
     assert p.idp.jwks_reads == reads + 1
 
 
+def test_two_kid_less_keys_published_side_by_side_both_sign_in(panel):
+    # A provider mid-rotation publishes the old and the new key, neither with a kid (#219): a token signed by either
+    # checks, without reading the keys again.
+    p = panel()
+    old, new = p.idp.key, _rsa()
+    p.idp.published, p.idp.kid = [(old, None), (new, None)], None
+    assert sign_in(p).headers["location"] == "/" and signed_in(p)
+    reads = p.idp.jwks_reads
+    for key in (new, old):
+        p.c.cookies.clear()
+        p.idp.sign_with = (key, None, "RS256")
+        assert sign_in(p).headers["location"] == "/" and signed_in(p)
+    assert p.idp.jwks_reads == reads
+
+
+def test_a_kid_less_token_signed_by_neither_published_key_is_refused(panel):
+    p = panel()
+    p.idp.published, p.idp.kid = [(p.idp.key, None), (_rsa(), None)], None
+    p.idp.sign_with = (_rsa(), None, "RS256")
+    assert refused(sign_in(p)) == "token" and not signed_in(p)
+
+
 def test_a_kid_less_token_that_keeps_failing_makes_one_refetch_not_a_loop(panel, monkeypatch):
     p = panel()
     p.idp.published, p.idp.kid = [(p.idp.key, None)], None

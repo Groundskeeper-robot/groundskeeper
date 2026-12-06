@@ -299,14 +299,17 @@ Plans live on the robot (`read_all_plan`). The panel can create, rename, change 
 own plan preview; `protocol.md` → Plan preview).
 
 ### 8.3 Windows and gates
-A window is days, a start and end time, a plan and a head. Inside a window the checks run every minute; when they
+A window is days, a start and end time, a plan and a head. An end earlier than the start crosses midnight (#241):
+the occurrence belongs to the day it starts on, so its one outcome, its skip and a start or confirmation are logged
+under that date (`Scheduler.acting` keeps the occurrence a tick acted in, so a start whose checks ran past the end
+still logs under it), and its skip notification says "last night". Inside a window the checks run every minute; when they
 all pass, the panel raises one confirmation (valid 30 minutes) and notifies with a link and a camera snapshot.
 Gates: Conditions (§9), battery, presence (an alarm panel, `zone.home` or person entities), yard clear (§11), and
 "phone app not active" (§5.5). **Auto-start** is opt-in per window and skips the confirmation, never the checks.
 A skipped window records why and what would fix it.
 An auto-start refused only because its own Areas connected ask got no clear answer (§10, #229) is not the window's
 outcome: the look may have reused a recent answer, and the next minute looks and asks again. A disconnected or invalid
-answer, or any other failed check, fails the window for the day as before.
+answer, or any other failed check, fails the window for that occurrence (the day, or the night) as before.
 
 The robot's no-charging periods (`read_no_charge_period`, made in the Yarbo app, read at each map refresh and when
 `charging_status` turns 4) are listed on Health, and Live gives the end of the one it is in. A window is marked "won't

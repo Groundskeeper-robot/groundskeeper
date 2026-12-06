@@ -23,12 +23,28 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
 import paho.mqtt.client as mqtt
 
 from .codec import decode, encode
 from .runtime import valid_sn
 
 log = logging.getLogger(__name__)
+
+# The official app picks its broker from a migration query of its own, not the SDK's (docs/dev/protocol.md → Brokers):
+# "migrated" there selects a broker the panel doesn't use. **[static read]** (Yarbo app 3.19.10, unchanged in
+# 3.20.2): GET with the robot's serial as `sn`, the answer's `data.migrated` a bool. The panel only reads it, to warn
+# in Health (#233); it never changes the broker the panel connects to.
+APP_MIGRATION_QUERY_URL = "https://26akbclmo9.execute-api.us-east-1.amazonaws.com/Stage/yarbo/mqtt-migration/query"
+
+
+def app_migrated(body) -> bool | None:
+    """The app's migration answer: True (moved to a broker the panel doesn't use), False, or None (not clear)."""
+    if not isinstance(body, dict) or body.get("success") is False:
+        return None
+    data = body.get("data")
+    migrated = data.get("migrated") if isinstance(data, dict) else None
+    return migrated if isinstance(migrated, bool) else None
 
 
 class CloudTransport:
@@ -52,6 +68,7 @@ class CloudTransport:
         self.state = "signed out"
         self.username: str | None = None
         self.broker: str | None = None
+        self.app_moved: bool | None = None   # the app's migration answer (app_migrated), read once per connection
         self.error = ""
         self.connected = False
         self.published = 0
@@ -417,6 +434,23 @@ class CloudTransport:
         self.connected_since = time.time()
         self._last_refresh = time.time()
         log.info("Yarbo cloud connected via the %s broker", self.broker.split()[0])
+        self._check_app_broker(c._auth.token)
+
+    def _check_app_broker(self, token: str | None) -> None:
+        """Ask the app's migration query once for this connection (a read; nothing is sent to the robot). A failure or
+        an unclear answer leaves it unknown and says nothing: the panel's own connection is what counts."""
+        moved = None
+        try:
+            r = httpx.get(APP_MIGRATION_QUERY_URL, params={"sn": self.sn}, timeout=10,
+                          headers={"Authorization": f"Bearer {token}"} if token else None)
+            if r.status_code == 200:
+                moved = app_migrated(r.json())
+        except Exception as exc:            # advisory only: nothing here may end the connection just made
+            log.debug("the Yarbo app's broker query failed: %s", type(exc).__name__)
+        if moved and not self.app_moved:
+            log.warning("The Yarbo app says this robot has moved to a cloud broker the panel doesn't use; the panel "
+                        "may stop hearing it")
+        self.app_moved = moved
 
     _last_refresh = 0.0
 
@@ -438,6 +472,7 @@ class CloudTransport:
         self.published += 1
 
     def status(self) -> dict:
-        return {"state": self.state, "username": self.username, "broker": self.broker, "error": self.error,
+        return {"state": self.state, "username": self.username, "broker": self.broker, "app_moved": self.app_moved,
+                "error": self.error,
                 "commands_sent": self.published,
                 "devices": list(self.devices) if not self.sn else []}

@@ -521,7 +521,7 @@ class Ops:
         return cams[0] if cams else None
 
     async def _raise_pending(self, w: dict, checks: list) -> None:
-        date = datetime.now().strftime("%Y-%m-%d")
+        date = self.scheduler.occurrence(w, datetime.now())   # an overnight window: the evening it began
         cam = self.camera_for_plan(w["plan_id"])
         pending = {"window_id": w["id"], "date": date, "plan_id": w["plan_id"], "plan": self.plan_name(w["plan_id"]),
                    "window": w.get("name") or f"{w['start']}-{w['end']}", "created": time.time(), "camera": cam,
@@ -547,7 +547,7 @@ class Ops:
         return base + Auth(self.store).sign_path(f"/api/frigate/snapshot/{cam}.jpg")
 
     async def _auto_start(self, w: dict) -> None:
-        date = datetime.now().strftime("%Y-%m-%d")
+        date = self.scheduler.occurrence(w, datetime.now())
         result = await self.controller.send("start_plan", {"plan_id": w["plan_id"]}, actor="scheduler")
         if self._connectivity_unknown_only(result):
             # The look reused a recent answer and the start's own ask got none (a timeout, the Yarbo app asking at the
@@ -579,7 +579,8 @@ class Ops:
         if any(r["code"] in ("wrong_head", "conditions") for r in why):
             return          # a mower window through the snow season, a snow window with no snow: not news every day
         base = self.cfg.panel_url
-        await self.notifier.send("skipped", f"Skipped {w.get('name') or self.plan_name(w.get('plan_id'))} today",
+        when = "last night" if scheduler_mod.crosses_midnight(w) else "today"     # an overnight window ends next morning
+        await self.notifier.send("skipped", f"Skipped {w.get('name') or self.plan_name(w.get('plan_id'))} {when}",
                                  reasons.lines(why) or (reason if reason and reason != "ok" else
                                                         "another start was waiting for confirmation"),
                                  url=f"{base}/#schedule" if base else None)

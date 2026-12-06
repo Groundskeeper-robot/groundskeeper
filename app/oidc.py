@@ -229,7 +229,10 @@ class OIDC:
         self._config, self._config_at, self._jwks = c, time.time(), None
         return c
 
-    async def _key_for(self, kid: str | None, alg: str, retry: bool = True) -> jwt.PyJWK:
+    async def _keys_for(self, kid: str | None, alg: str, retry: bool = True) -> list[jwt.PyJWK]:
+        """The published keys that may have signed the token: the one with its kid, or, for a token with no kid, every
+        signing key for its algorithm. A provider rotating kid-less keys publishes the old and the new side by side,
+        so there can be several; `_decode_any` tries each (#219)."""
         for fresh in (False, True) if retry else (False,):    # a kid we don't know may be a rotated key: read again
             if fresh or self._jwks is None:
                 self._jwks = await self._get_json((await self.config())["jwks_uri"])
@@ -240,8 +243,8 @@ class OIDC:
             match = [k for k in keys if (kid is None or k.key_id == kid) and k.public_key_use in (None, "sig")]
             if kid is None and len(match) > 1:
                 match = [k for k in match if k.algorithm_name == alg]
-            if len(match) == 1:
-                return match[0]
+            if len(match) == 1 or (kid is None and match):
+                return match
         raise OIDCError("token", f"ID token signed with a key the provider does not publish (kid {kid!r})")
 
     # -- the flow cookie ---------------------------------------------------------------------------------------------
@@ -357,10 +360,10 @@ class OIDC:
         if alg not in allowed:
             raise OIDCError("token", f"ID token algorithm {alg!r} is not accepted")
         kid = header.get("kid")
-        key = await self._key_for(kid, alg)
+        keys = await self._keys_for(kid, alg)
         try:
             try:
-                claims = self._decode(token, key, alg, c["issuer"])
+                claims = self._decode_any(token, keys, alg, c["issuer"])
             except jwt.InvalidSignatureError:
                 # With no kid the one cached key is all we have, so a rotated key looks like a bad signature. Read the
                 # keys once more and try once more, but at most once per KIDLESS_REFETCH_S, so bad tokens can't make
@@ -372,7 +375,7 @@ class OIDC:
                 self._kidless_refetch_at = now
                 jwks = await self._get_json(c["jwks_uri"])        # the cached keys stay if this read fails
                 self._jwks = jwks
-                claims = self._decode(token, await self._key_for(None, alg, retry=False), alg, c["issuer"])
+                claims = self._decode_any(token, await self._keys_for(None, alg, retry=False), alg, c["issuer"])
         except jwt.PyJWTError as exc:
             raise OIDCError("token", f"ID token refused: {exc}") from None
         aud = claims["aud"]
@@ -381,6 +384,16 @@ class OIDC:
         if not hmac.compare_digest(str(claims.get("nonce", "")).encode(), nonce.encode()):
             raise OIDCError("token", "ID token nonce does not match this sign-in")
         return claims
+
+    def _decode_any(self, token: str, keys: list[jwt.PyJWK], alg: str, issuer: str) -> dict:
+        """Decode with the first key whose signature checks. Only a bad signature moves on to the next key: any other
+        refusal (expired, wrong audience) is about the token, not the key, and stands."""
+        for key in keys[:-1]:
+            try:
+                return self._decode(token, key, alg, issuer)
+            except jwt.InvalidSignatureError:
+                continue
+        return self._decode(token, keys[-1], alg, issuer)
 
     def _decode(self, token: str, key: jwt.PyJWK, alg: str, issuer: str) -> dict:
         return jwt.decode(token, key=key.key, algorithms=[alg], audience=self.settings.client_id,

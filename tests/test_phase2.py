@@ -212,7 +212,7 @@ def test_window_validation_and_occurrence():
     assert scheduler.active_occurrence(w, tue_10.replace(hour=15)) is None
     assert scheduler.active_occurrence(w, datetime(2026, 10, 7, 10, 0)) is None  # Wednesday
     with pytest.raises(ValueError):
-        scheduler.validate({"start": "14:00", "end": "09:00"})
+        scheduler.validate({"start": "09:00", "end": "09:00"})      # an end before the start crosses midnight (#241)
 
 
 def test_tick_raises_one_pending_then_stops(tmp_path):
