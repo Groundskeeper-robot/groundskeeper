@@ -2744,28 +2744,32 @@ async def _apply_draft(request: Request, body: dict):
     if _current_sha(request) != d.get("base_sha"):
         return JSONResponse({"sent": False, "refused": "the robot's map changed since this draft was started; "
                              "nothing was sent", "checks": view["checks"]}, status_code=409)
-    plans = None
-    if any(x["kind"] == "sidewalks" for x in mapwrite.plan(fresh, d["map"], _gps_ref(request))["diff"]["removed"]):
-        try:                # a sidewalk a plan names is never deleted: asked of the robot now, not from the cache
-            plans = await r.reload_plans()
-        except Exception:
-            plans = None    # mapwrite.plan then refuses the delete
-    plan = mapwrite.plan(fresh, d["map"], _gps_ref(request), plans)
-    from_old = d.get("from") != "current" and any(s["op"] == "update" for s in plan["steps"])
+    plan = mapwrite.plan(fresh, d["map"], _gps_ref(request), r.plans)
+    # Putting areas, no-vision zones or sidewalks back from an older version or a backup (the local undo) always
+    # needs the explicit OK; a backup's extra copies of sidewalks would otherwise go out as new ones.
+    from_old = d.get("from") != "current" and any(s["op"] == "update" or (s["op"] == "add" and s["kind"] == "sidewalks")
+                                                  for s in plan["steps"])
     if from_old and body.get("allow_big") is not True:
-        # Putting areas or no-vision zones back from an older version or a backup (the local undo) always needs
-        # the explicit OK.
-        return JSONResponse({"sent": False, "refused": "this draft puts areas or no-vision zones back from an older "
-                             "version or a backup; confirm those changes to send it"}, status_code=409)
+        return JSONResponse({"sent": False, "refused": "this draft puts areas, no-vision zones or sidewalks back from "
+                             "an older version or a backup; confirm those changes to send it"}, status_code=409)
+
+    async def read_plans():          # for a sidewalk delete, under the writer's lock; anything odd refuses
+        reply = await r.request("read_all_plan")
+        data = reply.get("data")
+        if reply.get("state", 0) != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise ValueError("the robot returned no plan list")
+        return data["data"]
     try:
+        # The plans the person's view showed and a fresh read: a sidewalk delete goes only if neither names it.
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),
-                                                     allow_big=body.get("allow_big") is True, plans=plans)
+                                                     allow_big=body.get("allow_big") is True, plans_seen=r.plans,
+                                                     read_plans=read_plans)
     except mapwrite.WriteRefused as exc:
         return JSONResponse({"sent": False, "refused": str(exc)}, status_code=409)
     result["at"] = time.time()
     store.set_setting("map_last_write", result)
     if result.get("ok"):
-        blocked = mapwrite.plan(fresh, d["map"], _gps_ref(request), plans)["blocked"]
+        blocked = result.get("blocked") or []
         if blocked:
             # What could not be sent stays in the draft, now on top of the robot's updated map.
             after = await r.reload_map()

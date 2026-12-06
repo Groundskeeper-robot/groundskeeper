@@ -30,9 +30,9 @@ def with_walks(*walks):
 class WalkRobot(FakeRobot):
     """Answers save_sidewalk / del_sidewalk as the third-party record shows (the saved record in the reply)."""
 
-    def __init__(self, raw, fail=(), on_update=None):
+    def __init__(self, raw, fail=(), on_update=None, on_delete=None):
         super().__init__(raw, fail)
-        self.on_update = on_update
+        self.on_update, self.on_delete = on_update, on_delete
 
     def _apply(self, cmd, payload):
         if cmd in self.fail:
@@ -53,6 +53,8 @@ class WalkRobot(FakeRobot):
             return {"state": 0, "msg": "", "data": copy.deepcopy(f)}
         if cmd == "del_sidewalk":
             self.map["sidewalks"] = [x for x in walks if x["id"] != payload["id"]]
+            if self.on_delete:
+                self.on_delete(self.map)
             return {"state": 0, "msg": "", "data": ""}
         return super()._apply(cmd, payload)
 
@@ -132,6 +134,25 @@ def test_patrol_lines_and_path_memory_stay_in_the_app(head):
         assert p["steps"] == [] and len(p["blocked"]) == 1
 
 
+def test_an_edit_the_robot_saves_without_its_links_is_undone(tmp_path):
+    base = with_walks(walk())
+    draft, _ = ms.apply_edit(base, {"op": "rename", "kind": "sidewalks", "id": 60, "name": "x"}, REF)
+    robot = WalkRobot(base, on_update=lambda f: f.update(connectids=[]) if f["name"] == "x" else None)
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert not r["ok"] and any("connectids came back as []" in p for p in r["problems"])
+    (f,) = robot.map["sidewalks"]
+    assert f["name"] == "front walk" and f["connectids"] == [3] and r["rollback_ok"]
+
+
+def test_a_new_line_marked_for_another_head_is_not_added():
+    base = with_walks()
+    draft, _ = ms.apply_edit(base, {"op": "add", "kind": "sidewalks", "coords": [lonlat(3, 20), lonlat(9, 20)]}, REF)
+    draft["sidewalks"][0]["head_type"] = 4
+    p = mw.plan(base, draft, REF)
+    assert p["steps"] == [] and "only a snow blower sidewalk can be added" in p["blocked"][0]["why"]
+
+
 def test_a_record_without_its_links_is_not_sent():
     w = walk()
     del w["connectids"]
@@ -181,15 +202,59 @@ def test_a_delete_needs_the_plans_and_none_of_them_naming_it():
     assert step["cmd"] == "del_sidewalk" and step["payload"] == {"id": 60} and step["big"]
 
 
+def plans_now(plans):
+    async def read():
+        if isinstance(plans, Exception):
+            raise plans
+        return copy.deepcopy(plans)
+    return read
+
+
 def test_a_delete_asks_first_then_goes_by_id(tmp_path):
     base, draft = deleted()
     robot = WalkRobot(base)
     store, w = writer(robot, tmp_path)
     with pytest.raises(mw.WriteRefused, match="explicit OK"):
-        asyncio.run(w.write(base, draft, REF, plans=[]))
-    r = asyncio.run(w.write(base, draft, REF, allow_big=True, plans=[]))
+        asyncio.run(w.write(base, draft, REF, plans_seen=[], read_plans=plans_now([])))
+    r = asyncio.run(w.write(base, draft, REF, allow_big=True, plans_seen=[], read_plans=plans_now([])))
     assert r["ok"] and r["verified"], r
     assert sent(robot) == ["del_sidewalk"] and robot.map["sidewalks"] == []
+
+
+SNOW = [{"id": 1, "name": "Snow", "areaIds": [2, 60]}]
+
+
+@pytest.mark.parametrize("seen, now", [
+    ([], SNOW),                       # added to a plan since Map Studio looked: the fresh read holds it back
+    (SNOW, []),                       # the view said a plan uses it: the fresh read can't add a delete not shown
+    ([], ValueError("no reply")),     # the read failed
+    ([], [{"id": 1, "name": "Snow", "areaIds": "2,60"}]),     # a reply the panel can't check
+    ([], {"data": []}),
+    (None, []),
+])
+def test_a_delete_goes_only_if_both_the_shown_and_a_fresh_read_of_the_plans_leave_it_out(tmp_path, seen, now):
+    base, draft = deleted()
+    robot = WalkRobot(base)
+    store, w = writer(robot, tmp_path)
+    with pytest.raises(mw.WriteRefused, match="Snow|could not be checked"):
+        asyncio.run(w.write(base, draft, REF, allow_big=True, plans_seen=seen, read_plans=plans_now(now)))
+    assert sent(robot) == []
+
+
+def test_a_sidewalk_delete_that_has_to_be_undone_says_it_is_not_as_it_was(tmp_path):
+    base, draft = deleted()
+
+    def also_move_a_zone(m):          # the read-back then finds something the draft did not touch: undo
+        for p in m["nogozones"][0]["range"]:
+            p["x"] += 2
+    robot = WalkRobot(base, on_delete=also_move_a_zone)
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF, allow_big=True, plans_seen=[], read_plans=plans_now([])))
+    assert not r["ok"] and r["rollback_ok"] is False
+    assert any("new id, without its links" in x for x in r["after_rollback"])
+    assert any("NOT fully undone" in n for n in r["rollback"])
+    (back,) = robot.map["sidewalks"]
+    assert back["id"] != 60 and back["name"] == "front walk" and back["head_type"] == 1
 
 
 def test_the_delete_all_command_is_never_sent():

@@ -2051,7 +2051,7 @@ function sendSection(d, fresh) {
 }
 
 async function setMapWriting(on) {
-  if (on && !(await askEnable("map writing", "the panel change the robot's map (no-go zones, pathways, dead ends, area and no-vision zone edits, pathway and dead-end settings, plans)"))) return;
+  if (on && !(await askEnable("map writing", "the panel change the robot's map (no-go zones, pathways, dead ends, sidewalks, area and no-vision zone edits, pathway and dead-end settings, plans)"))) return;
   try { await putJSON("/api/settings/map_write_enabled", on); toast(on ? "Map writing is on." : "Map writing is off."); }
   catch (e) { toast(e.message); }
   await refreshStudio();
@@ -2071,7 +2071,7 @@ async function sendDraft() {
                                 + "match is undone." }))) return;
   const big = d.send.steps.filter((st) => st.big);
   const why = "These are big ones: an area's size changing by over a quarter, a no-vision zone added, switched on, "
-              + "grown or moved, or shapes put back from an older version.";
+              + "grown or moved, a sidewalk deleted (its snow settings go with it), or shapes put back from an older version.";
   if (big.length && !(await confirmDialog({ title: "Please confirm these changes", action: "Send to robot", danger: true,
                                         items: big.map((st) => st.label), text: why }))) return;
   studio.busy = true;

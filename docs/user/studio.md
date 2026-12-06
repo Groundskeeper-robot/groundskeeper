@@ -58,7 +58,7 @@ Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. N
 added, changed and deleted; areas can be reshaped, renamed and given their heads in place (the toggles under the
 selected area: lawn mower, snow blower, blower, Smart Cover, at least one); no-vision zones can be added, deleted,
 switched on or off, reshaped and renamed (adding one asks first: the robot ignores its cameras inside it); the snow
-blower's sidewalks can be added, reshaped, renamed and deleted (see [Sidewalks](#sidewalks)). Adding or
+blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding or
 deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
 for it). Every write is read back; a mismatch
 undoes everything sent.

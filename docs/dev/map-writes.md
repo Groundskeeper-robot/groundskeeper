@@ -481,9 +481,11 @@ The panel (`app/mapwrite.py`) writes only the snow blower's sidewalks (`head_typ
   delete. The record must carry every key of the edit payload (an empty `connectids` filled in here could unlink
   it), and it must still be as Map Studio read it.
 - **Delete:** `del_sidewalk {id}`, after the explicit OK (its snow settings go with it). Refused while a plan names
-  it; the plans are read from the robot again first, and a failed read refuses.
-- Every write is read back: shape, name and `head_type`; a mismatch undoes it (a delete is undone by a new create,
-  with a new id and default snow settings).
+  it, in the plans Map Studio showed or in a fresh `read_all_plan` made under the writer's lock (as a plan save
+  is); a failed or malformed read refuses. The fresh read can hold a delete back, never add one that wasn't shown.
+- Every write is read back: shape, name and `head_type`, and after an edit `connectids`, `snowPiles` and
+  `trimming_edges` as sent; a mismatch undoes it. A delete can't be undone as it was: it comes back as a new
+  sidewalk with a new id, no links and default snow settings, and the panel says so (not "everything undone").
 
 **Inferred**, to settle on the replay: whether the robot computes a new sidewalk's links as it does a pathway's,
 what the edit's reply holds, and that an edit keeps the id.
