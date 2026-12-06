@@ -1989,6 +1989,8 @@ async def schedule(request: Request):
     snow = o.snow_readings() if any(u["window"].get("conditions") for u in upcoming) else {"values": None}
     for u in upcoming:
         u["conditions_now"] = startconds.evaluate(u["window"].get("conditions"), snow["values"] or {})
+    for u in upcoming:                     # #246: a no-charging period that leaves the battery short at the start
+        u["wont_charge"] = o.wont_charge(u["next"], u["next_end"])
     return {"windows": o.scheduler.windows(), "upcoming": upcoming,
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
             "plans": _with_heads(rec(request).plans, rec(request).map_raw),

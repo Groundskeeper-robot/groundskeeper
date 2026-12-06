@@ -183,6 +183,8 @@ class Recorder:
         self.robot_schedules: list | None = None   # the robot's own (app-made) schedules; None = not read yet
         self.snow_switches: dict | None = None     # the app's Auto Schedule switches (scheduler.snow_switches)
         self._switches_task: asyncio.Task | None = None
+        self.no_charge_periods: list | None = None  # its no-charging periods (scheduler.no_charge_periods), None unread
+        self._no_charge_seen = None                 # charging_status at the last poll (read the periods on entering 4)
         self.yard: dict | None = imagery.yard_meta
 
         self.detector = RunDetector(cfg.run_idle_end_s)
@@ -216,6 +218,7 @@ class Recorder:
         self._pending: dict[str, list[asyncio.Future]] = {}
         self._backup_lock = asyncio.Lock()
         self._pathway_lock = asyncio.Lock()
+        self._no_charge_lock = asyncio.Lock()
         self._deadend_timeouts: list[float] = []      # reads of dead-end settings that timed out (a late answer may come)
         self._area_lock = asyncio.Lock()
         self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
@@ -597,6 +600,33 @@ class Recorder:
         if data.get("id") != int(pid):
             raise ValueError(f"the robot answered for pathway {data.get('id')} instead of {pid}; try again")
         return data
+
+    async def read_no_charge_periods(self, timeout: float = 15) -> list | None:
+        """Read the robot's no-charging periods (#246), at each map refresh and when charging_status turns 4.
+        Serialised: replies are matched by topic only. No reply or an unusable one keeps what was known."""
+        async with self._no_charge_lock:
+            try:
+                found = scheduler.no_charge_periods(await self.request("read_no_charge_period", timeout=timeout))
+            except asyncio.TimeoutError:
+                log.info("read_no_charge_period: no reply")
+                return self.no_charge_periods
+        if found is not None:
+            self.no_charge_periods = found
+        return self.no_charge_periods
+
+    def _read_on_no_charge(self) -> asyncio.Task | None:
+        """On entering charging_status 4 (a no-charging period) read the periods once, so Live can say when it ends."""
+        code, task = telemetry.whole_number(self.t.get("charging")), None
+        if code == 4 and self._no_charge_seen != 4 and not self._no_charge_lock.locked():
+            task = self.loop.create_task(self._read_no_charge_quietly())
+        self._no_charge_seen = code
+        return task
+
+    async def _read_no_charge_quietly(self) -> None:
+        try:
+            await self.read_no_charge_periods()
+        except Exception as exc:
+            log.info("read_no_charge_period failed: %s", type(exc).__name__)
 
     async def refresh_backups(self) -> list[dict]:
         await self.request("get_all_map_backup", timeout=10)
@@ -1125,6 +1155,8 @@ class Recorder:
         if self._switches_task is not None:          # a read in flight is the old robot's answer
             self._switches_task.cancel()
             self._switches_task = None
+        self.plans, self.cfd, self.robot_schedules = [], None, None
+        self.no_charge_periods, self._no_charge_seen = None, None
         self.activity, self.activity_at = "idle", 0.0
         self.plan, self.plan_at, self.run_plan = None, 0.0, None
         self.detector = RunDetector(self.cfg.run_idle_end_s)
@@ -1437,6 +1469,7 @@ class Recorder:
                                      "not answered a plan-status request for 5 min; the run is held open meanwhile")
             elif self.plan_at > self.activity_at:
                 self._plan_silent = False
+            self._read_on_no_charge()
             try:
                 self._poll_wifi(now)
             except Exception:
@@ -1500,6 +1533,8 @@ class Recorder:
                                      "in the Yarbo app); they start runs without the panel's run rules")
         except asyncio.TimeoutError:
             log.info("read_schedules: no reply")
+        # A shorter wait than the app's 15 s: a robot that doesn't answer it holds up the rest of the refresh
+        await self.read_no_charge_periods(timeout=8)
         bbox, far = self.yard_bounds()
         if far:
             log.warning("%d map shape(s) lie more than %.0f km from the yard and are left out of its outline",
@@ -1823,6 +1858,9 @@ class Recorder:
                 "charging_status": t.get("charging"),
                 "charging_label": charging[0],      # charging_status 3, 4 and 5 only; else None
                 "charging_hint": charging[1],
+                # #246: when the no-charging period it is in now ends (epoch s), and the periods as read
+                "no_charge_until": scheduler.no_charge_until(self.no_charge_periods, now),
+                "no_charge_periods": self.no_charge_periods,
                 "working_state": t.get("working_state"),
                 "error_code": error,
                 "head": telemetry.head_label(t.get("head_type")),

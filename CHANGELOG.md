@@ -42,6 +42,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
   Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
   snow runs with none of the panel's checks.
+- **The robot's no-charging periods** (#246). The panel reads the periods set in the Yarbo app
+  (`read_no_charge_period`, a read only). Health → Power lists them; Live and Health say when the period the robot
+  is in ends ("No-charging period until 06:00"); and a schedule window says **It won't charge in time** when the
+  robot sits on its charger below the battery minimum, not charging, inside a period that lasts to the window's end
+  (**It may start late** when the period ends inside the window).
 - **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
   at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
   not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;

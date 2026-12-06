@@ -13,6 +13,7 @@ the last start: readings that flap around a threshold, or a clear that never fin
 """
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -66,6 +67,75 @@ def snow_switches(reply) -> dict | None:
                     for k in ("enable_weather_schedule", "enable_no_notice"))
     creates = True if notify and auto else False if notify is False or auto is False else None
     return {"snowfall_notification": notify, "automatically_schedules": auto, "creates_schedules": creates}
+
+
+def _hhmm(value) -> str | None:
+    """"HH:MM:SS" (or "H:MM", "HH:MM") as "HH:MM"; None for anything else."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", value.strip()) if isinstance(value, str) else None
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        return None
+    return f"{int(m[1]):02d}:{int(m[2]):02d}"
+
+
+def _utc_offset(value) -> int | None:
+    """A period's "timezone", "-5:00" or "+5:30" (the phone's UTC offset when it was saved), in minutes; None for
+    an empty or unreadable one."""
+    m = re.fullmatch(r"([+-]?)(\d{1,2})(?::?(\d{2}))?", value.strip()) if isinstance(value, str) else None
+    if not m or int(m[2]) > 14 or int(m[3] or 0) > 59:
+        return None
+    minutes = int(m[2]) * 60 + int(m[3] or 0)
+    return -minutes if m[1] == "-" else minutes
+
+
+def no_charge_periods(reply) -> list[dict] | None:
+    """The robot's no-charging periods from a read_no_charge_period reply (None = no usable answer; [] = none).
+    Each is daily (protocol.md); one whose end is before its start runs into the next day. The panel never writes
+    them. `judged` is False when a time or the offset can't be read, or start and end are equal: such a period is
+    listed but never used to say the robot is in one. A missing `enable` is on, as the app reads it; one that is
+    neither a bool nor a whole number is not known (`enabled` None) and not judged either."""
+    if not isinstance(reply, dict) or reply.get("state") not in (None, 0):
+        return None
+    data = reply.get("data")
+    items = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return None
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        start, end, offset = _hhmm(it.get("start_time")), _hhmm(it.get("end_time")), _utc_offset(it.get("timezone"))
+        on = it.get("enable", True)
+        # None (not known) for any other type ("true", 1.0): shown as "?", never judged
+        enabled = on if isinstance(on, bool) else bool(on) if isinstance(on, int) else True if on is None else None
+        out.append({"id": it.get("id"), "start": start, "end": end, "enabled": enabled,
+                    "next_day": bool(start and end and end < start),
+                    "utc_offset_min": offset, "timezone": str(it.get("timezone") or ""),
+                    "judged": bool(start and end and start != end and offset is not None and enabled is not None)})
+    return out
+
+
+def _period_end(p: dict, ts: float) -> float | None:
+    """The time the enabled, judged period `p` ends if `ts` is inside it, else None."""
+    if not (p.get("enabled") and p.get("judged")):
+        return None
+    sh, sm = map(int, p["start"].split(":"))
+    eh, em = map(int, p["end"].split(":"))
+    start, end = (sh * 60 + sm) * 60, (eh * 60 + em) * 60
+    local = (ts + p["utc_offset_min"] * 60) % 86400          # seconds since midnight at the period's own offset
+    inside = start <= local < end if start < end else (local >= start or local < end)
+    return ts + (end - local) % 86400 if inside else None
+
+
+def no_charge_until(periods: list[dict] | None, ts: float) -> float | None:
+    """When the no-charging time that `ts` is inside ends (epoch seconds), joining periods that overlap or touch;
+    None when `ts` is in no enabled period. Capped at two days, for periods that cover the whole day between them."""
+    until = ts
+    for _ in range(2 * len(periods or []) + 2):
+        ends = [e for e in (_period_end(p, until) for p in periods or []) if e is not None]
+        if not ends or until - ts >= 2 * 86400:
+            break
+        until = max(ends)
+    return until if until > ts else None
 
 
 HEADS = {"mower": {3, 5, 10}, "snow": {1}, "any": None}      # mower: lawn mower, Mower Pro, Lawn Mini
@@ -249,7 +319,10 @@ class Scheduler:
         for w in self.windows():
             nxt = next_occurrence(w, now)
             key = f"{w['id']}:{now.strftime('%Y-%m-%d')}"
+            eh, em = map(int, w["end"].split(":"))      # windows end on the day they start (validate)
+            end = nxt.replace(hour=eh, minute=em, second=0, microsecond=0) if nxt else None
             out.append({"window": w, "next": nxt.timestamp() if nxt else None,
+                        "next_end": end.timestamp() if end else None,
                         "active": active_occurrence(w, now) is not None,
                         "today": self.store.schedule_outcome(w["id"], now.strftime("%Y-%m-%d")),
                         "last_eval": self.last_eval.get(key)})
