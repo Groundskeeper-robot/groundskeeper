@@ -8,6 +8,11 @@ sits in the grass as a dot, in the same blue it has on the Live map: mowed short
 The favicon carries no letters (at tab size the GK read as a G, too close to Google's): it is the robot's
 back-and-forth mowing path on the turf tile, ending at the robot dot.
 
+The winter mark (`groundskeeper-mark-winter.svg`, shown in the nav while the winter theme is on) keeps the tile,
+monogram and robot, with a snow pile in place of the grass: still deep ahead of the robot, cleared behind it, and a
+few flakes of the snow blower's throw. Snow `#EEF4F8`, its shaded back `#8FA9BF`. The favicon and app icons stay
+as they are all year: an installed icon cannot change with the season.
+
 | Folder | What |
 |---|---|
 | `logo/` | Mark (full and small-size), lockups on dark and light, the "for Yarbo" lockup, stacked lockup, wordmark, glyphs (colour and one-ink) |

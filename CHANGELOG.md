@@ -67,7 +67,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   depth in 3D, the throw direction, and an option to cover the whole map in snow.
 - **A winter theme** (#135). Settings → This panel → **Winter theme**: cooler surfaces and an ice-blue accent over
   the light or the dark theme. **Auto**, the default, turns it on while the snow blower is on the robot; **Always**
-  and **Off** ignore the head. Per browser, like the theme. Status and map colours are unchanged.
+  and **Off** ignore the head. Per browser, like the theme. Status and map colours are unchanged. The nav's mark
+  turns wintry with it: a snow pile in place of the grass, the ground cleared behind the robot.
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
   since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow
   still falling; all or any of them. While they are not met the window waits quietly. Only measured depth readings

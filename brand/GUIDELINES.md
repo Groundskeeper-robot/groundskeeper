@@ -48,6 +48,7 @@ Live map: behind it the lawn is mowed short, ahead of it the grass is still long
 |---|---|
 | App icon, nav, anything 24 px and up | `groundskeeper-mark.svg` |
 | 16 to 23 px, browser tab | `groundskeeper-mark-small.svg` or `favicon.svg` (bigger letters, a few chunky blades) |
+| The nav while the winter theme is on | `groundskeeper-mark-winter.svg` (`-small` below 24 px) |
 | A header with room, on `bg` dark / light | `groundskeeper-lockup-on-dark.svg` / `-on-light.svg` |
 | Where the robot must be named | `groundskeeper-lockup-for-yarbo-on-dark.svg` / `-on-light.svg` |
 | A square space | `groundskeeper-lockup-stacked-on-dark.svg` / `-on-light.svg` |

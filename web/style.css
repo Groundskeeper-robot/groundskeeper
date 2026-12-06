@@ -115,6 +115,8 @@ a { color: var(--link); }
 .side { display: flex; flex-direction: column; gap: var(--space-2); padding: 16px 12px; border-right: 1px solid var(--line); background: var(--side); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: var(--space-10); padding: 2px 12px 18px; font-weight: 700; font-size: 15px; }
 .brandmark { flex: none; width: 28px; height: 28px; display: block; }   /* the Groundskeeper mark (brand/); 24 px and up */
+.brandmark.winter, :root[data-winter] .brandmark:not(.winter) { display: none; }   /* the winter mark: snow for grass */
+:root[data-winter] .brandmark.winter { display: block; }
 .brandname { display: flex; flex-direction: column; line-height: 1.15; }
 .brandsub { font-size: var(--fs-tiny); font-weight: 500; letter-spacing: .02em; color: var(--muted); }
 .nav { display: flex; align-items: center; gap: var(--space-12); min-height: 42px; padding: 0 12px; border-radius: var(--radius-8); color: var(--text2); text-decoration: none; font-weight: 500; }

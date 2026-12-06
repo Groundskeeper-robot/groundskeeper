@@ -164,3 +164,15 @@ def test_track_steps_aside_for_snow_and_comes_back():
     assert f["backToMower"] == [False, True]               # the mower's Track as it was
     assert f["pressedWithMower"] == [False, 1]             # pressing Track without snow writes nothing
     assert f["snowAgain"] == [True, True]                  # the snow's own choice, remembered
+
+
+def test_the_nav_shows_the_winter_mark_only_in_winter():
+    """The winter mark (snow in place of grass) is the generator's file, served from web/brand, and the nav swaps to it
+    by CSS alone, so it is right before the first paint (index.html sets data-winter before the page draws)."""
+    served = ROOT / "web" / "brand" / "groundskeeper-mark-winter.svg"
+    assert served.read_bytes() == (ROOT / "brand" / "logo" / "groundskeeper-mark-winter.svg").read_bytes()
+    assert "def winter_tile(" in (ROOT / "brand" / "source" / "make_brand.py").read_text(encoding="utf-8")
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'class="brandmark winter" src="/brand/groundskeeper-mark-winter.svg"' in html
+    assert ".brandmark.winter, :root[data-winter] .brandmark:not(.winter) { display: none; }" in CSS
+    assert ":root[data-winter] .brandmark.winter { display: block; }" in CSS
