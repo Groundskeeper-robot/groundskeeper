@@ -709,11 +709,11 @@ function applyLayerVisibility() {
   // Not in 3D: MapLibre drapes a canvas over raised ground only within one tile, so it would be cut off. The cleared
   // path (the swath, in the road's grey) shows wherever the robot drove, areas or not (a run along sidewalks).
   const snowShown = snow.on && state.layers.zones && !want3d();
-  const snowAreas = snowShown && !!state.mapData && (state.mapData.geojson.features || []).some(snowArea);
+  const snowAreasShown = snowShown && snowAreas(state.mapData).length > 0;
   set("snow-cover", snowShown);
   set("areas-casing", snowShown);
   const snowKey = $("#legend-snow"), clearedKey = $("#legend-cleared");
-  if (snowKey) snowKey.hidden = !snowAreas;
+  if (snowKey) snowKey.hidden = !snowAreasShown;
   if (clearedKey) clearedKey.hidden = !(snow.on && !studioOn);
   if (snowShown && !snow.visible) queueSnow();             // skipped while hidden: draw it now
   snow.visible = snowShown;
@@ -1938,6 +1938,13 @@ function snowArea(f) {
   const p = (f && f.properties) || {}, heads = Array.isArray(p.heads) ? p.heads : [];
   return p.kind === "areas" && !!f.geometry && f.geometry.type === "Polygon" && (!heads.length || heads.includes(1));
 }
+// The areas the snow covers on this map: snowArea, less any shape the map lists as far from the yard (/api/map
+// "far"): one stray kilometres away would stretch the snow canvas until the yard and the cleared path blur away.
+function snowAreas(data) {
+  if (!data) return [];
+  const far = new Set((data.far || []).map((x) => `${x.kind}:${x.id}`));
+  return (data.geojson.features || []).filter((f) => snowArea(f) && !far.has(`${f.properties.kind}:${f.properties.id}`));
+}
 
 const METRICS = {
   rtk: { label: "RTK fix", short: "RTK fix", field: "rtk_status", categorical: true, expr: rtkColorExpr,
@@ -2574,8 +2581,18 @@ function liveSwath() {
 
 function drawSnow() {
   const map = state.map;
-  const areas = snow.on && state.mapData ? (state.mapData.geojson.features || []).filter(snowArea) : [];
-  if (!map || !map.getLayer("swath-line") || !areas.length || !snow.visible) return;   // hidden: drawn when shown
+  const areas = snow.on ? snowAreas(state.mapData) : [];
+  if (!map || !map.getLayer("swath-line")) return;
+  if (!areas.length) {                  // the last snow area lost its label (or snow is off): no snow left on show
+    const src = map.getSource("snow");
+    if (snow.canvas && src) {
+      snow.canvas.getContext("2d").clearRect(0, 0, snow.canvas.width, snow.canvas.height);
+      src.play();
+      src.pause();
+    }
+    return;
+  }
+  if (!snow.visible) return;            // hidden: drawn when shown
   // The box: the areas and a margin; metres per pixel so that it fits SNOW_MAX_PX.
   let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
   for (const f of areas) for (const ring of f.geometry.coordinates) for (const [x, y] of ring) {

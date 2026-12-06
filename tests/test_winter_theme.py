@@ -176,3 +176,32 @@ def test_the_nav_shows_the_winter_mark_only_in_winter():
     assert 'class="brandmark winter" src="/brand/groundskeeper-mark-winter.svg"' in html
     assert ".brandmark.winter, :root[data-winter] .brandmark:not(.winter) { display: none; }" in CSS
     assert ":root[data-winter] .brandmark.winter { display: block; }" in CSS
+
+
+@pytest.fixture(scope="module")
+def drawn() -> dict:
+    out = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "snow_render_flow.cjs")],
+                         capture_output=True, encoding="utf-8", timeout=60, check=True).stdout
+    return json.loads(out)
+
+
+@needs_node
+def test_the_snow_is_drawn_over_snow_areas_and_cut_at_the_snow_blowers_width(drawn):
+    # One fill: the snow blower's area, not the mower-only one or the stray far away. The canvas covers the yard at
+    # 5 cm a pixel (20 m + 2 m margins = 480 px); the stray, had it counted, would have stretched it to 2048 px.
+    full = drawn["full"]
+    assert full["fills"] == 1 and full["width"] == full["height"] == 480
+    walls, cut = full["strokes"]
+    assert walls == {"op": "source-atop", "widthPx": 16.8, "points": 5}         # 0.6 m + two 0.12 m walls
+    assert cut == {"op": "destination-out", "widthPx": 12.0, "points": 5}       # the path erased at 0.6 m
+
+
+@needs_node
+def test_a_replay_cuts_only_as_far_as_it_has_got(drawn):
+    assert [s["points"] for s in drawn["replay"]["strokes"]] == [2, 2]
+
+
+@needs_node
+def test_no_snow_stays_on_the_map_once_no_area_is_for_the_snow_blower(drawn):
+    left = drawn["noSnowLeft"]
+    assert left["fills"] == 0 and left["strokes"] == [] and left["clears"] == 1 and left["pushed"] == 1
