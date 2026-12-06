@@ -27,7 +27,14 @@ The robot assigns ids itself and returns the saved feature in its reply.
   `del_deadend`, as the app sent them (a capture of the app, 2026-10-11). A dead end's own settings
   (`read_deadend_params` / `save_deadend_params`) are carried over to its replacement when they were ever set (a dead
   end never configured reads back as id 0, the robot's defaults) and edited with write_deadend_params().
-* Sidewalks and fences cannot be written (commands not captured); those changes stay in the draft.
+* Sidewalks (#16) as the app writes them, **[static read]** (app 3.19.10; unchanged in 3.20.2): a new one is
+  `save_sidewalk` {range, ref, name, snowPiles, trimming_edges, head_type: 1} with no id (the robot assigns one); a
+  rename or reshape is the same command IN PLACE with the record's id and its connectids (a sidewalk's id is in plans'
+  areaIds and keys its snow settings, so it is never changed as add + delete); `del_sidewalk` {id} deletes one. Only
+  the snow blower's sidewalks (head_type 1): patrol lines (4) and path memory (99) stay in the app. A sidewalk a plan
+  names is not deleted, and a delete needs the explicit OK (its snow settings go with it). `del_all_sidewalk` is
+  never sent.
+* Fences cannot be written (only the app's delete-all has a sender); those changes stay in the draft.
 * Adds go first and deletes last, so a failure part-way never leaves the yard without a zone.
 * After the last command the map is read back and compared with the draft. Any failure or mismatch undoes
   everything that was sent (delete what was added, re-add what was deleted).
@@ -42,7 +49,7 @@ from . import geo, mapstudio
 from .codec import decode_any
 
 SENDABLE = ("nogozones", "pathways", "deadends")       # add / change (as add + delete) / delete
-UPDATABLE = ("areas", "novisionzones")      # changed in place, same id
+UPDATABLE = ("areas", "novisionzones", "sidewalks")      # changed in place, same id
 AREA_SAVE = "save_clean_area"
 BACKUP_CMD = "save_map_backup_and_get_all_map_backup_nameandid"
 # The keys the app sends in save_clean_area; the robot's computed keys (area, humps, mult_grid...) are never sent back.
@@ -53,8 +60,13 @@ DELETE = {"nogozones": "del_nogozone", "pathways": "del_pathway", "deadends": "d
 DEADEND_PARAMS_SAVE = "save_deadend_params"
 NOVIS_SAVE = "save_novisionzone"
 NOVIS_DELETE = "del_novisionzone"
-ADD_CMD = {**SAVE, "novisionzones": NOVIS_SAVE}         # kinds that can be added and deleted (not changed by add+delete)
-DEL_CMD = {**DELETE, "novisionzones": NOVIS_DELETE}
+WALK_SAVE = "save_sidewalk"
+WALK_DELETE = "del_sidewalk"             # {"id": N}; never del_all_sidewalk
+WALK_HEAD = 1                            # the snow blower's sidewalk (4 patrol line, 99 path memory: the app's)
+# save_sidewalk for an existing sidewalk, in the app's order [static read]; a new one leaves out id and connectids.
+WALK_KEYS = ("id", "name", "connectids", "ref", "snowPiles", "trimming_edges", "range", "head_type")
+ADD_CMD = {**SAVE, "novisionzones": NOVIS_SAVE, "sidewalks": WALK_SAVE}   # added and deleted (not changed as add+delete)
+DEL_CMD = {**DELETE, "novisionzones": NOVIS_DELETE, "sidewalks": WALK_DELETE}
 NOVIS_SENT = ("range", "ref", "name", "id", "enable", "by_pass_level")     # the record the app saves
 NOVIS_NEW_M2 = 0.5        # a no-vision zone taking in more new ground than this (or 5 %) needs the explicit OK
 PLAN_SAVE = "save_plan"
@@ -63,7 +75,7 @@ PLAN_KEYS = ("id", "areaIds", "name", "enable_self_order")                 # wha
 PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
                             DEADEND_PARAMS_SAVE,
-                            NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE,
+                            NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE, WALK_SAVE, WALK_DELETE,
                             AREA_SAVE, BACKUP_CMD, "get_all_map_backup",
                             "del_map_backup", "map_recovery", "save_mower_area_params", "rename_map_backup",   # backups.py
                             "save_area_params", "save_pathway_params", "save_sidewalk_params",       # snowsettings.py
@@ -260,6 +272,9 @@ def payload_for(kind: str, f: dict) -> dict:
             "name": f.get("name") or ""}
     if kind == "novisionzones":
         return novis_new_payload(f)
+    if kind == "sidewalks":                   # a create, as the app's createSidewalk [static read]: no id, no connectids
+        return {**base, "snowPiles": copy.deepcopy(f.get("snowPiles") or []),
+                "trimming_edges": copy.deepcopy(f.get("trimming_edges") or []), "head_type": f.get("head_type", WALK_HEAD)}
     if kind == "nogozones":
         return {**base, "type": f.get("type", 0), "enable": bool(f.get("enable", True)),
                 "trimming_edges": copy.deepcopy(f.get("trimming_edges") or [])}
@@ -284,6 +299,25 @@ def novis_payload(f: dict) -> dict:
     return {"range": [{"x": round(p["x"], 4), "y": round(p["y"], 4), "phi": p.get("phi", 0.0)} for p in pts],
             "ref": copy.deepcopy(f.get("ref") or {}), "name": f.get("name") or "", "id": f.get("id"),
             "enable": f["enable"], "by_pass_level": f["by_pass_level"]}
+
+
+def walk_payload(f: dict) -> dict:
+    """save_sidewalk for an existing sidewalk: its whole record, same id, in the app's order [static read]. plan() only
+    builds one when the record has every key (no defaults: an empty connectids could unlink it)."""
+    return {k: copy.deepcopy(f[k]) for k in WALK_KEYS}
+
+
+def plans_list(plans) -> list | None:
+    """The plans if they can be checked for a sidewalk: a list of plans, each with a list of areaIds. Anything else
+    is None (cannot check), so a sidewalk delete is refused rather than judged on a read it can't trust."""
+    if not isinstance(plans, list) or not all(isinstance(p, dict) and isinstance(p.get("areaIds"), list) for p in plans):
+        return None
+    return plans
+
+
+def walk_in_plans(plans: list, wid) -> list[str]:
+    """The names of the plans whose areaIds name sidewalk `wid` (plans as plans_list returns them)."""
+    return [str(p.get("name") or p.get("id")) for p in plans if wid in p["areaIds"]]
 
 
 def params_for_save(read: dict | None, new_id: int) -> dict:
@@ -374,8 +408,9 @@ def _pathway_breaks(current: dict, draft: dict, area_id, gps_ref) -> list[str]:
     return out
 
 
-def plan(current: dict, draft: dict, gps_ref) -> dict:
-    """The commands that turn `current` into `draft`, or why it cannot be done."""
+def plan(current: dict, draft: dict, gps_ref, plans: list | None = None) -> dict:
+    """The commands that turn `current` into `draft`, or why it cannot be done. `plans` (the robot's) are needed to
+    delete a sidewalk; without them a sidewalk delete is refused."""
     d = mapstudio.diff(current, draft, gps_ref)
     adds, deletes, blocked, updates = [], [], [], []
 
@@ -383,6 +418,10 @@ def plan(current: dict, draft: dict, gps_ref) -> dict:
         return f"{op} {mapstudio.KIND_LABELS.get(kind, kind).lower()} “{name}”"
 
     for r in d["added"]:
+        if r["kind"] == "sidewalks" and mapstudio.find(draft, r["kind"], r["id"]).get("head_type") != WALK_HEAD:
+            blocked.append({**r, "why": "only a snow blower sidewalk can be added here; patrol lines and path memory "
+                            "are made in the app"})
+            continue
         if r["kind"] in ADD_CMD:
             f = mapstudio.find(draft, r["kind"], r["id"])
             novis = r["kind"] == "novisionzones"
@@ -429,6 +468,30 @@ def plan(current: dict, draft: dict, gps_ref) -> dict:
                             "label": label("update", r["kind"], r["name"]) + f" in place ({', '.join(r.get('changes') or [])})"
                                      + (f": the robot will ignore its cameras over more ground ({', '.join(wider)})"
                                         if wider else "")})
+            continue
+        if r["kind"] == "sidewalks":
+            old_f, new_f = mapstudio.find(current, r["kind"], r["id"]), mapstudio.find(draft, r["kind"], r["id"])
+            why = None
+            if old_f.get("head_type") != WALK_HEAD or new_f.get("head_type") != WALK_HEAD:
+                why = "only a snow blower sidewalk can be changed here; patrol lines and path memory are changed in the app"
+            elif not _same_ref(old_f.get("ref"), new_f.get("ref")):
+                why = "the draft's copy has a different reference point than the robot's; discard the draft and redo the edit"
+            elif not all(k in old_f for k in WALK_KEYS) or not isinstance(old_f.get("connectids"), list):
+                # The whole record goes back: a key filled in here could unlink it or drop its snow piles.
+                why = "the robot's record of this sidewalk lacks some of its keys; change it in the app"
+            else:
+                other = sorted(k for k in set(old_f) | set(new_f) if k not in ("range", "name", "start_id", "end_id")
+                               and old_f.get(k) != new_f.get(k))
+                if other:
+                    why = f"only a sidewalk's shape and name can be sent (not {', '.join(other)})"
+            if why:
+                blocked.append({**r, "why": why})
+                continue
+            send = walk_payload({**old_f, "range": copy.deepcopy(new_f.get("range") or []),
+                                 "name": new_f.get("name") or ""})
+            updates.append({"op": "update", "kind": r["kind"], "robot_id": r["id"], "draft_id": r["id"], "cmd": WALK_SAVE,
+                            "payload": send, "original": walk_payload(old_f), "big": False,
+                            "label": label("update", r["kind"], r["name"]) + f" in place ({', '.join(r.get('changes') or [])})"})
             continue
         if r["kind"] == "areas":
             old_f, new_f = mapstudio.find(current, "areas", r["id"]), mapstudio.find(draft, "areas", r["id"])
@@ -487,6 +550,21 @@ def plan(current: dict, draft: dict, gps_ref) -> dict:
         else:
             blocked.append({**r, "why": WHY_NOT.get(r["kind"], "no command for this has been captured yet")})
     for r in d["removed"]:
+        if r["kind"] == "sidewalks":
+            f = mapstudio.find(current, r["kind"], r["id"])
+            checked = plans_list(plans)
+            used = walk_in_plans(checked, r["id"]) if checked is not None else []
+            why = ("only a snow blower sidewalk can be deleted here" if f.get("head_type") != WALK_HEAD else
+                   "the robot's plans could not be checked for it" if checked is None else
+                   f"the plan{'s' if len(used) > 1 else ''} {', '.join(f'“{n}”' for n in used)} "
+                   f"use{'' if len(used) > 1 else 's'} it; take it out of the plan first" if used else None)
+            if why:
+                blocked.append({**r, "why": why})
+                continue
+            deletes.append({"op": "delete", "kind": r["kind"], "robot_id": r["id"], "cmd": WALK_DELETE,
+                            "payload": {"id": r["id"]}, "big": True,
+                            "label": label("delete", r["kind"], r["name"]) + ": its snow settings go with it"})
+            continue
         if r["kind"] in DEL_CMD:
             deletes.append({"op": "delete", "kind": r["kind"], "robot_id": r["id"], "cmd": DEL_CMD[r["kind"]],
                             "payload": {"id": r["id"]}, "label": label("delete", r["kind"], r["name"])})
@@ -510,11 +588,20 @@ def verify(before: dict, after: dict, draft: dict, steps: list, new_ids: dict, g
             if got is None:
                 problems.append(f"{s['label']}: it is gone from the robot")
                 continue
-            moved = mapstudio.max_move(mapstudio.local(want, gps_ref), mapstudio.local(got, gps_ref), True)
+            moved = mapstudio.max_move(mapstudio.local(want, gps_ref), mapstudio.local(got, gps_ref),
+                                       s["kind"] in mapstudio.POLYGONS)
             if moved > VERIFY_M:
                 problems.append(f"{s['label']}: the robot's copy is {moved:.2f} m off")
             if (got.get("name") or "") != (want.get("name") or ""):
                 problems.append(f"{s['label']}: saved as “{got.get('name')}”")
+            if s["kind"] == "sidewalks":
+                if got.get("head_type") != s["payload"]["head_type"]:
+                    problems.append(f"{s['label']}: saved with head type {got.get('head_type')}")
+                # The edit sends its links and piles as they were: the robot must keep them (until a replay shows
+                # it recomputes links on a reshape, a change here is a mismatch and is undone).
+                for k in ("connectids", "snowPiles", "trimming_edges"):
+                    if got.get(k) != s["payload"][k]:
+                        problems.append(f"{s['label']}: its {k} came back as {got.get(k)!r}")
             want_heads = mapstudio.area_heads(want.get("labels")) if s["kind"] == "areas" else None
             if want_heads is not None and mapstudio.area_heads(got.get("labels")) != want_heads:
                 # A map read back without labels can't confirm them: that is a mismatch too (fail closed, undone)
@@ -542,6 +629,8 @@ def verify(before: dict, after: dict, draft: dict, steps: list, new_ids: dict, g
                 expect = mapstudio._endpoint_id(draft, mapstudio.local(want, gps_ref)[0], gps_ref)
                 if got.get("start_id") != expect or not (isinstance(expect, int) and expect > 0):
                     problems.append(f"{s['label']}: the robot linked its start to {got.get('start_id')}, not area {expect}")
+            if s["kind"] == "sidewalks" and got.get("head_type") != s["payload"]["head_type"]:
+                problems.append(f"{s['label']}: saved with head type {got.get('head_type')}")
             if s["kind"] == "nogozones" and bool(got.get("enable", True)) != bool(want.get("enable", True)):
                 problems.append(f"{s['label']}: saved {'enabled' if got.get('enable') else 'disabled'}")
             if s["kind"] == "novisionzones":
@@ -602,9 +691,9 @@ def _audit_args(cmd: str, payload: dict) -> str:
                            "enable": payload.get("enable"), "by_pass_level": payload.get("by_pass_level")})
     if cmd in SAVE.values():
         return json.dumps({"name": payload.get("name"), "points": len(payload.get("range") or [])})
-    if cmd == NOVIS_SAVE:
+    if cmd == WALK_SAVE:                 # the id only on an edit (a create has none)
         return json.dumps({"id": payload.get("id"), "name": payload.get("name"), "points": len(payload.get("range") or []),
-                           "enable": payload.get("enable"), "by_pass_level": payload.get("by_pass_level")})
+                           "head_type": payload.get("head_type")})
     if cmd == "upload_cloud_map_backup":
         return "{}"
     if cmd in ("change_to_wifi", "forget_wifi"):  # neither the password nor the network's name reaches the log
@@ -717,8 +806,11 @@ class MapWriter:
         r = await self._send(ADD_CMD[kind], payload)
         data = decode_any(r.get("data"))
         data = data if isinstance(data, dict) else {}
-        if r["sent"] and not isinstance(data.get("id"), int) and kind == "novisionzones" and known is not None:
+        if r["sent"] and not isinstance(data.get("id"), int) and kind in ("novisionzones", "sidewalks") and known is not None:
             data = {"id": await self._find_new(kind, payload, known)}     # the reply did not name it: look on the map
+        if not r["ok"] and isinstance(data.get("id"), int):
+            # found on the map although the reply failed: it is there, so the undo must know its id
+            return data["id"], r.get("error") or r.get("msg") or f"state {r.get('state')}"
         if not r["ok"] or not isinstance(data.get("id"), int):
             return None, r.get("error") or r.get("msg") or f"state {r.get('state')}"
         if kind == "pathways":
@@ -741,7 +833,13 @@ class MapWriter:
                 and (f.get("name") or "") == (payload.get("name") or "")]
         return hits[0] if len(hits) == 1 and isinstance(hits[0], int) else None
 
-    async def write(self, current: dict, draft: dict, gps_ref, allow_big: bool = False) -> dict:
+    async def write(self, current: dict, draft: dict, gps_ref, allow_big: bool = False, plans_seen: list | None = None,
+                    read_plans=None, confirmed: list | None = None) -> dict:
+        """`plans_seen`: the plans the person's view was planned with; `read_plans`: an async read of the robot's
+        plans now. A sidewalk delete goes only if neither names it: the read is made under the lock (as a plan save
+        is), and a fresh read can only hold a delete back, never add one the person did not see. `confirmed`: the
+        labels of the steps the person confirmed; a step not among them (a delete blocked in their view whose plan
+        has since gone) refuses the write, so nothing is sent that they did not see."""
         async with self.lock:
             # Another write or a restore may have held the lock: plan only against the map as it is now.
             try:
@@ -753,9 +851,23 @@ class MapWriter:
             # Changes the robot cannot take yet (areas, no-vision zones, renames...) do not stop the rest: only the
             # steps are sent, verify() checks everything else on the robot stayed as it was, and the caller keeps the
             # unsent changes in the draft (carry_unsent).
-            p = plan(current, draft, gps_ref)
+            plans = None
+            if any(r["kind"] == "sidewalks" for r in plan(current, draft, gps_ref)["diff"]["removed"]):
+                try:
+                    fresh = plans_list(await read_plans()) if read_plans is not None else None
+                except Exception:
+                    fresh = None
+                seen = plans_list(plans_seen)
+                plans = seen + fresh if seen is not None and fresh is not None else None
+            p = plan(current, draft, gps_ref, plans)
+            if confirmed is not None:
+                unseen = [s["label"] for s in p["steps"] if s["label"] not in set(confirmed)]
+                if unseen:
+                    raise WriteRefused("these changes were not in what you confirmed: " + "; ".join(unseen)
+                                       + "; review the draft and send it again")
             if not p["steps"]:
-                raise WriteRefused("nothing to write" + (" the robot can take yet" if p["blocked"] else ""))
+                raise WriteRefused("nothing to write" + (" the robot can take yet: " + "; ".join(
+                    f"{b.get('label', '')} “{b.get('name', '')}”: {b['why']}" for b in p["blocked"]) if p["blocked"] else ""))
             updates = [s for s in p["steps"] if s["op"] == "update"]
             area_updates = [s for s in updates if s["kind"] == "areas"]
             big = [s for s in p["steps"] if s.get("big")]
@@ -763,6 +875,11 @@ class MapWriter:
                 raise WriteRefused("these changes need your explicit OK: " +
                                    "; ".join(f"{s['label']}" for s in big))
             for s in updates:
+                if s["kind"] == "sidewalks":        # the whole record is sent: it must still be the one planned from
+                    live = mapstudio.find(now, s["kind"], s["robot_id"])
+                    if live is None or not all(k in live for k in WALK_KEYS) or walk_payload(live) != s["original"]:
+                        raise WriteRefused(f"sidewalk {s['robot_id']} changed on the robot since Map Studio read it; "
+                                           "reload Map Studio and try again")
                 if s["kind"] == "novisionzones":    # the whole record is sent: it must still be the one planned from
                     was, live = mapstudio.find(current, s["kind"], s["robot_id"]), mapstudio.find(now, s["kind"], s["robot_id"])
                     if live is None or any(live.get(k) != was.get(k) for k in ("enable", "by_pass_level", "name")):
@@ -819,7 +936,7 @@ class MapWriter:
                 backup_note = "kept locally (Map Studio → History)"
             robot_backup = await self.backup_first("Map Studio send", p["steps"][0]["cmd"])
             done, new_ids, error = [], {}, None
-            known = {f.get("id") for f in now.get("novisionzones") or []}
+            known = {f.get("id") for _, f in mapstudio.iter_features(now)}     # ids are global across kinds
             for s in p["steps"]:
                 if s["op"] == "update":
                     r = await self._send(s["cmd"], s["payload"])
@@ -853,7 +970,8 @@ class MapWriter:
                         break
                     done.append(s)
             result = {"steps": [{"label": s["label"], "cmd": s["cmd"], "new_id": s.get("new_id")} for s in done],
-                      "planned": len(p["steps"]), "error": error, "backup": backup_note, "robot_backup": robot_backup}
+                      "planned": len(p["steps"]), "error": error, "backup": backup_note, "robot_backup": robot_backup,
+                      "blocked": p["blocked"]}
             if error is None:
                 after = await self._read_back()
                 if after is None:
@@ -909,10 +1027,22 @@ class MapWriter:
                         restored = isinstance(want, list) and have == want
                     if not restored:
                         leftovers.append(f"area {s['robot_id']}: head labels are not {want!r} as before")
+                # a sidewalk can't be put back as it was (a new id, no links, default snow settings)
+                for s in done:
+                    if s["op"] == "delete" and s["kind"] == "sidewalks":
+                        leftovers.append(f"sidewalk {s['robot_id']}: came back with a new id, without its links or "
+                                         "snow settings")
+                    if s["op"] == "update" and s["kind"] == "sidewalks" and not s.get("created"):
+                        got, want = mapstudio.find(after, s["kind"], s["robot_id"]), s["original"]
+                        diff = [k for k in ("name", "head_type", "connectids", "snowPiles", "trimming_edges")
+                                if got is None or got.get(k) != want.get(k)]
+                        if diff:
+                            leftovers.append(f"sidewalk {s['robot_id']}: {', '.join(diff)} not as before")
                 result["rollback_ok"] = (_same_shapes(current, after, gps_ref)
                                          and not link_problems(current, after, current, gps_ref)
                                          and not any(x.startswith("no-vision zone") for x in leftovers)
                                          and not any(x.startswith("area ") for x in leftovers)
+                                         and not any(x.startswith("sidewalk ") for x in leftovers)
                                          and not any("settings failed" in n for n in result["rollback"]))
                 result["after_rollback"] = leftovers if not result["rollback_ok"] else []
             self.store.event("map_write_failed", f"{error or 'verification failed'}; rolled back "
@@ -951,8 +1081,12 @@ class MapWriter:
             else:
                 f = mapstudio.find(before, s["kind"], s["robot_id"])
                 nid, err = await self._save(s["kind"], payload_for(s["kind"], f), old_params.get(s["robot_id"]),
-                                            {g.get("id") for g in before.get("novisionzones") or []})
+                                            {g.get("id") for _, g in mapstudio.iter_features(before)})
                 notes.append(f"put back what was deleted ({s['label']}): {'ok' if not err else err}")
+                if s["kind"] == "sidewalks" and not err:
+                    notes.append(f"NOT fully undone: sidewalk “{f.get('name')}” came back as a new sidewalk"
+                                 f"{f' (id {nid})' if nid is not None else ''}, without its links or snow settings; "
+                                 "add it to its plans again and check its snow settings")
         return notes
 
 

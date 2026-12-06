@@ -610,6 +610,7 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .pwrow.stack .seg { align-self: stretch; display: flex; }
 .pwrow.stack .seg button { flex: 1; }
 .snowwarn { color: var(--warn); }
+.studiowarn { margin: var(--space-8) 0 0; color: var(--warn); }
 .snownote { text-align: right; }
 .pwsection summary { cursor: pointer; margin: 8px 0 2px; }
 .pendtag { padding: 0 6px; border-radius: var(--radius-6); background: var(--raised); color: var(--label); font-size: var(--fs-tiny); white-space: nowrap; }
