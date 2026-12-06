@@ -30,7 +30,7 @@ RUN_EXTRA_COLS = {"plan_session": "TEXT", "plan_progress_pct": "REAL", "working_
 
 WEATHER_COLS = [
     "ts", "temp_c", "rh", "dew_c", "rain_mm", "precip_type", "solar", "uv", "wind_avg", "wind_gust", "pressure",
-    "lightning", "battery_v", "soil_pct",
+    "lightning", "battery_v", "soil_pct", "snow_depth_mm", "snow_mm", "snowing",
     "temp_ts",          # when an HA temperature sensor itself last reported (none: the row's own time)
 ]
 
@@ -580,13 +580,13 @@ class Store:
         return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since,))]
 
     def weather_series(self, metric: str, since: float, max_points: int = 600) -> list[list[float]]:
-        """Thinned to max_points; rain is summed per bucket (dropping rows would drop rain)."""
+        """Thinned to max_points; rain and snowfall are summed per bucket (dropping rows would drop them)."""
         if metric not in WEATHER_COLS or metric == "ts":
             raise ValueError(metric)
         rows = self.db.execute(f"SELECT ts, {metric} FROM weather WHERE ts >= ? AND {metric} IS NOT NULL ORDER BY ts",
                                (since,)).fetchall()
         step = max(1, -(-len(rows) // max_points))
-        if metric == "rain_mm":
+        if metric in ("rain_mm", "snow_mm"):
             return [[rows[i][0], round(sum(r[1] for r in rows[i:i + step]), 3)] for i in range(0, len(rows), step)]
         return [[r[0], r[1]] for r in rows[::step]]
 

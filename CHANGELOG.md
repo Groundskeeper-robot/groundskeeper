@@ -33,6 +33,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   that has stopped reporting counts as no reading. It also holds while the panel cannot tell which head is on. A
   snow schedule window now also runs with the Plower, which keeps the dry-lawn rule: with **Lawn must be dry** on,
   its window waits for a dry lawn. A snow window needs a temperature source (Settings → Lawn conditions).
+- **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
+  at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
+  not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;
+  snowfall is always an estimate. A depth sensor that gives the distance down to the surface takes its height above
+  bare ground. Live's Lawn conditions card shows them, and a depth to draw when nothing is measured (3 in) is set
+  beside them. Nothing starts or stops on them yet: start conditions follow in #156.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the
