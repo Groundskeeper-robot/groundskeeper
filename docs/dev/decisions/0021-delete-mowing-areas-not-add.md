@@ -44,7 +44,10 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 - Its settings, links and id are gone for good. The robot can give that id to the next feature of any kind, so the
   panel must never show an old record by matching its area id against a later map; a run analysed before the delete
   keeps its result, one analysed afterwards has no row for the deleted area.
-- #18 is done by this delete alone; adding areas is a separate issue if a static read ever settles it.
+- #18 is done by this delete alone. Adding areas moves to its own issue and waits on research: a static read of
+  what the app's recording sends besides the save, and a comparison of an app-made area's record with a panel-made
+  one. A docked robot test (add, plan, route preview, delete) follows only if that research names a cause, since a
+  failed route preview can leave WP005 on the robot until it is switched off and on.
 
 ## Enforced by
 Today `app/mapwrite.py` refuses both (`WHY_NOT`, `WHY_NOT_AREA_DELETE`) and `del_clean_area` is not in its
