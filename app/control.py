@@ -200,7 +200,8 @@ def stop_check(ctx: dict, strict: bool) -> tuple:
     """(ok, detail, hard) for "Emergency stop off" (#236). On (pressed or locked) refuses a start or a resume from
     anyone, with no override: a person stopped the robot there, and only a person there or in the Yarbo app clears it
     (the panel has no way to send the unlock). Not known (no recent report, or a value without a meaning) fails closed
-    for those nobody is watching (strict: an assistant, an API token, a guard's resume); a person sees it listed."""
+    for those nobody is watching (strict: an assistant, an API token, the scheduler, a guard's resume); a person sees
+    it listed. The recorder hands over ints only (telemetry.whole_number), so anything else here is not known."""
     code = stop_known(ctx.get("stop_button"), ctx.get("stop_age_s"))
     if code == 0:
         return True, "off", True
@@ -337,7 +338,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             "from the beginning" if pct == 0 else f"from {pct}% of the plan" if pct
             else f"{repr(args['start_percent'])[:40]} refused: a whole number from 0 to {START_PERCENT_MAX}")
     add("No active error", not ctx["error_code"], f"error code {ctx['error_code'] or 'none'}")
-    add("Emergency stop off", *stop_check(ctx, strict=actor in STRICT_ACTORS))
+    # Unknown fails closed for the starts nobody is watching, the scheduler's included; a window that asks first
+    # lists it while it raises the confirmation (ops._evaluate_window), and the person who confirms starts as "user".
+    add("Emergency stop off", *stop_check(ctx, strict=actor in STRICT_ACTORS or actor == "scheduler"))
     batt = ctx["battery"]
     add("Battery", batt is not None and batt >= cfg["min_battery_pct"],
         f"{batt}% (minimum {cfg['min_battery_pct']}%)" if batt is not None else "unknown")

@@ -1498,7 +1498,8 @@ function renderChips(s, streamOk = true) {
   const st = s.pause_reason ? `paused: ${s.pause_reason}` : s.state;
   fill($("#chips"),
     s.demo ? titled(chip(SKY, ...(STACKED.matches ? [h("b", null, "Demo")] : [h("b", null, "Demo data"), " · synthetic robot"])), "Demo data · synthetic robot") : null,
-    stopOn(r) ? titled(alertChip("#live", CORAL, h("b", null, "Emergency stop"), ` ${r.stop_button.label}`),
+    stopOn(r) ? titled(alertChip("#live", CORAL, h("b", null, STACKED.matches ? "E-stop" : "Emergency stop"),
+                                 ` ${r.stop_button.label}`),
                        stopFix(r)) : null,
     s.plan_error || s.recharge_error ? alertChip("#health", CORAL, h("b", null, "Robot error"), ` ${s.plan_error || s.recharge_error}`) : null,
     chargingAlert(r) ? titled(alertChip("#health", r.charging_status === 3 ? CORAL : AMBER,

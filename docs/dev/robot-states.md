@@ -174,6 +174,8 @@ in the protobuf uplink it is `BodyMsg` tag 3; the panel reads only the JSON fiel
 capture has shown the field yet. The panel shows it on Live and Health, refuses a start or a resume while it is 1 or 3,
 and treats no recent report, or any other value, as not known (`control.stop_check`, #236). It never sends
 `emergency_unlock` or `push_rod_cmd`: clearing a stop is for a person at the robot or in the Yarbo app.
+Not known refuses every start and resume nobody is watching (the scheduler's, an assistant's, an API token's, a
+guard's), so if `get_device_msg` turns out never to carry `BodyMsg`, only a person can start the robot from the panel.
 
 **`StateMSG.stuck` is unreliable.** In a recorded mow it stayed 0 through a stuck spell of about 12 minutes and
 fired only twice, for a second each, at other times. Never trust it alone: the panel's own stall rule (mowing,

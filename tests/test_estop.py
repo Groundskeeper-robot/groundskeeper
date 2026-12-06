@@ -12,7 +12,7 @@ from app.link import NoRoute, RobotLink
 from tests.test_phase2 import FakeCloud, _ops, good_ctx, make_controller, run
 
 ROOT = Path(__file__).resolve().parent.parent
-UNLOCK = "emergency_unlock"
+NEVER = ("emergency_unlock", "push_rod_cmd")      # what the app sends around a stop, and the panel never does
 SNOW, MOWER = 1, 3
 PRESSED, LOCKED = 1, 3
 
@@ -104,12 +104,14 @@ def test_a_stop_that_is_off_passes(head, actor):
     assert ok
 
 
+# stop=0.0: the recorder turns a whole-number float into an int (test_a_whole_number_float_reaches_the_check_as_an_int)
+# and hands the check ints only, so a float that reaches the check came some other way: not known, never off.
 UNKNOWN = [dict(stop=None, age=None), dict(stop=0, age=control.ONLINE_S + 1), dict(stop=0, age=-1.0),
            dict(stop=2, age=5.0), dict(stop=True, age=5.0), dict(stop=0, age=True), dict(stop=0.0, age=5.0)]
 
 
 @pytest.mark.parametrize("head", [SNOW, MOWER])
-@pytest.mark.parametrize("actor", ["mcp", "token"])
+@pytest.mark.parametrize("actor", ["scheduler", "mcp", "token"])
 @pytest.mark.parametrize("unknown", UNKNOWN)
 def test_an_unknown_stop_blocks_a_start_nobody_is_watching(head, actor, unknown):
     c, (ok, reason) = _check("start_plan", actor, head, **unknown)
@@ -118,12 +120,65 @@ def test_an_unknown_stop_blocks_a_start_nobody_is_watching(head, actor, unknown)
 
 
 @pytest.mark.parametrize("head", [SNOW, MOWER])
-@pytest.mark.parametrize("actor", ["user", "scheduler"])
 @pytest.mark.parametrize("unknown", UNKNOWN)
-def test_an_unknown_stop_is_listed_for_a_person_and_the_scheduler(head, actor, unknown):
-    c, (ok, _) = _check("start_plan", actor, head, **unknown)
+def test_an_unknown_stop_is_listed_for_a_person(head, unknown):
+    c, (ok, _) = _check("start_plan", "user", head, **unknown)
     assert c["ok"] is None and c["hard"] is False
     assert ok
+
+
+def test_a_whole_number_float_reaches_the_check_as_an_int(tmp_path, monkeypatch):
+    o = _ops(tmp_path, monkeypatch)
+    o.rec._ingest(body(0.0), time.time() - 5, full=True)
+    ctx = run(o.context({}))
+    assert type(ctx["stop_button"]) is int and control.stop_check(ctx, strict=True) == (True, "off", True)
+
+
+# -- the scheduler's windows -----------------------------------------------------------------------------------------
+def _window_ops(tmp_path, ctx):
+    from app import ops as ops_mod
+    from app.store import Store
+    o = ops_mod.Ops.__new__(ops_mod.Ops)
+    o.store = Store(str(tmp_path))
+
+    async def context(args):
+        return ctx
+
+    o.context = context
+    return o
+
+
+@pytest.mark.parametrize("unknown", UNKNOWN)
+def test_an_auto_start_window_is_refused_while_the_stop_is_not_known(tmp_path, unknown):
+    o = _window_ops(tmp_path, good_ctx(stop_button=unknown["stop"], stop_age_s=unknown["age"]))
+    ok, checks, reason = run(o._evaluate_window({"plan_id": 1, "auto_start": True}))
+    c = next(c for c in checks if c["name"] == "Emergency stop off")
+    assert not ok and c["ok"] is None and c["hard"] is True and "Emergency stop off" in reason
+    store, cloud, ctl = make_controller(tmp_path / "c", ctx=good_ctx(stop_button=unknown["stop"],
+                                                                     stop_age_s=unknown["age"]), enabled=True)
+    r = run(ctl.send("start_plan", {"plan_id": 1}, actor="scheduler"))     # the auto start's own send
+    assert not r["sent"] and "Emergency stop off" in r["refused"] and cloud.sent == []
+
+
+@pytest.mark.parametrize("unknown", UNKNOWN)
+def test_a_window_that_asks_first_still_asks_while_the_stop_is_not_known(tmp_path, unknown):
+    """The confirmation lists it; the person who confirms starts as "user", for whom it is listed, not blocking."""
+    ctx = good_ctx(stop_button=unknown["stop"], stop_age_s=unknown["age"])
+    ok, checks, _ = run(_window_ops(tmp_path, ctx)._evaluate_window({"plan_id": 1}))
+    c = next(c for c in checks if c["name"] == "Emergency stop off")
+    assert ok and c["ok"] is None and c["hard"] is False
+    store, cloud, ctl = make_controller(tmp_path / "c", ctx=ctx, enabled=True)
+    r = run(ctl.send("start_plan", {"plan_id": 1}, actor="user", wait="background"))
+    assert r["sent"]
+
+
+@pytest.mark.parametrize("auto_start", [False, True])
+@pytest.mark.parametrize("stop", [PRESSED, LOCKED])
+def test_a_stop_that_is_on_refuses_every_window(tmp_path, auto_start, stop):
+    o = _window_ops(tmp_path, good_ctx(stop_button=stop, stop_age_s=5.0))
+    ok, checks, reason = run(o._evaluate_window({"plan_id": 1, "auto_start": auto_start}))
+    c = next(c for c in checks if c["name"] == "Emergency stop off")
+    assert not ok and c["ok"] is False and c["hard"] is True and "Emergency stop off" in reason
 
 
 @pytest.mark.parametrize("head", [SNOW, MOWER])
@@ -163,36 +218,42 @@ def test_a_refused_start_sends_nothing(tmp_path):
     assert not r["sent"] and "Emergency stop off" in r["refused"] and cloud.sent == []
 
 
-# -- never the unlock ------------------------------------------------------------------------------------------------
-def test_the_unlock_is_in_no_list_of_what_may_be_sent():
+# -- never the unlock, never the push rod ----------------------------------------------------------------------------
+# The app sends emergency_unlock on a person's tap and push_rod_cmd stop when the stop comes on (robot-states.md);
+# the panel sends neither.
+@pytest.mark.parametrize("cmd", NEVER)
+def test_neither_is_in_any_list_of_what_may_be_sent(cmd):
     for name, cmds in [("control.CATALOGUE", control.CATALOGUE), ("READ_ONLY_COMMANDS", READ_ONLY_COMMANDS),
                        ("COMPUTE_ONLY", COMPUTE_ONLY), ("mapwrite.WRITE_COMMANDS", mapwrite.WRITE_COMMANDS),
                        ("mapwrite.BOOKKEEPING", mapwrite.BOOKKEEPING)]:
-        assert UNLOCK not in cmds, f"{UNLOCK} must never be in {name} (#236)"
+        assert cmd not in cmds, f"{cmd} must never be in {name} (#236)"
     with pytest.raises(ReadOnlyViolation):
-        check_command(UNLOCK)
+        check_command(cmd)
     with pytest.raises(ReadOnlyViolation):
-        check_read_only(UNLOCK)
+        check_read_only(cmd)
 
 
-def test_no_code_names_the_unlock():
+@pytest.mark.parametrize("cmd", NEVER)
+def test_no_code_names_either(cmd):
     """Not in the server, the pages or the MCP server: nothing there can even build the request."""
     files = [*(ROOT / "app").rglob("*.py"), *(ROOT / "web").glob("*.js"), *(ROOT / "web").glob("*.html")]
-    hits = [p.relative_to(ROOT).as_posix() for p in files if UNLOCK in p.read_text(encoding="utf-8")]
-    assert not hits, f"{hits} name {UNLOCK}: the panel never sends it (#236)"
+    hits = [p.relative_to(ROOT).as_posix() for p in files if cmd in p.read_text(encoding="utf-8")]
+    assert not hits, f"{hits} name {cmd}: the panel never sends it (#236)"
 
 
+@pytest.mark.parametrize("cmd", NEVER)
 @pytest.mark.parametrize("actor", ["user", "scheduler", "guard", "mcp", "token"])
-def test_the_controller_and_the_link_refuse_the_unlock(tmp_path, actor):
+def test_the_controller_refuses_either_from_anyone(tmp_path, cmd, actor):
     store, cloud, c = make_controller(tmp_path, enabled=True)
-    r = run(c.send(UNLOCK, {"confirm": 1}, actor=actor))
+    r = run(c.send(cmd, {"confirm": 1}, actor=actor))
     assert not r["sent"] and cloud.sent == []
 
 
-def test_the_link_refuses_the_unlock_by_every_door():
+@pytest.mark.parametrize("cmd", NEVER)
+def test_the_link_refuses_either_by_every_door(cmd):
     cloud = FakeCloud()
     link = RobotLink(None, cloud, None)
     for send in (link.command, link.write_command, link.read):
         with pytest.raises((ReadOnlyViolation, NoRoute)):
-            send(UNLOCK, {"confirm": 1})
+            send(cmd, {"confirm": 1})
     assert cloud.sent == []

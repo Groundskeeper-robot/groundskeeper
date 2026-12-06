@@ -27,10 +27,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **The emergency stop shows on Live, and holds starts while it is on** (#236). When the robot reports its emergency
   stop pressed (the button on the robot) or locked (a software lock), the top bar shows **Emergency stop** in red
-  and Live's status card says how to clear it: pull the button back up, or check around the robot and unlock it in
-  the Yarbo app. Robot → Health shows it at all times, *unknown* when the robot has not reported it lately. A start
-  or a resume is refused while it is on; an assistant, an API token and a resume after a guard pause are refused
-  while it is not known. The panel never sends the unlock: clearing a stop is for a person at the robot or in the app.
+  (**E-stop** on a phone) and Live's status card says how to clear it: pull the button back up, or check around the
+  robot and unlock it in the Yarbo app. Robot → Health shows it at all times, *unknown* when the robot has not
+  reported it lately. A start or a resume is refused while it is on; the scheduler's automatic start, an assistant,
+  an API token and a resume after a guard pause are refused while it is not known (a window that asks first still
+  asks). The panel never sends the unlock: clearing a stop is for a person at the robot or in the app.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

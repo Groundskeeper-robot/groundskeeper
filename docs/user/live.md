@@ -29,12 +29,13 @@ period), a firmware update is under way or the emergency stop is on. **Lawn cond
 phone (the state and what it means; "good to mow" is said only with a mower on the robot); tap it for the rules and
 readings.
 
-**Emergency stop:** when the robot reports its emergency stop on, the top bar shows **Emergency stop** in red and
-the status card says how it is on and how to clear it. *Pressed* is the stop button on the robot: pull it back up.
-*Locked* is a software lock: check around the robot, then unlock it in the Yarbo app. The panel never unlocks it, and
-has no way to: clearing an emergency stop is for a person at the robot or in the app. While it is on, a start or a
-resume from the panel is refused. [Robot → Health](#health) shows it at all times (Errors card): off, pressed, locked,
-or unknown when the robot has not reported it in the last 2 minutes or sent a value the panel does not know.
+**Emergency stop:** when the robot reports its emergency stop on, the top bar shows **Emergency stop** in red
+(**E-stop** on a phone) and the status card says how it is on and how to clear it. *Pressed* is the stop button
+on the robot: pull it back up. *Locked* is a software lock: check around the robot, then unlock it in the Yarbo
+app. The panel never unlocks it, and has no way to: clearing an emergency stop is for a person at the robot or in
+the app. While it is on, a start or a resume from the panel is refused. [Robot → Health](#health) shows it at all
+times (Errors card): off, pressed, locked, or unknown when the robot has not reported it in the last 2 minutes or
+sent a value the panel does not know.
 
 The bar at the top of every page: problems first, tinted in their colour (a robot error, a guard, a run waiting
 for you). Then the switches, **Control** (and **Map writing** in Map Studio): click to switch one off; switching it

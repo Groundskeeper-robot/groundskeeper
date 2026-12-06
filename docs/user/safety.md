@@ -37,8 +37,11 @@ Each one is checked, in order:
 
 **Emergency stop off** is hard: pressed (the button on the robot) or locked (a software lock) refuses, for everyone.
 The panel never unlocks it ([Live](#help/live) says how to clear it). When the robot has not reported it in the last
-2 minutes, or sent a value the panel does not know, the check is listed as not known: a person's start or resume and
-the scheduler go ahead, an assistant, an API token and a resume after a guard pause are refused.
+2 minutes, or sent a value the panel does not know, the check is not known: a person's start or resume goes ahead
+with it listed; the scheduler's automatic start, an assistant, an API token and a resume after a guard pause are
+refused. A window that asks first still sends its confirmation, with the check listed, and your confirmation starts
+the plan as a person's start. If your robot never reports its emergency stop at all, only a person can start or
+resume it: every automatic start and guard auto-resume is refused (Robot → Health shows it as unknown).
 
 Hard checks can never be overridden. A wet lawn is a soft check you can override by hand; the scheduler cannot.
 **No firmware update in progress** is soft too: it fails while the robot has reported update progress between 0 and

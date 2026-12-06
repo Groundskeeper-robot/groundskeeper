@@ -397,9 +397,11 @@ class Ops:
         # Raising a confirmation does not need a route to the robot or to know about the phone app (confirming does);
         # keep those checks visible but soft.
         # Only for a window that asks first: an auto-start window sends at once, and the send keeps them hard.
+        # #236: an emergency stop not known is listed too, for the person who confirms; pressed or locked still refuses.
         if not w.get("auto_start"):
             for c in checks:
-                if c["name"] == "Route to the robot" or (c["name"] == "Phone app not driving it" and c["ok"] is None):
+                if c["name"] == "Route to the robot" or (c["ok"] is None and c["name"] in (
+                        "Phone app not driving it", "Emergency stop off")):
                     c["hard"] = False
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)
