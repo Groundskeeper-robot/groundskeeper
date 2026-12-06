@@ -139,17 +139,18 @@ def connectivity_answer(reply, want: tuple) -> dict:
     """A check_map_connectivity reply as {"disconnected", "invalid"} (each a sorted list of the ids asked about), or
     {"unknown": why}. [static read] app 3.20.2: state 0 and `data.disconnected`, `data.invalid`, each a list of ids.
     Anything else fails closed: a refusal, a missing or malformed list, or an id that wasn't asked about (the answer is
-    then someone else's)."""
+    then someone else's). A refusal or an answer that can't be read is also marked "refused": the robot itself answered
+    so, and asking again at once would most likely get the same (Ops lets previews reuse it for a while)."""
     if not isinstance(reply, dict) or reply.get("state") != 0:
         st = reply.get("state") if isinstance(reply, dict) else None
         msg = str(reply.get("msg") or "")[:80] if isinstance(reply, dict) else ""
-        return {"unknown": f"the robot refused the check (state {st}{': ' + msg if msg else ''})"}
+        return {"unknown": f"the robot refused the check (state {st}{': ' + msg if msg else ''})", "refused": True}
     data = decode_any(reply.get("data"))
     out = {}
     for key in ("disconnected", "invalid"):
         got = _ids_key(data.get(key)) if isinstance(data, dict) else None
         if got is None:
-            return {"unknown": "the robot's answer could not be read"}
+            return {"unknown": "the robot's answer could not be read", "refused": True}
         if not set(got) <= set(want):
             return {"unknown": "the robot's answer names areas that were not asked about (another request's answer)"}
         out[key] = list(got)
@@ -250,7 +251,7 @@ class Recorder:
         self._preview_lock = asyncio.Lock()
         self._connectivity_lock = asyncio.Lock()     # check_map_connectivity: one at a time (replies match by topic)
         self._connectivity_late = 0.0                # when one last went unanswered (its answer may still come)
-        self._connectivity_sent: deque = deque(maxlen=8)   # (time, ids) of the panel's own checks
+        self._connectivity_sent: deque = deque(maxlen=8)   # [time, ids, answered] of the panel's own checks
         self._connectivity_seen: deque = deque(maxlen=16)  # (time, ids) of every check seen asked on app/ (ours too)
         self._snow_lock = asyncio.Lock()
         self._snow_timeouts: dict[str, list[float]] = {}   # per snow read: when one timed out (a late answer may come)
@@ -584,7 +585,12 @@ class Recorder:
         unknown (never as connected) while an earlier check that went unanswered may still be answered
         (CONNECTIVITY_STALE_S), when someone else (the Yarbo app) asked about other areas around the same time, and
         when it names an area that wasn't asked about. A refusal, a timeout or an answer that can't be read is unknown
-        too."""
+        too.
+
+        An ask that went out and took no answer, however it ended (a timeout, or the caller cancelled: a browser that
+        went away, an assistant that gave up, a shutdown), leaves its answer still to come, so the next
+        CONNECTIVITY_STALE_S count as unknown. Only a ConnectionError, which request() raises before anything is sent
+        (no route, the cloud did not take it), leaves nothing to come."""
         want = _ids_key(ids)
         if not want:
             return {"unknown": "the plan names no areas to check"}
@@ -592,27 +598,40 @@ class Recorder:
             if time.time() - self._connectivity_late < CONNECTIVITY_STALE_S:
                 return {"unknown": "an earlier check went unanswered and its answer may still come; try again in a "
                                    "minute"}
-            asked = time.time()
-            self._connectivity_sent.append((asked, want))
+            mine = [time.time(), want, False]           # when, which areas, answered
+            self._connectivity_sent.append(mine)
+            pending = True                              # its answer may still come, until taken or known never sent
             try:
                 reply = await self.request("check_map_connectivity", timeout=CONNECTIVITY_TIMEOUT_S,
                                            payload={"ids": list(ids)})
+                mine[2], pending = True, False
             except asyncio.TimeoutError:
-                self._connectivity_late = time.time()
                 return {"unknown": f"no answer in {CONNECTIVITY_TIMEOUT_S} s"}
+            except ConnectionError as exc:              # raised before the send: nothing went, nothing will come
+                pending = False
+                return {"unknown": f"could not ask the robot ({type(exc).__name__})"}
             except Exception as exc:
                 return {"unknown": f"could not ask the robot ({type(exc).__name__})"}
-            if self._other_connectivity_ask(want, asked - CONNECTIVITY_TIMEOUT_S):
-                return {"unknown": "the Yarbo app asked about other areas at the same time; try again"}
+            finally:
+                if pending:                             # cancellation included (it is not an Exception)
+                    self._connectivity_late = time.time()
+            if self._other_connectivity_ask(want, mine[0] - CONNECTIVITY_TIMEOUT_S):
+                return {"unknown": "the Yarbo app (or an earlier check left unanswered) asked about other areas at the "
+                                   "same time; try again"}
         return connectivity_answer(reply, want)
+
+    def connectivity_busy(self) -> bool:
+        """A connectivity check is waiting for the robot (Ops' previews don't queue behind it)."""
+        return self._connectivity_lock.locked()
 
     def _other_connectivity_ask(self, want: tuple, since: float) -> bool:
         """Did anyone else ask check_map_connectivity about other areas since `since`? Its answer could be the one
-        taken for ours. An ask about the same areas gets the same answer; the panel's own echoes are left out."""
+        taken for ours. An ask about the same areas gets the same answer. The echo of one of the panel's own earlier
+        asks is left out only when that ask took its answer: one that went unanswered may be what answered this one."""
         for ts, ids in self._connectivity_seen:
             if ts < since or ids == want:
                 continue
-            if not any(ids == mine and abs(ts - at) < OWN_ECHO_S for at, mine in self._connectivity_sent):
+            if not any(ids == ask and done and abs(ts - at) < OWN_ECHO_S for at, ask, done in self._connectivity_sent):
                 return True
         return False
 

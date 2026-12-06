@@ -29,7 +29,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   reach every area of the plan (`check_map_connectivity`, as the Yarbo app does) and names the areas it can't. As in
   the app, you can start anyway with the override; the scheduler, an assistant and an API token are refused. An area
   the robot calls not valid on its map refuses every start. When the robot gives no clear answer the check says it
-  cannot tell: your own start goes ahead, every other start is refused. Live's start checks show it too.
+  cannot tell: your own start goes ahead, every other start is refused (so if the robot's firmware never answers it,
+  no scheduled, assistant or API token start goes). Live's start checks show it too. An auto-start window whose start
+  got no clear answer tries again the next minute.
 
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck

@@ -302,6 +302,9 @@ all pass, the panel raises one confirmation (valid 30 minutes) and notifies with
 Gates: Conditions (§9), battery, presence (an alarm panel, `zone.home` or person entities), yard clear (§11), and
 "phone app not active" (§5.5). **Auto-start** is opt-in per window and skips the confirmation, never the checks.
 A skipped window records why and what would fix it.
+An auto-start refused only because its own Areas connected ask got no clear answer (§10, #229) is not the window's
+outcome: the look may have reused a recent answer, and the next minute looks and asks again. A disconnected or invalid
+answer, or any other failed check, fails the window for the day as before.
 
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every
@@ -402,7 +405,8 @@ interlocks for that command.
   minutes; soft); the plan's areas connected (the robot's own `check_map_connectivity`, asked for every start, #229:
   an area it calls invalid refuses; one it calls disconnected is soft for a person, as the app lets them continue, and
   hard for everyone else; an answer it can't give or that can't be trusted is listed for a person and refuses
-  everyone else); yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
+  everyone else, so a firmware that never answers the check refuses every scheduled, assistant and token start);
+  yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and

@@ -198,7 +198,7 @@ def connectivity_check(conn, names: dict, actor: str) -> tuple:
         return None, f"unknown: {why_}", not person
     if conn["invalid"]:
         more = f"; not connected: {_named(conn['disconnected'], names)}" if conn["disconnected"] else ""
-        return False, f"not valid on the robot's map: {_named(conn['invalid'], names)}{more}", True
+        return False, f"{why.MAP_INVALID}: {_named(conn['invalid'], names)}{more}", True
     if conn["disconnected"]:
         return False, f"not connected: {_named(conn['disconnected'], names)}", not person
     return True, "the robot reports every area of the plan connected", not person

@@ -106,8 +106,18 @@ def test_a_timeout_is_unknown_and_so_is_the_next_answer_while_the_late_one_may_c
 
 
 def test_a_route_that_is_down_is_unknown(tmp_path):
-    r, _ = _reading(tmp_path, [ConnectionError("the robot is not set up")])
+    r, sent = _reading(tmp_path, [ConnectionError("the robot is not set up"),
+                                  reply({"disconnected": [], "invalid": []})])
     assert "could not ask" in run(r.check_connectivity([11]))["unknown"]
+    # Nothing went out, so no answer is to come: the next check asks.
+    assert run(r.check_connectivity([12])) == CONNECTED and len(sent) == 2
+
+
+def test_a_real_route_that_is_down_sends_nothing_and_leaves_nothing_to_come(tmp_path):
+    r = _recorder(tmp_path)
+    r.can_read = lambda: False
+    assert "could not ask" in run(r.check_connectivity([11]))["unknown"]
+    assert r._connectivity_late == 0.0
 
 
 def test_a_plan_with_no_areas_is_not_asked(tmp_path):
@@ -132,9 +142,77 @@ def test_our_own_echo_and_the_apps_check_of_the_same_areas_do_not(tmp_path):
     # The echo of that check is not someone else's when the next one asks about other areas.
     (tmp_path / "b").mkdir()
     r2, _ = _reading(tmp_path / "b", [reply({"disconnected": [], "invalid": []})])
-    r2._connectivity_sent.append((time.time(), (11, 12)))
+    r2._connectivity_sent.append([time.time(), (11, 12), True])          # ours, and it took its answer
     r2._handle(ASK, {"ids": [11, 12]}, time.time())
     assert run(r2.check_connectivity([13])) == {"disconnected": [], "invalid": []}
+
+
+def test_the_echo_of_an_ask_of_ours_that_went_unanswered_is_not_left_out(tmp_path):
+    """Its answer may be the one that comes now: an all-connected answer fits any ask."""
+    r, _ = _reading(tmp_path, [reply({"disconnected": [], "invalid": []})])
+    r._connectivity_sent.append([time.time(), (11, 12), False])
+    r._handle(ASK, {"ids": [11, 12]}, time.time())
+    assert "unknown" in run(r.check_connectivity([13]))
+
+
+def _robot(tmp_path):
+    """A recorder that sends for real (request() and its reply matching), into a list."""
+    r = _recorder(tmp_path)
+    r.sn = SN
+    sent = []
+    r.can_read = lambda: True
+
+    def send(cmd, payload=None):
+        sent.append((cmd, payload))
+        return "cloud"
+    r._send_read = send
+    return r, sent
+
+
+def test_a_cancelled_check_leaves_its_answer_to_come(tmp_path):
+    """A caller that goes away (a browser closed, an assistant giving up) cancels the check after it went out. The
+    robot's late answer to it must not be taken for the next check's, about other areas."""
+    r, sent = _robot(tmp_path)
+
+    async def go():
+        r.loop = asyncio.get_running_loop()
+        first = asyncio.create_task(r.check_connectivity([11, 12]))
+        await asyncio.sleep(0.01)                                   # out, waiting for the robot
+        r._handle(ASK, {"ids": [11, 12]}, time.time())              # its echo
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        second = asyncio.create_task(r.check_connectivity([13]))   # another plan, a moment later
+        await asyncio.sleep(0.01)
+        r._handle(f"snowbot/{SN}/device/data_feedback", reply({"disconnected": [], "invalid": []}), time.time())
+        return await second
+    got = run(go())
+    assert "unanswered" in got["unknown"] and sent == [("check_map_connectivity", {"ids": [11, 12]})]
+
+
+def test_once_the_wait_is_over_a_cancelled_asks_echo_still_is_not_ours(tmp_path, monkeypatch):
+    r, sent = _robot(tmp_path)
+
+    async def go():
+        r.loop = asyncio.get_running_loop()
+        first = asyncio.create_task(r.check_connectivity([11, 12]))
+        await asyncio.sleep(0.01)
+        r._handle(ASK, {"ids": [11, 12]}, time.time())
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        r._connectivity_late = 0.0                  # as if the wait had passed with the echo still recent
+        second = asyncio.create_task(r.check_connectivity([13]))
+        await asyncio.sleep(0.01)
+        r._handle(f"snowbot/{SN}/device/data_feedback", reply({"disconnected": [], "invalid": []}), time.time())
+        return await second
+    assert "unknown" in run(go()) and len(sent) == 2
+
+
+def test_an_error_after_the_send_leaves_its_answer_to_come_too(tmp_path):
+    r, sent = _reading(tmp_path, [RuntimeError("something broke"), reply({"disconnected": [], "invalid": []})])
+    assert "could not ask" in run(r.check_connectivity([11]))["unknown"]
+    assert "unanswered" in run(r.check_connectivity([12]))["unknown"] and len(sent) == 1
 
 
 def test_checks_are_serialised(tmp_path):
@@ -181,6 +259,15 @@ def test_an_invalid_area_is_hard_for_everyone(actor):
     c = area_check({"disconnected": [12], "invalid": [13]}, actor)
     assert c["ok"] is False and c["hard"] is True
     assert "not valid on the robot's map: area 13" in c["detail"] and "Side strip (12)" in c["detail"]
+    r = why.from_check(c)                    # its own words: no pathway fixes it, and nobody starts anyway
+    assert r["code"] == "map_invalid" and r["severity"] == "block"
+    assert r["title"] == "The plan names areas that are not on the robot's map"
+    assert "reading the map again" in r["fix"] and "anyway" not in r["fix"]
+
+
+def test_a_disconnected_areas_words_are_not_the_invalid_ones():
+    r = why.from_check(area_check(DISCONNECTED, "scheduler"))
+    assert r["code"] == "connectivity" and "pathway" in r["fix"] and r["severity"] == "block"
 
 
 @pytest.mark.parametrize("conn", [UNKNOWN, None, {}, {"disconnected": [], "invalid": None}, "connected", []])
@@ -325,3 +412,111 @@ def test_the_scheduler_raises_a_confirmation_on_unknown_but_never_auto_starts(tm
     _, checks, _ = run(o._evaluate_window({"plan_id": 1}))           # disconnected: never softened
     c = next(c for c in checks if c["name"] == "Areas connected")
     assert c["ok"] is False and c["hard"] is True
+
+
+def test_a_preview_asks_only_a_robot_that_is_plainly_stopped(tmp_path, monkeypatch):
+    o, asked = _idle_ops(tmp_path, monkeypatch, [dict(CONNECTED), dict(CONNECTED)])
+    for activity, plan_active in (("moving", False), ("returning", False), ("idle", None), ("docked", None)):
+        o.rec.activity, o.rec.plan_active = activity, (lambda ts=None, v=plan_active: v)
+        assert "unknown" in run(o.context({"plan_id": 1}))["connectivity"] and asked == []
+    token = control.FRESH_LABELS.set(True)                      # a start still asks, and judges the answer
+    try:
+        assert run(o.context({"plan_id": 1}))["connectivity"] == CONNECTED and len(asked) == 1
+    finally:
+        control.FRESH_LABELS.reset(token)
+    o.rec.activity, o.rec.plan_active = "docked", (lambda ts=None: False)
+    assert run(o.context({"plan_id": 1}))["connectivity"] == CONNECTED
+
+
+def test_a_preview_does_not_wait_behind_a_check_in_flight(tmp_path, monkeypatch):
+    """A check waiting for the robot may be a start's, holding the controller's lock: a preview doesn't queue."""
+    o, asked = _idle_ops(tmp_path, monkeypatch, [dict(CONNECTED)])
+
+    async def while_asking():
+        async with o.rec._connectivity_lock:
+            return (await o.context({"plan_id": 1}))["connectivity"]
+    assert "in progress" in run(while_asking())["unknown"] and asked == []
+    run(o.context({"plan_id": 1}))                              # asked, and kept
+    assert run(while_asking()) == CONNECTED and len(asked) == 1
+
+
+def test_previews_reuse_a_refusal_briefly_and_a_start_asks_anyway(tmp_path, monkeypatch):
+    refused = {"unknown": "the robot refused the check (state -1)", "refused": True}
+    o, asked = _idle_ops(tmp_path, monkeypatch, [dict(refused), dict(CONNECTED)])
+    assert "refused" in run(o.context({"plan_id": 1}))["connectivity"]["unknown"]
+    assert "refused" in run(o.context({"plan_id": 1}))["connectivity"]["unknown"] and len(asked) == 1
+    token = control.FRESH_LABELS.set(True)
+    try:
+        assert run(o.context({"plan_id": 1}))["connectivity"] == CONNECTED and len(asked) == 2
+    finally:
+        control.FRESH_LABELS.reset(token)
+
+
+def test_answers_are_kept_per_plan_and_the_cache_is_bounded(tmp_path, monkeypatch):
+    from app.ops import CONNECTIVITY_KEPT
+    o, asked = _idle_ops(tmp_path, monkeypatch, [dict(CONNECTED), {"disconnected": [], "invalid": []}])
+    o.rec.plans.append({"id": 3, "name": "Back", "areaIds": [11]})
+    run(o.context({"plan_id": 1}))
+    run(o.context({"plan_id": 3}))
+    for pid in (1, 3, 1, 3):                                     # going back and forth: no new asks
+        run(o.context({"plan_id": pid}))
+    assert asked == [[11, 12], [11]]
+    for i in range(CONNECTIVITY_KEPT + 3):
+        o.rec.map_fetched = float(i + 1)
+        o.rec.check_connectivity = lambda ids: asyncio.sleep(0, result=dict(CONNECTED))
+        run(o.context({"plan_id": 1}))
+    assert len(o._connectivity_cache) == CONNECTIVITY_KEPT
+
+
+def test_an_invalid_area_reads_the_map_again_once_per_map(tmp_path, monkeypatch):
+    invalid = {"disconnected": [], "invalid": [12]}
+    o, asked = _idle_ops(tmp_path, monkeypatch, [dict(invalid), dict(invalid), dict(invalid)])
+    token = control.FRESH_LABELS.set(True)                      # every one of these asks the robot
+    try:
+        run(o.context({"plan_id": 1}))
+        assert o.rec._map_wake.is_set()
+        o.rec._map_wake.clear()
+        run(o.context({"plan_id": 1}))
+        assert not o.rec._map_wake.is_set() and len(asked) == 2    # the same map: asked for already
+        o.rec.map_fetched = time.time() + 1                          # read again, still invalid: asked for again
+        run(o.context({"plan_id": 1}))
+        assert o.rec._map_wake.is_set()
+    finally:
+        control.FRESH_LABELS.reset(token)
+
+
+# -- an auto-start window --------------------------------------------------------------------------------------------
+def _auto(tmp_path, monkeypatch, conn, **over):
+    """Ops._auto_start with a send refused on these start checks (as the scheduler's start would see them)."""
+    o, _ = _idle_ops(tmp_path, monkeypatch, [])
+    checks = control.check("start_plan", {"plan_id": 1}, good_ctx(connectivity=conn, area_names=NAMES, **over),
+                           dict(control.GATE_DEFAULTS), "scheduler")
+    ok, reason = control.verdict(checks, override=False)
+    assert not ok
+
+    async def send(cmd, args=None, actor="user", override=False, wait=True):
+        return {"sent": False, "cmd": cmd, "refused": reason, "checks": checks, "why": why.from_checks(checks)}
+    notes = []
+
+    async def notify(kind, title, body="", **k):
+        notes.append(title)
+    monkeypatch.setattr(o.controller, "send", send)
+    monkeypatch.setattr(o.notifier, "send", notify)
+    w = {"id": "w1", "plan_id": 1, "auto_start": True}
+    run(o._auto_start(w))
+    from datetime import datetime
+    date = datetime.now().strftime("%Y-%m-%d")
+    return o.store.schedule_outcome("w1", date), notes, o.scheduler.last_eval.get(f"w1:{date}")
+
+
+def test_an_auto_start_refused_only_for_want_of_an_answer_is_tried_again_next_minute(tmp_path, monkeypatch):
+    outcome, notes, ev = _auto(tmp_path, monkeypatch, UNKNOWN)
+    assert outcome is None and notes == []                      # no outcome: the window is looked at again
+    assert ev and not ev["ok"] and "Areas connected" in ev["reason"]
+    assert [r["code"] for r in ev["why"]] == ["connectivity"]   # what a skip at the window's end would say
+
+
+@pytest.mark.parametrize("conn,over", [(DISCONNECTED, {}), (INVALID, {}), (UNKNOWN, {"battery": 5})])
+def test_any_other_refusal_ends_the_window_for_the_day(tmp_path, monkeypatch, conn, over):
+    outcome, notes, _ = _auto(tmp_path, monkeypatch, conn, **over)
+    assert outcome == "failed" and notes == ["Could not start Mow All"]

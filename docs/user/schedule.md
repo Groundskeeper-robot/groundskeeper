@@ -15,7 +15,8 @@ in the app to let the panel decide.
 - Inside a window the checks run every minute. When they all pass the panel raises **one** confirmation (valid
   30 minutes) and notifies you with a link and a camera snapshot. Confirm or dismiss on Live or here: **Start it**
   takes two taps (the first arms it for 4 seconds, the second starts the robot), like Pause and Stop.
-- **Auto-start** skips your confirmation but not the checks.
+- **Auto-start** skips your confirmation but not the checks. If the robot gives no clear answer to **Areas
+  connected** right at the start, the window tries again the next minute rather than failing for the day.
 - Each window's outcome for the day is kept: pending, started, dismissed, expired, skipped, failed. A skipped window
   says why and what would fix it, and sends a notification. A window set for another head than the one attached
   waits quietly: it is marked skipped at its end, with no notification (a mower window through the snow season).
