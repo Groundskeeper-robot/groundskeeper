@@ -26,6 +26,9 @@ CHECKS = {
     "Plan is for the attached head": ("plan_head", "That plan is for another head",
                                       "Pick a plan for the head that is on the robot (its areas' labels in the Yarbo "
                                       "app say which head each is for), or swap the head", "#live"),
+    "Areas connected": ("connectivity", "The robot reports areas of the plan it can't reach",
+                        "Join them to the rest with a pathway, or take them out of the plan, in the Yarbo app. A person "
+                        "can start anyway when they are only not connected", "#help/safety"),
     "Start point": ("start_point", "That start point is not valid",
                     "Pick a whole number from 0 to 99 percent of the plan", "#help/live"),
     "No active error": ("robot_error", "The robot has an active error",
@@ -67,6 +70,8 @@ def from_check(c: dict) -> dict:
             fix = "Wait for the robot to report its charge"
         elif code == "lawn":
             fix = "Check the weather station or the Home Assistant weather sensors"
+        elif code == "connectivity":
+            fix = "Check again in a minute: the robot gave no clear answer to the connectivity check"
     return reason(code, title, fix, str(c.get("detail") or ""), link,
                   "block" if c.get("hard") else "warn", "check")
 

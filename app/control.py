@@ -172,6 +172,38 @@ def head_check(plan: dict | None, labels: dict, head_type, head_age_s, walks=())
     return False, f"{attached} attached, but the plan's areas are for {names}", True
 
 
+def feature_names(map_raw: dict | None) -> dict:
+    """{id: name} for what a plan's `areaIds` can name (areas and sidewalks), for the start checks' details."""
+    return {f["id"]: str(f.get("name") or "") for kind in ("areas", "sidewalks")
+            for f in (map_raw or {}).get(kind) or [] if isinstance(f, dict) and type(f.get("id")) is int}
+
+
+def _named(ids, names: dict) -> str:
+    return ", ".join(f"{names[i]} ({i})" if names.get(i) else f"area {i}" for i in ids)
+
+
+def connectivity_check(conn, names: dict, actor: str) -> tuple:
+    """(ok, detail, hard) for "Areas connected" (#229), from the robot's check_map_connectivity answer
+    (Recorder.check_connectivity: {"disconnected", "invalid"} or {"unknown": why}; None = not asked).
+
+    The app lets a person start anyway with areas the robot calls disconnected, and never with areas it calls invalid
+    ([static read] app 3.20.2, docs/dev/protocol.md). So for a person a disconnected area is a soft check (an
+    override starts it) and an answer that can't be trusted is listed as unknown, as before this check; for everyone
+    else (the scheduler, an assistant, an API token) both refuse: nobody is there to judge, and a new interlock fails
+    closed. An invalid area refuses every start."""
+    person = actor == "user"
+    if not isinstance(conn, dict) or "unknown" in conn or not all(
+            isinstance(conn.get(k), list) for k in ("disconnected", "invalid")):
+        why_ = conn.get("unknown") if isinstance(conn, dict) and conn.get("unknown") else "not checked with the robot"
+        return None, f"unknown: {why_}", not person
+    if conn["invalid"]:
+        more = f"; not connected: {_named(conn['disconnected'], names)}" if conn["disconnected"] else ""
+        return False, f"not valid on the robot's map: {_named(conn['invalid'], names)}{more}", True
+    if conn["disconnected"]:
+        return False, f"not connected: {_named(conn['disconnected'], names)}", not person
+    return True, "the robot reports every area of the plan connected", not person
+
+
 def snow_blower(head_type, snapshot_age_s) -> bool:
     """ADR 0009: is the snow blower attached, by a report that is still fresh? Only then is Lawn dry left unchecked and
     the rain guard held to a notification. head_type and its age come from the last message that itself named a head
@@ -302,6 +334,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
     ok, detail, hard = head_check(plan, ctx.get("area_labels") or {}, ctx.get("head_type"), ctx.get("head_age_s"),
                                   ctx.get("sidewalk_ids") or ())
     add("Plan is for the attached head", ok, detail, hard=hard)
+    # #229: the robot's own check that it can reach the plan's areas, read for every start (Ops.context).
+    ok, detail, hard = connectivity_check(ctx.get("connectivity"), ctx.get("area_names") or {}, actor)
+    add("Areas connected", ok, detail, hard=hard)
     if args.get("start_percent") is not None:
         # Listed only when a start point was asked for. Anything but a whole number in range is refused, never
         # rounded or clamped into one: the robot would start somewhere nobody chose.

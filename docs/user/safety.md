@@ -27,8 +27,8 @@ Each one is checked, in order:
 1. It is one of those commands.
 2. Control is on.
 3. The robot is online (data under 2 minutes old) and the panel can reach it through the Yarbo cloud.
-4. For a start, also: the plan exists and is for the attached head, no active error, enough battery, not already
-   running, no firmware update in progress, the yard is clear on the cameras, the phone app is not driving it, the
+4. For a start, also: the plan exists and is for the attached head, the robot reports its areas connected, no active
+   error, enough battery, not already running, no firmware update in progress, the yard is clear on the cameras, the phone app is not driving it, the
    lawn is dry, and someone is home.
    A start part-way through the plan (**Start at** in the start confirmation) faces the same checks, plus one: the
    start point is a whole number from 0 to 99 (0 is the beginning), or the start is refused.
@@ -39,6 +39,13 @@ Hard checks can never be overridden. A wet lawn is a soft check you can override
 **No firmware update in progress** is soft too: it fails while the robot has reported update progress between 0 and
 100 % in the last 10 minutes (an update can restart the robot mid-run). The scheduler and an assistant cannot
 override it.
+**Areas connected** asks the robot, right before each start, whether it can reach every area of the plan, as the
+Yarbo app does. Areas it reports not connected are named, and like the app the panel lets you start anyway: tick the
+override in the start confirmation. The scheduler, an assistant and an API token are refused. Areas it reports not
+valid on its map refuse every start, and the panel reads the map again. If the robot gives no clear answer (none in
+15 seconds, a refusal, or the Yarbo app asking about other areas at the same moment) the check says it cannot tell:
+your own start goes ahead, every other start is refused. Live's start checks reuse an answer for up to a minute; a
+start always asks again.
 With the snow blower attached the lawn is not checked at all, for anyone: the list shows **Lawn dry** as "not for
 the snow blower". That holds only while the robot has named the snow blower as its head within the last 2 minutes
 (see Guards during a run). Every other check applies to every head.

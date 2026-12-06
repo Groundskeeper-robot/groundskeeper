@@ -399,13 +399,16 @@ interlocks for that command.
   a start point, when one is asked for, is a whole number from 0 to 99, 0 = the beginning (nothing is rounded or clamped
   into one; [ADR 0012](decisions/0012-start-part-way-through-a-plan.md)); no active error; battery ≥ the start
   threshold; not already running; no firmware update in progress (a progress report between 0 and 100 % in the last 10
-  minutes; soft); yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
+  minutes; soft); the plan's areas connected (the robot's own `check_map_connectivity`, asked for every start, #229:
+  an area it calls invalid refuses; one it calls disconnected is soft for a person, as the app lets them continue, and
+  hard for everyone else; an answer it can't give or that can't be trusted is listed for a person and refuses
+  everyone else); yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and
   **surfaces the robot's refusal** verbatim ([ADR 0006](decisions/0006-rtk-not-a-start-gate.md)).
-- **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update) can be overridden by a person,
-  never by the scheduler, an assistant or an API token.
+- **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update, a disconnected area) can be
+  overridden by a person, never by the scheduler, an assistant or an API token.
 - **During a run (guards, every 5 s):** a person or pet on a yard camera, rain starting, or everyone leaving → pause,
   dock or notify, per setting. With control off they only notify. **Resuming after a guard pause is off unless the
   owner turns it on** (`guard_resume`; [ADR 0005](decisions/0005-guard-resume-opt-in.md)).

@@ -25,6 +25,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **Areas connected, a new start check** (#229). Right before each start the panel asks the robot whether it can
+  reach every area of the plan (`check_map_connectivity`, as the Yarbo app does) and names the areas it can't. As in
+  the app, you can start anyway with the override; the scheduler, an assistant and an API token are refused. An area
+  the robot calls not valid on its map refuses every start. When the robot gives no clear answer the check says it
+  cannot tell: your own start goes ahead, every other start is refused. Live's start checks show it too.
+
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

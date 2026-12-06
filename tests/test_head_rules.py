@@ -10,7 +10,7 @@ from app import control
 NOT_THE_SNOW_BLOWER = [None, 0, 2, 3, 4, 5, 6, "1", True, 1.0, 1.5, [1]]
 WET = {"plans": [{"id": 1}], "error_code": 0, "battery": 90, "running": False, "route_state": "connected",
        "yard": {"ok": True, "detail": "clear", "events": []}, "phone_app_active": False, "conditions": "Wet",
-       "presence": True, "writing": False}
+       "presence": True, "writing": False, "connectivity": {"disconnected": [], "invalid": []}}
 STARTS = [("start_plan", {"plan_id": 1}, "user"), ("start_plan", {"plan_id": 1}, "scheduler"),
           ("start_plan", {"plan_id": 1}, "mcp"), ("start_plan", {"plan_id": 1}, "token"),
           ("resume", {}, "guard"), ("resume", {}, "mcp"), ("resume", {}, "token")]

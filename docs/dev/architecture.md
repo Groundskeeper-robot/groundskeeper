@@ -343,13 +343,14 @@ own resolution (at most 4096 px a side), and keeps it.
      also needs: the plan exists, the plan is for the attached head (`head_check`: an unknown head or unreadable area
      labels refuse; a head with no label of its own, or a plan with no labelled area, is "not known" and does not
      block), a valid start point when one is asked for (a whole number from 0 to 99, 0 = the beginning), no active
-     error, battery at or above the minimum, not already running, no firmware update in progress, the yard clear on
-     Frigate, the phone app not driving it, a dry lawn, and someone home. Hard checks can never be overridden.
+     error, battery at or above the minimum, not already running, no firmware update in progress, the plan's areas
+     connected (the robot's `check_map_connectivity`), the yard clear on Frigate, the phone app not driving it, a dry lawn, and someone home. Hard checks can never be overridden.
      For a person's start, an unknown yard, phone-app or presence state does not block; for the scheduler an unknown
      phone-app state blocks, and so does unknown presence when presence is required; for an assistant or an API
      token every check that cannot tell counts as failed. A wet lawn and a
      firmware update (a progress report between 0 and 100 % in the last 10 min) are soft checks a person can
-     override; the scheduler, an assistant and an API token cannot.
+     override; the scheduler, an assistant and an API token cannot. So is an area the robot calls disconnected; one it
+     calls invalid is hard, and an unknown answer refuses every start but a person's.
   4. **Audit:** every attempt, sent or refused, goes to the control log with its checks, reply and latency.
 - Map, plan, settings, Wi-Fi and backup writes go through their own writers (Map Studio, and Writes to the robot
   under API). Everything else either reads or changes this panel's own settings.
