@@ -23,7 +23,7 @@ to read the value at that time.
   - **Scan** asks the robot for nearby networks (a few seconds; up to a minute on a weak link). Not during a plan.
   - **Join** a network from the list with its password, **Rejoin** one the robot has saved (it uses the password it
     keeps), or **Forget** a saved one. If the router's password changed, Forget the network, then Join it with the
-    new one. Open networks can't be joined from here yet. All three need
+    new one. An open network (no password) is joined after a confirm, as in the app. All three need
     map writing on (Settings → Safety) and the robot on its charger with no plan. The panel then asks the robot
     which network it is on, or scans again, and says whether it worked. A forgotten network needs its password to
     join again. Changing Wi-Fi can drop the robot's connection for a moment.

@@ -3244,7 +3244,7 @@ function drawNetwork() {
   const rows = (w.networks || []).map((n) => {
     const here = n.name === w.connected;
     const joining = net.joining && net.joining.name === n.name;
-    const open = !n.security;                  // an open network's join was never captured
+    const open = !n.security;                  // joined with an empty password, as the app does (#56)
     return h("div", null,
       h("div", { class: "sharerow netrow" },
         h("span", { title: `${n.name} · ${n.security || "open"}${n.saved ? " · saved on the robot" : ""}` },
@@ -3253,10 +3253,17 @@ function drawNetwork() {
         mono(n.signal === null ? "—" : `${num(n.signal)}%`),
         h("span", { class: "row gap" },
           here ? h("span", { class: "muted small" }, "connected") : h("button", { type: "button", class: "btn slim",
-            disabled: block || open || net.busy || null,
-            title: block || (open ? "Open networks can't be joined from here yet"
-                             : n.saved ? "Rejoin it with the password the robot keeps" : "Join this network"),
+            disabled: block || net.busy || null,
+            title: block || (n.saved ? "Rejoin it with the password the robot keeps"
+                             : open ? "Join this open network: it has no password" : "Join this network"),
             onclick: async () => {
+              if (open && !n.saved) {
+                if (await confirmDialog({ title: `Join ${n.name}?`, action: "Join",
+                                          text: "It is an open network: no password, and anyone nearby can see what "
+                                            + "goes over it. The robot's Wi-Fi drops for a moment." }))
+                  netAct("join", "/api/network/wifi/join", { name: n.name, password: "" });
+                return;
+              }
               if (!n.saved) { net.joining = { name: n.name, pw: "" }; drawNetwork(); return; }
               if (await confirmDialog({ title: `Rejoin ${n.name}?`, action: "Rejoin",
                                         text: "The robot uses the password it keeps for it. Its Wi-Fi drops for a moment." }))

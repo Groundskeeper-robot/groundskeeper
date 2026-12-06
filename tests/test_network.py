@@ -178,14 +178,30 @@ def test_a_join_needs_a_scanned_network_and_a_valid_password(name, pw):
     assert w.sent == []
 
 
-@pytest.mark.parametrize("name, pw", [("Cafe-Open", ""), ("Cafe-Open", "correct horse")])
-def test_a_join_to_an_open_network_is_not_sent(name, pw):
-    # What the app sends to join an open network is still not known (#56).
+def test_an_open_network_joins_with_an_empty_password_as_the_app_sends_it():
+    # [static read] app 3.20.2 (#56): security empty -> no prompt, "password": "" passed on
+    n, rec, w, _ = make(effect=lambda c, p: setattr(rec, "connected", p["wifi_name"]))
+    run(n.scan())
+    assert run(n.join("Cafe-Open", ""))["ok"] is True
+    assert w.sent[-1] == ("change_to_wifi", {"wifi_name": "Cafe-Open", "password": ""})
+
+
+def test_an_open_network_takes_no_password():
     n, rec, w, _ = make()
     run(n.scan())
-    with pytest.raises(ValueError):
-        run(n.join(name, pw))
+    with pytest.raises(ValueError, match="no password"):
+        run(n.join("Cafe-Open", "correct horse"))
     assert w.sent == []
+
+
+def test_a_saved_open_network_is_rejoined_by_name_only():
+    import copy
+    scan = copy.deepcopy(SCAN)
+    scan["data"]["wifi_list"][3]["saved"] = True
+    n, rec, w, _ = make(scan=scan, effect=lambda c, p: setattr(rec, "connected", p["wifi_name"]))
+    run(n.scan())
+    assert run(n.join("Cafe-Open", ""))["ok"] is True
+    assert w.sent[-1] == ("change_to_wifi", {"wifi_name": "Cafe-Open"})
 
 
 def test_a_saved_network_joins_with_its_password_and_a_64_digit_key_is_a_password():

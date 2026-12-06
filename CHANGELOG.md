@@ -50,6 +50,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Join an open Wi-Fi network** (#56). Robot → Health → Network now offers **Join** for a network with no
+  password, after a confirm, sending what the Yarbo app sends (its name and an empty password).
 - **More of an area's mow settings can be changed** (#14), from a reading of the Yarbo app's code: obstacle avoidance
   mode (Moderate bypass, Sensitive bypass, Gentle contact), mowing height, Target height, perimeter direction,
   turning mode (Smart Turn, U-Turn, Zero Turn, Curve Turn), module gap and the perimeter mowing switch. Mowing height
@@ -195,6 +197,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   at night as before.
 
 ### Fixed
+
+- **A Map Studio send that stops at a delete whose reply was lost** (#306) no longer leaves the feature deleted:
+  the panel reads the map first and puts it back if it is gone, without adding a copy if it is not.
 
 - **Live on a phone no longer scrolls back to the map by itself** (#270). It used to jump up whenever the panel moved
   the map on its own (Follow, fitting the yard, the robot moving). Now only a button that shows something on the map

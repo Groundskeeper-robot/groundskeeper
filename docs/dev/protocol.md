@@ -323,16 +323,24 @@ network and a forget by a fresh `get_wifi_list` no longer marking it `saved`. It
 `codec.redact` masks it in stored captures and events, and the control log stores neither it nor the network's name.
 
 The panel rejoins a saved network with the name alone and never sends an empty password (it might replace the saved
-one); any other join carries a password. **Capture needed:** what the app sends to join an *open* network. An open
-network reports an empty `security` in `get_wifi_list`, and the robot joined one without a password and answered
-`change to wifi succ`, but the app's own message was not recorded. Until then the panel does not join open networks.
+one); any other join carries a password. **An open network** reports an empty `security` in `get_wifi_list`. The
+app joins one it hasn't saved with `{"wifi_name", "password": ""}`: its Wi-Fi page asks for no password when
+`security` is empty and passes the empty string on; a saved one is rejoined by name from the saved list
+(**[static read]** app 3.20.2, the same in 3.19.10). The robot joined an open network that way and answered
+`change to wifi succ` (#56). The panel does the same. `get_connect_wifi_name`'s answer is read as `data.name` (empty =
+not connected), `data.ip` and `data.signal` (a string) **[static read]**.
 
 ### Link strengths in the device message
 
 `halow_status.strength` is the HaLow link in dBm (the robot falls back to 4G at −82 dBm and returns at −77,
 `robot-states.md`). `net_module_status` carries `lte_status`, `lte_signal`, `lte_rssi`, `lte_rsrp`, `lte_rsrq`,
 `lte_csq` and `lte_netera`: all 0 on a robot that was on HaLow and Wi-Fi; their units are not confirmed, so the panel
-shows them as reported. Wi-Fi strength is not in the device message; only a scan gives it.
+shows them as reported. The app does not decode them either **[static read]** (app 3.20.2): only its diagnosis page
+shows them, as raw numbers; the one value it tests is `lte_status` 1 = cellular on (its Cellular switch), and its
+home-screen 4G icon has two states, on and off. It switches cellular with `ctrl_net_module_4G {"state": 1|0}`. Which
+link the robot is using comes from a separate `route_priority` message (`hg0` HaLow, `wlan0` Wi-Fi, `wwan0` 4G: the
+lowest positive value wins), not from these fields. Wi-Fi strength is not in the device message; only a scan gives
+it.
 
 ### The robot's own CPU, memory and disk (`system_info`)
 
