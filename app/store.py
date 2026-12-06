@@ -31,6 +31,7 @@ RUN_EXTRA_COLS = {"plan_session": "TEXT", "plan_progress_pct": "REAL", "working_
 WEATHER_COLS = [
     "ts", "temp_c", "rh", "dew_c", "rain_mm", "precip_type", "solar", "uv", "wind_avg", "wind_gust", "pressure",
     "lightning", "battery_v", "soil_pct",
+    "temp_ts",          # when an HA temperature sensor itself last reported (none: the row's own time)
 ]
 
 SCHEMA = f"""
