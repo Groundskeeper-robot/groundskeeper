@@ -229,11 +229,14 @@ def test_an_existing_overlap_does_not_block_a_rename_or_a_small_edit():
 
 
 def test_full_robot_backup_slots_do_not_block_an_area_write(tmp_path):
+    from app.backups import Backups
     robot = AreaRobot(sample_map(), slots_used=10)
-    _, w = writer(robot, tmp_path)
+    store, w = writer(robot, tmp_path)
+    w.before_write = Backups(store, w, None, robot.read_map, robot.read_areas).before_write
     current = asyncio.run(robot.read_map())
-    assert asyncio.run(w.write(current, reshaped(current), REF))["ok"]
-    assert not any(c in (mw.BACKUP_CMD, "get_all_map_backup") for c, _ in robot.sent)
+    r = asyncio.run(w.write(current, reshaped(current), REF))
+    assert r["ok"] and r["robot_backup"]["backup"] is None and "slots" in r["robot_backup"]["note"]
+    assert not any(c in (mw.BACKUP_CMD, "del_map_backup") for c, _ in robot.sent)
 
 
 # -- robot backup management (app/backups.py) ------------------------------------------------------------------

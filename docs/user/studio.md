@@ -15,11 +15,21 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
   on and the robot on its charger with no plan running); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
-  for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
-  amber at the end) with the time it expects; driving between areas is not included.
+  for the plan's whole route, as the app's Preview does, and draws it on the map as a grey line (sky blue dot at the
+  start, amber at the end) with the time it expects. The driving between areas is dashed. Nothing moves: the robot
+  is asked to plan the route, not to drive it. The panel keeps the route until the map, the plan or the head changes
+  or anything but a read is sent to the robot (a settings change from the panel or the app, say), and says when a
+  kept route was asked; **Preview again** asks the robot anew. It asks only while no plan is running.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or
   start a draft from one. **Save now** makes a robot backup (it asks first: it takes one of the robot's backup slots);
   the pencil renames one.
+- **A robot backup before every write.** Before the panel changes the robot's map (a Map Studio send, or an area's,
+  pathway's or dead end's settings) it saves a robot backup named for the write ("Groundskeeper before area 3"). The
+  panel keeps one slot for these: each new one replaces its last, and your own backups are never touched. Rename it
+  in History to keep it, and it is yours from then on. When it can't make one (all ten manual slots hold your
+  backups, the robot doesn't answer or refuses, or a backup saved in the app at the same moment makes it unclear
+  which is the panel's) the write still goes ahead, and the result says why there is no backup. A backup whose name
+  the panel could not set counts as yours. Plans are not part of the map and get none.
 - **More:** import and export (GeoJSON, KML, raw JSON), captured writes, and **Record an app edit**.
 
 ## Editing

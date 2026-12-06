@@ -492,6 +492,18 @@ back as they were in the backup. A safe restore therefore reads and keeps the pl
 waits until `get_map` matches the backup, then puts settings back on same-id areas (`save_mower_area_params`, then
 `save_clean_area` unchanged) and recreates the plans with the same ids.
 
+**A robot backup before each panel write** (#230, `Backups.before_write`, called through `MapWriter.backup_first`
+with the write's lock held). A Map Studio send and an area, pathway or dead-end settings save first ask the write's
+own gate (`start_block`), so nothing reaches the robot for a write that would be refused; then the panel saves a
+backup and renames it `Groundskeeper before <what>`. The panel's own are the backups it made (id and timestamp kept
+in setting `panel_backups`) that still carry that name, read back after the rename: a backup the owner renamed is
+theirs, and so is one whose name could not be set or a save where two new entries appeared (the app saved one at the
+same moment). A new backup replaces the panel's last (deleted after the new one is made, or first when all ten slots
+are full). With ten that are not the panel's, a list or save that fails, or an unclear new entry, the write goes
+ahead without one and its result (`robot_backup`) says why: a safety net, not an interlock. The backup's round trips
+lengthen the gap between the write's reads (the map compared, an area's record) and its first send; the write's own
+gate is still asked again at that send. Plan saves get none.
+
 ## Route preview
 
 `preview_snowbot_area_path {range, id, push_snow_dir, snowPiles, leaf_piles, ref, algorithm_type, slope_degrees}` →

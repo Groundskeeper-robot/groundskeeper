@@ -29,6 +29,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   shows the blade motors for a mower, and for the snow blower, another head or none says that nothing is read from
   it (the snow blower's auger and chute values are not known yet) in place of a mower's chart. It redraws when the
   head changes.
+- **A plan's preview shows the driving between areas** (#13). Map Studio → Plans → Preview now asks the robot for
+  the plan's whole route in one request, as the app's Preview does, in place of one request per area (about 10 s
+  each), and draws the driving between areas dashed. The route is kept until the map, the plan or the head changes
+  or the panel or another app sends the robot anything but a read (a settings change, say); **Preview again** asks
+  anew, and a kept route says when it was asked. It is not asked for while a plan is running.
 ### Added
 
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
@@ -42,6 +47,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
   Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
   snow runs with none of the panel's checks.
+- **A robot backup before every map write** (#230). Before a Map Studio send or an area, pathway or dead-end
+  settings save, the panel saves a robot backup named "Groundskeeper before …". It keeps one slot of the robot's ten
+  for these, replacing its last one each time, and never touches your own backups; rename one in History to keep it.
+  When it can't make one (all ten slots hold your backups, the robot doesn't answer or refuses) the write still goes
+  ahead, and the result says why.
 - **The emergency stop shows on Live, and holds starts while it is on** (#236). When the robot reports its emergency
   stop pressed (the button on the robot) or locked (a software lock), the top bar shows **Emergency stop** in red
   (**E-stop** on a phone) and Live's status card says how to clear it: pull the button back up, or check around the
