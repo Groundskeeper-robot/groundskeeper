@@ -26,6 +26,7 @@ READ_ONLY_COMMANDS = frozenset({
     "read_area_params",          # a snow blower area's settings, by id (Map Studio's Snow tab shows them)
     "read_pathway_params",       # a pathway's snow blower settings, by id
     "read_sidewalk_params",      # a snow blower sidewalk's settings, by id
+    "read_global_params",        # the global settings ({"id": 1}, as the app reads them): the app's snow switches
     "get_grid_map_mirror",       # the obstacles the robot detected (polygons), read when someone presses Refresh
 }) | {
     "preview_snowbot_area_path", # COMPUTE_ONLY: the planned mowing route for an area outline (the app's preview)

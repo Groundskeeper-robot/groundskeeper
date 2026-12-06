@@ -18,7 +18,9 @@ All optional. Each is set in Settings and has a Test button.
   and not its water; an on/off snow sensor; or a weather entity's snowy or not). If the depth sensor gives the
   distance down to the surface rather than the depth (an ESPHome ultrasonic sensor does), set **Sensor height**, its
   height above bare ground. Pick only a sensor in your yard: the depth is the one snow reading the panel counts as
-  measured. Snowfall is always an estimate, whatever it comes from, so it is shown but never trusted to start the
+  measured, and it can start the robot by itself. A weather service's snow depth is a model, not a measurement: the
+  list marks an entity that names its data source (an attribution) or is named after a weather entity, and leaves it
+  out of the likely ones. Snowfall is always an estimate, whatever it comes from, so it is shown but never trusted to start the
   robot by itself. Both show on Live's Lawn conditions card; **Snow depth when not measured** (3 in) is drawn when
   no depth has been measured in 2 hours, and never meets a rule.
 - **Frigate** ([Cameras](#settings/cameras)): tick the cameras that see the yard and draw what each covers. They

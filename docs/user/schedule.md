@@ -19,9 +19,35 @@ in the app to let the panel decide.
   connected** right at the start, the window tries again the next minute rather than failing for the day.
 - A **snow** window needs a temperature: it waits while it is colder than **Coldest snow start** or no reading
   is known ([Safety](#help/safety)). With the Plower it also waits for a dry lawn when **Lawn must be dry** is on.
+- A snow window may have **start conditions**: it waits for them before it checks anything else. Pick one or more,
+  and whether all or any must be met:
+  - **New snow since the last clear (measured)**: how much the snow depth sensor's reading has risen since the
+    last snow run that finished its plan (a clear that was stopped part way does not count). With no finished clear
+    in the last 7 days it counts over those 7 days.
+  - **Snow on the ground (measured)**: the depth sensor's reading.
+  - **New snow since the last clear (estimate)**: the Snowfall input's amount or rate, added up.
+  - **Stopped snowing for at least** some minutes, and **Still snowing**: from the Snowfall input.
+
+  Only a snow depth sensor in the yard counts as measured ([Integrations](#help/integrations)): the panel takes a
+  reading for as long as Home Assistant's value is under 15 minutes old, and keeps it for 15 minutes more, so a
+  measured depth can be up to about 30 minutes old. Each depth is the middle one of the last three readings, so one
+  bad reading, too high or too low, is never used. A reading the panel does not have counts as not met. An
+  auto-start window starts by itself only when what it met is measured, and only once that has held for 10 minutes
+  without a break; one met on an estimate, or on whether it is snowing, asks you first like any other window. Each
+  window shows its conditions as they stand now.
+- **Start again the same day after each clear** lets a snow window with conditions start more than once. After a
+  start it waits for a snow run that finishes its plan, then for its conditions to be not met (that clear sets new
+  snow back to nothing) and met again, at least an hour after the last start. A clear that was stopped part way
+  doesn't count. A restart of the panel makes it wait to see them unmet again. A start you dismiss, or that expires
+  or fails, ends the window's repeats for that day.
+- The Yarbo app can schedule snow runs by itself: with the snow blower attached, its Schedule page has **Snowfall
+  Notification** and, under it, **Automatically Schedules**. Those runs start with none of the panel's checks, so
+  switch Automatically Schedules off in the app while the panel schedules snow. The panel reads both switches each
+  time it reads the map, and when both are on this page says so under **On the robot itself**.
 - Each window's outcome for the day is kept: pending, started, dismissed, expired, skipped, failed. A skipped window
-  says why and what would fix it, and sends a notification. A window set for another head than the one attached
-  waits quietly: it is marked skipped at its end, with no notification (a mower window through the snow season).
+  says why and what would fix it, and sends a notification. A window set for another head than the one attached,
+  or a snow window whose conditions were never met, waits quietly: it is marked skipped at its end, with no
+  notification (a mower window through the snow season).
 - The "Ready to start" check is unfolded here so you can see every gate.
 - **It won't charge in time** shows on a window when the robot sits on its charger below the battery minimum
   ([Settings → Run rules](#settings/rules)), not charging because of a no-charging period set in the Yarbo app, and

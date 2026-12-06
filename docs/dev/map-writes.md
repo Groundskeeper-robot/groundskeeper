@@ -471,7 +471,9 @@ From the docked capture (app 3.20.2):
     below 3.4.0.
 - **`enable_charging_retry`** (bool or null) is the one global key new in app 3.20.2; the app has no control for it
   and sends back what it read.
-- The panel neither reads nor writes global settings yet.
+- The panel reads global settings at each map refresh (`read_global_params {"id": 1}`, as the app does) and uses
+  only the two snow schedule switches: when both are on, the Schedule page says the robot may start snow runs by
+  itself (ADR 0016). It never writes them.
 
 ## Map backups
 
