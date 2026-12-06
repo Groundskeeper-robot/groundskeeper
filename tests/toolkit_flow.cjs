@@ -127,7 +127,7 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   out.secretEmpty = view();
   input.value = "  abc123  ";
   byKey(box, "ha-save").on.click(); await settle();
-  out.secretSaved = [...view(), saved];
+  out.secretSaved = [...view(), saved, here()];
   byKey(box, "ha-edit").on.click();
   byKey(box, "ha-input").value = "zzz"; fail = "The server refused it.";
   byKey(box, "ha-save").on.click(); await settle();
@@ -137,7 +137,7 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   confirmAnswer = false; await byKey(box, "ha-delete").on.click(); await settle();
   out.secretKept = [view()[0], deleted.length];
   confirmAnswer = true; await byKey(box, "ha-delete").on.click(); await settle();
-  out.secretDeleted = [view()[0], deleted.length];
+  out.secretDeleted = [view()[0], deleted.length, here()];
   const envOnly = T.secretField("Key", { set: true, source: "From KEY in the container.", onsave: async () => {} });
   out.secretNoDelete = [envOnly.querySelectorAll("[data-key]").map((e) => e.attrs["data-key"]),
                         classOf(envOnly, "src").map((e) => e.textContent)];

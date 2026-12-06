@@ -169,6 +169,15 @@ def test_deck_width_is_fixed_per_head_not_a_setting(client):
     assert Recorder.deck_m(1) == coverage.DEFAULT_DECK_M[1] != 0.9
 
 
+def test_settings_say_a_webhook_is_set_but_never_send_its_address(client):
+    signed_in(client)
+    assert client.c.put("/api/settings/webhook_url", json="https://hooks.example.com/abc?token=s3cret").status_code == 200
+    out = main.public_settings(client.store)              # what GET /api/settings starts from
+    assert out["webhook_set"] is True and "webhook_url" not in out and "s3cret" not in repr(out)
+    client.store.set_setting("webhook_url", None)
+    assert main.public_settings(client.store)["webhook_set"] is False
+
+
 def test_a_token_is_limited_even_beside_a_signed_in_cookie(client):
     token = _token(client)                               # client.c also holds the session cookie
     r = client.c.put("/api/settings/control_enabled", json=True, headers={"Authorization": f"Bearer {token}"})

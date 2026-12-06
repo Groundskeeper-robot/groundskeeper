@@ -3,7 +3,7 @@
    from that source; the browser never contacts an imagery source itself. */
 "use strict";
 
-const pick = { data: null, checking: false, editingKey: null };
+const pick = { data: null, checking: false };
 
 const send = sendJSON;   // app.js
 
@@ -105,28 +105,21 @@ function thumb(c) {
       : c.probe?.ok === false ? "No imagery here" : "No sample yet"));
 }
 
+/* A keyed source's key: masked once saved, Replace… and Delete… (asks first), never shown again (ADR 0020). Saving
+   checks the source at the yard with it. */
 function keyArea(c) {
-  if (pick.editingKey === c.id) {
-    const input = h("input", { class: "field slim", type: "password", autocomplete: "off", id: `key-${c.id}`, placeholder: "paste it here" });
-    setTimeout(() => input.focus(), 0);
-    return h("div", { class: "keyedit" },
-      h("label", { for: `key-${c.id}`, class: "muted small" }, `${c.auth.label[0].toUpperCase()}${c.auth.label.slice(1)}`,
-        c.auth.signup ? [" · ", h("a", { href: c.auth.signup, target: "_blank", rel: "noopener" }, "get one")] : null),
-      input,
-      h("div", { class: "row gap" },
-        h("button", { type: "button", class: "btn slim pri", onclick: (e) => {
-          if (!input.value.trim()) { input.focus(); return; }
-          pick.editingKey = null;
-          act(e.target, "Checking…", () => send("PUT", "/api/imagery/key", { provider: c.id, key: input.value }),
-              (r) => r.probe?.ok ? `Key saved on the server. ${c.name} has imagery at your yard.` : `Key saved on the server. ${c.name}: ${r.probe?.detail || "not checked"}.`);
-        } }, "Save and check"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { pick.editingKey = null; drawPicker($("#imgpicker"), pick.data); } }, "Cancel")));
-  }
-  if (!c.has_key) {
-    return h("div", { class: "imgactions" }, colored(MUTED, "Not contacted"),
-      h("button", { type: "button", class: "btn slim", onclick: () => { pick.editingKey = c.id; drawPicker($("#imgpicker"), pick.data); } }, "Add key"));
-  }
-  return null;
+  const done = async (msg) => { toast(msg); await loadImagery(); await refreshPicker(); };
+  return h("div", { class: "keyedit" },
+    field(`${c.auth.label[0].toUpperCase()}${c.auth.label.slice(1)}`, secretField(`${c.name} key`, {
+      set: !!c.has_key, key: `key-${c.id}`, add: "Add key…", placeholder: "Paste it here",
+      onsave: async (v) => {
+        const r = await send("PUT", "/api/imagery/key", { provider: c.id, key: v });
+        await done(r?.warning || (r?.probe?.ok ? `Key saved on the server. ${c.name} has imagery at your yard.`
+          : `Key saved on the server. ${c.name}: ${r?.probe?.detail || "not checked"}.`));
+      },
+      ondelete: async () => { await send("PUT", "/api/imagery/key", { provider: c.id, key: "" }); await done("Key deleted."); },
+    }), { help: c.has_key ? null : ["Not contacted until a key is added.",
+                                    c.auth.signup ? [" ", h("a", { href: c.auth.signup, target: "_blank", rel: "noopener" }, "Get one")] : null] }));
 }
 
 function sourceCard(c, d) {
@@ -151,8 +144,6 @@ function sourceCard(c, d) {
           : h("span"),
         h("span", { class: "row gap" },
           c.preview ? h("button", { type: "button", class: "linkbtn", onclick: () => openSample(c) }, "Details") : null,
-          c.auth && c.has_key ? h("button", { type: "button", class: "linkbtn muted", onclick: (e) => act(e.target, "Removing…",
-            () => send("PUT", "/api/imagery/key", { provider: c.id, key: "" }), "Key removed.") }, "Remove key") : null,
           c.origin !== "bundled" ? h("button", { type: "button", class: "linkbtn", onclick: () => openWizard(d, c) }, "Export") : null,
           c.origin === "local" ? h("button", { type: "button", class: "linkbtn muted", onclick: async (e) => {
             const el = e.target;

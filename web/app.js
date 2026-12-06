@@ -356,10 +356,13 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
                              ondelete = null, placeholder = "Paste the new one", add = "Add…", key = name } = {}) {
   const box = h("div", { class: "secret" });
   let input = null, busy = false, error = null;
-  const focusKey = (k) => [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === k)?.focus();
+  // The page may have redrawn the field (onsave often reloads it), so look in the document, then in the box.
+  const focusKey = (k) => [...document.querySelectorAll("[data-key]"), ...box.querySelectorAll("[data-key]")]
+    .find((e) => e.dataset.key === k && !e.disabled)?.focus();
   const run = async (work, after) => {
     busy = true; error = null; draw();
     try { await work(); after(); } catch (e) { error = e.message || String(e); } finally { busy = false; draw(); }
+    if (!error) focusKey(`${key}-edit`);
   };
   const save = () => {
     const value = input.value.trim();
@@ -377,7 +380,7 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
   const del = async () => {
     const yes = await confirmDialog({ title: `Delete the ${name}?`, text: "You can add one again later.",
                                       action: "Delete", danger: true });
-    if (yes) run(() => ondelete(), () => { set = false; });
+    if (yes) await run(() => ondelete(), () => { set = false; });
   };
   const draw = () => fill(box, input
     ? [input,

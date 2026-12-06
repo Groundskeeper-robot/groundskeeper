@@ -39,8 +39,9 @@ def test_the_secret_field_is_masked_once_saved_and_never_shows_the_value():
     assert r["secretUnset"] == ["Not set", ["ha-edit"], None, "Add token…"]
     assert r["secretEditing"][1:] == [["ha-input", "ha-save", "ha-cancel"], None, "password", "off", "ha-input"]
     assert r["secretEmpty"][2] == "Paste the Home Assistant token first."
-    mask, keys, err, saved = r["secretSaved"]
+    mask, keys, err, saved, focused = r["secretSaved"]
     assert set(mask) == {"•"} and keys == ["ha-edit", "ha-delete"] and err is None
+    assert focused == "ha-edit"                        # Replace… takes focus from the gone Save
     assert saved == ["abc123"]                         # trimmed; and the mask is not the value
     assert "abc123" not in json.dumps({k: v for k, v in r.items() if k.startswith("secret") and k != "secretSaved"})
 
@@ -55,7 +56,7 @@ def test_a_failed_replace_keeps_the_box_and_the_old_key_and_cancel_goes_back():
 def test_delete_asks_first_and_a_key_from_the_environment_has_no_delete():
     r = flow()
     assert r["secretKept"][1] == 0                     # answered no: nothing deleted
-    assert r["secretDeleted"] == ["Not set", 1]
+    assert r["secretDeleted"] == ["Not set", 1, "ha-edit"]   # Add… takes focus from the gone Delete…
     assert r["secretNoDelete"] == [["Key-edit"], ["From KEY in the container."]]
 
 

@@ -87,6 +87,15 @@ async function saveSetting(key, value, msg) {
   await renderSettings();
 }
 
+// A secret field's save or delete (secretField's onsave and ondelete): a refusal throws, so it is shown under the
+// field with the box still open; only a success redraws the page.
+async function saveSecret(url, value, msg) {
+  await putJSON(url, value);
+  setUI.haSensors = null;                // a new Home Assistant token: read its entities again
+  toast(msg);
+  await renderSettings();
+}
+
 /* Integrations: the user's value over the environment's. PUT /api/integrations/<group> takes a partial object;
    null for a field hands it back to the environment. */
 async function saveIntegration(group, values, msg) {
@@ -110,7 +119,7 @@ async function testIntegration(group, values, out, button) {
 }
 
 // One line under a field: set here (with a way back to the environment's value), from the environment, or unset.
-function whence(group, field, f) {
+function whenceText(group, field, f) {
   if (!f) return null;
   const name = mono(f.env_name);
   const secret = f.env_set !== undefined;
@@ -129,8 +138,9 @@ function whence(group, field, f) {
   } else {
     text = ["Not set. ", name, " in the environment would be the default."];
   }
-  return h("p", { class: "shelp src" }, ...text);
+  return text;
 }
+const whence = (group, field, f) => (f ? h("p", { class: "shelp src" }, whenceText(group, field, f)) : null);
 const intRow = (name, help, group, field, f, ...ctl) => {
   const row = srow(name, help, ...ctl);
   const w = whence(group, field, f);
@@ -163,7 +173,7 @@ async function renderSettings(section, auto = false) {
   if (section && SECTIONS.some(([id]) => id === section)) setUI.section = section;
   if (!$(".settings", panel)) {
     fill(panel, h("div", { class: "settings" },
-      h("details", { class: "sfold", open: true }, h("summary", null, "Sections", h("span", { class: "sfoldcur" })),
+      fold({ summary: ["Sections", h("span", { class: "sfoldcur" })], open: true, cls: "sfold" },
         h("nav", { class: "snav", "aria-label": "Settings sections" })),
       h("section", { class: "ssec" })));
   }
@@ -406,12 +416,12 @@ function setupImagery(d) {
   const part = setUI.imgPart || "pick", cur = d.imgs?.yard?.source;
   const entry = cur && (d.imgs?.sources || []).find((x) => x.id === cur.id);
   const go = (p) => { setUI.imgPart = p; drawSettings(setUI.data, false); $("#p-settings").scrollTop = 0; };
-  const tabs = h("div", { class: "subtabs setup-subtabs", role: "tablist" },
-    [["pick", "1 · Pick the photo"], ["align", "2 · Line it up"]].map(([id, label]) =>
-      h("button", { type: "button", role: "tab", class: "subtab", "aria-selected": String(part === id), "aria-current": part === id ? "step" : null, onclick: () => go(id) }, label)));
+  const partTabs = h("div", { class: "setup-subtabs" },
+    tabs([{ id: "pick", label: "1 · Pick the photo" }, { id: "align", label: "2 · Line it up" }], part, go, "Imagery steps",
+         { key: "imgpart" }));
   const [picker, alignCard] = secImagery(d);
   if (part === "pick") {
-    return [tabs,
+    return [partTabs,
       scard(null, h("p", { class: "shelp top" },
         d.s.transport?.robot?.connected
           ? `Your yard's location comes from the robot's own map${entry?.region ? ` (${entry.region})` : ""}, so only the sources that cover it are asked. They are tried and sorted sharpest first; Automatic keeps the sharpest free one.`
@@ -419,7 +429,7 @@ function setupImagery(d) {
         h("div", { class: "row gap wrap", style: "margin:0 0 12px" }, sbtn("Next: line it up", () => go("align"), "btn pri"))),
       picker];
   }
-  return [tabs,
+  return [partTabs,
     scard("Line the photo up with the robot's map",
       h("p", { class: "shelp top" }, "Aerial photos are often a metre or two off. On the map, check that the zone outlines sit on the lawn edges, paths and driveway in the photo."),
       h("ol", { class: "howto" },
@@ -557,10 +567,8 @@ function loginForm(cloud) {
       renderSettings();
     } },
     h("div", { class: "formgrid" },
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Email"),
-        h("input", { class: "field", name: "email", type: "email", autocomplete: "username", required: true, value: cloud.username || "" })),
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Password"),
-        h("input", { class: "field", name: "password", type: "password", autocomplete: "current-password", required: true }))),
+      field("Email", h("input", { class: "field", name: "email", type: "email", autocomplete: "username", required: true, value: cloud.username || "" })),
+      field("Password", h("input", { class: "field", name: "password", type: "password", autocomplete: "current-password", required: true }))),
     h("button", { type: "submit", class: "btn pri" }, "Sign in"));
 }
 
@@ -896,10 +904,9 @@ function secImagery(d) {
         sbtn("Align on the map", beginAlign),
         moved ? sbtn("Reset", () => saveAlign({ east_m: 0, north_m: 0, rotate_deg: 0, scale: 1, opacity: a.opacity ?? 1 }, "Alignment reset.")) : null),
       a ? srow("Opacity", "Of the yard photo over the dark background.",
-        h("input", { type: "range", min: 0.2, max: 1, step: 0.05, value: a.opacity ?? 1, "aria-label": "Imagery opacity", "data-key": "opacity",
-                     style: "width:140px;accent-color:var(--ok)",
-                     onchange: (e) => saveAlign({ ...a, opacity: Number(e.target.value) }, "Opacity saved.") }),
-        h("span", { class: "unit" }, `${Math.round((a.opacity ?? 1) * 100)} %`)) : null),
+        slider({ min: 0.2, max: 1, step: 0.05, value: a.opacity ?? 1, "aria-label": "Imagery opacity", "data-key": "opacity",
+                 onchange: (e) => saveAlign({ ...a, opacity: Number(e.target.value) }, "Opacity saved.") },
+               (v) => `${Math.round(v * 100)} %`)) : null),
   ];
 }
 
@@ -911,27 +918,27 @@ function secHA(d) {
   const form = h("form", { class: "login", onsubmit: (e) => {
       e.preventDefault();
       const f = e.target, values = {}, urlNow = f.url.value.trim();
-      if (!ival(ig.url) && urlNow === HA_DEFAULT_URL && !f.token.value) { toast("Paste the token too; the address alone is not saved."); return; }
+      if (!ival(ig.url) && urlNow === HA_DEFAULT_URL && !tok.set) { toast("Add the token too; the address alone is not saved."); return; }
       if (urlNow !== String(ival(ig.url))) values.url = urlNow || emptied(ig.url);
-      if (f.token.value) values.token = f.token.value;
-      f.token.value = "";
       if (!Object.keys(values).length) { toast("Nothing changed."); return; }
       saveIntegration("home_assistant", values, "Saved; Home Assistant is being used right away.");
     } },
     h("div", { class: "formgrid" },
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Address"),
-        h("input", { class: "field", name: "url", "data-key": "ha_url", type: "url", value: ival(ig.url) || HA_DEFAULT_URL, autocomplete: "off", spellcheck: "false" }),
-        whence("home_assistant", "url", ig.url),
-        !ival(ig.url) || /\.local(:|\/|$)/.test(String(ival(ig.url)).replace(/^https?:\/\//, ""))
-          ? h("p", { class: "shelp src" }, ival(ig.url) ? "" : "Home Assistant's usual address. ", "If the panel runs in Docker, .local names often do not resolve there: use HA's IP address (",
-              mono("http://192.0.2.20:8123"), ").") : null),
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, tok.set ? "Long-lived access token (set; paste a new one to replace it)" : "Long-lived access token"),
-        h("input", { class: "field", name: "token", "data-key": "ha_token", type: "password", autocomplete: "off", placeholder: tok.set ? "••••••••" : "from your HA profile, Security tab" }),
-        whence("home_assistant", "token", tok),
-        tok.set ? h("p", { class: "shelp src" }, h("button", { type: "button", class: "linkbtn", onclick: () => saveIntegration("home_assistant", { token: tok.source === "setting" && !tok.env_set ? null : false }, "Token removed.") }, "Remove the token")) : null)),
+      field("Address", h("input", { class: "field", name: "url", "data-key": "ha_url", type: "url", value: ival(ig.url) || HA_DEFAULT_URL, autocomplete: "off", spellcheck: "false" }),
+        { help: [whenceText("home_assistant", "url", ig.url),
+                 !ival(ig.url) || /\.local(:|\/|$)/.test(String(ival(ig.url)).replace(/^https?:\/\//, ""))
+                   ? [" ", ival(ig.url) ? "" : "Home Assistant's usual address. ", "If the panel runs in Docker, .local names often do not resolve there: use HA's IP address (",
+                      mono("http://192.0.2.20:8123"), ")."] : null] }),
+      field("Long-lived access token", secretField("Home Assistant token", {
+        set: !!tok.set, source: whenceText("home_assistant", "token", tok), key: "ha_token", add: "Add token…",
+        placeholder: "From your HA profile, Security tab",
+        onsave: (v) => saveSecret("/api/integrations/home_assistant", { token: v }, "Token saved; Home Assistant is used right away."),
+        // A token from the environment is switched off here (false); one set here goes back to the environment's (null).
+        ondelete: () => saveSecret("/api/integrations/home_assistant", { token: tok.source === "setting" && !tok.env_set ? null : false },
+                                   "Token deleted.") }), { tip: "Made in your Home Assistant profile, Security tab, under Long-lived access tokens." })),
     h("div", { class: "row gap wrap" },
       h("button", { type: "submit", class: "btn pri" }, "Save"),
-      sbtn("Test", (e) => testIntegration("home_assistant", { url: form.url.value.trim() || undefined, token: form.token.value || undefined }, result, e.target), "btn"),
+      sbtn("Test", (e) => testIntegration("home_assistant", { url: form.url.value.trim() || undefined }, result, e.target), "btn"),
       result));
   return [
     scard("Connection",
@@ -1002,7 +1009,11 @@ function secAlerts(d) {
         ha.enabled && hn && hn.error ? h("p", { class: "shelp src" }, colored(CORAL, `Could not list Home Assistant's notify services (${hn.error}).`)) : null,
         ha.enabled && hn && hn.data && !hn.data.length ? h("p", { class: "shelp src" }, "Home Assistant has no notify services yet. Install the companion app on your phone and sign it in to your Home Assistant; it adds one.") : null),
       sstack("Webhook", "Optional. Each alert is POSTed as JSON.",
-        textCtl({ key: "webhook_url", value: d.st.webhook_url, placeholder: "https://…", type: "url", onsave: (v) => saveSetting("webhook_url", v) })),
+        secretField("webhook address", {
+          set: !!d.st.webhook_set, key: "webhook_url", add: "Add address…", placeholder: "https://…",
+          source: "Saved on this server. Never shown again: a webhook address often carries its own token.",
+          onsave: (v) => saveSecret("/api/settings/webhook_url", v, "Webhook saved."),
+          ondelete: () => saveSecret("/api/settings/webhook_url", null, "Webhook deleted.") })),
       intStack("Panel address", "How this panel is reached from a phone: the links in notifications point here.", "panel", "url", pu,
         textCtl({ key: "panel_url", value: ival(pu), placeholder: "http://your-server:8425", type: "url", onsave: (v) => saveIntegration("panel", { url: v === null ? emptied(pu) : v }) })),
       srow("Test", "Sends a test alert through every channel above.",
@@ -1295,12 +1306,10 @@ function secData() {
   setUI.dataSrc = setUI.dataSrc || DATA_SOURCES[0][0];
   return [scard(null,
     h("div", { class: "datatools" },
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Source"),
-        h("select", { class: "field", "data-key": "datasrc", onchange: (e) => { setUI.dataSrc = e.target.value; loadDataTree(); } },
-          DATA_SOURCES.map(([v, t]) => h("option", { value: v, selected: v === setUI.dataSrc || null }, t)))),
-      h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Filter keys and values"),
-        h("input", { class: "field", type: "search", "data-key": "datafilter", value: setUI.dataFilter || "", placeholder: "e.g. temp, rtk, blade",
-                     autocomplete: "off", oninput: (e) => { setUI.dataFilter = e.target.value; drawTree(); } })),
+      field("Source", h("select", { class: "field", "data-key": "datasrc", onchange: (e) => { setUI.dataSrc = e.target.value; loadDataTree(); } },
+        DATA_SOURCES.map(([v, t]) => h("option", { value: v, selected: v === setUI.dataSrc || null }, t)))),
+      field("Filter keys and values", h("input", { class: "field", type: "search", "data-key": "datafilter", value: setUI.dataFilter || "", placeholder: "e.g. temp, rtk, blade",
+                                                   autocomplete: "off", oninput: (e) => { setUI.dataFilter = e.target.value; drawTree(); } })),
       h("div", { class: "row gap" },
         sbtn("Expand all", () => $$("#datatree details").forEach((d) => { d.open = true; })),
         sbtn("Reload", () => loadDataTree()),
