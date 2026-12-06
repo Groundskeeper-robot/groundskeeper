@@ -135,6 +135,8 @@ const dur = (s) => {
   return `${(s / 3600).toFixed(1)} h`;
 };
 const dot = (color) => h("span", { class: "dot", style: `background:${color}` });
+/** Event data for a map move a person asked for from a control below the map: the map scrolls into view (#270). */
+const REVEAL = { reveal: true };
 const STACKED = window.matchMedia("(max-width: 900px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse)");   // style.css: narrow screens, or a phone on its side
 const chip = (color, ...content) => h("span", { class: "chip" }, color ? dot(color) : null, ...content);
 // A chip that goes where you can act on it.
@@ -338,10 +340,13 @@ async function initMap() {
   // (the card is often laid out after the map moved in, when a fit could not work yet).
   new ResizeObserver(() => { map.resize(); if (MAP_EL.closest(".minimap")) fitYard(); }).observe(MAP_EL);
   if (MAP_EL.closest(".minimap")) lockMiniMap(true);              // Camera was the saved layout: the map starts in the card
+  // On a stacked (phone) layout, a control further down the page that shows something on the map brings the map back
+  // into view. Only such a control's move carries REVEAL; the panel's own camera moves (Follow, fitting the yard,
+  // status updates) leave the reader where they are (#270). No smooth scroll: nothing slides.
   map.on("movestart", (e) => {
-    if (e.originalEvent || !STACKED.matches) return;
+    if (!e.reveal || !STACKED.matches) return;
     const box = $(".mapwrap").getBoundingClientRect();
-    if (box.bottom < box.height / 2) $(".mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (box.bottom < box.height / 2) $(".mapwrap").scrollIntoView({ block: "start" });
   });
   map.on("load", () => {
     for (const id of ["swath", "trouble", "signal", "gaps", "track", "replay", "planned", "offplan"]) map.addSource(id, { type: "geojson", data: EMPTY });
@@ -1069,7 +1074,7 @@ function problemsCard() {
     h("ol", { class: "problemlist" }, d.spots.slice(0, 12).map((p) =>
       h("li", null,
         h("button", { type: "button", class: "linkish", title: "Show on the map",
-                      onclick: () => state.map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(state.map.getZoom(), 20) }) },
+                      onclick: () => state.map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(state.map.getZoom(), 20) }, REVEAL) },
           h("i", { class: "sw", style: `background:${PROBLEM[p.cause].color}` }), h("b", null, PROBLEM[p.cause].label),
           p.cells > 1 ? h("span", { class: "muted" }, ` · ${p.area_m2} m²`) : null),
         h("div", { class: "small" }, p.evidence),
@@ -2111,7 +2116,7 @@ function runDetail() {
     h("p", { class: "label mt-10" }, "Gaps (fixed-RTK coverage only)"),
     gaps.length
       ? h("ul", { class: "gaplist" }, gaps.map((g) => h("li", null,
-          h("button", { type: "button", class: "btn slim", onclick: () => state.map.flyTo({ center: g.centroid_lonlat, zoom: 21 }) }, "Show"),
+          h("button", { type: "button", class: "btn slim", onclick: () => state.map.flyTo({ center: g.centroid_lonlat, zoom: 21 }, REVEAL) }, "Show"),
           h("span", null, h("b", null, `${num(g.area_m2, 1)} m²`), ` in ${g.area}`, h("span", { class: "muted" }, ` · ${g.cause}`)))))
       : h("p", { class: "muted small" }, cov ? "No gaps over 1 m² where the position was known." : "Coverage is being computed…"),
     h("p", { class: "muted small" }, `Coverage uses a ${num(cov ? cov.deck_m : 0.53, 2)} m ${w.doing} width on a ${num(cov ? cov.cell_m : 0.25, 2)} m grid; stretches without an RTK fix count as unknown, never as gaps.`));
@@ -2169,7 +2174,7 @@ async function selectRun(id) {
 /** Show one problem spot: switch the Problem areas layer on (scoped to this run) and fly there. */
 function showProblemSpot(p) {
   if (!state.layers.trouble) $('[data-layer="trouble"]').click();
-  state.map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(state.map.getZoom(), 20.5) });
+  state.map.flyTo({ center: [p.lon, p.lat], zoom: Math.max(state.map.getZoom(), 20.5) }, REVEAL);
 }
 
 /* Planned vs driven: the robot plans the run's areas (its route preview; it only computes) and the track it drove is
@@ -2508,7 +2513,7 @@ function showOnLiveMap(p) {
   location.hash = "#live";
   if (state.run) selectRun("recent");
   if (!state.layers.trouble) $('[data-layer="trouble"]').click();
-  setTimeout(() => state.map.flyTo({ center: [p.lon, p.lat], zoom: 20.5 }), 300);
+  setTimeout(() => state.map.flyTo({ center: [p.lon, p.lat], zoom: 20.5 }, REVEAL), 300);
 }
 
 // Which of Yarbo's cloud brokers the session uses, in plain words. ops.cloud.broker is "new (host)" or "legacy (host)"
@@ -2593,6 +2598,9 @@ async function renderHealth() {
         s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
           "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here can " +
           "mean Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
+        s && s.ops && s.ops.cloud && s.ops.cloud.app_moved ? stateLine("error", "The Yarbo app says this robot has " +
+          "moved to a cloud broker the panel doesn't use yet, so the panel may stop hearing it. It keeps its own " +
+          "connection; see Help → Not capable of yet.") : null,
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       card("Power",

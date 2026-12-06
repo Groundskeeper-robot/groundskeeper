@@ -36,6 +36,16 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   anew, and a kept route says when it was asked. It is not asked for while a plan is running.
 ### Added
 
+- **Health warns if the Yarbo app has moved your robot to another cloud broker** (#233). The app chooses its broker
+  from a question of its own; when its answer says the robot has moved to one the panel doesn't use, Robot → Health
+  says the panel may stop hearing the robot, so a silent panel has an explanation. The panel only reads that answer
+  and keeps its own connection.
+
+- **A schedule window can cross midnight** (#241). Set its end earlier than its start, say 22:00 to 05:00, and it
+  ends the next morning: handy for snow clearing overnight. The night belongs to the day it starts on: tick Monday
+  for a window from Monday evening into Tuesday morning. It starts at most once a night, and its outcome, a skip and
+  its notification name that evening. The window card says "next day" after the end time.
+
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
   since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow
   still falling; all or any of them. While they are not met the window waits quietly. Only measured depth readings
@@ -135,6 +145,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   at night as before.
 
 ### Fixed
+
+- **Live on a phone no longer scrolls back to the map by itself** (#270). It used to jump up whenever the panel moved
+  the map on its own (Follow, fitting the yard, the robot moving). Now only a button that shows something on the map
+  brings the map back into view, and it jumps rather than slides.
+- **Single sign-on keeps working while a provider rotates keys published without a key id** (#219). With the old
+  and the new key published side by side, a sign-in failed until the old one was dropped; the panel now tries each.
 
 - **A pathway's and a sidewalk's Snow settings show the robot's values** (#131). A pathway's record is one flat set
   of settings, not a first and second pass, so Map Studio's Snow tab showed every row of a pathway as "—" and its

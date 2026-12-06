@@ -10,6 +10,10 @@ in the app to let the panel decide.
   snow: the snow blower or the Plower; or any). Times are in the panel's
   time zone: `TZ` if it is set, otherwise the local time of the machine or container that runs the panel (UTC in
   the Docker image).
+- A window may **cross midnight**: an end earlier than its start, such as 22:00 to 05:00, ends the next morning. The
+  night belongs to the day it starts on, so tick Monday for Monday evening into Tuesday morning; it starts at most
+  once a night, and its outcome, skip and notification name that evening. On the night the clocks change the window
+  still ends at its time, so it is an hour longer or shorter. A start and end at the same time is refused.
 - Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
   A plan for another head than the one on the robot is refused at the start check like any start.
 - Inside a window the checks run every minute. When they all pass the panel raises **one** confirmation (valid

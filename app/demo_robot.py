@@ -803,5 +803,5 @@ class DemoCloud:
         return "expired"
 
     def status(self) -> dict:
-        return {"state": self.state, "username": None, "broker": self.broker, "error": "", "commands_sent": 0,
+        return {"state": self.state, "username": None, "broker": self.broker, "app_moved": None, "error": "", "commands_sent": 0,
                 "devices": [], "demo": True}

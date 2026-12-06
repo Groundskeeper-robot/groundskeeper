@@ -521,7 +521,7 @@ class Ops:
         return cams[0] if cams else None
 
     async def _raise_pending(self, w: dict, checks: list) -> None:
-        date = datetime.now().strftime("%Y-%m-%d")
+        date = scheduler_mod.occurrence_date(w, datetime.now())   # an overnight window: the evening it began
         cam = self.camera_for_plan(w["plan_id"])
         pending = {"window_id": w["id"], "date": date, "plan_id": w["plan_id"], "plan": self.plan_name(w["plan_id"]),
                    "window": w.get("name") or f"{w['start']}-{w['end']}", "created": time.time(), "camera": cam,
@@ -547,7 +547,7 @@ class Ops:
         return base + Auth(self.store).sign_path(f"/api/frigate/snapshot/{cam}.jpg")
 
     async def _auto_start(self, w: dict) -> None:
-        date = datetime.now().strftime("%Y-%m-%d")
+        date = scheduler_mod.occurrence_date(w, datetime.now())
         result = await self.controller.send("start_plan", {"plan_id": w["plan_id"]}, actor="scheduler")
         if self._connectivity_unknown_only(result):
             # The look reused a recent answer and the start's own ask got none (a timeout, the Yarbo app asking at the
