@@ -16,6 +16,10 @@ point `{x, y, phi}` where `phi` is the direction of the segment.
 
 - **No id = create; the robot assigns the id** (except plans and schedules, where the app picks it). A save with an
   existing id changes that record in place.
+- **A delete whose reply is lost may still have landed** (#306). Before undoing a Map Studio send that stopped at a
+  failed delete, the panel reads the map: a feature that is gone is put back with the rest, one still there is left
+  alone (no copy beside it), and a map it can't read is reported so you check it in the app. That read is one
+  snapshot: a delete that lands after it is caught only by the read after the undo ("check the map").
 - **Ids are referenced elsewhere.** Plans hold `areaIds`; pathways hold `start_id`/`end_id`; area mow settings are
   keyed by area id. Deleting and re-adding an area breaks all three, so areas are only ever edited in place.
 - **Ids are global across kinds and the robot reuses freed ids.** A new area was given the id of a dead end deleted
@@ -185,7 +189,7 @@ Matched by changing one setting in the app per save.
 | Mowing Height (in) | `first_clean_params.blade_height` = the deck lift position, not mm | 25 matched; tables below **[static read]** |
 | Module Gap: Loose/Medium/Tight | `first_clean_params.land_push_pod_place`: 50 / 30 / 10 | 50 and 30 seen; table **[static read]** |
 | Route Pattern: Parallel/Spiral/Checkerboard/Diamond/Adaptive | the area record's `algorithm_type`, with `auto_step_angle` and `parallel_offset_mode` | **[static read]**, below; not built |
-| Boundary Obstacle Avoidance | `edge_bypass_sw`? edge bits of the sensor switches? | Not yet known (below) |
+| Boundary Obstacle Avoidance | Mower Pro: bits 4–7 of `m1pro_sensor_switch`; other heads: `edge_bypass_sw` | **[static read]**, below; not built |
 | Target Height (max → mowing height over 5 mows) | `current_index`: 1 on, 0 off | **[static read]** |
 | Perimeter Mowing (laps on/off) | `side_enable` | **[static read]** |
 | Path Offset (shifts the second pass) | `enable_clean_times_dis` | **[static read]**; not built |
@@ -219,7 +223,11 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 - **Route Pattern** is saved on the area's own record as `algorithm_type` (through `save_clean_area`): Parallel 0,
   Spiral 1, Adaptive 4. Checkerboard and Diamond send `algorithm_type` 0 with `auto_step_angle` 90 or 60 and
   `parallel_offset_mode` 2; picking Parallel leaves those two as they were, so Parallel and Checkerboard can't be
-  told apart from the robot's values alone. The panel doesn't change it yet (app 3.20.2).
+  told apart from the robot's values alone. Spiral also puts back both passes' `route_angle` and `auto_step_angle`
+  from the last read, and is refused while the turning mode is U-turn ("Cannot switch to Spiral pattern while in
+  U-Turn mode"). `auto_step_angle` is the app's Route Rotation Degree slider; any non-zero value also sets
+  `parallel_offset_mode` 2. No head or firmware gate on the list; `route_order` is only sent back as read. The panel
+  doesn't change it yet (app 3.20.2).
 - **Perimeter Mowing**: `side_enable` is the switch for the boundary laps; `edge_circles` the number (2, 3 or 4).
   `enable_clean_times_dis` is the app's **Path Offset** switch, which shifts the second pass, not Target Height.
   `slope_compensate_switch` is the Work Preferences page's **Adaptive Slope** (global settings), only sent back as
@@ -228,8 +236,12 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
   otherwise; the body plays no part (app 3.20.2). The app looks only at the head on the robot, so with the snow
   blower on it would show the other table. The panel uses the head on the robot when it is a mower, else the mower
   head of its latest mowing run, else keeps the height read only.
-- **Boundary obstacle avoidance** is not settled: on one area the app showed the switch off while
-  `m1pro_sensor_switch` 139 reads edge vision level 2 (Moderate), so the switch is not those bits alone.
+- **Boundary Obstacle Avoidance** depends on the head on the robot (app 3.20.2). With the Mower Pro (`head_type` 5)
+  the switch reads bit 4 of `m1pro_sensor_switch` (edge ultrasonic). Switching it on sets bits 4 and 5 and, when the
+  area vision level (bits 2–3) is above 0, copies that level into bits 6–7; switching it off clears bits 4 and 5 and
+  leaves 6–7 alone. With any other head the switch is `edge_bypass_sw` (absent = off) and the sensor bits are not
+  touched. That explains the area the app showed off with 139: bit 4 is 0, whatever bits 6–7 hold. The panel
+  doesn't change it yet.
 - **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is listed as 4.0 in, the top
   of the scale (whether the robot treats 0 as a separate "up" position is not shown). The app has one table per
   mower, in 0.1 in steps:
@@ -706,7 +718,13 @@ before firmware V3.14.4x).
 
 ## Not yet known
 
-- Electric fences: only the app's `del_all_elec_fence` has a sender; adding or changing one is not known. Patrol
+- **Electric fences (geo fences)** **[static read]** (app 3.20.2, the same in 3.19.10; #307): Device settings →
+  General → Geo Fence shows and edits **one** fence, the first of the map's. A new one is `save_elec_fence {name,
+  range, ref}` with no id (the app names it "Geo Fence N"); a reshape is `save_elec_fence {id, name, range, ref}`;
+  the page's Delete sends `del_all_elec_fence`. There is no single-fence delete (`del_elec_fence` appears only in the
+  app's error table) and no rename. The page's switch is `enable_elec_fence`, a work preference (its command is
+  **inferred** to be `save_global_params`). What the robot does with a second fence or an unknown id isn't known. The
+  panel sends none of these. Patrol
   lines and path memory are written with `save_sidewalk` ([Sidewalks](#sidewalks)) but the panel leaves them to the
   app. The record's `head_type` is not `HeadMsg.head_type`, though it uses the same head numbers: 4 is the Smart
   Cover (SAM) head's and 99 the trimmer's. The app makes a patrol line from a drawn pathway and lists it only when

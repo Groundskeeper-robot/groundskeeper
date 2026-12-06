@@ -11,8 +11,10 @@ Join and forget are the phone app's own commands (captured 2026-10-05 and 2026-1
     forget_wifi    {"wifi_name": "..."}
 A network the robot has saved is rejoined with its name only, no `password` key, the robot using the one it keeps
 (**[static read]** app 3.19.10, and seen from the app on a robot, #56): an empty password is never sent, since it might
-replace the saved one. A network that isn't saved needs its password. An open network's join is still not known, so it
-is refused. A reply's `state` other than 0 is a refusal; otherwise a join is confirmed when get_connect_wifi_name names
+replace the saved one. A network that isn't saved needs its password. An open network (`security` empty) that isn't
+saved goes with `"password": ""`, as the app sends it: its Wi-Fi page asks for no password when `security` is empty
+and passes the empty string on (**[static read]** app 3.20.2, the same in 3.19.10; #56); a saved one is rejoined by
+name like any other. A reply's `state` other than 0 is a refusal; otherwise a join is confirmed when get_connect_wifi_name names
 the network, a forget when a fresh scan no longer marks it saved. Both go through the map writer (its lock, its route and its audit log, with the password
 and the network name left out), only while the gate passes (main._network_write_block: map writing on, robot on its
 charger, no plan), checked again once the lock is held. Neither can be undone from here: putting a forgotten network
@@ -52,7 +54,9 @@ def halow_level(dbm) -> str | None:
 
 
 def parse_list(data) -> list[dict] | None:
-    """A get_wifi_list reply's networks, strongest first, one row per name (the strongest of its access points)."""
+    """A get_wifi_list reply's networks, strongest first, one row per name (the strongest of its access points). A name
+    is open only when none of its access points reports security: an open twin of a secured network must not turn it
+    into a passwordless join."""
     body = decode_any(data)
     items = body.get("wifi_list") if isinstance(body, dict) else body
     if not isinstance(items, list):
@@ -74,6 +78,8 @@ def parse_list(data) -> list[dict] | None:
             best[name] = {"name": name, "signal": signal, "security": str(it.get("security") or ""), "saved": saved}
         else:
             row["saved"] = row["saved"] or saved
+            if not row["security"] and it.get("security"):    # open only if no access point of that name is secured
+                row["security"] = str(it["security"])
             if signal is not None and (row["signal"] is None or signal > row["signal"]):
                 row["signal"] = signal
     return sorted(best.values(), key=lambda r: -(r["signal"] if r["signal"] is not None else -1))
@@ -223,9 +229,11 @@ class Network:
         net = self._known(name)
         if net is None:
             raise ValueError("that network is not in the latest scan; scan again first")
-        if not net["security"]:
-            raise ValueError("joining an open network is not supported yet (the app's command for it was not captured)")
-        if password == "" and net["saved"]:
+        if not net["security"] and password:
+            raise ValueError("an open network takes no password")
+        if not net["security"] and not net["saved"]:
+            payload = {"wifi_name": name, "password": ""}    # the app's own join of an open network
+        elif password == "" and net["saved"]:
             payload = {"wifi_name": name}         # rejoin: the robot uses the password it keeps
         else:
             check_password(password)
