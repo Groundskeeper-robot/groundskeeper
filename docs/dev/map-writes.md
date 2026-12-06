@@ -98,12 +98,13 @@ The app's full flow when an area is recorded by driving:
    `lidar_extend`, the joystick (`cmd_vel`), `set_auto_mapping_state`. The robot streams the driven trail on
    `device/combined_odom_path`.
 2. `save_clean_area` without id → the robot assigns one.
-3. `save_mower_area_params {"id": <new>, ...}` with the defaults for a new area (below).
+3. Only if the user presses Save on the settings page that opens: `save_mower_area_params {"id": <new>, ...}` with
+   what that page shows (below). The app sends no settings with a new area by itself **[static read]** (app 3.20.2).
 4. `lidar_extend {"state": 0}`, `save_clean_area` again **with** the new id and the same range,
    `set_auto_mapping_state {"state": 0, "dir": 1}`.
 
 Steps 1 and 4's driving commands are how the app records an outline; they are not needed when the outline is drawn.
-The panel does not offer adding areas, because a new area changes plans and the robot's route.
+The panel does not offer adding areas (ADR 0021; the research is #310).
 
 One recorded app session sent two saves a second apart: the driven section saved **over an existing area's id**, then
 the whole edited yard saved as a new area. The result broke the plan that used the old area. Whether that was the
@@ -111,8 +112,9 @@ app's intended flow or an app bug is not known; the panel never replicates it.
 
 ### Delete: `del_clean_area {"id": N}`
 
-Drops the plans that use the area and its mow settings. Never use it as part of an edit. The panel never sends it
-(ADR 0013, which would have used it for a temporary patch area, was rejected).
+Drops the area's mow settings, and the plans that use it: the app sends no plan change of its own and re-reads the
+plans afterwards, so the robot drops them (**inferred**, app 3.20.2). The robot refuses it while a plan is paused
+(error −3). Never use it as part of an edit. The panel doesn't send it yet; ADR 0021 sets the rules for doing so.
 
 ### Area mow settings: `save_mower_area_params`
 
@@ -127,7 +129,7 @@ move2area_max_offset, move2area_step_offset, first_clean_params {blade_speed, bl
 land_push_pod_place, route_angle, route_dis, plan_speed}, double_clean_params {same}, side_enable,
 enable_clean_times_dis, parallel_offset_mode, parallel_angle_max, parallel_angle_min, enable_explore`.
 
-Defaults the app sent for a new area: `gap 0.40, route_order 1, clean_times 1, buffer_dis 0.0, avoidance_level 1,
+What one recorded app session saved for a new area (the user pressed Save on its settings page, unchanged): `gap 0.40, route_order 1, clean_times 1, buffer_dis 0.0, avoidance_level 1,
 auto_step_angle 10, sensor_switch 8, m1pro_sensor_switch 136, mower_target_height_count 5, edge_circles 2,
 contract_dis 0.10, ngz_expand_dis 0.30, mower_ngz_edge_sw false, edge_area_first true, en_trimmer true,
 edge_direction_mode 0, edge_bypass_sw true, move2area_offset_enable true, move2area_max_offset 2.0,

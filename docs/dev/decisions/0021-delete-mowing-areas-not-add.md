@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-06
-- **Links:** #18, #310; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017
+- **Links:** #18, #310; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017, ADR 0020
 
 ## Context
 Both commands are known: `save_clean_area` without an id adds an area and `del_clean_area {id}` deletes one. What
@@ -31,7 +31,7 @@ would not route to it (WP005), and that state stayed on the robot until it was s
   out of its plans first (Map Studio's plan editor). Schedule windows follow their plans, so none can lose its plan
   this way.
 - **Before the send**: the robot backup (#230), the local map version, and every area's settings kept as one version
-  (as a settings write does). **The confirm is the danger kind and names the area**; it says the area's mow
+  (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020) and names the area**; it says the area's mow
   settings go with it and that the robot backup in History is the only way back.
 - **After it**: the areas are read back (that one gone, every other area and pathway link as before) and the plans
   (unchanged). A difference is reported, not repaired: a delete can't be put back with the same id.
@@ -44,7 +44,7 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 - Its settings, links and id are gone for good. The robot can give that id to the next feature of any kind, so the
   panel must never show an old record by matching its area id against a later map; a run analysed before the delete
   keeps its result, one analysed afterwards has no row for the deleted area.
-- #18 is done by this delete alone. Adding areas moves to #310 and waits on research: a static read of
+- This delete is part of #18; adding areas moves to #310 and waits on research: a static read of
   what the app's recording sends besides the save, and a comparison of an app-made area's record with a panel-made
   one. A docked robot test (add, plan, route preview, delete) follows only if that research names a cause, since a
   failed route preview can leave WP005 on the robot until it is switched off and on.
