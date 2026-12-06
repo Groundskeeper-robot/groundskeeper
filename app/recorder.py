@@ -598,12 +598,12 @@ class Recorder:
             raise ValueError(f"the robot answered for pathway {data.get('id')} instead of {pid}; try again")
         return data
 
-    async def read_no_charge_periods(self) -> list | None:
+    async def read_no_charge_periods(self, timeout: float = 15) -> list | None:
         """Read the robot's no-charging periods (#246), at each map refresh and when charging_status turns 4.
         Serialised: replies are matched by topic only. No reply or an unusable one keeps what was known."""
         async with self._no_charge_lock:
             try:
-                found = scheduler.no_charge_periods(await self.request("read_no_charge_period"))
+                found = scheduler.no_charge_periods(await self.request("read_no_charge_period", timeout=timeout))
             except asyncio.TimeoutError:
                 log.info("read_no_charge_period: no reply")
                 return self.no_charge_periods
@@ -1526,7 +1526,8 @@ class Recorder:
                                      "in the Yarbo app); they start runs without the panel's run rules")
         except asyncio.TimeoutError:
             log.info("read_schedules: no reply")
-        await self.read_no_charge_periods()
+        # A shorter wait than the app's 15 s: a robot that doesn't answer it holds up the rest of the refresh
+        await self.read_no_charge_periods(timeout=8)
         bbox, far = self.yard_bounds()
         if far:
             log.warning("%d map shape(s) lie more than %.0f km from the yard and are left out of its outline",

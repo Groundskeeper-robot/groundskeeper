@@ -63,6 +63,14 @@ def test_odd_fields_are_listed_but_never_judged():
     assert scheduler.no_charge_until(items, at(23)) is None
 
 
+def test_an_enable_of_another_type_is_not_known_and_never_judged():
+    items = parsed(period(enable="true"), period(enable="1"), period(enable=1.0), period(enable=None),
+                   period(enable=1))
+    assert [p["enabled"] for p in items] == [None, None, None, True, True]          # null is the app's default
+    assert [p["judged"] for p in items] == [False, False, False, True, True]
+    assert scheduler.no_charge_until(items[:3], at(23)) is None
+
+
 def test_a_cross_midnight_period_ends_the_next_morning():
     ps = parsed(period("22:00:00", "06:00:00"))
     assert scheduler.no_charge_until(ps, at(23)) == at(6, day=1)
@@ -150,22 +158,53 @@ def _ops(tmp_path, t, periods):
 
 def test_a_window_inside_the_period_wont_be_charged_in_time(tmp_path):
     o = _ops(tmp_path, {"charging": 4, "battery": 20}, parsed(period("22:00:00", "06:00:00")))
-    r = o.wont_charge(at(5, day=1), now=at(23))                 # the window opens before the period ends
+    r = o.wont_charge(at(4, day=1), at(5, day=1), now=at(23))  # the whole window is inside the period
     assert r["code"] == "wont_charge" and r["until"] == at(6, day=1) and r["detail"] == "20% (minimum 30%)"
-    assert o.wont_charge(at(23), now=at(23))["code"] == "wont_charge"                 # a window open now
-    assert o.wont_charge(at(7, day=1), now=at(23)) is None      # it can charge from 06:00
-    assert o.wont_charge(None, now=at(23)) is None              # no upcoming window
+    assert r["title"] == "It won't charge in time" and r["severity"] == "warn"
+    assert o.wont_charge(at(5, day=1), at(6, day=1), now=at(23))["code"] == "wont_charge"   # ends as it ends
+    assert o.wont_charge(at(23), at(23, 30), now=at(23))["code"] == "wont_charge"            # a window open now
+    assert o.wont_charge(at(7, day=1), at(9, day=1), now=at(23)) is None    # it can charge from 06:00
+    assert o.wont_charge(None, None, now=at(23)) is None                     # no upcoming window
+
+
+def test_a_period_that_ends_inside_the_window_may_start_it_late(tmp_path):
+    o = _ops(tmp_path, {"charging": 4, "battery": 20}, parsed(period("22:00:00", "06:00:00")))
+    r = o.wont_charge(at(5, day=1), at(9, day=1), now=at(23))  # it keeps trying each minute until 09:00
+    assert r["code"] == "charge_late" and r["until"] == at(6, day=1) and r["detail"] == "20% (minimum 30%)"
+    assert r["title"] == "It may start late" and r["severity"] == "info"
+
+
+def test_charging_started_from_the_app_inside_a_period_is_not_said(tmp_path):
+    ps = parsed(period("22:00:00", "06:00:00"))
+    assert _ops(tmp_path, {"charging": 2, "battery": 20}, ps).wont_charge(at(4, day=1), at(5, day=1),
+                                                                         now=at(23)) is None
+    for odd in (4.5, "4", True, None):
+        assert _ops(tmp_path, {"charging": odd, "battery": 20}, ps).wont_charge(at(4, day=1), at(5, day=1),
+                                                                               now=at(23)) is None
+    assert _ops(tmp_path, {"charging": 4.0, "battery": 20}, ps).wont_charge(at(4, day=1), at(5, day=1),
+                                                                           now=at(23))["code"] == "wont_charge"
 
 
 def test_enough_charge_off_the_dock_or_outside_a_period_is_not_said(tmp_path):
     ps = parsed(period("22:00:00", "06:00:00"))
-    assert _ops(tmp_path, {"charging": 4, "battery": 30}, ps).wont_charge(at(5, day=1), now=at(23)) is None
-    assert _ops(tmp_path, {"charging": 0, "battery": 20}, ps).wont_charge(at(5, day=1), now=at(23)) is None
-    assert _ops(tmp_path, {"charging": 2, "battery": None}, ps).wont_charge(at(5, day=1), now=at(23)) is None
-    assert _ops(tmp_path, {"charging": 2, "battery": 20}, ps).wont_charge(at(5, day=1), now=at(12)) is None
-    assert _ops(tmp_path, {"charging": 2, "battery": 20}, None).wont_charge(at(5, day=1), now=at(23)) is None
+    window = (at(4, day=1), at(5, day=1))
+    assert _ops(tmp_path, {"charging": 4, "battery": 30}, ps).wont_charge(*window, now=at(23)) is None
+    assert _ops(tmp_path, {"charging": 0, "battery": 20}, ps).wont_charge(*window, now=at(23)) is None
+    assert _ops(tmp_path, {"charging": 4, "battery": None}, ps).wont_charge(*window, now=at(23)) is None
+    assert _ops(tmp_path, {"charging": 4, "battery": 20}, ps).wont_charge(*window, now=at(12)) is None
+    assert _ops(tmp_path, {"charging": 4, "battery": 20}, None).wont_charge(*window, now=at(23)) is None
     off = parsed(period(enable=False))
-    assert _ops(tmp_path, {"charging": 2, "battery": 20}, off).wont_charge(at(5, day=1), now=at(23)) is None
+    assert _ops(tmp_path, {"charging": 4, "battery": 20}, off).wont_charge(*window, now=at(23)) is None
+
+
+def test_the_schedule_gives_each_window_the_end_of_its_next_occurrence(tmp_path):
+    s = scheduler.Scheduler(Store(str(tmp_path)))
+    s.save_windows([scheduler.new_window(days=[0, 1, 2, 3, 4, 5, 6], start="09:00", end="14:00")])
+    [u] = s.upcoming(datetime(2030, 1, 1, 10, 30))
+    assert u["next"] == datetime(2030, 1, 1, 10, 30).timestamp()
+    assert u["next_end"] == datetime(2030, 1, 1, 14, 0).timestamp()
+    [u] = s.upcoming(datetime(2030, 1, 1, 15, 0))                           # today's has ended: tomorrow's
+    assert u["next_end"] == datetime(2030, 1, 2, 14, 0).timestamp()
 
 
 @pytest.mark.node
@@ -173,4 +212,9 @@ def test_live_says_when_the_period_ends():
     out = json.loads(subprocess.run([shutil.which("node"), str(ROOT / "tests" / "charging_text_flow.cjs")],
                                     capture_output=True, encoding="utf-8", timeout=60, check=True).stdout)
     assert out == {"withEnd": "No-charging period until t1000", "noEnd": "No-charging period",
-                   "hot": "Charging delayed"}
+                   "hot": "Charging delayed",
+                   "sameOffset": "23:00–06:00 next day · on",                  # at this browser's offset
+                   "otherOffset": "23:00–06:00 next day · UTC-5:00 · on",
+                   "halfHour": "23:00–06:00 · UTC+5:30 · on",
+                   "noOffset": "23:00–06:00 next day · UTC? · on",
+                   "offUnknown": ["23:00–06:00 next day · off", "23:00–06:00 next day · ?"]}

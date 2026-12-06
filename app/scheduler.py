@@ -59,7 +59,8 @@ def no_charge_periods(reply) -> list[dict] | None:
     """The robot's no-charging periods from a read_no_charge_period reply (None = no usable answer; [] = none).
     Each is daily (protocol.md); one whose end is before its start runs into the next day. The panel never writes
     them. `judged` is False when a time or the offset can't be read, or start and end are equal: such a period is
-    listed but never used to say the robot is in one. A missing `enable` is on, as the app reads it."""
+    listed but never used to say the robot is in one. A missing `enable` is on, as the app reads it; one that is
+    neither a bool nor a whole number is not known (`enabled` None) and not judged either."""
     if not isinstance(reply, dict) or reply.get("state") not in (None, 0):
         return None
     data = reply.get("data")
@@ -72,11 +73,12 @@ def no_charge_periods(reply) -> list[dict] | None:
             continue
         start, end, offset = _hhmm(it.get("start_time")), _hhmm(it.get("end_time")), _utc_offset(it.get("timezone"))
         on = it.get("enable", True)
-        enabled = on if isinstance(on, bool) else bool(on) if isinstance(on, int) else on is None
+        # None (not known) for any other type ("true", 1.0): shown as "?", never judged
+        enabled = on if isinstance(on, bool) else bool(on) if isinstance(on, int) else True if on is None else None
         out.append({"id": it.get("id"), "start": start, "end": end, "enabled": enabled,
                     "next_day": bool(start and end and end < start),
                     "utc_offset_min": offset, "timezone": str(it.get("timezone") or ""),
-                    "judged": bool(start and end and start != end and offset is not None)})
+                    "judged": bool(start and end and start != end and offset is not None and enabled is not None)})
     return out
 
 
@@ -219,7 +221,10 @@ class Scheduler:
         for w in self.windows():
             nxt = next_occurrence(w, now)
             key = f"{w['id']}:{now.strftime('%Y-%m-%d')}"
+            eh, em = map(int, w["end"].split(":"))      # windows end on the day they start (validate)
+            end = nxt.replace(hour=eh, minute=em, second=0, microsecond=0) if nxt else None
             out.append({"window": w, "next": nxt.timestamp() if nxt else None,
+                        "next_end": end.timestamp() if end else None,
                         "active": active_occurrence(w, now) is not None,
                         "today": self.store.schedule_outcome(w["id"], now.strftime("%Y-%m-%d")),
                         "last_eval": self.last_eval.get(key)})

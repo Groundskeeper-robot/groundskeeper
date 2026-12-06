@@ -108,12 +108,22 @@ def wrong_head(wanted: str) -> dict:
 
 
 def wont_charge(battery, minimum, until: float) -> dict:
-    """On the dock below the start minimum, inside a no-charging period that lasts past a window's start (#246).
+    """On the dock below the start minimum, inside a no-charging period that lasts to a window's end (#246).
     `until` (epoch s) is when the period ends, for the page to show in the viewer's own clock."""
     out = reason("wont_charge", "It won't charge in time",
-                 "A no-charging period set in the Yarbo app (Work Preference) runs past the start: change it there, "
+                 "A no-charging period set in the Yarbo app (Work Preference) runs past the window: change it there, "
                  "or move the window",
                  f"{battery}% (minimum {minimum}%)", "#health", "warn", "robot")
+    out["until"] = until
+    return out
+
+
+def charge_late(battery, minimum, until: float) -> dict:
+    """As wont_charge, but the period ends inside the window: it can start once charged, if before the end (#246)."""
+    out = reason("charge_late", "It may start late",
+                 "It can't charge until a no-charging period set in the Yarbo app (Work Preference) ends: change it "
+                 "there, or move the window",
+                 f"{battery}% (minimum {minimum}%)", "#health", "info", "robot")
     out["until"] = until
     return out
 

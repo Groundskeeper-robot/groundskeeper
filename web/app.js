@@ -1456,10 +1456,16 @@ const chargingText = (r) => (r.charging_status === 4 && r.no_charge_until
 const chargingNote = (r) => titled(chargingAlert(r) ? colored(r.charging_status === 3 ? CORAL : AMBER, r.charging_label)
                                                     : h("span", null, chargingText(r)), r.charging_hint);
 // The robot's no-charging periods as read (#246): set in the Yarbo app, daily, at the offset of the phone that saved
-// them. The panel only reads them.
+// them. The panel only reads them. Times are shown as saved, so a period saved at another offset than this browser's
+// says which ("· UTC-5:00"); an `enabled` the panel can't read (null) is "?".
+const utcOffsetText = (m) => (m == null ? "UTC?"
+  : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:${String(Math.abs(m) % 60).padStart(2, "0")}`);
+const noChargeLine = (p, here = -new Date().getTimezoneOffset()) =>
+  `${p.start || "?"}–${p.end || "?"}${p.next_day ? " next day" : ""}` +
+  `${p.utc_offset_min !== here ? ` · ${utcOffsetText(p.utc_offset_min)}` : ""}` +
+  ` · ${p.enabled == null ? "?" : p.enabled ? "on" : "off"}`;
 const noChargeRows = (list) => (!list ? null : kv("No-charging periods", ...(!list.length ? ["none"]
-  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" },      // one line each
-      `${p.start || "?"}–${p.end || "?"}${p.next_day ? " next day" : ""} · ${p.enabled ? "on" : "off"}`),
+  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p)),      // one line each
     `Every day, at UTC${p.timezone || " (offset not given)"}. Set in the Yarbo app (Work Preference); ` +
     "the panel only reads it.")))));
 function rtkColor(status) {

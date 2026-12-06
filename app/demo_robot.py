@@ -240,7 +240,9 @@ def snow_params(cmd: str = "read_area_params") -> dict:
 
 def no_charge_periods(now: float) -> list[dict]:
     """Made-up no-charging periods in read_no_charge_period's shape (protocol.md): one overnight period that is on,
-    one afternoon period that is off, both at the demo machine's own UTC offset (as the app saves the phone's)."""
+    one afternoon period that is off, both at the demo machine's own UTC offset (as the app saves the phone's).
+    The simulated robot charges through them (charging_status 2, as after Start Charging in the app), so Health lists
+    them but no schedule window is marked for them."""
     off = round(time.localtime(now).tm_gmtoff / 60)
     tz = f"{'-' if off < 0 else '+'}{abs(off) // 60}:{abs(off) % 60:02d}"
     return [{"id": 1, "start_time": "23:00:00", "end_time": "06:00:00", "enable": True, "timezone": tz},
