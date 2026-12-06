@@ -31,6 +31,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **The emergency stop shows on Live, and holds starts while it is on** (#236). When the robot reports its emergency
+  stop pressed (the button on the robot) or locked (a software lock), the top bar shows **Emergency stop** in red
+  (**E-stop** on a phone) and Live's status card says how to clear it: pull the button back up, or check around the
+  robot and unlock it in the Yarbo app. Robot → Health shows it at all times, *unknown* when the robot has not
+  reported it lately. A start or a resume is refused while it is on; the scheduler's automatic start, an assistant,
+  an API token and a resume after a guard pause are refused while it is not known (a window that asks first still
+  asks). The panel never sends the unlock: clearing a stop is for a person at the robot or in the app.
 - **Areas connected, a new start check** (#229). Right before each start the panel asks the robot whether it can
   reach every area of the plan (`check_map_connectivity`, as the Yarbo app does) and names the areas it can't. As in
   the app, you can start anyway with the override; the scheduler, an assistant and an API token are refused. An area

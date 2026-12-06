@@ -1,5 +1,6 @@
 """Live's status card at rest: kept for what charging says (a problem or a no-charging period), a firmware update, an
-error or a run; left out when it would only repeat the state (web/app.js statusCardShown, #248)."""
+error, a run or an emergency stop that is on (#236); left out when it would only repeat the state (web/app.js
+statusCardShown, #248)."""
 import json
 import shutil
 import subprocess
@@ -33,3 +34,19 @@ def test_plain_rest_leaves_it_out():
     r = shown()
     assert r["docked"] is False
     assert r["charging"] is False
+
+
+def test_an_emergency_stop_that_is_on_keeps_the_card_and_off_or_unknown_does_not():
+    r = shown()
+    assert r["stopPressed"] is True and r["stopLocked"] is True
+    assert r["stopOff"] is False and r["stopUnknown"] is False and r["stopOdd"] is False
+
+
+def test_health_says_unknown_for_an_unknown_emergency_stop_never_off():
+    t = shown()["text"]
+    assert t["off"] == "off"
+    assert t["pressed"].startswith("coral:pressed") and "pull the stop button" in t["pressed"]
+    assert t["locked"].startswith("coral:locked") and "Yarbo app" in t["locked"]
+    for k in ("unknown", "odd", "missing"):
+        assert t[k].startswith("muted:unknown"), k
+    assert "state 2" in t["odd"]
