@@ -295,7 +295,8 @@ with an event the first time one appears. Why: [ADR 0003](decisions/0003-panel-o
 
 ### 8.2 Plans
 Plans live on the robot (`read_all_plan`). The panel can create, rename, change the areas of and delete a plan
-(`save_plan`, `del_plan`), and preview its route area by area.
+(`save_plan`, `del_plan`), and preview its whole route, driving between areas included (`preview_plan_path`, the app's
+own plan preview; `protocol.md` → Plan preview).
 
 ### 8.3 Windows and gates
 A window is days, a start and end time, a plan and a head. Inside a window the checks run every minute; when they

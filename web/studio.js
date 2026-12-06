@@ -25,7 +25,8 @@ const ROUTE_GREY = MAP.route;
 const STUDIO_LAYERS = ["studio-overlay-fill", "studio-overlay-line", "studio-diff-fill", "studio-diff-old", "studio-diff-new",
                        "studio-sel-fill", "studio-sel-line", "studio-ghost-fill", "studio-ghost-line", "studio-work-fill",
                        "studio-work-line", "studio-work-pts", "studio-handles", "studio-hover-fill", "studio-hover-line",
-                       "studio-route-line", "studio-route-ends"];
+                       "studio-route-line", "studio-route-transit-case", "studio-route-transit",
+                       "studio-route-ends"];
 // Tidy (app/tidy.py). Areas only shrink and no-go zones only grow when tidied; see BIAS_NOTE.
 const TIDY_KINDS = new Set(["areas", "nogozones", "novisionzones", "pathways", "sidewalks", "deadends"]);
 const LINE_KINDS = new Set(["pathways", "sidewalks", "deadends"]);
@@ -156,12 +157,23 @@ function studioMapInit() {
   map.addLayer({ id: "studio-sel-line", type: "line", source: "studio-sel", layout: { "line-join": "round" },
                  paint: { "line-color": SKY, "line-width": 3.5 } });
   // The route preview (an area's or a whole plan's): a solid grey line over the shapes, like the app's, with a sky blue
-  // dot where it starts and an amber one where it ends.
+  // dot where it starts and an amber one where it ends. A plan's driving between areas is the same grey, dashed on a
+  // dark casing: it mostly follows the pathways, whose own centre line is a thin pale dash.
   map.addSource("studio-route", { type: "geojson", data: EMPTY });
   map.addSource("studio-route-ends", { type: "geojson", data: EMPTY });
-  map.addLayer({ id: "studio-route-line", type: "line", source: "studio-route", layout: { "line-join": "round", "line-cap": "round" },
-                 paint: { "line-color": ROUTE_GREY, "line-opacity": 0.95,
-                          "line-width": ["interpolate", ["linear"], ["zoom"], 15, 1, 18, 1.6, 20, 2.5, 22, 4] } });
+  const routeWidth = ["interpolate", ["linear"], ["zoom"], 15, 1, 18, 1.6, 20, 2.5, 22, 4];
+  const transit = ["==", ["get", "transit"], true];
+  map.addLayer({ id: "studio-route-line", type: "line", source: "studio-route", filter: ["!", transit],
+                 layout: { "line-join": "round", "line-cap": "round" },
+                 paint: { "line-color": ROUTE_GREY, "line-opacity": 0.95, "line-width": routeWidth } });
+  map.addLayer({ id: "studio-route-transit-case", type: "line", source: "studio-route", filter: transit,
+                 layout: { "line-join": "round", "line-cap": "round" },
+                 paint: { "line-color": MAP.ink, "line-opacity": 0.85,
+                          "line-width": ["interpolate", ["linear"], ["zoom"], 15, 3, 18, 4.5, 20, 6, 22, 9] } });
+  map.addLayer({ id: "studio-route-transit", type: "line", source: "studio-route", filter: transit,
+                 layout: { "line-join": "round", "line-cap": "butt" },
+                 paint: { "line-color": ROUTE_GREY, "line-dasharray": [2, 1.5],
+                          "line-width": ["interpolate", ["linear"], ["zoom"], 15, 1.5, 18, 2.5, 20, 3.5, 22, 6] } });
   map.addLayer({ id: "studio-route-ends", type: "circle", source: "studio-route-ends",
                  paint: { "circle-radius": 6, "circle-color": ["match", ["get", "end"], "start", SKY, AMBER],
                           "circle-stroke-color": MAP.ink, "circle-stroke-width": 2 } });
@@ -1362,12 +1374,13 @@ function hideRoute() {
   renderStudioPanel();
 }
 
-async function previewPlan(p) {
+// fresh: ask the robot again, whatever the panel kept (Preview again).
+async function previewPlan(p, fresh = false) {
   const pl = studio.plans;
   pl.routeBusy = p.id;
   renderStudioPanel();
   try {
-    const r = await sendJSON("POST", `/api/plans/${p.id}/preview`);
+    const r = await sendJSON("POST", `/api/plans/${p.id}/preview`, fresh ? { fresh: true } : undefined);
     studio.route = null;
     pl.route = r;
     showRoute(r.route.features, true);
@@ -1381,11 +1394,20 @@ function planRouteLine(pl, p) {
   const r = pl.route && pl.route.id === p.id ? pl.route : null;
   if (!r) return null;
   return h("p", { class: "small m-0 mt-4" },
-    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km to cover `,
-    tip("The robot's route for each area in the plan's order, with each area's saved settings. Driving between the areas is not included."),
+    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km`,
+    r.transit_m ? `, ${num(r.transit_m)} m of it between areas ` : " ",
+    tip("The robot's own route for the whole plan, as the app's Preview shows it. Dashed is driving between areas. "
+        + "Kept until the map, the plan or the head changes or anything but a read is sent to the robot."),
     h("span", { class: "muted tiny block" },
-      r.areas.map((a) => `${a.name}: ${a.total_time_s ? dur(a.total_time_s) : "?"}`).join(" → "), " · sky blue is the start, amber the end"),
-    btn("Hide", hideRoute, "btn slim", { class: "mt-4" }));
+      r.areas.map((a) => `${a.name || `area ${a.id}`} ${num(a.length_m / 1000, 1)} km`).join(" → "),
+      " · sky blue is the start, amber the end",
+      r.kept ? ` · kept, asked ${when(r.asked_at)}` : "",
+      r.unfit?.length ? ` · doesn't fit the map: ${r.unfit.map((a) => a.name || `area ${a.id}`).join(", ")}`
+        : r.checked ? "" : " · not checked against the map"),
+    h("span", { class: "row gap mt-4" },
+      btn("Hide", hideRoute, "btn slim"),
+      btn("Preview again", () => previewPlan(p, true), "btn slim",
+          { disabled: pl.routeBusy != null || null, title: "Ask the robot for this route again, not the kept copy" })));
 }
 
 function routeSection(row, edited) {
@@ -2287,7 +2309,9 @@ function plansTab() {
         planRouteLine(pl, p)),
       h("span", { class: "row gap" },
         btn(pl.routeBusy === p.id ? "Planning…" : "Preview", () => previewPlan(p), "btn slim",
-            { disabled: pl.routeBusy != null || null, title: "Ask the robot to plan this plan's route and show it on the map (about 10 s per area). It only computes; nothing moves." }),
+            { disabled: pl.routeBusy != null || null,
+              title: "Ask the robot for this plan's whole route, driving between areas included, and show it on "
+                     + "the map. It only computes; nothing moves." }),
         btn("Edit", () => editPlan(p), "btn slim", { disabled: pl.saving || null }))))
       : h("p", { class: "muted small" }, "No plans on the robot yet. New plan makes one."),
     h("div", { class: "row gap wrap planbtns" },

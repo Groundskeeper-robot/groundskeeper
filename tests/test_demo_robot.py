@@ -46,7 +46,7 @@ def test_every_read_the_panel_makes_is_answered():
     now = time.time()
     for cmd in READ_ONLY_COMMANDS - {"read_deadend_params"}:      # the demo yard has no dead ends
         state, msg, data = t.answer(cmd, {"id": {"read_mower_area_params": 11, "read_mower_pathway_params": 41,
-                                                 "get_map_buckup_from_id": 7}.get(cmd, 0),
+                                                 "get_map_buckup_from_id": 7, "preview_plan_path": 1}.get(cmd, 0),
                                           "range": dr.area_record(11)["range"]}, now)
         assert state == 0, (cmd, msg)
         assert data is not None, cmd
