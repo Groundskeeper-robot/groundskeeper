@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-06
-- **Links:** #18; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017
+- **Links:** #18, #310; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017
 
 ## Context
 Both commands are known: `save_clean_area` without an id adds an area and `del_clean_area {id}` deletes one. What
@@ -44,7 +44,7 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 - Its settings, links and id are gone for good. The robot can give that id to the next feature of any kind, so the
   panel must never show an old record by matching its area id against a later map; a run analysed before the delete
   keeps its result, one analysed afterwards has no row for the deleted area.
-- #18 is done by this delete alone. Adding areas moves to its own issue and waits on research: a static read of
+- #18 is done by this delete alone. Adding areas moves to #310 and waits on research: a static read of
   what the app's recording sends besides the save, and a comparison of an app-made area's record with a panel-made
   one. A docked robot test (add, plan, route preview, delete) follows only if that research names a cause, since a
   failed route preview can leave WP005 on the robot until it is switched off and on.
