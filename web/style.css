@@ -597,6 +597,8 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .pwrow.stack .levels { align-items: flex-start; }
 .pwrow.stack .seg { align-self: stretch; display: flex; }
 .pwrow.stack .seg button { flex: 1; }
+.snowwarn { color: var(--warn); }
+.snownote { text-align: right; }
 .pwsection summary { cursor: pointer; margin: 8px 0 2px; }
 .pendtag { padding: 0 6px; border-radius: var(--radius-6); background: var(--raised); color: var(--label); font-size: var(--fs-tiny); white-space: nowrap; }
 .stepbtn { width: 28px; height: 28px; border: 1px solid var(--line2); font-size: var(--fs-stat); }

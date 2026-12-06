@@ -1,4 +1,4 @@
-"""The snow blower's settings for an area, a pathway or a sidewalk, read only (#131).
+"""The snow blower's settings for an area, a pathway or a sidewalk: read, and saved from Map Studio's Snow tab (#131).
 
 The official app reads them with `read_area_params {id}`, `read_pathway_params {id}` and `read_sidewalk_params {id}`
 and waits 15 s for the `data_feedback` answer (the command table, **[static read]** of Yarbo app 3.19.10). What each
@@ -8,14 +8,25 @@ capture of the app on firmware 3.14.11): `data` is the record itself, with its `
 (docs/dev/protocol.md) has all three replies: the pathway record is flat, one set of pass settings with no
 `heavy_snow_mode`, and the sidewalk's passes have no `heavy_snow_mode` and the sidewalk no `gap` (fields() says how
 each is shown). `data` may be a dict, JSON text or wrapped once more.
-Nothing here writes to the robot; the panel only shows what the app shows, in the app's words, with the stored
-number beside every name the panel puts on it.
+The panel shows what the app shows, in the app's words, with the stored number beside every name the panel puts on it.
 
 Replies are matched by topic only, so the recorder serialises these reads and drops a late answer to a read that timed
 out (Recorder.request_snow_params). An answer must carry the id asked for, or 0, which is the robot's way of saying
-"never saved, these are the defaults": the capture in #131 is a read for id 1 answered with id 0."""
-from .areasettings import SPEED_LEVELS
+"never saved, these are the defaults": the capture in #131 is a read for id 1 answered with id 0.
+
+The saves (`save_area_params`, `save_pathway_params`, `save_sidewalk_params`) send the record the way the app's model
+builds it from the read (**[static read]**, Yarbo app 3.20.2; docs/dev/map-writes.md, "Snow blower settings: the
+saves"): save_payload(). Only the controls the app's pages have and the static read settled are editable (EDIT), each
+within the app's own range or choices. write() follows the other settings writers: under the writer's lock it asks the
+gate again, checks the feature is still the snow blower's on a fresh map, reads the record fresh, refuses a record the
+robot has never saved (id 0), makes the robot backup, sends, reads back and compares every field, and puts the previous
+record back on a mismatch. Not yet replayed on a robot: the first send needs the owner's go (ADR 0014)."""
+import copy
+import time
+
+from .areasettings import SPEED_LEVELS, flat, get
 from .codec import decode_any
+from .mapwrite import WriteRefused, _same
 
 READS = {"areas": "read_area_params", "pathways": "read_pathway_params", "sidewalks": "read_sidewalk_params"}
 NOUN = {"areas": "area", "pathways": "pathway", "sidewalks": "sidewalk"}
@@ -234,7 +245,330 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     return out + extra
 
 
-def view(kind: str, fid: int, name: str, record: dict) -> dict:
-    """The route's answer: the raw record, the rows, and whether these are the robot's defaults (id 0)."""
-    return {"kind": kind, "id": fid, "name": name, "record": record, "fields": fields(record, kind),
-            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2}
+def view(kind: str, fid: int, name: str, record: dict, blocked: str | None = None) -> dict:
+    """The route's answer: the raw record, the rows (an editable one carries its control: edit_spec), whether these
+    are the robot's defaults (id 0), and why saving is off (if it is)."""
+    rows = []
+    for r in fields(record, kind):
+        spec = edit_spec(kind, r["key"], record)
+        # a number's meaning (the mode's name, the deflector's degrees, the auger's cm) stays beside its control
+        note = {"note": r["shown"]} if r["key"].rpartition(".")[2] in NUMBERS else {}
+        rows.append({**r, **spec, **note, "editable": True} if spec else r)
+    return {"kind": kind, "id": fid, "name": name, "record": record, "fields": rows,
+            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2,
+            "blocked": blocked or save_problem(kind, record)}
+
+
+# -- the saves (#131) --------------------------------------------------------------------------------------------------
+# [static read] Yarbo app 3.20.2 (docs/dev/map-writes.md, "Snow blower settings: the saves"). The app sends its model of
+# the read back: each pass is the six integers, plan_speed and heavy_snow_mode always (null when the read had no such
+# key) and obs_avoid only when the read had it; the area and sidewalk record is id, gap and clean_times always plus
+# TOP_OPTIONAL when the read had them. A key the read held as null is sent as the model's default.
+SAVES = {"areas": "save_area_params", "pathways": "save_pathway_params", "sidewalks": "save_sidewalk_params"}
+PASS_INTS = ("roller_speed", "chute_0_angle", "chute_180_angle", "pitch_0_angle", "pitch_45_angle",
+             "land_push_pod_place")
+PASS_NULLABLE = {"plan_speed": 0.0, "heavy_snow_mode": False}        # sent always; the default stands in for a null
+TOP_OPTIONAL = {"patrol_level": 0, "patrol_turn_mode": 0, "patrol_custom_push_freq": 0, "patrol_ped_or_ani": 0,
+                "custom_app_title": None, "patrol_photo": 0, "single_alert_or_five_sec": 0,
+                "detected_abnormal_push_options": 0, "turning_mode": 0, "contract_dis": 0.0,
+                "first_clean_params": None, "double_clean_params": None, "edge_direction_mode": 0,
+                "mapping_module_type": None, "route_offset_enable": False, "edge_circles": 0}
+# Keys a read has that the app's model doesn't know, so its save leaves them out (the docked capture's saves did).
+LEFT_OUT_PASS = {"rotate_push_pod_place"}
+LEFT_OUT_TOP = {"areas": set(), "pathways": {"sensor_switch"}, "sidewalks": {"tow_length", "tow_width"}}
+PASSES = ("first_clean_params", "double_clean_params")
+
+# The app's ranges and choices [static read]. roller_speed: the panel doesn't know the robot's body, so a first pass (or
+# a pathway) may take any value of either first-pass table, a second pass one of its own table's.
+FIRST_SPEEDS = sorted({x for t in FIRST_PASS for x in t})
+SECOND_SPEEDS = sorted({x for t in SECOND_PASS for x in t})
+DEFLECTOR_MAX = 42             # 55 on the body the app calls Snow24; the panel can't tell, so it keeps to both's range
+AUGER_MIN, AUGER_MAX = 10, 64  # the Auger minimum height slider
+SNOW_GAPS = [[0.6, "0 cm"], [0.45, "15 cm"], [0.3, "30 cm"]]
+NUMBERS = {"roller_speed", "pitch_0_angle", "pitch_45_angle", "land_push_pod_place"}     # their rows keep a note
+ID0_WHY = ("the robot has no saved settings for this {noun} yet (it answers with its defaults, id 0); open its "
+           "settings once in the Yarbo app, which saves them, then change them here")
+
+
+def _speed_spec(second: bool) -> dict:
+    speeds = SECOND_SPEEDS if second else FIRST_SPEEDS
+    return {"control": "choice", "type": "number", "options": [[x, str(x)] for x in speeds], "strict": True,
+            "help": ("Auger speed mode: the app's Quiet, Balanced, Power and Turbo are "
+                     + ("1300, 1600, 1800 and 1900 on the second pass, on any body."
+                        if second else "1250, 1400, 1600 and 1800 on most bodies, 1600, 1700, 1800 and 1900 on the "
+                                       "one it calls EssentialCore. The panel doesn't know the body."))}
+
+
+def edit_spec(kind: str, key: str, record: dict) -> dict | None:
+    """How the Snow tab edits this row, or None for a row that stays read only: what the static read settled, on the
+    controls the app's page for this kind has (map-writes.md). Pathways: Moving speed, Auger speed mode, Auger minimum
+    height and the deflector. Areas and sidewalks: those per pass, Cleaning mode, Work twice; areas also Overlap and
+    the Offset switch (with Work twice on). A row the record holds no value for (or a null), a stepper whose stored
+    value is outside the range the panel knows, and Obstacle avoidance (its switch is matched to obs_avoid only by
+    inference) stay read only."""
+    if not isinstance(record, dict) or kind not in SAVES:
+        return None
+    part, _, leaf = key.rpartition(".")
+    if kind == "pathways":
+        if part or key == "heavy_snow_mode":
+            return None
+    elif part not in PASSES and part:
+        return None
+    second = part == "double_clean_params"
+    if second and record.get("clean_times") != 2:
+        return None
+    value = get(record, key)
+    if value is None or (part and not isinstance(record.get(part), dict)):
+        return None
+    if leaf == "roller_speed":
+        return _speed_spec(second)
+    if leaf in ("pitch_0_angle", "pitch_45_angle", "land_push_pod_place"):
+        lo, hi = (AUGER_MIN, AUGER_MAX) if leaf == "land_push_pod_place" else (0, DEFLECTOR_MAX)
+        if not _num(value) or not lo <= value <= hi:
+            return None             # outside the range the panel knows (a Snow24 deflector): one click would jump it
+        return {"control": "stepper", "type": "number", "min": lo, "max": hi, "step": 1, "integer": True}
+    if leaf == "plan_speed":
+        return {"control": "choice", "type": "number", "options": SPEED_LEVELS, "strict": True}
+    if leaf == "heavy_snow_mode" and isinstance(value, bool):
+        return {"control": "choice", "type": "choice", "options": [[False, "Thin snow"], [True, "Heavy snow"]]}
+    if part:
+        return None
+    if key == "gap" and kind == "areas":
+        return {"control": "choice", "type": "number", "options": SNOW_GAPS, "strict": True}
+    if key == "clean_times" and isinstance(record.get("double_clean_params"), dict):
+        return {"control": "choice", "type": "number", "options": [[1, "Off"], [2, "On"]], "strict": True}
+    if key == "route_offset_enable" and kind == "areas" and isinstance(value, bool) and record.get("clean_times") == 2:
+        return {"control": "bool", "type": "bool"}
+    return None
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def save_problem(kind: str, rec: dict) -> str | None:
+    """Why a save can't be built from this read: the robot's defaults (id 0), a value the app's model would turn into a
+    zero, or a key the panel doesn't know (a save would drop it). None when it can."""
+    if kind not in SAVES or not isinstance(rec, dict):
+        return "these settings can't be saved"
+    if rec.get("id") == 0:
+        return ID0_WHY.format(noun=NOUN[kind])
+    passes = [("", rec)] if kind == "pathways" else [(p, rec.get(p)) for p in PASSES if p in rec]
+    known_top = {"id"} | ({*PASS_INTS, *PASS_NULLABLE, "obs_avoid"} if kind == "pathways"
+                          else {"gap", "clean_times", *TOP_OPTIONAL})
+    left_out = LEFT_OUT_TOP[kind] | (LEFT_OUT_PASS if kind == "pathways" else set())
+    missing, extra = [], sorted(set(rec) - known_top - left_out)
+    if kind != "pathways":
+        if not isinstance(rec.get("first_clean_params"), dict):
+            missing.append("first_clean_params")
+        if rec.get("clean_times") not in (1, 2):
+            missing.append("clean_times")
+        gap = rec.get("gap")
+        if kind == "areas" and (not isinstance(gap, (int, float)) or isinstance(gap, bool)):
+            missing.append("gap")
+    for name, p in passes:
+        at = f"{name}." if name else ""
+        if not isinstance(p, dict):
+            missing.append(name)
+            continue
+        missing += [f"{at}{k}" for k in PASS_INTS if not _is_int(p.get(k))]
+        if not isinstance(p.get("plan_speed"), (int, float)) or isinstance(p.get("plan_speed"), bool):
+            missing.append(f"{at}plan_speed")
+        if name:
+            extra += [f"{at}{k}" for k in sorted(set(p) - {*PASS_INTS, *PASS_NULLABLE, "obs_avoid"} - LEFT_OUT_PASS)]
+    if missing:
+        return f"the robot's settings lack {', '.join(missing)} (or hold something else there)"
+    if extra:
+        return f"the robot reports fields this panel does not know ({', '.join(extra)}); a save could reset them"
+    return None
+
+
+def _pass_payload(p: dict) -> dict:
+    out = {k: p[k] for k in PASS_INTS}
+    for k, default in PASS_NULLABLE.items():
+        out[k] = (default if p[k] is None else p[k]) if k in p else None
+    if "obs_avoid" in p:
+        out["obs_avoid"] = False if p["obs_avoid"] is None else p["obs_avoid"]
+    return out
+
+
+def _model(kind: str, rec: dict, fid: int) -> dict:
+    """The record as the app's save carries it (see SAVES), with the map's id."""
+    if kind == "pathways":
+        return {**_pass_payload(rec), "id": fid}
+    gap = rec.get("gap")
+    out = {"id": fid, "gap": 0.0 if gap is None else float(gap), "clean_times": rec["clean_times"]}
+    for k, default in TOP_OPTIONAL.items():
+        if k not in rec:
+            continue
+        v = rec[k] if rec[k] is not None else default
+        if k in PASSES and isinstance(v, dict):
+            v = _pass_payload(v)
+        if v is not None:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def _put(rec: dict, key: str, value) -> None:
+    *path, last = key.split(".")
+    for part in path:
+        rec = rec[part]
+    rec[last] = value
+
+
+def save_payload(kind: str, rec: dict, changes: dict, fid: int) -> dict:
+    """The save for feature `fid`: the read as the app's model sends it, plus the checked changes. ValueError for a
+    read that can't be saved back, an unknown or read-only field, or a value outside the app's range or choices."""
+    why = save_problem(kind, rec)
+    if why:
+        raise ValueError(why)
+    out = _model(kind, rec, fid)
+    for k, v in changes.items():
+        spec = edit_spec(kind, k, rec)
+        if spec is None:
+            raise ValueError(f"{k} cannot be changed here")
+        label = LABELS.get(k.rpartition(".")[2], (k,))[0]
+        if spec["control"] == "bool" or spec["type"] == "choice":
+            allowed = [True, False] if spec["control"] == "bool" else [o[0] for o in spec["options"]]
+            if not isinstance(v, bool) or v not in allowed:
+                raise ValueError(f"{label}: true or false")
+        elif spec["control"] == "choice":
+            allowed = [o[0] for o in spec["options"]]
+            if isinstance(v, bool) or not any(isinstance(v, (int, float)) and abs(v - a) < 1e-6 for a in allowed):
+                raise ValueError(f"{label}: one of {', '.join(str(o[1]) for o in spec['options'])}")
+            v = next(a for a in allowed if abs(v - a) < 1e-6)
+        else:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not spec["min"] <= v <= spec["max"] \
+                    or abs(v - round(v)) > 1e-9:
+                raise ValueError(f"{label}: a whole number from {spec['min']} to {spec['max']}")
+            v = int(round(v))
+        _put(out, k, v)
+    for name in ("",) if kind == "pathways" else PASSES:
+        p = out if not name else out.get(name)
+        at = f"{name}." if name else ""
+        if isinstance(p, dict) and any(k in changes for k in (f"{at}pitch_0_angle", f"{at}pitch_45_angle")) \
+                and p["pitch_45_angle"] > p["pitch_0_angle"]:
+            raise ValueError("Deflector angle: the lower end can't be above the upper end")
+    if any(k.startswith("double_clean_params.") for k in changes) and out.get("clean_times") != 2:
+        raise ValueError("the second pass is used only with Work twice on")
+    return out
+
+
+def differs(after: dict, before: dict, sent: dict, changes: dict, fid: int) -> list[str]:
+    """The fields of a read-back that are wrong: a changed field must hold what was sent; any other field what it held
+    before or what the save sent for it (the app's default for a null); a field the robot doesn't report stays
+    unreported. The id must be the feature's own: id 0 means the robot didn't keep the save. A key the read lacked,
+    sent as null (a pathway's heavy_snow_mode), may come back as the app's default for it."""
+    a, b, s = flat(after), flat(before), flat(sent)
+    wrong = [] if after.get("id") == fid else ["id"]
+    for k in sorted((set(b) | set(s)) - {"id"}):
+        if k in changes:
+            ok = k in a and _same(a[k], s.get(k))
+        else:
+            ok = _same(a.get(k), b.get(k)) or (k in s and _same(a.get(k), s[k]))
+            leaf = k.rpartition(".")[2]
+            if not ok and k not in b and k in s and s[k] is None and leaf in PASS_NULLABLE:
+                ok = _same(a.get(k), PASS_NULLABLE[leaf])
+        if not ok:
+            wrong.append(k)
+    return wrong
+
+
+async def _read(read, kind: str, fid: int) -> tuple[dict | None, str | None]:
+    """(record, None) or (None, why); never raises."""
+    try:
+        return record_of(await read(READS[kind], fid), fid), None
+    except SnowReadError as exc:
+        return None, str(exc)
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
+async def feature_block(writer, kind: str, fid: int) -> str | None:
+    """Why `fid` is not a feature the snow blower is used on, on a fresh map (the robot reuses freed ids): an area
+    labelled for it (1), a sidewalk of head type 1, any pathway. None when it is."""
+    try:
+        now = await writer.read_map()
+    except Exception as exc:
+        return f"could not read the robot's map first ({exc})"
+    f = next((x for x in now.get(kind) or [] if isinstance(x, dict) and x.get("id") == fid), None)
+    if f is None:
+        return f"{NOUN[kind]} {fid} is not on the robot's map any more; reload Map Studio"
+    if kind == "sidewalks" and f.get("head_type") != 1:
+        return "only a snow blower sidewalk has snow settings"
+    if kind == "areas":
+        labels = f.get("labels")
+        if labels is None:
+            try:
+                labels = ((await writer.read_areas()) or {}).get(fid, {}).get("labels")
+            except Exception as exc:
+                return f"could not read the area's labels from the robot ({exc})"
+        if not (isinstance(labels, list) and 1 in labels):
+            return "this area is not for the snow blower (its heads are set in the app)"
+    return None
+
+
+async def write(writer, kind: str, fid: int, changes: dict, read, check=None) -> dict:
+    """Change a snow blower area's, pathway's or sidewalk's settings. read: async (command, id) -> the raw reply
+    (Recorder.request_snow_params). Raises WriteRefused before anything is sent and ValueError for bad input; after
+    the first send it returns what happened, always with robot_backup. Every outcome is an event."""
+    if kind not in SAVES:
+        raise ValueError("snow settings are saved for areas, pathways and sidewalks")
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("send {changes: {field: value}}")
+    noun, cmd = NOUN[kind], SAVES[kind]
+    async with writer.lock:
+        why = check() if check else None            # the gate again, now that no other write can run
+        if why:
+            raise WriteRefused(why)
+        why = await feature_block(writer, kind, fid)
+        if why:
+            raise WriteRefused(why)
+        before, err = await _read(read, kind, fid)
+        if before is None:
+            raise WriteRefused(f"could not read the {noun}'s snow settings first ({err})")
+        if before.get("id") == 0:
+            raise WriteRefused(ID0_WHY.format(noun=noun))
+        new = save_payload(kind, before, changes, fid)            # ValueError on bad input or a read unsafe to save
+        if all(_same(get(new, k), get(before, k)) for k in changes):
+            return {"ok": True, "unchanged": True, "before": before, "after": before}
+        what = ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changes)
+        writer.store.save_version(f"snow_params:{kind}:{fid}", {"at": time.time(), "settings": before})
+        bk = await writer.backup_first(f"{noun} {fid}", cmd)
+        try:
+            sent = await writer._send(cmd, new)
+        except WriteRefused as exc:          # the robot left the charger (or a plan began) while the backup was made
+            writer.store.event("snow_settings_failed", f"{noun} {fid}: not sent ({exc})")
+            return {"ok": False, "error": f"not sent: {exc}", "before": before, "robot_backup": bk}
+        if not sent["sent"]:
+            writer.store.event("snow_settings_failed", f"{noun} {fid}: not sent ({sent.get('error')})")
+            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, "robot_backup": bk}
+        after, err = await _read(read, kind, fid)
+        note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
+        if after is None:
+            writer.store.event("snow_settings_unverified", f"{noun} {fid}: {what}; sent, but the read-back failed "
+                                                           f"({err}) - check it in the app")
+            return {"ok": False, "unverified": True, "before": before, "robot_backup": bk,
+                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
+        wrong = differs(after, before, new, changes, fid)
+        if wrong and not differs(after, before, before, {}, fid):
+            again, _ = await _read(read, kind, fid)        # a late reply can hand back the pre-save state: look again
+            if again is not None:
+                after, wrong = again, differs(again, before, new, changes, fid)
+            if wrong and not differs(after, before, before, {}, fid):     # still as before: nothing to put back
+                writer.store.event("snow_settings_failed", f"{noun} {fid}: {what}; not applied{note}")
+                return {"ok": False, "error": f"the robot did not apply it{note}", "before": before, "after": after,
+                        "robot_backup": bk}
+        if not wrong:
+            writer.store.save_version(f"snow_params:{kind}:{fid}", {"at": time.time(), "settings": after})
+            writer.store.event("snow_settings_written", f"{noun} {fid}: {what}{note}")
+            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
+        old = save_payload(kind, before, {}, fid)
+        back = await writer._send(cmd, old, rollback=True)
+        restored, _ = await _read(read, kind, fid)
+        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, before, old, {}, fid))
+        put = "restored" if rollback_ok else "NOT restored - check the app"
+        writer.store.event("snow_settings_failed", f"{noun} {fid}: read back differs ({', '.join(wrong)}); previous "
+                                                   f"settings {put}")
+        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
+                "after": after, "rollback_ok": rollback_ok, "robot_backup": bk}

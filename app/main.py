@@ -964,8 +964,8 @@ def _robot_pathway(r, pid: int) -> dict:
 
 
 def _pathway_write_block(request: Request) -> str | None:
-    """Why a plan or a settings write (area, pathway, dead end) may not go now; None when it may. Asked by the route
-    and again by the write once it holds the writer's lock."""
+    """Why a plan or a settings write (area, pathway, dead end, snow) may not go now; None when it may. Asked by the
+    route and again by the write once it holds the writer's lock."""
     r, o = rec(request), ops(request)
     if not r.store.setting("map_write_enabled", False):
         return "map writing is switched off (Settings → Safety)"
@@ -1182,13 +1182,11 @@ async def deadend_settings(request: Request, did: int):
             "blocked": _pathway_write_block(request) or (f"the robot's settings lack {', '.join(missing)}" if missing else None)}
 
 
-@app.get("/api/snow-settings/{kind}/{fid}")
-async def snow_settings(request: Request, kind: str, fid: int):
-    """A snow blower area's, pathway's or sidewalk's settings as the robot has them, read only (app.snowsettings).
-    Only for a feature the snow blower is used on: an area labelled for it, a sidewalk of head type 1, any pathway."""
+async def _snow_feature(r, kind: str, fid: int) -> dict:
+    """The feature, if the snow blower is used on it: an area labelled for it, a sidewalk of head type 1, any
+    pathway."""
     if kind not in snowsettings.READS:
         raise HTTPException(404, "snow settings are read for areas, pathways and sidewalks")
-    r = rec(request)
     f = next((x for x in (r.map_raw or {}).get(kind) or [] if x.get("id") == fid), None)
     if f is None:
         raise HTTPException(404, f"no such {snowsettings.NOUN[kind]} on the robot")
@@ -1201,6 +1199,15 @@ async def snow_settings(request: Request, kind: str, fid: int):
     if kind == "sidewalks" and f.get("head_type") != 1:
         what = {4: "a patrol line", 99: "a path memory"}.get(f.get("head_type"), "not marked for the snow blower")
         raise HTTPException(400, f"only a snow blower sidewalk has snow settings; this one is {what}")
+    return f
+
+
+@app.get("/api/snow-settings/{kind}/{fid}")
+async def snow_settings(request: Request, kind: str, fid: int):
+    """A snow blower area's, pathway's or sidewalk's settings as the robot has them (app.snowsettings), the rows the
+    Snow tab may change and why saving is off (if it is)."""
+    r = rec(request)
+    f = await _snow_feature(r, kind, fid)
     try:
         reply = await r.request_snow_params(snowsettings.READS[kind], fid)
     except Exception as exc:
@@ -1209,7 +1216,28 @@ async def snow_settings(request: Request, kind: str, fid: int):
         record = snowsettings.record_of(reply, fid)
     except snowsettings.SnowReadError as exc:
         raise HTTPException(503, str(exc))
-    return snowsettings.view(kind, fid, f.get("name") or "", record)
+    return snowsettings.view(kind, fid, f.get("name") or "", record, _pathway_write_block(request))
+
+
+@app.put("/api/snow-settings/{kind}/{fid}")
+async def put_snow_settings(request: Request, kind: str, fid: int, body: dict = Body(...)):
+    """{changes: {"first_clean_params.roller_speed": 1600, "gap": 0.45}}: saved to the robot as the app saves them,
+    read back and put back on a mismatch (app.snowsettings.write). Gated as the mow settings saves are."""
+    r = rec(request)
+    await _snow_feature(r, kind, fid)
+    why = _pathway_write_block(request)
+    if why:
+        raise HTTPException(409, why)
+    changes = body.get("changes")
+    if not isinstance(changes, dict) or not changes:
+        raise HTTPException(400, "send {changes: {field: value}}")
+    try:
+        return await snowsettings.write(ops(request).map_writer, kind, fid, changes, r.request_snow_params,
+                                        check=lambda: _pathway_write_block(request))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.put("/api/deadends/{did}/settings")

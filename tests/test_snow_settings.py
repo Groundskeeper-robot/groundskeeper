@@ -27,6 +27,7 @@ class SnowRec:
 
     def __init__(self, answer):
         self.map_raw, self.answer, self.sent = MAP, answer, []
+        self.store = SimpleNamespace(setting=lambda k, d=None: d)        # map writing off: the save gate says so
 
     async def request_snow_params(self, cmd, fid):
         self.sent.append((cmd, fid))
@@ -43,7 +44,7 @@ def ok(record):
 
 
 def call(rec, kind, fid):
-    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(rec=rec)))
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(rec=rec, ops=SimpleNamespace())))
     return asyncio.run(main.snow_settings(req, kind, fid))
 
 

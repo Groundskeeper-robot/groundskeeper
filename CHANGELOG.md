@@ -30,6 +30,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   for these, replacing its last one each time, and never touches your own backups; rename one in History to keep it.
   When it can't make one (all ten slots hold your backups, the robot doesn't answer or refuses) the write still goes
   ahead, and the result says why.
+- **Snow settings can be saved from Map Studio** (#131). The Snow tab of a snow blower area, a pathway and a snow
+  blower sidewalk now changes what the Yarbo app's page changes: Auger speed mode, the deflector's two ends, Auger
+  minimum height and Moving speed (per pass), and Cleaning mode, Work twice, Overlap and Offset where the feature has
+  them. Save asks first, makes a robot backup, sends the whole record as the app does, reads it back and checks
+  every value, and puts the old settings back on a mismatch. It needs map writing on and the robot on its charger
+  with no plan running, and it is not open to API tokens or the AI assistant. Settings still on the robot's
+  defaults (never opened in the app) are not saved over. The payload comes from a reading of the app's code and a
+  capture; the save has not yet been tried on a real robot.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the
