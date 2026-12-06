@@ -3,6 +3,7 @@ from a static read of the app (docs/dev/map-writes.md); the answers' shapes from
 (docs/dev/protocol.md). Every value here is made up."""
 import asyncio
 import json
+import logging
 import re
 from types import SimpleNamespace
 
@@ -414,6 +415,7 @@ def test_odd_deflector_values_stay_as_stored_on_a_known_body():
                                                ("YB0000DEMO0001", None, "42 · 29° (8° on some robots)"),
                                                (None, None, "42 · 29° (8° on some robots)")])
 def test_the_route_works_the_body_out_and_never_returns_the_serial(serial, body, upper, caplog):
+    caplog.set_level(logging.DEBUG)
     for kind, fid, record in (("areas", 7, RECORD), ("pathways", 20, PATHWAY_SHAPE)):
         got = call(SnowRec(ok(record), sn=serial), kind, fid)
         assert got["body"] == body

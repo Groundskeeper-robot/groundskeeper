@@ -244,11 +244,12 @@ Per pass (the Work Twice box repeats the same controls for `double_clean_params`
   are exactly 0 to 64 with no gaps, which supports the doubling rule.
 - `pitch_0_angle` and `pitch_45_angle` are the **Deflector Angle**, a two-handle slider. `pitch_0_angle` is the upper
   end (the app's max snow distance), `pitch_45_angle` the lower. Each runs 0 to 42, or 0 to 55 on a body the app calls
-  "Snow24". The title shows 71 minus the value (50 minus it for Snow24) in degrees: the captured 42 / 10 reads 29° to
-  61°. Which body is Snow24 can't be read: the code that sets the page's flag is not in the static read (**inferred**:
-  compiled to the same code as another function and listed under that one). **Inferred** EssentialCore:
-  the app's general "is24" check is EssentialCore, and a maintainer's robot that the serial rule reads as
-  EssentialCore shows the 50-minus formula in the app. Not UniversalBody (**inferred**: the app's "is23"). The leaf
+  "Snow24". The title shows 71 minus the value (50 minus it for Snow24) in degrees: by the formulas the captured
+  42 / 10 would read 29° to 61°, or 8° to 40° on Snow24. Observed (app 3.20.2): a maintainer's robot, which the serial
+  rule reads as EssentialCore, shows that 8° to 40°, the 50-minus formula. Which body is Snow24 can't be read: the
+  code that sets the page's flag is not in the static read (**inferred**: compiled to the same code as another
+  function and listed under that one). **Inferred** EssentialCore: the app's general "is24" check is EssentialCore,
+  and the observation above fits it. Not UniversalBody (**inferred**: the app's "is23"). The leaf
   blower page's own "24" check counts EssentialCore and the three Y40 bodies, so Snow24 may take in the Y40 bodies
   too; that is not settled.
 - `chute_0_angle` and `chute_180_angle` have no control on this page and are sent back as read; **inferred** degrees.

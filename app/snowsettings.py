@@ -174,7 +174,8 @@ def _deflector(v, body: str | None = None) -> str:
     if body in DEFLECTOR:
         base = DEFLECTOR[body]
         sum_ = f"{base} − {_tidy(v)} = {_tidy(base - v)}°" if _num(v) else f"{base} minus the stored value in degrees"
-        return f"The app shows {sum_} on this robot's body ({body}, from its serial number)."
+        return (f"The app shows {sum_} on this robot's body ({body}, from its serial number); which body uses which "
+                "formula is worked out from the app, not read from it.")
     if not _num(v):
         return ("The app shows 71 minus the stored value in degrees on most robots, 50 minus it on some; the panel "
                 "can't tell which this robot is from its serial number.")
@@ -213,8 +214,8 @@ def fields(record: dict, kind: str = "areas", body: str | None = None) -> list[d
     section, with Obstacle avoidance, which the app's pathway page shows. A pathway's or a sidewalk's Cleaning mode,
     Overlap, Work twice and Offset (and a pathway's Obstacle avoidance) show only when the record has a value for them
     (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass tables for a pathway
-    too: which table the app's pathway page uses is not known. `body` (app.robotbody, or None when not known) picks
-    the first-pass table and the deflector's formula."""
+    too, from both of them whatever the body: which table the app's pathway page uses is not known. `body`
+    (app.robotbody, or None when not known) picks an area's first-pass table and the deflector's formula."""
     rec = record if isinstance(record, dict) else {}
     whole = NOUN.get(kind, "area").capitalize()
     some = kind in ("pathways", "sidewalks")
@@ -225,7 +226,8 @@ def fields(record: dict, kind: str = "areas", body: str | None = None) -> list[d
     if _flat(rec, kind):
         keys = IN_APP_PASS + ("obs_avoid",) if kind == "pathways" else IN_APP_PASS
         shown = [k for k in keys if keep(k, rec)]
-        out = [_row(k, whole, rec.get(k), first_pass(body), body=body) for k in shown]
+        # Which table the app's pathway page names the auger mode from is not known: both stay possible.
+        out = [_row(k, whole, rec.get(k), FIRST_PASS, body=body) for k in shown]
         out = [{**r, "label": PATHWAY_AVOID[0], "help": PATHWAY_AVOID[1]} if r["key"] == "obs_avoid" else r
                for r in out]
         top = [k for k in AREA_KEYS if keep(k, rec)]
