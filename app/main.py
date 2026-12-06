@@ -2298,7 +2298,7 @@ def _draft_view(request: Request) -> dict:
     ref = _gps_ref(request)
     cur = r.map_raw or {}
     issues = mapstudio.validate_draft(cur, d["map"], ref)
-    plan = mapwrite.plan(cur, d["map"], ref)
+    plan = mapwrite.plan(cur, d["map"], ref, r.plans)       # the apply reads the plans again before a sidewalk delete
     changes = plan["diff"]
     return {"meta": _draft_meta(request, d), "geojson": mapstudio.geojson(d["map"], ref), "issues": issues,
             "diff": changes, "overlay": mapstudio.diff_geojson(cur, d["map"], ref, changes),
@@ -2744,7 +2744,13 @@ async def _apply_draft(request: Request, body: dict):
     if _current_sha(request) != d.get("base_sha"):
         return JSONResponse({"sent": False, "refused": "the robot's map changed since this draft was started; "
                              "nothing was sent", "checks": view["checks"]}, status_code=409)
-    plan = mapwrite.plan(fresh, d["map"], _gps_ref(request))
+    plans = None
+    if any(x["kind"] == "sidewalks" for x in mapwrite.plan(fresh, d["map"], _gps_ref(request))["diff"]["removed"]):
+        try:                # a sidewalk a plan names is never deleted: asked of the robot now, not from the cache
+            plans = await r.reload_plans()
+        except Exception:
+            plans = None    # mapwrite.plan then refuses the delete
+    plan = mapwrite.plan(fresh, d["map"], _gps_ref(request), plans)
     from_old = d.get("from") != "current" and any(s["op"] == "update" for s in plan["steps"])
     if from_old and body.get("allow_big") is not True:
         # Putting areas or no-vision zones back from an older version or a backup (the local undo) always needs
@@ -2753,13 +2759,13 @@ async def _apply_draft(request: Request, body: dict):
                              "version or a backup; confirm those changes to send it"}, status_code=409)
     try:
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),
-                                                     allow_big=body.get("allow_big") is True)
+                                                     allow_big=body.get("allow_big") is True, plans=plans)
     except mapwrite.WriteRefused as exc:
         return JSONResponse({"sent": False, "refused": str(exc)}, status_code=409)
     result["at"] = time.time()
     store.set_setting("map_last_write", result)
     if result.get("ok"):
-        blocked = mapwrite.plan(fresh, d["map"], _gps_ref(request))["blocked"]
+        blocked = mapwrite.plan(fresh, d["map"], _gps_ref(request), plans)["blocked"]
         if blocked:
             # What could not be sent stays in the draft, now on top of the robot's updated map.
             after = await r.reload_map()

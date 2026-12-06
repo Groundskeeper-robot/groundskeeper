@@ -17,6 +17,8 @@ const ADD_TOOLS = {
   novisionzones: { label: "No-vision", noun: "no-vision zone", closed: true, help: "Click around where the robot should ignore its cameras." },
   pathways: { label: "Pathway", noun: "pathway", closed: false,
               help: "Click along the route, starting inside one area and ending inside another." },
+  sidewalks: { label: "Sidewalk", noun: "sidewalk", closed: false,
+               help: "Click along the walk to clear. A new sidewalk is the snow blower's; patrol lines and path memory are made in the app." },
   deadends: { label: "Dead end", noun: "dead end", closed: false,
               help: "Click along the route, starting inside an area: the robot drives out along it and back the same way." },
 };
@@ -43,7 +45,7 @@ const BIAS_NOTE = {
   areas: "Tidying only ever shrinks an area, so the robot never works past where it was taught.",
   novisionzones: "Tidying only ever shrinks a no-vision zone.",
   pathways: "A pathway keeps its ends within the tolerance, so it still joins the same areas.",
-  sidewalks: "Sidewalks cannot be sent to the robot yet, so the result stays in the draft.",
+  sidewalks: "A sidewalk keeps its ends within the tolerance.",
   deadends: "A dead end keeps its start within the tolerance, so it still leaves the same area.",
 };
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -1122,7 +1124,7 @@ async function renderStudio() {
    the list of shapes. Explanations live in tooltips: the panel shows states, numbers and
    one-line errors, and warns in words only before something that cannot be taken back. */
 const STUDIO_TABS = [["yard", "Yard"], ["plans", "Plans"], ["history", "History"], ["more", "More"]];
-const DRAFT_ONLY = new Set(["sidewalks", "elec_fence"]);
+const DRAFT_ONLY = new Set(["elec_fence"]);
 Object.assign(studio, {
   tab: loadPref("tab", "yard", (v) => STUDIO_TABS.some(([id]) => id === v)),     // "shapes" / "draft" (before Yard) fall back
   renaming: null,     // { key, where: "sel" | "list" } while a name is edited in place (one editor at a time)
@@ -1211,7 +1213,7 @@ function nameEditor(f) {
 function emptyHint() {
   const keys = ["Pick a shape to select it. Drag a white corner to move it, an orange dot to add a corner; right-click a corner to remove it.",
     "No-go and no-vision zones can be dragged whole.",
-    "+ Area, + No-go, + No-vision, + Pathway and + Dead end on the map draw new shapes; Shift snaps to 15°, Alt places freely.",
+    "+ Area, + No-go, + No-vision, + Pathway, + Sidewalk and + Dead end on the map draw new shapes; Shift snaps to 15°, Alt places freely.",
     "Del deletes · Ctrl+Z undoes · Esc deselects · F2 renames.",
     "Edits go into a draft; nothing reaches the robot until you send it."].join("\n");
   return h("div", { class: "card" },
@@ -1273,6 +1275,8 @@ function selectedCard() {
       row.bypass ? h("span", null, h("br"), h("span", { title: "The app's obstacle bypass for this zone; changed in the app for now" }, `Obstacle bypass: ${row.bypass}`)) : null) : null,
     row.kind === "novisionzones" && !onRobot("novisionzones", row.id) ? h("p", { class: "small", style: `margin:8px 0 0;color:${AMBER}` },
       "A new no-vision zone stays in the draft: adding one has not been captured yet.") : null,
+    row.kind === "sidewalks" && row.head_type !== 1 ? h("p", { class: "small studiowarn" },
+      "Changes to a patrol line or a path memory stay in the draft: change it in the Yarbo app.") : null,
     DRAFT_ONLY.has(row.kind) ? h("p", { class: "small", style: `margin:8px 0 0;color:${AMBER}` },
       "Changes to these stay in the draft: the panel cannot send them yet. ",
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("more"); } }, "Record an app edit")) : null,

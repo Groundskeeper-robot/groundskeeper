@@ -257,7 +257,10 @@ Write rules that follow from the robot's behaviour (details in [`map-writes.md`]
 - **The robot reuses freed ids.** History keyed by id alone can mistake a new feature for a deleted one.
 - Adding or deleting an area changes ids and drops the plans and settings tied to it, so the panel does not offer
   it (ADR 0013, a temporary area for one patch, was tried and rejected).
-- Sidewalks and fences have no captured write commands; edits to them stay in the draft.
+- The snow blower's sidewalks (`head_type` 1) are added, changed **in place** (plans and their snow settings refer to
+  the id) and deleted, as the app does it **[static read]**; a delete needs the explicit OK and is refused while a
+  plan names the sidewalk (the plans are read again first). Patrol lines, path memory and fences have no write here;
+  edits to them stay in the draft.
 - Robot backups hold a second copy of every pathway and sidewalk (fresh ids), so they are de-duplicated before any
   comparison with the live map.
 - A whole-map restore (`map_recovery`) deletes every plan and resets area settings. The panel refuses to restore

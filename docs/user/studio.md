@@ -36,7 +36,7 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 
 Click a shape and its corners are editable: drag a corner, drag an orange midpoint to add one, right-click to remove
 one. Delete removes the shape, Ctrl+Z undoes, Esc deselects. The bar under the map tools adds areas, no-go zones,
-no-vision zones and pathways, as points, circles or rectangles. Shift snaps to 15° steps; Alt places freely.
+no-vision zones, pathways, sidewalks and dead ends, as points, circles or rectangles. Shift snaps to 15° steps; Alt places freely.
 
 **Moving a group of corners a little at a time:** with a shape selected, Shift-drag a box over the corners to move
 (Ctrl+Shift-drag adds more, Shift-click one corner to add or drop it). The picked corners turn blue and a panel opens:
@@ -57,7 +57,8 @@ a candidate for a no-go zone drawn here. The panel never changes the robot's obs
 Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. No-go zones, pathways and dead ends can be
 added, changed and deleted; areas can be reshaped, renamed and given their heads in place (the toggles under the
 selected area: lawn mower, snow blower, blower, Smart Cover, at least one); no-vision zones can be added, deleted,
-switched on or off, reshaped and renamed (adding one asks first: the robot ignores its cameras inside it). Adding or
+switched on or off, reshaped and renamed (adding one asks first: the robot ignores its cameras inside it); the snow
+blower's sidewalks can be added, reshaped, renamed and deleted (see [Sidewalks](#sidewalks)). Adding or
 deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
 for it). Every write is read back; a mismatch
 undoes everything sent.
@@ -126,6 +127,14 @@ The draft is shared by every open window. An edit from a window that is out of d
 reloads.
 **Send to robot** sends the draft you confirmed: if it changed while the confirm dialogs were open, the send is
 refused and Map Studio shows the draft as it is now. Look it over again before sending it.
+
+## Sidewalks
+
+A sidewalk is a walk the snow blower clears along a line. **+ Sidewalk** draws one; a new sidewalk is always the snow
+blower's. Reshaping or renaming one changes it in place, so it keeps its place in your plans and its snow settings.
+Deleting one asks first (its snow settings go with it), and a sidewalk a plan uses can't be deleted: take it out of
+the plan first. Patrol lines (Smart Cover) and path memory (trimmer) are listed with the sidewalks but are changed
+in the Yarbo app; edits to them stay in the draft.
 
 ## Dead ends
 

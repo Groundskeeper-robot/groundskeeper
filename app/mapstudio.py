@@ -44,7 +44,7 @@ def area_heads(value) -> list | None:
 
 KIND_LABELS = {"areas": "Area", "nogozones": "No-go zone", "novisionzones": "No-vision zone", "elec_fence": "Fence",
                "pathways": "Pathway", "sidewalks": "Sidewalk", "deadends": "Dead end"}
-ADDABLE = ("areas", "nogozones", "novisionzones", "pathways", "deadends")
+ADDABLE = ("areas", "nogozones", "novisionzones", "pathways", "sidewalks", "deadends")
 # Used only when the map has no feature of that kind to copy the structure from. An area's push_snow_dir (the plowing
 # direction, radians) and slope_degrees (a slope direction the user draws, 0-360) are 9999, "not set", as the app
 # makes a new area ([static read] app 3.19.10, docs/dev/map-writes.md); 0.0 would be a real direction.
@@ -59,6 +59,10 @@ NEW_FEATURE = {
     # as the robot returned a new one (save_deadend reply, 2026-10-11)
     "deadends": {"connectd_points": [], "connectids": [], "first_finish": False, "head_type": 0,
                  "humps": {"hump_level": [], "hump_pts": []}, "trimming_edges": []},
+    # #16: only the snow blower's sidewalk (head_type 1) is made here; patrol lines (4) and path memory (99) stay in
+    # the app. The keys a create sends are mapwrite.payload_for's; the rest is what the robot adds on save.
+    "sidewalks": {"connectd_points": [], "connectids": [], "first_finish": False, "head_type": 1,
+                  "humps": {"hump_level": [], "hump_pts": []}, "snowPiles": [], "trimming_edges": []},
 }
 SKIP_TEMPLATE = {"id", "name", "range", "ref", "start_id", "end_id", "area", "area_id"}
 
@@ -82,6 +86,8 @@ def _new_feature(m: dict, kind: str) -> dict:
     f = {**copy.deepcopy(NEW_FEATURE[kind]), **{k: _blank_like(v) for k, v in template.items() if k not in SKIP_TEMPLATE}}
     if kind == "areas":                       # directions belong to the area they were drawn for: never copied
         f.update(push_snow_dir=9999.0, slope_degrees=9999.0)
+    if kind == "sidewalks":                   # a neighbour may be a patrol line or a path memory: a new one is a sidewalk
+        f["head_type"] = 1
     if kind in ("nogozones", "novisionzones"):
         f.update(area_id=-1, enable=True)
     return f

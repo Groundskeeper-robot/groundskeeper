@@ -21,7 +21,13 @@ point `{x, y, phi}` where `phi` is the direction of the segment.
 - **Ids are global across kinds and the robot reuses freed ids.** A new area was given the id of a dead end deleted
   minutes earlier. Never key history on id alone.
 - **The robot re-links pathways on every area save.** `start_id`/`end_id` can change (to 0 or −1) after an area is
-  added, deleted or reshaped; check them on read-back.
+  added, deleted or reshaped; check them on read-back. What the values mean (#123): **0 = not connected**
+  **[static read]**, app 3.19.10, below under Pathways. **−1 is not explained by the app**: it never writes either
+  field, and whether it treats −1 as "not connected" too is not recoverable from its code. The panel doesn't need to
+  read it: after an area write, `mapwrite.link_problems` reports any pathway end that changed to something other
+  than the area the edit puts it in (0 and −1 included) and the write is undone; and before every start the panel
+  asks the robot itself whether the plan's areas are connected (`check_map_connectivity`, the **Areas connected**
+  start check, #229), which is what a −1 would matter for.
 - **After a map save or delete the app sends `upload_cloud_map_backup {"email": <account>}`**, which uploads a copy
   to the cloud only.
 - Every write needs the robot **docked with no plan running**. None needed a `get_controller` handshake.
@@ -450,6 +456,38 @@ en_trimmer, offset_range ([-0.5, 0.5]), offset_step (0.1)`.
 
 Reshape in place is not captured; the panel sends add-new then delete-old and carries the settings over.
 
+## Sidewalks
+
+**[static read]** (Yarbo app 3.19.10; `save_sidewalk` unchanged in 3.20.2), #16. Sidewalks, patrol lines and path
+memory are one record kind, told apart by the record's own `head_type`: **1 sidewalk, 4 patrol line, 99 path
+memory**. All three commands wait 15 s for their `data_feedback`.
+
+| Command | Payload |
+|---|---|
+| `save_sidewalk` (create) | `{range, ref, name, snowPiles, trimming_edges, head_type}`: no `id`, no `connectids`; the robot assigns the id |
+| `save_sidewalk` (edit) | `{id, name, connectids, ref, snowPiles, trimming_edges, range, head_type}`: the record's own id and links, changed in place |
+| `del_sidewalk` | `{"id": N}` |
+| `del_all_sidewalk` | `{}`: deletes every one. **Never sent by the panel** (not in `mapwrite.WRITE_COMMANDS`) |
+
+A third-party record (firmware 3.14.11, a LAN broker, not a capture of the app; **unverified** on current firmware)
+shows a create without an id answered with the stored record: the robot adds `id`, `start_id`, `end_id`,
+`connectd_points`, `first_finish`, `humps`, `tow_length` and `tow_width`, and keeps `head_type` as sent (it doesn't
+correct a wrong one). A delete answered state 0 with empty `data`.
+
+The panel (`app/mapwrite.py`) writes only the snow blower's sidewalks (`head_type` 1):
+- **Add:** the create payload with `head_type: 1`. A new sidewalk is always 1, whatever its neighbours are.
+- **Rename and reshape:** in place, with the record's whole edit payload; only `range` and `name` change. A sidewalk's
+  id is in plans' `areaIds` and keys its snow settings (`read_sidewalk_params`), so it is never replaced by add +
+  delete. The record must carry every key of the edit payload (an empty `connectids` filled in here could unlink
+  it), and it must still be as Map Studio read it.
+- **Delete:** `del_sidewalk {id}`, after the explicit OK (its snow settings go with it). Refused while a plan names
+  it; the plans are read from the robot again first, and a failed read refuses.
+- Every write is read back: shape, name and `head_type`; a mismatch undoes it (a delete is undone by a new create,
+  with a new id and default snow settings).
+
+**Inferred**, to settle on the replay: whether the robot computes a new sidewalk's links as it does a pathway's,
+what the edit's reply holds, and that an edit keeps the id.
+
 ## No-vision zones
 
 | Command | Payload |
@@ -588,13 +626,11 @@ before firmware V3.14.4x).
 
 ## Not yet known
 
-- Sidewalks and electric fences: no write command captured. A static read of the official app (not a capture; see
-  the label in `protocol.md`) names the sidewalk commands `save_sidewalk` and `del_sidewalk` `{id}`. **[static
-  read]** (Yarbo app 3.19.10): sidewalks, patrol lines and path memory are all saved with `save_sidewalk`, told apart
-  by the record's own `head_type` field (not `HeadMsg.head_type`, though it uses the same head numbers): **1
-  sidewalk, 4 patrol line, 99 path memory**. 4 is the Smart Cover (SAM) head's number and 99 the trimmer's. The app
-  makes a patrol line from a drawn pathway and lists it only when the SAM module is present. A capture would settle
-  the payloads (#16).
+- Electric fences: only the app's `del_all_elec_fence` has a sender; adding or changing one is not known. Patrol
+  lines and path memory are written with `save_sidewalk` ([Sidewalks](#sidewalks)) but the panel leaves them to the
+  app. The record's `head_type` is not `HeadMsg.head_type`, though it uses the same head numbers: 4 is the Smart
+  Cover (SAM) head's and 99 the trimmer's. The app makes a patrol line from a drawn pathway and lists it only when
+  the SAM module is present.
   - An earlier version of this page gave a patrol line's `head_type` as 8 (path memory would have been 198). That
     was the integer as written in the app's compiled code, read at face value. In that code a small integer stored
     straight into a map slot is kept in a tagged form, which doubles it, so 8 is the stored form of 4. The rule is
