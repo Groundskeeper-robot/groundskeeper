@@ -1159,8 +1159,6 @@ const ICONS = {
 const icon = (name) => svg("svg", { viewBox: "0 0 24 24", class: "sico", "aria-hidden": "true" }, svg("path", { d: ICONS[name] }));
 const ibtn = (name, title, onclick, extra = {}) =>
   h("button", { type: "button", class: "ibtn", title, "aria-label": title, onclick, ...extra }, icon(name));
-// An explanation, kept out of the way: hover (or focus) the ⓘ to read it.
-const tip = (text, name = "info") => h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, icon(name));
 const swatch = (kind) => h("span", { class: "swatch", style: `background:${KIND_COLOR[kind] || MUTED}` });
 
 /* ----------------------------------------------------- renaming in place */
@@ -1483,7 +1481,7 @@ function settingRow(f, ctx) {
   if (control === "pending") {
     return h("div", { class: "pwrow ro", title: f.help },
       h("span", { class: "small" }, f.label),
-      h("span", { class: "muted small" }, f.options ? f.options.map((o) => o[1]).join(" · ") : "", " ", h("span", { class: "pendtag" }, f.pending || "not matched yet")));
+      h("span", { class: "muted small" }, f.options ? f.options.map((o) => o[1]).join(" · ") : "", " ", tag(f.pending || "not matched yet")));
   }
   const v = f.key in pw.edits ? pw.edits[f.key] : getPath(cur, f.key);
   const show = f.show, unit = show ? show.unit : f.unit || "";
@@ -1956,7 +1954,7 @@ function shapesCard() {
             f.start_id !== undefined
               ? h("span", { class: "shapetext" }, h("span", { class: "ellipsis" }, featName(f)), h("span", { class: "muted tiny ellipsis" }, pathJoins(f)))
               : h("span", { class: "ellipsis" }, featName(f)),
-            f.enable === false ? h("span", { class: "badge", title: "Switched off" }, "off") : null),
+            f.enable === false ? tag("off") : null),
       renaming ? null : dot,
       renaming ? null : right,
       !renaming && editable(f) && !locked ? ibtn("pencil", `Rename ${featName(f)} (F2)`, (e) => { e.stopPropagation(); startRename(f, "list"); },
@@ -1984,7 +1982,7 @@ function shapesCard() {
     reviewBar,
     groups.map(([k, list]) => h("div", { class: "fgroup" },
       h("p", { class: "small fhead" }, h("span", { class: "row gap" }, swatch(k), `${KIND_NAME[k]} · ${list.length}`,
-        DRAFT_ONLY.has(k) ? h("span", { class: "badge", title: "Changes to these stay in the draft: they cannot be sent to the robot yet" }, "draft only") : null)),
+        DRAFT_ONLY.has(k) ? [tag("draft only"), tip("Changes to these stay in the draft: they cannot be sent to the robot yet.")] : null)),
       list.map(rowEl))),
     !studio.draft && (studio.data.issues || []).length ? h("details", { class: "issuefold" },
       h("summary", { class: "muted small" }, `${studio.data.issues.length} issue${studio.data.issues.length === 1 ? "" : "s"} on the robot's map`),
@@ -2058,7 +2056,7 @@ function changeList(d, onPick) {
     ...d.removed.map((r) => line(r, CORAL, "removed")),
     ...d.changed.map((r) => line(r, AMBER, r.changes.join(" · "))),
   ];
-  return rows.length ? h("div", { class: "linklist" }, rows) : h("p", { class: "muted small" }, "No differences.");
+  return rows.length ? h("div", { class: "linklist" }, rows) : stateLine("empty", "No differences.");
 }
 
 // Select a changed shape; a removed one is not in the draft, so show where it was.
@@ -2090,9 +2088,9 @@ function draftSection() {
     m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
     changeList(d.diff, (r) => focusChange(r, d.overlay)),
     sendSection(d, fresh),
-    existing.length ? h("details", null, h("summary", { class: "muted small" }, `${existing.length} issue${existing.length === 1 ? " was" : "s were"} already on the robot`),
+    existing.length ? fold({ summary: "Issues already on the robot", count: existing.length },
       h("div", { class: "linklist" }, existing.map(issueRow))) : null,
-    h("details", null, h("summary", { class: "muted small" }, "Edit log and export"),
+    fold({ summary: "Edit log and export" },
       h("ol", { class: "small log" }, m.log.map((l) => h("li", null, l))),
       h("div", { class: "row gap wrap mt-6" }, exp("geojson"), exp("kml"), exp("json"))))];
 }
@@ -2174,7 +2172,7 @@ function lastWriteCard() {
     w.steps.length ? h("ol", { class: "small log" }, w.steps.map((st) => h("li", null, st.label, st.new_id != null ? h("span", { class: "muted tiny" }, ` · new id ${st.new_id}`) : null))) : null,
     !good ? h("p", { class: "small", style: `color:${w.rollback_ok ? GREEN : CORAL}` },
       w.rollback_ok ? "Everything that was sent has been undone; the robot's map is as it was." : "The undo did not fully succeed. Check the map, and restore from History if needed.") : null,
-    !good && w.rollback?.length ? h("details", null, h("summary", { class: "muted small" }, "Undo steps"), h("ol", { class: "small log" }, w.rollback.map((n) => h("li", null, n)))) : null);
+    !good && w.rollback?.length ? fold({ summary: "Undo steps", count: w.rollback.length }, h("ol", { class: "small log" }, w.rollback.map((n) => h("li", null, n)))) : null);
 }
 
 function compareCard() {
@@ -2202,7 +2200,7 @@ function shortList(id, rows, n = 5) {
 
 function historyTab() {
   const s = studio.data;
-  const dated = (ts) => (ts ? new Date(ts * (ts > 1e11 ? 1 : 1000)).toLocaleString([], { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+  const dated = (ts) => date(ts > 1e11 ? ts / 1000 : ts);     // versions are in ms, backups in s
   const ours = s.versions.map((v, i) => h("div", { class: "vrow" },
     h("span", null, i === 0 ? h("b", null, "Current") : dated(v.fetched), h("span", { class: "muted tiny" }, ` · ${v.sha.slice(0, 7)}`)),
     i === 0 ? h("span", { class: "muted tiny" }, `read ${dated(v.fetched)}`)
@@ -2223,7 +2221,7 @@ function historyTab() {
   return [
     h("div", { class: "card" },
       h("p", { class: "label" }, "This panel's versions ", tip("A new version is recorded each time the robot's map changes, and before every change the panel sends; there is no limit. Draft starts a draft from one: sending it puts those shapes back on the robot (areas in place, after asking).")),
-      ours.length ? shortList("versions", ours) : h("p", { class: "muted small" }, "None yet.")),
+      ours.length ? shortList("versions", ours) : stateLine("empty", "None yet.")),
     h("div", { class: "card" },
       cardHead(["Robot backups ", tip("The robot's own map backups. Fetching one is a read; Save, Rename, Delete and Restore change the robot and need map writing on.")],
         h("span", { class: "row gap" }, btn("Save now", (e) => saveBackup(e.target), "btn slim", { title: "Make a backup of the robot's map as it is now (the app's Save Current Map)", disabled: manual >= slots || studio.busy || null }),
@@ -2234,7 +2232,7 @@ function historyTab() {
         `${manual} of ${slots} backup slots used`, manual >= slots ? " · full: delete one to save another" : "") : null,
       lr ? h("p", { class: "small", style: `margin:0 0 6px;color:${lr.ok && lr.map_matches_backup ? "inherit" : AMBER}` },
         h("b", null, "Last restore: "), `${backupDate(lr.at)} · `, restoreSummary(lr)) : null,
-      backups.length ? shortList("backups", backups) : h("p", { class: "muted small" }, "No backup list yet."))];
+      backups.length ? shortList("backups", backups) : stateLine("empty", "No backup list yet."))];
 }
 
 function toolsCard() {
@@ -2458,7 +2456,7 @@ function plansTab() {
               title: "Ask the robot for this plan's whole route, driving between areas included, and show it on "
                      + "the map. It only computes; nothing moves." }),
         btn("Edit", () => editPlan(p), "btn slim", { disabled: pl.saving || null }))))
-      : h("p", { class: "muted small" }, "No plans on the robot yet. New plan makes one."),
+      : stateLine("empty", "No plans on the robot yet. New plan makes one."),
     h("div", { class: "row gap wrap planbtns" },
       btn("New plan", () => editPlan(null), "btn slim", { "data-key": "plans:new",
         disabled: pl.saving || !((pl.areas || []).length || snowWalks(pl).length) || null }),
@@ -2536,17 +2534,17 @@ function capturesCard() {
     caps.length ? shortList("captures", caps.map((c) => h("div", { class: "vrow" },
       h("span", null, c.name, h("span", { class: "muted tiny" }, ` · ${when(c.ts)} · ${c.bytes.toLocaleString()} B`)),
       h("a", { class: "btn slim", href: `/api/studio/captures/${c.id}`, target: "_blank", rel: "noopener" }, "View"))))
-      : h("p", { class: "muted small" }, "None yet."));
+      : stateLine("empty", "None yet."));
 }
 
 /* -------------------------------------------------------------- assembly */
 function tabsBar() {
   const n = changeCount(), errs = studio.draft ? studio.draft.issues.filter((i) => i.level === "error").length : 0;
-  return h("div", { class: "stabs", role: "tablist", "aria-label": "Map Studio" },
-    STUDIO_TABS.map(([id, label]) => h("button", { type: "button", role: "tab", class: `stab${studio.tab === id ? " on" : ""}`,
-        "aria-selected": String(studio.tab === id), "data-key": `tab:${id}`, onclick: () => setStudioTab(id) },
-      label,
-      id === "yard" && studio.draft && (n || errs) ? h("span", { class: `tbadge${errs ? " err" : ""}`, title: errs ? `${errs} error${errs === 1 ? "" : "s"}` : `${n} change${n === 1 ? "" : "s"}` }, String(n)) : null)));
+  const shown = studio.draft && (n || errs);
+  return h("div", { class: "stabs" }, tabs(STUDIO_TABS.map(([id, label]) => ({
+    id, label, count: id === "yard" && shown ? n : null, countKind: errs ? "bad" : "",
+    countLabel: errs ? `${errs} error${errs === 1 ? "" : "s"}` : `${n} change${n === 1 ? "" : "s"}` })),
+  studio.tab, (id) => setStudioTab(id), "Map Studio", { wide: true }));
 }
 
 function renderStudioPanel() {

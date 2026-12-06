@@ -1666,10 +1666,18 @@ SETTINGS_DEFAULTS = {
 }
 
 
+def public_settings(store) -> dict:
+    """The stored settings as GET /api/settings sends them. A webhook address often carries its own token, so like
+    every secret it goes out only as whether it is set (ADR 0020)."""
+    out = {k: store.setting(k, v) for k, v in SETTINGS_DEFAULTS.items()}
+    out["webhook_set"] = bool(out.pop("webhook_url"))
+    return out
+
+
 @app.get("/api/settings")
 async def settings(request: Request):
     store = rec(request).store
-    out = {k: store.setting(k, v) for k, v in SETTINGS_DEFAULTS.items()}
+    out = public_settings(store)
     out["conditions"] = rec(request).conditions_config().to_dict()
     out["gates"] = control.gates(store)
     out["integrations"] = request.app.state.cfg.describe()
@@ -1976,7 +1984,7 @@ async def put_setting(request: Request, key: str, value: Any = Body(None)):
         if value and key == "ha_notify_service" and not re.fullmatch(r"notify\.[a-z0-9_]+", value):
             raise HTTPException(400, "expected a notify service like notify.mobile_app_phone")
         r.store.set_setting(key, value)
-        return {key: value}
+        return {"webhook_set": bool(value)} if key == "webhook_url" else {key: value}     # never the address
     raise HTTPException(404, f"unknown setting {key!r}")
 
 

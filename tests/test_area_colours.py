@@ -1,7 +1,8 @@
 """The map colours each area by the heads it is for: geo.map_to_geojson gives an area feature `heads` (its valid head
 labels, sorted) and `head` ("mower", "snow", "blower", "cover", "multi" or "none"), which web/app.js colours by
-(lawn mower magenta, snow blower ice blue) and Live dims for other heads. Synthetic maps only."""
+(lawn mower magenta, snow blower blue, blower ochre, Smart Cover mauve) and Live dims for other heads. Synthetic maps only."""
 import colorsys
+import math
 import re
 from pathlib import Path
 
@@ -43,3 +44,46 @@ def test_a_mow_area_is_never_the_green_of_ok_or_the_rtk_fixed_track(mower, green
     css = (Path(__file__).resolve().parent.parent / "web" / "style.css").read_text(encoding="utf-8").split("@media")[0]
     apart = abs(_hue(css, mower) - _hue(css, green))
     assert min(apart, 360 - apart) >= 90, f"--{mower} is {apart:.0f} degrees of hue from --{green}: too close to green"
+
+
+# -- Heads are their own family (ADR 0020) ---------------------------------------------------------------------------
+
+def _oklab(hex6: str) -> tuple[float, float, float]:
+    """sRGB hex to OKLab (Björn Ottosson's matrices): straight-line distance there is how different two colours look."""
+    def lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(int(hex6[i:i + 2], 16) / 255) for i in (0, 2, 4))
+    lms = [(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3),
+           (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3),
+           (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)]
+    l, m, s = lms
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+HEADS = ["mower", "snow", "blower", "cover"]
+# What a head's area shares the map with: status colours, the robot, the tracks and the other shapes. The problem
+# areas are a map tool drawn over everything on request and are left out.
+NEIGHBOURS = ["ok", "warn", "bad", "info", "area", "nogo", "novis", "fence", "road", "obstacle", "trk-fixed", "trk-float",
+              "trk-single", "gap", "offplan", "edge", "robot", "robot-held", "robot-error", "camera", "sidewalk", "route",
+              "snow", "snow-wall"]
+APART = 0.11      # the lawn mower's nearest neighbour is 0.118; the old snow blower sat 0.013 from the robot
+
+
+def _tokens() -> dict[str, str]:
+    css = (Path(__file__).resolve().parent.parent / "web" / "style.css").read_text(encoding="utf-8").split("@media")[0]
+    root = css[css.index(":root"):css.index("}", css.index(":root"))]
+    return dict(re.findall(r"--([\w-]+):\s*#([0-9A-Fa-f]{6})", root))
+
+
+@pytest.mark.parametrize("head", HEADS)
+@pytest.mark.parametrize("part", ["", "-fill"])
+def test_a_heads_colour_is_never_a_status_robot_track_or_other_map_colour(head, part):
+    t = _tokens()
+    mine = _oklab(t[f"head-{head}{part}"])
+    others = {n: t[n] for n in NEIGHBOURS}
+    others.update({f"head-{o}{p}": t[f"head-{o}{p}"] for o in HEADS if o != head for p in ("", "-fill")})
+    near = min(others, key=lambda n: math.dist(mine, _oklab(others[n])))
+    gap = math.dist(mine, _oklab(others[near]))
+    assert gap >= APART, f"--head-{head}{part} is {gap:.3f} from --{near} (OKLab): pick a colour at least {APART} away"

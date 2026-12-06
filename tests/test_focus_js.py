@@ -134,7 +134,9 @@ def test_live_control_buttons_and_readiness_summaries_have_stable_keys():
     code = (ROOT / "web" / "ops.js").read_text(encoding="utf-8")
     for k in ("ctl-${cmd}", "ctl-start_plan", "ctl-plan", "pending-start", "pending-dismiss", "ready-summary",
               "ready-checks", "emerg-${cmd}"):
-        assert f'"data-key": "{k}"' in code or f'"data-key": `{k}`' in code, k
+        # a key given to fold({ ..., key }) counts the same: toolkit_flow.cjs shows fold puts it on its summary
+        folded = re.search(r'fold\(\{[^{}]*\bkey: "' + re.escape(k) + '"', code)
+        assert f'"data-key": "{k}"' in code or f'"data-key": `{k}`' in code or folded, k
 
 
 def test_every_tile_control_has_a_stable_key():

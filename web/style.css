@@ -16,9 +16,9 @@
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
   --obstacle: #22E0F0;   /* obstacles the robot detected: cyan, a hue no other shape, track or status uses */
   /* an area's head (its labels): line and fill. Lawn mower magenta (never green: that is ok and the RTK-fixed track),
-     snow blower ice blue, blower amber, Smart Cover violet */
-  --head-mower: #E062E6; --head-mower-fill: #C03FD0; --head-snow: #85B7EB; --head-snow-fill: #378ADD;
-  --head-blower: #EF9F27; --head-blower-fill: #BA7517; --head-cover: #AFA9EC; --head-cover-fill: #7F77DD;
+     snow blower blue, blower ochre, Smart Cover mauve; never a status, robot or other map colour (ADR 0020) */
+  --head-mower: #E062E6; --head-mower-fill: #C03FD0; --head-snow: #4C7DF7; --head-snow-fill: #3360D7;
+  --head-blower: #B37903; --head-blower-fill: #965E00; --head-cover: #9D73B0; --head-cover-fill: #815893;
   --trk-fixed: #8BD49A; --trk-float: #F0B955; --trk-single: #F2784B; --gap: #FF5FA2; --offplan: #FF5FA2; --edge: #B79CF0;
   --robot: #79B8F0; --robot-held: #F0B955; --robot-error: #F08A6E;
   /* the 3D map's robot model: shell, frame, tracks, Yarbo yellow, the stop button, headlights */
@@ -105,8 +105,8 @@ a { color: var(--link); }
 .dim, .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .mono { font-family: var(--mono); }
-/* a token wraps on a phone; one tap selects it */
-.secret { min-width: 0; overflow-wrap: anywhere; user-select: all; }
+/* a token shown once: it wraps on a phone and one tap selects it */
+.shownonce { min-width: 0; overflow-wrap: anywhere; user-select: all; }
 .pad { padding: 14px 16px; }
 .row { display: flex; align-items: center; }
 .gap { gap: var(--space-8); }
@@ -202,7 +202,7 @@ a { color: var(--link); }
 .legend { position: absolute; left: 10px; bottom: 28px; display: flex; flex-wrap: wrap; gap: var(--space-12); max-width: calc(100% - 20px); padding: 8px 12px; border-radius: var(--radius-10); background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); font-size: var(--fs-small); color: var(--text3); }
 .legend span { display: inline-flex; align-items: center; gap: var(--space-6); }
 .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
-/* Areas take their head's colour on the map (web/app.js HEAD_COLOURS): lawn mower magenta, snow blower ice blue. */
+/* Areas take their head's colour on the map (web/app.js HEAD_COLOURS): lawn mower magenta, snow blower blue. */
 .sw.area { background: color-mix(in srgb, var(--head-mower-fill) 25%, transparent); border: 2px solid var(--head-mower); }
 .sw.area.snow { background: color-mix(in srgb, var(--head-snow-fill) 25%, transparent); border-color: var(--head-snow); }
 .sw.nogo { background: repeating-linear-gradient(135deg, var(--nogo) 0 2px, transparent 2px 5px); border: 2px solid var(--nogo); }
@@ -256,6 +256,7 @@ a { color: var(--link); }
 .evlist { list-style: none; margin: 0; padding: 0 16px 16px; }
 .evlist li.ev { display: grid; grid-template-columns: 58px minmax(150px, 230px) minmax(0, 1fr); gap: var(--space-2) var(--space-14); align-items: baseline; padding: 7px 4px; border-top: 1px solid var(--rule); font-size: var(--fs-control); }
 .evlist li.evday + li.ev { border-top: 0; }
+.evlist .evnote { padding: 12px 4px; }   /* the empty line and Show more */
 .evlist .evday { position: sticky; top: 0; z-index: 1; padding: 14px 4px 6px; background: var(--bg); font-size: var(--fs-label); letter-spacing: .6px; text-transform: uppercase; color: var(--label); font-weight: 600; }
 .evlist .t { color: var(--muted); font: var(--fs-data-strong) var(--mono); white-space: nowrap; }
 .evlist .k { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
@@ -421,16 +422,9 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .imgname { font-weight: 600; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .badges { display: flex; flex-wrap: wrap; gap: var(--space-6); }
-.badge { padding: 1px 8px; border-radius: var(--radius-6); font-size: var(--fs-small); background: var(--raised); color: var(--muted); white-space: nowrap; }
-.badge.free { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); font-weight: 600; }
-.badge.key { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); font-weight: 600; }
-.badge.nc { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); font-weight: 600; }
-.badge.sharp { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
-.badge.coarse { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); }
 .resscale { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-12); margin: 6px 0 0; font-size: var(--fs-control); }
 .resscale dt { font: 500 var(--fs-data) var(--mono); color: var(--text); white-space: nowrap; }
 .resscale dd { margin: 0; color: var(--muted); }
-.tag { margin-left: 6px; font-size: var(--fs-tiny); font-weight: 500; color: var(--info); }
 .imgactions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: auto; padding-top: 4px; min-height: 36px; }
 .inuse { font-size: var(--fs-control); font-weight: 600; color: var(--ok); }
 .linkbtn { padding: 0; min-height: 32px; border: 0; background: none; color: var(--link); cursor: pointer; font-size: var(--fs-control); }
@@ -440,6 +434,102 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .stateline { margin: 0; font-size: var(--fs-small); color: var(--muted); }
 .stateline.error { color: var(--bad); }
 .stateline .linkbtn { font-size: inherit; }
+
+/* ======================== toolkit parts (ADR 0020; docs/dev/ui-design.md → Components) ======================== */
+/* ---- Field (field(label, control, {help, error, tip, unit})): a label, the control, one help line or an error ---- */
+.fld { display: flex; flex-direction: column; gap: var(--space-4); margin: 0 0 var(--space-12); min-width: 0; }
+.fld > .fld-label { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--fs-small); color: var(--text2); font-weight: 500; }
+.fld > .field, .fld > select.field, .fld > .unitfield, .fld > .stepper, .fld > .sliderctl, .fld > .secret { margin: 0; }
+.fld > .shelp { margin: 0; }
+.fld-err { margin: 0; font-size: var(--fs-small); color: var(--bad); }
+.secret > .fld-err { flex-basis: 100%; }
+.field:hover:not(:disabled) { border-color: var(--line3); }
+.field[aria-invalid="true"] { border-color: var(--bad); }
+.field:disabled { opacity: .55; cursor: not-allowed; }
+.fld > .fld-why { margin: 0; font-size: var(--fs-small); color: var(--muted); }   /* a disabled control says why */
+select.field { padding-right: 28px; }
+.fldgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 var(--space-16); }
+
+/* ---- Stepper (stepper(value, {min, max, step, unit})): 32 px targets, the value in mono ---- */
+.stepper { display: inline-flex; align-items: center; gap: var(--space-4); }
+.stepper .btn { width: 32px; min-height: 32px; padding: 0; font-size: var(--fs-stat); }
+.stepper output { min-width: 64px; text-align: center; font-family: var(--mono); font-size: var(--fs-data); }
+.sliderctl output { min-width: 56px; font-family: var(--mono); font-size: var(--fs-data); color: var(--text2); }
+
+/* ---- Secret field (secretField(name, state)): a key or token kept on the server and never shown again.
+   States: not set · set (masked, where it comes from) · replacing · deleted. Delete asks first. ---- */
+.secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.secret .mask { display: inline-flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 12px; border-radius: var(--radius-9);
+  background: var(--card2); border: 1px solid var(--line2); font-family: var(--mono); font-size: var(--fs-data); color: var(--text2); letter-spacing: 2px; }
+.secret .mask.unset { font-family: var(--sans); letter-spacing: 0; color: var(--muted); border-style: dashed; }
+.secret .field { flex: 1 1 220px; width: auto; margin: 0; font-family: var(--mono); }
+.secret .src { flex-basis: 100%; margin: 0; font-size: var(--fs-small); color: var(--label); }
+
+/* ---- Fold (fold({summary, count, open, ontoggle}, ...body)): a <details> with a chevron and a count; no text glyphs ---- */
+.fold { border-top: 1px solid var(--rule); }
+.fold > summary { display: flex; align-items: center; gap: var(--space-8); min-height: 36px; cursor: pointer; list-style: none;
+  font-size: var(--fs-small); color: var(--text2); font-weight: 500; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--label);
+  border-width: 0 1.75px 1.75px 0; transform: rotate(-45deg); }
+.fold[open] > summary::before { transform: rotate(45deg); margin-top: -3px; }
+.fold > summary .n { color: var(--muted); font-weight: 400; }
+.fold > summary:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; border-radius: var(--radius-4); }
+.fold > .foldbody { padding: 0 0 var(--space-10) var(--space-16); }
+
+/* ---- Note (note(kind, ...text)): a short block that explains or warns. Kinds: info, warn, bad. A full border in the
+   kind's colour and an icon: never a left stripe alone, never colour alone (the icon and the first word say it). ---- */
+.note { display: flex; gap: var(--space-10); align-items: flex-start; margin: var(--space-10) 0; padding: 10px 12px; border-radius: var(--radius-10);
+  background: color-mix(in srgb, var(--c, var(--info)) 8%, var(--card2)); border: 1px solid color-mix(in srgb, var(--c, var(--info)) 40%, var(--line)); }
+.note.warn { --c: var(--warn); } .note.bad { --c: var(--bad); } .note.info { --c: var(--info); }
+.note > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; stroke: var(--c, var(--info)); fill: none; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; }
+.note > div { flex: 1; min-width: 0; font-size: var(--fs-control); color: var(--text3); }
+.note > div > b:first-child { color: var(--text); }
+.note .row { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+
+/* ---- Tabs (tabs(items, current, onpick)): one look for page tabs, Map Studio's tabs and the head tabs.
+   role=tablist, aria-selected, arrow keys, Home and End; a count is a .tag.count ---- */
+.tabs { display: flex; gap: var(--space-2); padding: 3px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
+.tabs.fill > .tab { flex: 1; justify-content: center; }
+.tab { display: inline-flex; align-items: center; gap: var(--space-6); min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-7);
+  background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-control); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.tab:hover { background: var(--hover); color: var(--text); }
+.tab[aria-selected="true"] { background: var(--sel); color: var(--text); }
+.tab:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+
+/* ---- Tag (tag(text, kind)): replaced .badge, .tbadge and .pendtag; .headtag (Studio's head buttons) and .resbadge
+   (a label over a photo) are not tags.
+   Kinds: neutral (default), ok, warn, bad, info; .count is a solid number; a head tag carries its head colour. ---- */
+.tag { display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px 8px; border-radius: var(--radius-6); font-size: var(--fs-small);
+  line-height: 18px; white-space: nowrap; background: var(--raised); color: var(--muted); }
+.tag.ok, .tag.warn, .tag.bad, .tag.info { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); font-weight: 600; }
+.tag.ok { --c: var(--ok); } .tag.warn { --c: var(--warn); } .tag.bad { --c: var(--bad); } .tag.info { --c: var(--info); }
+.tag.count { min-width: 18px; justify-content: center; padding: 0 5px; border-radius: var(--radius-9); background: var(--warn); color: var(--on-accent);
+  font-size: var(--fs-tiny); font-weight: 600; }
+.tag.count.bad { background: var(--bad); }
+.tag.head { background: var(--raised); color: var(--text2); }
+.tag.head > i { width: 10px; height: 10px; border-radius: var(--radius-4); background: var(--hc, var(--line3)); }
+.tag.head.h3, .tag.head.h5, .tag.head.h10 { --hc: var(--head-mower-fill); } .tag.head.h1 { --hc: var(--head-snow-fill); }
+.tag.head.h2 { --hc: var(--head-blower-fill); } .tag.head.h4 { --hc: var(--head-cover-fill); }
+
+/* ---- Bar (bar(value, max, {kind, label})): a level or progress; neutral unless the value itself is good or bad ---- */
+.level { display: flex; flex-direction: column; gap: var(--space-4); }
+.level > .level-top { display: flex; justify-content: space-between; gap: var(--space-8); font-size: var(--fs-small); color: var(--text2); }
+.level > .level-top b { font-family: var(--mono); font-weight: 500; font-size: var(--fs-data); color: var(--text); }
+.level > .bar > i { display: block; height: 100%; border-radius: var(--radius-4); background: var(--c, var(--series-1)); }
+.level.ok { --c: var(--ok); } .level.warn { --c: var(--warn); } .level.bad { --c: var(--bad); }
+
+/* ---- Popover (popover(...body)): map popups and the desktop ⓘ; on touch the ⓘ shows in the toast ---- */
+.pop { position: relative; max-width: 280px; padding: 10px 12px; border-radius: var(--radius-8); background: var(--card); border: 1px solid var(--line2);
+  color: var(--text4); font-size: var(--fs-control); }
+.pop::after { content: ""; position: absolute; left: 18px; bottom: -6px; width: 10px; height: 10px; background: var(--card);
+  border: solid var(--line2); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.pop .kv { font-size: var(--fs-small); }
+
+/* ---- States: a Stale line (stateLine("stale", "12 min ago")) ---- */
+.stateline.stale { display: inline-flex; align-items: center; gap: var(--space-6); }
+.stateline.stale svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
 .keyedit { display: flex; flex-direction: column; gap: var(--space-6); margin-top: 4px; }
 .imgnote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
 .imgnote p { flex: 1 1 360px; margin: 0; font-size: var(--fs-control); color: var(--muted); }
@@ -499,6 +589,8 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .settings { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 20px; padding: 10px 16px 28px; align-items: start; }
 .sfold { position: sticky; top: 10px; }
 .sfold > summary { display: none; }              /* a phone's fold row only (below) */
+.sfold.fold { border-top: 0; }
+.sfold > .foldbody { padding: 0; }
 .snav { display: flex; flex-direction: column; gap: var(--space-2); }
 .sitem { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: var(--space-10); align-items: center; padding: 8px 12px; border-radius: var(--radius-9); color: var(--text2); text-decoration: none; }
 .sitem .dot { grid-row: 1 / 3; }
@@ -601,12 +693,7 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 /* ---- map studio panel: tabs, shape list, icon buttons ---- */
 #p-studio > .stabs + .card { margin-top: 10px; }
 .stabs { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--space-2); padding: 8px 12px 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.stab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); min-height: 34px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-control); font-weight: 600; cursor: pointer; }
-.stab:hover { background: var(--hover); color: var(--text); }
-.stab.on { background: var(--sel); color: var(--text); }
-.stab:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
-.tbadge { min-width: 18px; padding: 0 5px; border-radius: var(--radius-9); background: var(--warn); color: var(--on-accent); font-size: var(--fs-tiny); line-height: 18px; text-align: center; }
-.tbadge.err { background: var(--bad); }
+.stabs > .tabs { flex: 1; }
 .ibtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-7); background: transparent; color: var(--text2); cursor: pointer; }
 .ibtn:hover, .ibtn:focus-visible { background: var(--sel); color: var(--text); }
 .ibtn:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
@@ -650,7 +737,6 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .studiowarn { margin: var(--space-8) 0 0; color: var(--warn); }
 .snownote { text-align: right; }
 .pwsection summary { cursor: pointer; margin: 8px 0 2px; }
-.pendtag { padding: 0 6px; border-radius: var(--radius-6); background: var(--raised); color: var(--label); font-size: var(--fs-tiny); white-space: nowrap; }
 .stepbtn { width: 28px; height: 28px; border: 1px solid var(--line2); font-size: var(--fs-stat); }
 @media (pointer: coarse) { .stepbtn { width: 40px; height: 40px; } }      /* a fingertip-sized target on touch */
 .stepval { min-width: 64px; text-align: center; }
@@ -712,7 +798,10 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .problempop .maplibregl-popup-close-button { color: var(--muted); }
 
 /* insights table */
-.tablewrap { overflow-x: auto; max-width: 100%; }
+/* Table (.tbl) in a scroll box (Layout rule: a wide table scrolls inside its card, never the page) */
+.tablewrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius-10); }
+.tablewrap .tbl th { background: var(--card2); }
+.tablewrap .tbl tr:last-child td { border-bottom: 0; }
 #p-runs, #p-runs .card, .shell.wide .panel { min-width: 0; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-control); }
 .tbl th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -867,9 +956,7 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
                      border-radius: var(--radius-9); border: 1px solid var(--line); background: var(--card); font-weight: 600;
                      font-size: var(--fs-body); cursor: pointer; list-style: none; }
   .sfold > summary::-webkit-details-marker { display: none; }
-  .sfold > summary::after { content: "▾"; margin-left: auto; color: var(--label); }
   .sfold[open] > summary { margin-bottom: 8px; }
-  .sfold[open] > summary::after { content: "▴"; }
   .sfoldcur { font-weight: 500; color: var(--text2); }
   .snav { flex-wrap: wrap; overflow: visible; }
   .sitem { padding: 6px 10px; }
@@ -1089,7 +1176,7 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
   body.ecpinned:has(.shell[data-view="live"]) .toast { bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
 
-/* Map Studio: an area's head labels (studio.js areaHeads). Lawn mower green, snow blower ice blue, as on the map. */
+/* Map Studio: an area's head buttons (studio.js areaHeads), in the heads' colours as on the map. */
 .headtag { font-size: var(--fs-small); padding: 3px 10px; border-radius: var(--radius-8); border: 1px solid var(--line2); color: var(--muted); }
 .headtags { gap: var(--space-6); }   /* four heads fit one row in the 360 px panel */
 .btn.slim.headtag { padding: 0 var(--space-8); }

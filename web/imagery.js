@@ -33,7 +33,6 @@ const ago = (ts) => {
   const s = Date.now() / 1000 - ts;
   return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 };
-const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
 const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const regionName = (cc) => {
   if (cc === "XX") return "Worldwide, with your own key";
@@ -58,7 +57,8 @@ function licenceBadge(c) {
   return [l.credit ? "Free · credit" : "Free", "free"];
 }
 const season = (c) => { const v = (c.vintage || "").toLowerCase(); return v.includes("leaf-off") ? "Leaf-off" : v.includes("leaf-on") ? "Leaf-on" : null; };
-const badge = (text, kind) => h("span", { class: `badge${kind ? ` ${kind}` : ""}` }, text);
+const BADGE_KIND = { free: "ok", key: "warn", nc: "bad", sharp: "ok", coarse: "warn" };
+const badge = (text, kind) => tag(text, BADGE_KIND[kind] || "");
 const lockIcon = () => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: "lockico" },
   svg("rect", { x: 5, y: 11, width: 14, height: 9, rx: 2 }), svg("path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }));
 
@@ -106,28 +106,26 @@ function thumb(c) {
       : c.probe?.ok === false ? "No imagery here" : "No sample yet"));
 }
 
+/* A keyed source's key: masked once saved, Replace… and Delete… (asks first), never shown again (ADR 0020). Saving
+   checks the source at the yard with it. */
 function keyArea(c) {
-  if (pick.editingKey === c.id) {
-    const input = h("input", { class: "field slim", type: "password", autocomplete: "off", id: `key-${c.id}`, placeholder: "paste it here" });
-    setTimeout(() => input.focus(), 0);
-    return h("div", { class: "keyedit" },
-      h("label", { for: `key-${c.id}`, class: "muted small" }, `${c.auth.label[0].toUpperCase()}${c.auth.label.slice(1)}`,
-        c.auth.signup ? [" · ", h("a", { href: c.auth.signup, target: "_blank", rel: "noopener" }, "get one")] : null),
-      input,
-      h("div", { class: "row gap" },
-        h("button", { type: "button", class: "btn slim pri", onclick: (e) => {
-          if (!input.value.trim()) { input.focus(); return; }
-          pick.editingKey = null;
-          act(e.target, "Checking…", () => send("PUT", "/api/imagery/key", { provider: c.id, key: input.value }),
-              (r) => r.probe?.ok ? `Key saved on the server. ${c.name} has imagery at your yard.` : `Key saved on the server. ${c.name}: ${r.probe?.detail || "not checked"}.`);
-        } }, "Save and check"),
-        h("button", { type: "button", class: "btn slim", onclick: () => { pick.editingKey = null; drawPicker($("#imgpicker"), pick.data); } }, "Cancel")));
-  }
-  if (!c.has_key) {
-    return h("div", { class: "imgactions" }, colored(MUTED, "Not contacted"),
-      h("button", { type: "button", class: "btn slim", onclick: () => { pick.editingKey = c.id; drawPicker($("#imgpicker"), pick.data); } }, "Add key"));
-  }
-  return null;
+  const done = async (msg) => { toast(msg); await loadImagery(); await refreshPicker(); };
+  return h("div", { class: "keyedit" },
+    field(`${c.auth.label[0].toUpperCase()}${c.auth.label.slice(1)}`, secretField(`${c.name} key`, {
+      set: !!c.has_key, key: `key-${c.id}`, add: "Add key…", placeholder: "Paste it here",
+      // Settings redraws while a check runs: a box opened (but not typed in yet) stays open.
+      open: pick.editingKey === c.id, ontoggle: (open) => { pick.editingKey = open ? c.id : null; },
+      onsave: async (v) => {
+        const r = await send("PUT", "/api/imagery/key", { provider: c.id, key: v });
+        await done(r?.warning || (r?.probe?.ok ? `Key saved on the server. ${c.name} has imagery at your yard.`
+          : `Key saved on the server. ${c.name}: ${r?.probe?.detail || "not checked"}.`));
+      },
+      ondelete: async () => {
+        const r = await send("PUT", "/api/imagery/key", { provider: c.id, key: "" });
+        await done(r?.warning || "Key deleted.");     // e.g. the environment's key is used again
+      },
+    }), { help: c.has_key ? null : ["Not contacted until a key is added.",
+                                    c.auth.signup ? [" ", h("a", { href: c.auth.signup, target: "_blank", rel: "noopener" }, "Get one")] : null] }));
 }
 
 function sourceCard(c, d) {
@@ -139,7 +137,7 @@ function sourceCard(c, d) {
     thumb(c),
     h("div", { class: "imgbody" },
       h("div", { class: "imgname" }, c.name,
-        c.origin !== "bundled" ? h("span", { class: "tag" }, c.origin === "override" ? "replaces a bundled one" : "added by you") : null),
+        c.origin !== "bundled" ? tag(c.origin === "override" ? "replaces a bundled one" : "added by you") : null),
       h("div", { class: "muted small clamp" }, [c.region, c.vintage].filter(Boolean).join(" · ")),
       h("div", { class: "badges", title: resTitle(c.native_m) }, badge(lic, licKind), c.auth ? badge(`up to ${fmtRes(c.native_m)}`) : null,
         badge(`${sharpness(c.native_m)[1]} · ${fmtRes(c.native_m)}/px`, sharpness(c.native_m)[2]), sea ? badge(sea) : null),
@@ -152,8 +150,6 @@ function sourceCard(c, d) {
           : h("span"),
         h("span", { class: "row gap" },
           c.preview ? h("button", { type: "button", class: "linkbtn", onclick: () => openSample(c) }, "Details") : null,
-          c.auth && c.has_key ? h("button", { type: "button", class: "linkbtn muted", onclick: (e) => act(e.target, "Removing…",
-            () => send("PUT", "/api/imagery/key", { provider: c.id, key: "" }), "Key removed.") }, "Remove key") : null,
           c.origin !== "bundled" ? h("button", { type: "button", class: "linkbtn", onclick: () => openWizard(d, c) }, "Export") : null,
           c.origin === "local" ? h("button", { type: "button", class: "linkbtn muted", onclick: async (e) => {
             const el = e.target;
@@ -176,7 +172,7 @@ function modeBox(d) {
   } else if (auto && choice && choice !== d.current) {
     text = ["Automatic is moving to ", h("b", null, name(choice)), ", the sharpest free source with imagery at your yard. Showing ", h("b", null, showing), " until then."];
   } else if (auto && choice) {
-    text = ["Automatic picked ", h("b", null, showing), d.auto.at ? ` on ${day(d.auto.at)}` : "",
+    text = ["Automatic picked ", h("b", null, showing), d.auto.at ? ` (${day(d.auto.at)})` : "",
       ": the sharpest free source with real imagery at your yard. It looks again when an update adds sources for your area, and notes any switch in Events."];
   } else if (auto) {
     text = ["Automatic has not found a free source with imagery at your yard yet. Add a key below, or a source of your own."];
@@ -215,7 +211,7 @@ function drawPicker(el, d) {
   fill(el,
     h("div", { class: "imghead" },
       cur ? h("p", null, "Showing ", h("b", null, cur.name), h("span", { class: "muted", title: resTitle(cur.m_per_px) }, ` · ${fmtRes(cur.m_per_px)} per pixel (${sharpness(cur.m_per_px)[1].toLowerCase()}) · fetched ${ago(cur.fetched)}`))
-          : h("p", { class: "muted" }, "No imagery yet: it is fetched once the robot's map has been read."),
+          : stateLine("empty", "No imagery yet: it is fetched once the robot's map has been read."),
       h("span", { class: "row gap" },
         h("button", { type: "button", class: "btn slim pri", onclick: () => openBrowse(d) }, "Browse the catalog"),
         h("button", { type: "button", class: "btn slim pri", onclick: (e) => act(e.target, "Fetching…", () => postJSON("/api/imagery/refresh"), "Imagery fetched again.") }, "Fetch again"))),
@@ -233,7 +229,7 @@ function drawPicker(el, d) {
           pick.checking = false; await loadImagery(); await refreshPicker();
         } }, "Check again"))),
     free.length ? h("div", { class: "imgcards" }, free.map((c) => sourceCard(c, d)))
-      : h("p", { class: "muted small" }, "No free source in the catalog covers your yard. Add a key below, or a source of your own."),
+      : stateLine("empty", "No free source in the catalog covers your yard. Add a key below, or a source of your own."),
     keyed.length ? [
       h("div", { class: "imgsection" }, h("h3", null, "With your own key"),
         h("p", { class: "muted small" }, "Worldwide services. Nothing goes to them until you add a key, and then only your yard. Keys stay on the server.")),

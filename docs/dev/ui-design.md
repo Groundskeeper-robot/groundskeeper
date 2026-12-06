@@ -48,7 +48,7 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--road` | grey `#69736E` road | pathways |
 | | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
 | | `--obstacle` | cyan `#22E0F0` | obstacles the robot detected: solid when on in the app's list, dashed when off |
-| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | magenta, ice blue, amber, violet | areas by head |
+| Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | magenta, blue, ochre, mauve; never a status, robot or other map colour | areas by head, the snow throw line, head tags |
 | Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
 | On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |
 | Track | `--trk-fixed` / `--trk-float` | green / amber | RTK fixed / float |
@@ -111,7 +111,7 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 - a hover (or touch) readout of value and time, with a crosshair;
 - neutral series in the data colours; status colours only where the value itself is good or bad;
 - no two series with different units on one axis;
-- long tables (such as firmware history) folded behind a fold that gives the count ("History (5)") so they do not
+- long tables (such as firmware history) folded behind a `fold()` that gives the count ("History (5)") so they do not
   push the useful cards down;
 - one set of time ranges, **24 h · 7 days · 30 days** (a `.seg`), wherever a chart can change its range;
 - no data in the range says so in the chart's place ("No samples in the last 24 h"); a failed request is the error
@@ -119,9 +119,11 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 
 ## Components
 
-Build from these; a one-off button, card or dialog is a bug. Sizes are the CSS's; on a phone (≤ 700 px) every
-target is at least 32 px tall. Type, spacing and radius come from the scale variables (`brand/GUIDELINES.md` →
-Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not `style:`.
+Build from these; a one-off button, card, field or fold is a bug (ADR 0020). A part this table lacks is added here,
+with its helper in `web/app.js` and its class in `web/style.css`, in the PR that needs it. Sizes are the CSS's; on a
+phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius come from the scale variables
+(`brand/GUIDELINES.md` → Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not
+`style:`.
 
 | Part | Class or helper | Use |
 |---|---|---|
@@ -133,22 +135,37 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 | Text action | `.linkbtn` | an action inside a sentence ("check again") |
 | Choice of a few | `.seg` (buttons with `.on` and `aria-pressed`) | one-of-n views and ranges |
 | Map tool | `.tool` in `.maptools` | map overlays; less used ones go behind More on a phone |
-| Page tab | `.subtab` (`aria-current`) | Robot's Health · Maintenance · Events, Live's Map · Camera |
+| Tabs | `tabs(items, current, onpick, label, {wide})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs; `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
 | Icon button | `.ibtn` + `aria-label` | an action with an outline icon and no word |
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
-| Badge | `.badge` | a short tag on a row (free, key, sharp) |
+| Tag | `tag(text, kind)`, `.tag` | a short label on a row (free, key, sharp, added by you); kinds `ok`, `warn`, `bad`, `info`; `.count` for a number on a tab; `headTag(type)` for a head with its colour |
 | Card | `.card`, `cardHead(title, ...aside)` | every block of content; its header row is `cardHead`, not hand-built |
-| State | `stateLine(kind, text, retry)` | a card's loading, empty or error line (States below) |
+| State | `stateLine(kind, text, retry)` | a card's loading, empty, error or stale line (States below) |
 | Server call | `sendJSON`, `getJSON`, `putJSON`, `postJSON` | every request; a refusal throws the reason |
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
 | Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
-| Help | `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
+| Help | `tip(text)`, `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
+| Field | `field(label, control, {help, error, tip, why})`, `.fld` | every input outside a settings row: its label, at most one help line, an error under it (`aria-invalid`, `aria-describedby`) |
+| Select | `field()` around a `select.field` | one of a list longer than a `.seg` holds |
+| Number with unit | `unitField(attrs, unit)`, `.unitfield` | a measured value; the unit after it, the value in `mono` |
+| Slider | `slider(attrs, show)`, `.sliderctl` | a value along a range; its value shown beside it in an `<output>` |
+| Stepper | `stepper(value, {min, max, step, show, onchange})`, `.stepper` | a small whole number; 32 px buttons, the value in an `<output>` |
+| Secret field | `secretField(name, {set, source, hint, onsave, ondelete, open, ontoggle})`, `.secret` | every key, token or secret address the panel keeps: masked when set, says where it comes from (`hint` when unset), Replace…, Delete… (asks first); a refusal keeps focus in the box; never shown again. A page that redraws on a timer passes `open`/`ontoggle` so an open box stays open |
+| Fold | `fold({summary, count, open, ontoggle}, ...body)`, `.fold` | a long or rarely needed part (a history, every check, an edit log); the summary gives the count |
+| Note | `note(kind, ...text)`, `.note` | a short explanation or warning in a card; kinds `info`, `warn`, `bad`; an icon and a bold first sentence, never colour alone |
+| Bar | `bar(value, max, {label, kind})`, `.level` | a level or progress; neutral unless the value itself is good or bad |
+| Table | `.tbl` in `.tablewrap` | rows of the same kind of thing; the wrap scrolls sideways on a phone |
+| Popover | `popover(...body)`, `.pop` | a map feature's details, a small floating panel (the ⓘ is `tip`) |
+| Legend | `.legend`, `.sw` swatches | the key to every map; Live and Map Studio share it |
 
-- **Disabled** buttons say why in a line next to them, not only in `title` (a disabled button gets no tap or hover).
+- **Help** is the ⓘ, not a `title`. A `title` may only repeat what is already on screen (a shortened name, an icon's
+  word): on a touch screen it never shows.
+- **Disabled** buttons and fields say why in a line next to them, not only in `title` (a disabled button gets no tap
+  or hover).
 - **Selected or on** is shown by the class and by the matching ARIA state (`aria-pressed`, `aria-current` or
   `aria-selected`), never by colour alone.
 - **Icons** are outline SVG on the 24 grid (`brand/GUIDELINES.md` → Iconography). Text glyphs (▶ ■ ▾ ✓) are a
@@ -177,7 +194,8 @@ Every card that loads something has four states, worded the same way everywhere,
 - **Empty:** what isn't there yet, and what will fill it.
 - **Error:** "Could not load *X*: *reason*." in `bad`, with **Try again**. A failed request never shows as an empty
   card or a chart that is still "collecting".
-- **Stale:** a value older than its refresh says how old ("12 min ago") in `muted`.
+- **Stale:** a value older than its refresh says how old ("12 min ago") in `muted`, with a clock icon
+  (`stateLine("stale", …)`).
 
 ## Saving
 
@@ -198,8 +216,10 @@ Every card that loads something has four states, worded the same way everywhere,
 
 ## Formats
 
-- **Dates and times** go through the helpers in `app.js` (`when`, `clock`, `dur`), which follow the viewer's locale,
-  so 12 or 24 hours is the browser's choice. Don't call `toLocaleString` with options of your own.
+- **Dates and times** go through the helpers in `app.js`, which follow the viewer's locale, so 12 or 24 hours is the
+  browser's choice: `clock` (a time), `when` (a moment), `day` (a day: "Today", "Nov 27"), `date` (a full stamp, for
+  backups and exports), `dur` (a length of time). Don't call `toLocaleString` or `toLocaleDateString` with options of
+  your own; the guard tests count them.
 - **Today and yesterday** are words; older dates are "Nov 27"; a date in another year adds the year.
 - **Durations:** "45 s", "12 min", "2.4 h" (`dur`); a countdown or time left, "about 79 min left".
 - **Units** take a space ("15 cm", "2.4 km", "12.6 V", "410 m²"); **percent** doesn't ("72%").
@@ -246,3 +266,29 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 - Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
 - Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No
   smooth scrolling, nothing slides in.
+
+## Changing these rules
+
+This file is the authority for how the panel looks and behaves (ADR 0020). A UI change follows it, or changes it in
+the open, in one of four ways.
+
+1. **A new part** (a component the table lacks): add its row to Components, its helper to `web/app.js`, its class to
+   `web/style.css` and a test, in the PR that needs it. Check the pages for hand-built copies of it first, and if
+   there are any, add a guard to `tests/test_guards.py` → `TOOLKIT` with today's count.
+2. **A changed rule** (a different look for a part, a new state, a reworded Formats or Words rule): its own PR, or a
+   commit that says so. The rule here, the helper and its CSS, the guard and the pages change together, and the PR
+   says what changed and why. A guard count may go up only in such a PR, with the reason in the PR and next to the
+   count. Reversing a decision an ADR made takes a new ADR that supersedes it (`docs/dev/decisions/README.md`).
+3. **A new UI library** (a chart package, an icon set, a CSS kit, a date or form library): an ADR first. It says
+   what the panel's own part cannot do, and the library's size, licence and upkeep. It also says how it is vendored:
+   pinned in the `Dockerfile` with its checksum, listed in `THIRD_PARTY_NOTICES.md` and in `CONTRIBUTING.md` → Set
+   up, and never loaded from a CDN (`tests/test_guards.py` checks). It says how it takes the tokens in both themes
+   and the winter theme, and which helper wraps it: pages call the helper, never the library. Once the ADR is
+   accepted, the section here (Charts, Components) names the library as the one way, and the old way moves onto it
+   in the same PR or is listed with a guard. One library per job: a second chart package is not added beside the
+   first.
+4. **New tokens** (a colour, a size): in `web/style.css` (both themes) and `brand/tokens.json` together; the tests
+   keep them equal. A map colour also passes `tests/test_area_colours.py`.
+
+Any of these that changes what people see starts with mockups in `docs/design/mockups/` and a maintainer's review
+of them, then the PR. The PR template's UI line and `web/AGENTS.md` point back here.

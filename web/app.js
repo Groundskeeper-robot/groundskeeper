@@ -127,6 +127,19 @@ function keepFocus(root, redraw, to) {
 const num = (v, digits = 0) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(digits));
 const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const clock = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
+// A day: Today, Yesterday, else "Tue, Nov 27" (with the year when it is not this one). For a list's day headings.
+const day = (ts) => {
+  if (!ts) return "—";
+  const d = new Date(ts * 1000), now = new Date();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric",
+                                    year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+// A full stamp, year included (an export, a record kept for years).
+const date = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { year: "numeric", month: "short", day: "numeric",
+                                                                    hour: "2-digit", minute: "2-digit" }) : "—");
 const dur = (s) => {
   if (s === null || s === undefined) return "—";
   s = Math.round(s);
@@ -248,8 +261,210 @@ function cardHead(title, ...aside) {
    is given. `cls` adds a class ("pad" for a whole panel). */
 function stateLine(kind, text, retry = null, cls = "") {
   return h("p", { class: `stateline ${kind}${cls ? ` ${cls}` : ""}`, role: kind === "error" ? "alert" : null },
-    text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
+    kind === "stale" ? glyph("clock") : null, text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
 }
+
+/* ------------------------------------------------- toolkit parts (ADR 0020) */
+/* docs/dev/ui-design.md → Components lists each part below with its class in style.css. A page builds from these;
+   one built by hand is a bug, and tests/test_guards.py counts the ones left. */
+const GLYPH = {
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.01",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01",
+  warn: "M12 3.5l9 16H3zM12 10v4.5M12 17.5v.01",
+  bad: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+};
+const glyph = (name) => svg("svg", { viewBox: "0 0 24 24", class: "sico", "aria-hidden": "true" },
+                            svg("path", { d: GLYPH[name] }));
+let uidN = 0;
+const uid = (prefix) => `${prefix}-${++uidN}`;
+
+// Help: the one-sentence explanation behind an ⓘ. Hover or focus shows it; on a touch screen a tap shows it in the
+// toast (the click handler at the end of this file).
+const tip = (text, name = "info") =>
+  h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, glyph(name));
+
+/* A form field: the label, the control, then one help line or an error (never both: the error says what to fix).
+   `tip` puts the longer explanation behind an ⓘ; `why` says why a disabled control is disabled. The label names the
+   control: with for= when it is one input (or holds one), as a group label otherwise (a stepper, a secret field). */
+function field(label, control, { help = null, error = null, tip: more = null, why = null } = {}) {
+  const inputs = /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName) ? [control]
+    : [...control.querySelectorAll("input, select, textarea")];
+  const input = inputs.length === 1 ? inputs[0] : null;
+  const labelId = uid("fld");
+  const note = error ? h("p", { class: "fld-err", id: uid("fld"), role: "alert" }, error)
+    : help || why ? h("p", { class: why ? "fld-why" : "shelp", id: uid("fld") }, why || help) : null;
+  const target = input || control;
+  if (input) {
+    if (!input.id) input.id = uid("fld");
+    if (error) input.setAttribute("aria-invalid", "true");
+  } else {
+    control.setAttribute("role", "group");
+    control.setAttribute("aria-labelledby", labelId);
+  }
+  if (note) target.setAttribute("aria-describedby", note.id);
+  return h("div", { class: "fld" },
+    h("div", { class: "fld-label" }, h(input ? "label" : "span", { id: labelId, for: input ? input.id : null }, label),
+      more ? tip(more) : null),
+    control, note);
+}
+
+// A number with its unit after it ("m", "%", "min"). attrs go on the input (value, min, max, step, data-key, oninput).
+const unitField = (attrs, unit) => h("span", { class: "unitfield" },
+  h("input", { class: "field", type: "number", inputmode: "decimal", ...attrs }), h("span", { class: "muted small" }, unit));
+
+// A slider with its value shown beside it, in words when `show` gives them (show(30) → "30 cm").
+function slider(attrs, show = String) {
+  const out = h("output", { "aria-hidden": "true" }, show(Number(attrs.value)));
+  const own = attrs.oninput;
+  const input = h("input", { type: "range", ...attrs, "aria-valuetext": show(Number(attrs.value)), oninput: (e) => {
+    const text = show(Number(e.target.value));
+    out.textContent = text;
+    e.target.setAttribute("aria-valuetext", text);
+    if (own) own(e);
+  } });
+  return h("span", { class: "sliderctl" }, input, out);
+}
+
+/* − value +, for small whole steps (a count, a height in steps). 32 px buttons; at min or max that button is
+   disabled. onchange(value) runs on every press with the new value. */
+function stepper(value, { min = -Infinity, max = Infinity, step = 1, show = String, onchange = null, label = "",
+                          disabled = false, key = null } = {}) {
+  let v = value;
+  const out = h("output", { "aria-live": "polite" }, show(v));
+  const set = (n) => {
+    const next = Math.min(max, Math.max(min, Number((Math.round(n / step) * step).toFixed(6))));
+    if (next === v) return;
+    v = next;
+    out.textContent = show(v);
+    down.disabled = disabled || v <= min;
+    up.disabled = disabled || v >= max;
+    if (onchange) onchange(v);
+  };
+  const down = btn("−", () => set(v - step), "btn", { "aria-label": `Less ${label}`.trim(), disabled: disabled || v <= min,
+                                                     "data-key": key && `${key}-down` });
+  const up = btn("+", () => set(v + step), "btn", { "aria-label": `More ${label}`.trim(), disabled: disabled || v >= max,
+                                                   "data-key": key && `${key}-up` });
+  return h("span", { class: "stepper" }, down, out, up);
+}
+
+/* A key or token kept on the server: never shown again, so it reads masked (or Not set), with where it comes from.
+   Add… or Replace… opens a password box (the old value stays until the new one is saved); Delete asks first.
+   onsave(value) and ondelete() return promises; a rejection's message is shown under the field and focus goes back
+   to the box. No ondelete: no Delete (a key that comes from the environment is changed there). `source` says where a
+   set one comes from; `hint` is what an unset one says (where one would come from, how to get one back). `open`
+   starts with the box open and ontoggle(open) reports it, so a page that redraws often can keep it open. */
+function secretField(name, { set = false, source = "Saved on this server. Never shown again, even here.", hint = null,
+                             onsave, ondelete = null, placeholder = "Paste the new one", add = "Add…", key = name,
+                             open = false, ontoggle = null } = {}) {
+  const box = h("div", { class: "secret" });
+  let input = null, busy = false, error = null;
+  // The page may have redrawn the field (onsave often reloads it), so look in the document, then in the box.
+  const focusKey = (k) => [...document.querySelectorAll("[data-key]"), ...box.querySelectorAll("[data-key]")]
+    .find((e) => e.dataset.key === k && !e.disabled)?.focus();
+  const toggled = (now) => { if (ontoggle) ontoggle(now); };
+  const run = async (work, after, failed = () => {}) => {
+    busy = true; error = null; draw();
+    try { await work(); after(); } catch (e) { error = e.message || String(e); failed(); } finally { busy = false; draw(); }
+    if (!error) focusKey(`${key}-edit`);
+    else if (input) input.focus();                       // a refused save: back to the box, the text still in it
+    else focusKey(`${key}-delete`);
+  };
+  const save = () => {
+    if (busy) return;                      // Enter while a save is on its way
+    const value = input.value.trim();
+    if (!value) { error = `Paste the ${name} first.`; draw(); input.focus(); return; }
+    // Closed before onsave runs: onsave usually redraws the page, and that redraw must draw the saved one masked.
+    // A refusal opens it again (this box keeps its text and the error).
+    toggled(false);
+    run(() => onsave(value), () => { set = true; input = null; }, () => toggled(true));
+  };
+  const makeInput = () => h("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false",
+    placeholder, "aria-label": name, "data-key": `${key}-input`,
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } } });
+  const edit = () => { input = makeInput(); toggled(true); draw(); input.focus(); };
+  const cancel = () => { input = null; error = null; toggled(false); draw(); focusKey(`${key}-edit`); };
+  const del = async () => {
+    const yes = await confirmDialog({ title: `Delete the ${name}?`, text: "You can add one again later.",
+                                      action: "Delete", danger: true });
+    if (yes) await run(() => ondelete(), () => { set = false; });
+  };
+  const draw = () => fill(box, input
+    ? [input,
+       btn("Save", save, "btn slim pri", { "data-key": `${key}-save`, disabled: busy }),
+       btn("Cancel", cancel, "btn slim", { "data-key": `${key}-cancel`, disabled: busy }),
+       h("p", { class: "src" }, set ? "The old one stays until this one is saved." : hint || source)]
+    : [h("span", { class: set ? "mask" : "mask unset", "aria-label": set ? `${name}: set, hidden` : `${name}: not set` },
+         set ? "••••••••••••" : "Not set"),
+       btn(set ? "Replace…" : add, edit, "btn slim", { "data-key": `${key}-edit`, disabled: busy }),
+       set && ondelete ? btn("Delete…", del, "linkbtn muted", { "data-key": `${key}-delete`, disabled: busy }) : null,
+       set ? (source ? h("p", { class: "src" }, source) : null) : hint ? h("p", { class: "src" }, hint) : null],
+    error ? h("p", { class: "fld-err", role: "alert" }, error) : null);
+  if (open) input = makeInput();
+  draw();
+  return box;
+}
+
+/* A fold: a <details> with a chevron and an optional count. ontoggle(open) runs when the reader opens or closes it
+   (to remember it); `cls` adds a class for the page's own spacing. */
+function fold({ summary, count = null, open = false, ontoggle = null, key = null, cls = "" }, ...body) {
+  let was = !!open;
+  return h("details", { class: cls ? `fold ${cls}` : "fold", open: !!open,
+                        ontoggle: ontoggle && ((e) => { if (e.target.open !== was) { was = e.target.open; ontoggle(was); } }) },
+    h("summary", { "data-key": key }, summary, count !== null && count !== undefined ? h("span", { class: "n" }, String(count)) : null),
+    h("div", { class: "foldbody" }, ...body));
+}
+
+/* A note: a short block that explains (info) or warns (warn, bad), with the kind's icon so colour is never the only
+   sign. Start it with a <b> that says what happened; a bad note is announced. */
+const note = (kind, ...body) =>
+  h("div", { class: `note ${kind}`, role: kind === "bad" ? "alert" : null }, glyph(kind), h("div", null, ...body));
+
+/* Tabs: one look for page tabs, Map Studio's tabs and the head tabs. items are {id, label, count}; onpick(id) runs
+   when another is picked and usually redraws. A count shows as a .count tag (countKind "bad" for errors; countLabel
+   is what a screen reader hears). Arrow keys, Home and End move along the row (roving tabindex), and
+   focus follows to the new tab after the redraw. `wide` stretches them across the row. */
+function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null } = {}) {
+  const ids = items.map((t) => t.id);
+  const go = (id) => {
+    if (id !== current) onpick(id);
+    [...document.querySelectorAll("[data-key]")].find((e) => e.dataset.key === `${key}-${id}`)?.focus();
+  };
+  const onkeydown = (e) => {
+    const i = ids.indexOf(e.currentTarget.dataset.key.slice(key.length + 1));
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    go(ids[(to + ids.length) % ids.length]);
+  };
+  return h("div", { class: wide ? "tabs fill" : "tabs", role: "tablist", "aria-label": label },
+    items.map((t) => h("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === current),
+                                    tabindex: t.id === current ? "0" : "-1", "aria-controls": controls,
+                                    "data-key": `${key}-${t.id}`, onclick: () => go(t.id), onkeydown },
+      t.label, t.count !== null && t.count !== undefined
+        ? h("span", { class: `tag count${t.countKind ? ` ${t.countKind}` : ""}`, "aria-label": t.countLabel || null }, String(t.count))
+        : null)));
+}
+
+// A tag: a short label beside a name. Kinds: none (neutral), ok, warn, bad, info, count (a solid number).
+const tag = (text, kind = "") => h("span", { class: kind ? `tag ${kind}` : "tag" }, text);
+// A head's tag, with the head's own colour as a swatch (Map Studio, runs, plans).
+const headTag = (type) => h("span", { class: `tag head h${type}` }, h("i", { "aria-hidden": "true" }), headName(type));
+
+/* A level or progress bar: neutral unless `kind` (ok, warn, bad) says the value itself is good or bad. With a label,
+   the label and the value sit above it. show(value, max) words the value (a percentage by default). */
+function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (Number(value) / max) * 100)) : 0;
+  const text = show ? show(value, max) : `${Math.round(pct)}%`;
+  return h("div", { class: kind ? `level ${kind}` : "level" },
+    label !== null ? h("div", { class: "level-top" }, h("span", null, label), h("b", null, text)) : null,
+    h("div", { class: "bar", role: "meter", "aria-valuemin": 0, "aria-valuemax": max, "aria-valuenow": Number(value),
+               "aria-valuetext": text, "aria-label": label },
+      h("i", { style: `width:${pct.toFixed(1)}%` })));
+}
+
+// A popover's box (map popups, small floating panels). The ⓘ is tip(), not this.
+const popover = (...body) => h("div", { class: "pop" }, ...body);
 
 /* ------------------------------------------------------------------ map */
 const EMPTY = { type: "FeatureCollection", features: [] };
@@ -486,7 +701,7 @@ async function loadZones() {
   const px22 = (m) => m / ((156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** 22);
   const wide = (m, least) => ["interpolate", ["exponential", 2], ["zoom"], 16, least, 19, Math.max(least + 1, px22(m) / 8), 22, px22(m)];
   const roads = ["in", ["get", "kind"], ["literal", ["pathways", "deadends"]]];
-  // Areas take the colour of the head they are for (their labels: lawn mower magenta, snow blower ice blue); one for two
+  // Areas take the colour of the head they are for (their labels: lawn mower magenta, snow blower blue); one for two
   // heads gets the first head's line with the next head's dashed over it; one with no heads set, a dashed grey line.
   const headIs = (k) => ["all", kind("areas"), ["==", ["get", "head"], k]];
   const colour = (part) => ["match", ["get", "head"], ...Object.entries(HEAD_COLOURS).flatMap(([k, c]) => [k, c[part]]),
@@ -1098,7 +1313,7 @@ function problemsCard() {
   if (!d) return card("Problem areas", stateLine("loading", "Loading…"));
   if (d.error) return card("Problem areas", stateLine("error", `Could not load the problem areas: ${d.error}`),
     h("button", { type: "button", class: "btn slim", onclick: loadProblems }, "Try again"));
-  if (!d.spots.length) return card("Problem areas", h("p", { class: "muted small" }, "Nothing stands out in the recorded runs."));
+  if (!d.spots.length) return card("Problem areas", stateLine("empty", "Nothing stands out in the recorded runs."));
   return h("div", { class: "card" },
     cardHead(d.runId !== null ? "Problems in this run" : "Problem areas",
       h("span", { class: "muted small" }, `${d.spots.length} spot${d.spots.length === 1 ? "" : "s"}`)),
@@ -2022,7 +2237,6 @@ async function renderRunsOverview() {
 }
 
 function drawRunsOverview(panel, runs, d) {
-  const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
   const cell = (v, suffix = "", digits = 0) => (v === null || v === undefined ? "—" : `${num(v, digits)}${suffix}`);
   const ready = d && !d.error;
   const mows = ready ? d.mows : [], t = ready ? d.totals : null, few = mows.length < 2;
@@ -2058,7 +2272,7 @@ function drawRunsOverview(panel, runs, d) {
     h("div", { class: "card", style: "margin:12px 12px 0" },
       h("p", { class: "label" }, "Every run"),
       runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
-      : !list.length ? h("p", { class: "muted" }, "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
+      : !list.length ? stateLine("empty", "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
       : h("div", { class: "tablewrap" }, h("table", { class: "tbl" },
           h("thead", null, h("tr", null, ["Date", "Head", "Time", "Distance", "Coverage", "Gaps", "Pace", "Battery", "RTK fixed", "Problems", "Ended"]
             .map((x) => h("th", { class: OPT_COLS.has(x) ? "opt" : x === "Problems" ? "narrowopt" : null }, x)))),
@@ -2090,7 +2304,7 @@ function drawRunsOverview(panel, runs, d) {
                                 { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0)])),
       h("div", { class: "card" },
         h("p", { class: "label" }, "Keeps coming back ",
-          h("span", { class: "tip", tabindex: "0", title: `Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).` }, "ⓘ")),
+          tip(`Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).`)),
         d.recurring.length
           ? h("ul", { class: "gaplist" }, d.recurring.map((p) => h("li", null,
               h("button", { type: "button", class: "btn slim", disabled: p.lon === null || null, onclick: () => showOnLiveMap(p) }, "Show"),
@@ -2289,7 +2503,7 @@ function drawPlanned() {
 function plannedSection() {
   const run = state.run, p = run.planned, w = headWords(run.info.head_type);
   const head = h("p", { class: "label mt-10" }, "Planned vs driven ",
-    h("span", { class: "tip", tabindex: "0", title: `The robot plans this run's areas (the app's route preview: it only computes) and the ${w.doing} part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out.` }, "ⓘ"));
+    tip(`The robot plans this run's areas (the app's route preview: it only computes) and the ${w.doing} part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out.`));
   const ask = btn(run.plannedBusy ? "Asking the robot to plan it…" : p ? "Compare again" : "Compare with the robot's plan",
                   comparePlanned, "btn slim", { disabled: run.plannedBusy || null, title: "About 10 s per area" });
   if (!p) return [head, h("div", { class: "row gap" }, ask)];
@@ -2317,10 +2531,10 @@ function plannedSection() {
 function runProblems() {
   const pr = state.run.problems;
   const head = h("p", { class: "label mt-10" }, "Problems in this run ",
-    h("span", { class: "tip", tabindex: "0", title: "Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them." }, "ⓘ"));
+    tip("Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them."));
   if (!pr) return [head, stateLine("loading", "Loading…")];
   if (pr.error) return [head, stateLine("error", `Could not load the problem areas: ${pr.error}`)];
-  if (!pr.spots.length) return [head, h("p", { class: "muted small" }, "Nothing stood out.")];
+  if (!pr.spots.length) return [head, stateLine("empty", "Nothing stood out.")];
   const counts = {};
   pr.spots.forEach((p) => { counts[p.cause] = (counts[p.cause] || 0) + 1; });
   const unplaced = pr.events.filter((e) => e.kind === "error" && !e.place);
@@ -2841,14 +3055,14 @@ async function renderHealth() {
           : `${s.ota.progress === null ? "no progress yet" : `${num(s.ota.progress)}%`} · ${when(s.ota.at)}`),
           `Reported by the robot · state ${s.ota.state === null ? "not given" : s.ota.state} (meaning not known)`)
           : null,
-        fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null,
+        fwHistory.length ? fold({ summary: "History", count: fwHistory.length }, fwHistory) : null,
         restartRow(s)),
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
-                     : h("p", { class: "muted small" }, "No error codes recorded."),
-        h("details", null, h("summary", { class: "muted small" }, "Plan and recharge status dictionary"),
+                     : stateLine("empty", "No error codes recorded."),
+        fold({ summary: "Plan and recharge status dictionary" },
           hv ? Object.entries(hv.status_dictionary).map(([k, v]) => kv(k, `${v.meaning}: ${v.action}`)) : null))));
 }
 
@@ -3141,23 +3355,18 @@ function drawEventList() {
   const g = state.eventsGroup || "all", q = (state.eventsQuery || "").trim().toLowerCase();
   const rows = (state.eventsRows || []).filter((r) => (g === "all" || r.group === g)
     && (!q || r.kind.toLowerCase().includes(q) || r.detail.toLowerCase().includes(q)));
-  const dayOf = (ts) => {
-    const d = new Date(ts * 1000), today = new Date();
-    const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
-    return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  };
   const items = [];
   let last = null;
   for (const r of rows.slice(0, state.eventsShown || 300)) {
-    const day = dayOf(r.ts);
-    if (day !== last) { items.push(h("li", { class: "evday" }, day)); last = day; }
+    const heading = day(r.ts);
+    if (heading !== last) { items.push(h("li", { class: "evday" }, heading)); last = heading; }
     items.push(h("li", { class: `ev ${r.cls || ""}` },
       h("span", { class: "t" }, clock(r.ts)),
       h("span", { class: "k" }, dot(GROUP_COLOR[r.group]), r.kind),
       h("span", { class: "d" }, r.detail)));
   }
-  fill(el, items.length ? items : h("li", { class: "muted", style: "padding:14px 4px" }, q ? "Nothing matches." : "Nothing logged yet."),
-    rows.length > (state.eventsShown || 300) ? h("li", { style: "padding:12px 4px" },
+  fill(el, items.length ? items : h("li", { class: "evnote" }, stateLine("empty", q ? "Nothing matches." : "Nothing logged yet.")),
+    rows.length > (state.eventsShown || 300) ? h("li", { class: "evnote" },
       h("button", { type: "button", class: "btn slim", onclick: () => { state.eventsShown += 300; drawEventList(); } },
         `Show more (${rows.length - state.eventsShown} older)`)) : null);
 }

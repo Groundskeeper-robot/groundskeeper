@@ -7,6 +7,20 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **One look for every control** (#308, ADR 0020). Fields, number and slider controls, folds, notes, tabs, tags,
+  level bars and empty lines are built one way across the panel, from a list of parts in the developer docs; a part
+  built by hand is caught by the tests. Map Studio's tabs take the arrow keys, Home and End. Explanations sit behind
+  an ⓘ, which a tap shows on a phone, rather than in a hover-only tooltip.
+- **Every key the panel keeps is shown the same way.** The Home Assistant token, each imagery key and the webhook
+  address read masked once saved, with Replace… and Delete…, and Delete asks first. An imagery key can now be
+  replaced in place, and the webhook address is no longer sent back to the page (or to an AI assistant reading the
+  settings): a webhook address often carries its own token. A save the panel refuses keeps what you typed and says
+  why under the field.
+- **Head colours no longer look like the robot or a warning.** The snow blower's areas are blue (they were the
+  robot's ice blue), the blower's ochre (they were the amber of a warning), the Smart Cover's mauve (they were the
+  edge pass's violet). The snow throw line follows the snow blower. A test keeps every head colour apart from the
+  status, robot, track and other map colours.
+
 - **Map Studio's Snow tab reads its numbers for your robot's body.** The panel works the robot's body (model) out
   from its serial number, as the Yarbo app does, and names the auger speed mode from that body's table and shows
   one deflector formula where it can tie the body to one ("42 · 8°" rather than "42 · 29° (8° on Snow24)"). The
@@ -15,8 +29,7 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
   drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
-  the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
-  areas keep theirs.
+  the legend's Mow area and Map Studio's Lawn mower tag all take the new colour.
 - **The panel's words follow the head** (#134). With the snow blower on the robot the state reads *clearing*, not
   *mowing* (top bar, Live, alerts, events, and the Home Assistant state sensor and `/api/ha/summary` `state`; the
   `activity` key and the metrics keep `mowing`); with another head, none, or one the panel does not know it reads

@@ -77,6 +77,11 @@ message names the rule. Don't change the guard test to get past it; if you think
 Put your own private values in `.private-denylist`, one per line: your robot's serial, your street, your home
 network. The file is git-ignored, and `check_public.py` will then refuse them too.
 
+A page is built from the parts in the Components table of [docs/dev/ui-design.md](docs/dev/ui-design.md)
+(ADR 0020), each through its helper in `web/app.js`: don't hand-build one, and if a part is missing, add it to the
+table. Help goes behind an ⓘ; a `title` may only repeat what is already on screen. A new part, a changed rule, a
+new UI library or new tokens: follow "Changing these rules" in that file, mockups first.
+
 If you changed something visible, regenerate the screenshots from the demo. This needs `pip install playwright pillow`
 and Microsoft Edge (Playwright's `msedge` channel):
 

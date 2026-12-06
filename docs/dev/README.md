@@ -29,6 +29,6 @@ Detail that belongs to one module lives in that module's docstring; these pages 
   [ADR 0014](decisions/0014-commands-from-captures-or-static-reads.md)).
 - [`robot-states.md`](robot-states.md): the robot's state, pause and error codes, and the thresholds behind the
   Problem areas layer and the stuck alert.
-- [`ui-design.md`](ui-design.md): navigation, colour tokens and chart rules.
+- [`ui-design.md`](ui-design.md): navigation, colour tokens, charts, and the components every page is built from.
 - [`mobile-review.md`](mobile-review.md): the phone review (#52) and its open findings.
 - [`imagery-catalog.md`](imagery-catalog.md): the aerial imagery catalog, its privacy rules and how to add a source.
