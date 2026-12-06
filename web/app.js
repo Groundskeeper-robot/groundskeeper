@@ -363,9 +363,9 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
   const focusKey = (k) => [...document.querySelectorAll("[data-key]"), ...box.querySelectorAll("[data-key]")]
     .find((e) => e.dataset.key === k && !e.disabled)?.focus();
   const toggled = (now) => { if (ontoggle) ontoggle(now); };
-  const run = async (work, after) => {
+  const run = async (work, after, failed = () => {}) => {
     busy = true; error = null; draw();
-    try { await work(); after(); } catch (e) { error = e.message || String(e); } finally { busy = false; draw(); }
+    try { await work(); after(); } catch (e) { error = e.message || String(e); failed(); } finally { busy = false; draw(); }
     if (!error) focusKey(`${key}-edit`);
     else if (input) input.focus();                       // a refused save: back to the box, the text still in it
     else focusKey(`${key}-delete`);
@@ -374,7 +374,10 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
     if (busy) return;                      // Enter while a save is on its way
     const value = input.value.trim();
     if (!value) { error = `Paste the ${name} first.`; draw(); input.focus(); return; }
-    run(() => onsave(value), () => { set = true; input = null; toggled(false); });
+    // Closed before onsave runs: onsave usually redraws the page, and that redraw must draw the saved one masked.
+    // A refusal opens it again (this box keeps its text and the error).
+    toggled(false);
+    run(() => onsave(value), () => { set = true; input = null; }, () => toggled(true));
   };
   const makeInput = () => h("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false",
     placeholder, "aria-label": name, "data-key": `${key}-input`,

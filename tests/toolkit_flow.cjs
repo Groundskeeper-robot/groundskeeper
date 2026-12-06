@@ -159,6 +159,16 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   byKey(hinted, "kc-edit").on.click(); byKey(hinted, "kc-input").value = "v";
   byKey(hinted, "kc-save").on.click(); await settle();
   out.secretToggles = secretOpened;
+  // onsave usually redraws the page: by then the field must already say it is closed; a refusal opens it again.
+  let openNow = null, seenInSave = null, refuse = true;
+  const redrawn = T.secretField("Key D", { key: "kd", ontoggle: (o) => { openNow = o; },
+    onsave: async () => { seenInSave = openNow; if (refuse) throw new Error("No."); } });
+  doc.body.append(redrawn);
+  byKey(redrawn, "kd-edit").on.click(); byKey(redrawn, "kd-input").value = "v";
+  byKey(redrawn, "kd-save").on.click(); await settle();
+  out.secretRefusedOpen = [seenInSave, openNow];
+  refuse = false; byKey(redrawn, "kd-save").on.click(); await settle();
+  out.secretSavedClosed = [seenInSave, openNow];
 
   // Field: the label names one input with for=, help and error are tied to it; a stepper is a labelled group.
   const one = T.field("Height", T.unitField({ value: 30, "data-key": "h" }, "cm"), { help: "From the ground." });
@@ -190,6 +200,8 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   f.open = false; f.on.toggle({ target: f });                   // the event a browser sends for the initial state
   f.open = true; f.on.toggle({ target: f });
   out.fold = [f.attrs.class, "open" in f.attrs, classOf(f, "n")[0].textContent, toggles];
+  const keyed = T.fold({ summary: "Checks", key: "ready-checks" }, "body");
+  out.foldKey = keyed.all().filter((e) => e.attrs["data-key"]).map((e) => [e.tagName, e.attrs["data-key"]]);
   out.note = [T.note("bad", "Lost").attrs.role, T.note("info", "Hi").attrs.role ?? null];
   out.tags = [T.tag("New", "info").attrs.class, T.headTag(1).attrs.class, T.headTag(1).textContent];
   out.stale = T.stateLine("stale", "12 min ago").children.map((c) => c.tagName);
@@ -199,7 +211,9 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   const ts = (d) => Math.floor(d.getTime() / 1000);
   const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
   const old = new Date(now); old.setFullYear(now.getFullYear() - 2);
-  out.day = [T.day(ts(now)), T.day(ts(yesterday)), T.day(ts(old)).includes(String(old.getFullYear())), T.day(0)];
-  out.date = [T.date(ts(now)).includes(String(now.getFullYear())), T.date(null)];
+  // The year as this locale writes it (a Buddhist year, Arabic digits), not getFullYear()'s.
+  const year = (d) => new Intl.DateTimeFormat([], { year: "numeric" }).format(d);
+  out.day = [T.day(ts(now)), T.day(ts(yesterday)), T.day(ts(old)).includes(year(old)), T.day(0)];
+  out.date = [T.date(ts(now)).includes(year(now)), T.date(null)];
   process.stdout.write(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

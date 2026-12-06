@@ -67,6 +67,8 @@ def test_a_refused_secret_keeps_focus_and_an_unset_one_says_where_one_comes_from
     assert r["secretOpen"] == [["kc-input", "kc-save", "kc-cancel"], ["From KC in the environment, when set."]]
     assert r["secretHint"] == [["From KC in the environment, when set."], [False]]
     assert r["secretToggles"] == [False, True, False]
+    assert r["secretRefusedOpen"] == [False, True]      # closed while onsave ran, open again after the refusal
+    assert r["secretSavedClosed"] == [False, False]
 
 
 def test_a_field_ties_its_label_help_and_error_to_the_control():
@@ -81,6 +83,7 @@ def test_stepper_bar_fold_note_tag_and_stale():
     assert r["stepper"] == ["3×", True, False, [3], "Less passes"]
     assert r["bar"] == ["level warn", "3", "75%", "width:75.0%"]
     assert r["fold"] == ["fold", False, "4", [True]]         # the initial toggle event is not a change
+    assert r["foldKey"] == [["SUMMARY", "ready-checks"]]   # fold({ key }) keys its summary (test_focus_js relies on it)
     assert r["note"] == ["alert", None]
     assert r["tags"] == ["tag info", "tag head h1", "Snow Blower"]
     assert r["stale"] == ["SVG", "#TEXT"]

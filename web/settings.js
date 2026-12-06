@@ -140,6 +140,10 @@ function whenceText(group, field, f) {
   }
   return text;
 }
+// A secret field's box stays open across redraws (a list arriving from Home Assistant redraws the section, typing or
+// not); drawSettings keeps the focused box's text.
+const keepOpen = (key) => ({ open: setUI.openSecret === key,
+  ontoggle: (open) => { if (open) setUI.openSecret = key; else if (setUI.openSecret === key) setUI.openSecret = null; } });
 const whence = (group, field, f) => (f ? h("p", { class: "shelp src" }, whenceText(group, field, f)) : null);
 const intRow = (name, help, group, field, f, ...ctl) => {
   const row = srow(name, help, ...ctl);
@@ -170,7 +174,10 @@ async function renderSettings(section, auto = false) {
   const panel = $("#p-settings");
   if (!auto) setUI.dirty = false;                                  // a save or a navigation: what is shown is current again
   setUI.at = Date.now();
-  if (section && SECTIONS.some(([id]) => id === section)) setUI.section = section;
+  if (section && SECTIONS.some(([id]) => id === section)) {
+    if (section !== setUI.section) setUI.openSecret = null;        // a box opened elsewhere does not reopen here
+    setUI.section = section;
+  }
   if (!$(".settings", panel)) {
     fill(panel, h("div", { class: "settings" },
       fold({ summary: ["Sections", h("span", { class: "sfoldcur" })], open: true, cls: "sfold" },
@@ -922,7 +929,7 @@ function secHA(d) {
       const typed = f.querySelector('[data-key="ha_token-input"]')?.value.trim() || "";
       if (!ival(ig.url) && urlNow === HA_DEFAULT_URL && !tok.set && !typed) { toast("Add the token too; the address alone is not saved."); return; }
       if (urlNow !== String(ival(ig.url))) values.url = urlNow || emptied(ig.url);
-      if (typed) values.token = typed;
+      if (typed) { values.token = typed; setUI.openSecret = null; }   // saved: the redraw shows it masked
       if (!Object.keys(values).length) { toast("Nothing changed."); return; }
       saveIntegration("home_assistant", values, "Saved; Home Assistant is being used right away.");
     } },
@@ -934,6 +941,7 @@ function secHA(d) {
                       mono("http://192.0.2.20:8123"), ")."] : null] }),
       field("Long-lived access token", secretField("Home Assistant token", {
         set: !!tok.set, source: whenceText("home_assistant", "token", tok), key: "ha_token", add: "Add token…",
+        ...keepOpen("ha_token"),
         // Unset or switched off: still say where one would come from (and offer the environment's back).
         hint: ig.token ? whenceText("home_assistant", "token", tok) : null,
         placeholder: "From your HA profile, Security tab",
@@ -949,7 +957,9 @@ function secHA(d) {
           : saveSecret("/api/integrations/home_assistant", { token: false }, "Token switched off here; the environment's is not used.")) }), { tip: "Made in your Home Assistant profile, Security tab, under Long-lived access tokens." })),
     h("div", { class: "row gap wrap" },
       h("button", { type: "submit", class: "btn pri" }, "Save"),
-      sbtn("Test", (e) => testIntegration("home_assistant", { url: form.url.value.trim() || undefined }, result, e.target), "btn"),
+      // A token still in the open box is tested too; the saved one only ever goes to the saved address.
+      sbtn("Test", (e) => testIntegration("home_assistant", { url: form.url.value.trim() || undefined,
+        token: form.querySelector('[data-key="ha_token-input"]')?.value.trim() || undefined }, result, e.target), "btn"),
       result));
   return [
     scard("Connection",
@@ -1022,6 +1032,7 @@ function secAlerts(d) {
       sstack("Webhook", "Optional. Each alert is POSTed as JSON.",
         secretField("webhook address", {
           set: !!d.st.webhook_set, key: "webhook_url", add: "Add address…", placeholder: "https://…",
+          ...keepOpen("webhook_url"),
           source: "Saved on this server. Never shown again: a webhook address often carries its own token.",
           onsave: (v) => saveSecret("/api/settings/webhook_url", v, "Webhook saved."),
           ondelete: () => saveSecret("/api/settings/webhook_url", null, "Webhook deleted.") })),
