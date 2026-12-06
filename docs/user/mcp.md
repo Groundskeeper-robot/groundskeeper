@@ -77,8 +77,9 @@ This is what an assistant is best at, because it can read numbers, look at pictu
   safe, blind a check or send your yard somewhere new is offered to it at all.
 - **Control** the robot (start a plan, pause, resume, stop, dock) only when you switch on **Assistant commands** in
   [Settings → Safety](#settings/safety), control is on, and every check passes. It can never override a check, not
-  even a soft one you could override by hand (a wet lawn, a firmware update in progress), and for its start or
-  resume a check that cannot tell (camera, weather or Home Assistant down) counts as failed. Its starts always begin
+  even a soft one you could override by hand (a wet lawn, a firmware update in progress, an area the robot reports
+  not connected), and for its start or resume a check that cannot tell (camera, weather or Home Assistant down, no
+  clear answer from the robot) counts as failed. Its starts always begin
   at the beginning of the plan: it cannot start part-way.
 
 ## What it cannot do

@@ -51,6 +51,7 @@ VOLATILE_REPLIES = {"get_wifi_list", "get_connect_wifi_name", "get_plan_feedback
 # The app's own wait for a plan preview (protocol.md → Plan preview), and how many previews are kept.
 PLAN_PREVIEW_WAIT_S = 90
 PLAN_PREVIEWS_KEPT = 20
+VOLATILE_REPLIES |= {"check_map_connectivity"}   # an answer about the areas asked, not the robot's state
 # How often to ask for the running plan's progress while a plan is in progress (and soon after any state change).
 PLAN_POLL_S = 60
 PLAN_REPLIES_KEPT = 3     # full plan replies kept per run (see _keep_plan_reply)
@@ -131,9 +132,40 @@ def waiting_for_fix(t: dict) -> bool:
 
 SNOW_STALE_S = 60         # the same for a timed-out snow settings read (read_area_params, …)
 DEADEND_STALE_S = 60      # a timed-out dead-end settings read may still be answered this long after
+CONNECTIVITY_TIMEOUT_S = 15   # check_map_connectivity: the app waits 15 s for it ([static read], docs/dev/protocol.md)
+CONNECTIVITY_STALE_S = 60     # a timed-out connectivity check may still be answered this long after
 PLAN_JOIN_MAX_S = 36 * 3600   # a resume of the same plan session this long after the previous run still joins it
 FIRMWARE_SETTLE_S = 60    # a new firmware version counts once it has been reported this long without a break
 
+
+
+def _ids_key(ids) -> tuple | None:
+    """A list of area ids as a sorted tuple, or None when it is not a list of whole numbers."""
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids):
+        return None
+    return tuple(sorted(set(ids)))
+
+
+def connectivity_answer(reply, want: tuple) -> dict:
+    """A check_map_connectivity reply as {"disconnected", "invalid"} (each a sorted list of the ids asked about), or
+    {"unknown": why}. [static read] app 3.20.2: state 0 and `data.disconnected`, `data.invalid`, each a list of ids.
+    Anything else fails closed: a refusal, a missing or malformed list, or an id that wasn't asked about (the answer is
+    then someone else's). A refusal or an answer that can't be read is also marked "refused": the robot itself answered
+    so, and asking again at once would most likely get the same (Ops lets previews reuse it for a while)."""
+    if not isinstance(reply, dict) or reply.get("state") != 0:
+        st = reply.get("state") if isinstance(reply, dict) else None
+        msg = str(reply.get("msg") or "")[:80] if isinstance(reply, dict) else ""
+        return {"unknown": f"the robot refused the check (state {st}{': ' + msg if msg else ''})", "refused": True}
+    data = decode_any(reply.get("data"))
+    out = {}
+    for key in ("disconnected", "invalid"):
+        got = _ids_key(data.get(key)) if isinstance(data, dict) else None
+        if got is None:
+            return {"unknown": "the robot's answer could not be read", "refused": True}
+        if not set(got) <= set(want):
+            return {"unknown": "the robot's answer names areas that were not asked about (another request's answer)"}
+        out[key] = list(got)
+    return out
 
 
 def _finite(v):
@@ -275,6 +307,10 @@ class Recorder:
         self._preview_lock = asyncio.Lock()
         self._plan_preview_lock = asyncio.Lock()  # preview_plan_path: one at a time (replies match by topic)
         self._plan_previews: dict[tuple, tuple[dict, float]] = {}   # (plan, percent, basis) -> (reply data, when)
+        self._connectivity_lock = asyncio.Lock()     # check_map_connectivity: one at a time (replies match by topic)
+        self._connectivity_late = 0.0                # when one last went unanswered (its answer may still come)
+        self._connectivity_sent: deque = deque(maxlen=8)   # [time, ids, answered] of the panel's own checks
+        self._connectivity_seen: deque = deque(maxlen=16)  # (time, ids) of every check seen asked on app/ (ours too)
         self._snow_lock = asyncio.Lock()
         self._obstacle_lock = asyncio.Lock()      # get_grid_map_mirror: one read at a time (replies match by topic)
         self._obstacles: dict | None = None       # its last good list, {sn, at, items}: kept in the store too
@@ -663,6 +699,64 @@ class Recorder:
             self._plan_previews[key] = (data, at)
             return data, at, False
 
+    async def check_connectivity(self, ids: list) -> dict:
+        """check_map_connectivity for a plan's area ids (#229; docs/dev/protocol.md): {"disconnected": [ids],
+        "invalid": [ids]}, or {"unknown": why} when the answer can't be trusted. The robot only computes it.
+
+        Serialised, as replies match by topic only. Nothing in the answer says which request it is for, so it counts as
+        unknown (never as connected) while an earlier check that went unanswered may still be answered
+        (CONNECTIVITY_STALE_S), when someone else (the Yarbo app) asked about other areas around the same time, and
+        when it names an area that wasn't asked about. A refusal, a timeout or an answer that can't be read is unknown
+        too.
+
+        An ask that went out and took no answer, however it ended (a timeout, or the caller cancelled: a browser that
+        went away, an assistant that gave up, a shutdown), leaves its answer still to come, so the next
+        CONNECTIVITY_STALE_S count as unknown. Only a ConnectionError, which request() raises before anything is sent
+        (no route, the cloud did not take it), leaves nothing to come."""
+        want = _ids_key(ids)
+        if not want:
+            return {"unknown": "the plan names no areas to check"}
+        async with self._connectivity_lock:
+            if time.time() - self._connectivity_late < CONNECTIVITY_STALE_S:
+                return {"unknown": "an earlier check went unanswered and its answer may still come; try again in a "
+                                   "minute"}
+            mine = [time.time(), want, False]           # when, which areas, answered
+            self._connectivity_sent.append(mine)
+            pending = True                              # its answer may still come, until taken or known never sent
+            try:
+                reply = await self.request("check_map_connectivity", timeout=CONNECTIVITY_TIMEOUT_S,
+                                           payload={"ids": list(ids)})
+                mine[2], pending = True, False
+            except asyncio.TimeoutError:
+                return {"unknown": f"no answer in {CONNECTIVITY_TIMEOUT_S} s"}
+            except ConnectionError as exc:              # raised before the send: nothing went, nothing will come
+                pending = False
+                return {"unknown": f"could not ask the robot ({type(exc).__name__})"}
+            except Exception as exc:
+                return {"unknown": f"could not ask the robot ({type(exc).__name__})"}
+            finally:
+                if pending:                             # cancellation included (it is not an Exception)
+                    self._connectivity_late = time.time()
+            if self._other_connectivity_ask(want, mine[0] - CONNECTIVITY_TIMEOUT_S):
+                return {"unknown": "the Yarbo app (or an earlier check left unanswered) asked about other areas at the "
+                                   "same time; try again"}
+        return connectivity_answer(reply, want)
+
+    def connectivity_busy(self) -> bool:
+        """A connectivity check is waiting for the robot (Ops' previews don't queue behind it)."""
+        return self._connectivity_lock.locked()
+
+    def _other_connectivity_ask(self, want: tuple, since: float) -> bool:
+        """Did anyone else ask check_map_connectivity about other areas since `since`? Its answer could be the one
+        taken for ours. An ask about the same areas gets the same answer. The echo of one of the panel's own earlier
+        asks is left out only when that ask took its answer: one that went unanswered may be what answered this one."""
+        for ts, ids in self._connectivity_seen:
+            if ts < since or ids == want:
+                continue
+            if not any(ids == ask and done and abs(ts - at) < OWN_ECHO_S for at, ask, done in self._connectivity_sent):
+                return True
+        return False
+
     async def read_area_params(self, aid: int) -> dict | None:
         """One area's mowing settings; id 0 in them means never saved (the robot's defaults)."""
         reply = await self.request_area_params(aid)
@@ -820,6 +914,8 @@ class Recorder:
             if ours is None:
                 ours = self.own_echo(name, ts, data)          # decided here, once, for the session record and below
             self._own_flush()
+            if name == "check_map_connectivity":
+                self._connectivity_seen.append((ts, _ids_key(data.get("ids") if isinstance(data, dict) else None)))
         if self.session and not self.session.get("ended"):
             self._session_record(channel, name, data, ts, ours)
         if channel == "device":

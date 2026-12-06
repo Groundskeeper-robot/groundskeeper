@@ -7,6 +7,7 @@ import logging
 import math
 import threading
 import time
+from collections import deque
 from datetime import datetime
 
 from . import conditions, control, maintenance, telemetry
@@ -46,6 +47,8 @@ NOT_DOCKABLE = {"charging_break", "returning", "docking", "docked"}
 BUSY = {"mowing", "transit", "planning", "moving"}
 # How each guard is named in Settings → Run rules → During a run, for its notices (#54).
 GUARD_RULES = {"person": "person guard", "rain": "rain guard", "away": "everyone-left guard", "dark": "after-dark guard"}
+CONNECTIVITY_REUSE_S = 60  # a start check's answer from the robot that a preview may reuse (a start always asks again)
+CONNECTIVITY_KEPT = 8      # answers kept for previews, one per plan's areas and map read (oldest dropped)
 AFTER_CHARGE_S = 120      # the robot counts as leaving its charger if it was charging mid-plan this recently (it can
                           # pass through idle for a moment on its way out)
 # The longer yard-clear window of the guard's own resume, in minutes: set by Ops._resume_as_guard around its preview
@@ -97,6 +100,8 @@ class Ops:
         self.phone_app_at = 0.0
         self._follow, self._follow_next = None, (None, 0.0)  # follow-cam: shown, and a new pick and since when
         self.presence_cache = (0.0, None)
+        self._connectivity_cache: dict = {}     # (ids, map read at) -> (at, answer), for previews to reuse
+        self._connectivity_woke: deque = deque(maxlen=CONNECTIVITY_KEPT)   # (ids, map read at) a re-read was asked for
         # Guard conditions during a plan: key -> {active, since, clear_since, why, acted, acted_at, tries}
         self.guards: dict[str, dict] = {}
         # The after-dark guard (_left_charger_after_dark): last seen charging mid-plan, when it left, which run is out
@@ -331,6 +336,7 @@ class Ops:
         # Awaited first: the head and its age below are read together, with no await between them (a head report
         # arriving during a read must not pair one report's head with another's time).
         area_labels = await self._plan_area_labels(args)
+        connectivity = await self._plan_connectivity(args)
         g = control.gates(self.store)
         t = r.t
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
@@ -354,7 +360,53 @@ class Ops:
             "area_labels": area_labels,         # which heads each area is for (the plan's head check)
             "sidewalk_ids": control.sidewalk_ids(r.map_raw),   # which of them are sidewalks (their head is the plan's)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
+            "connectivity": connectivity,       # the robot's answer for the plan's areas (Areas connected, #229)
+            "area_names": control.feature_names(r.map_raw),
         }
+
+    async def _plan_connectivity(self, args: dict) -> dict:
+        """The robot's check_map_connectivity answer for the plan's areas (Recorder.check_connectivity), or
+        {"unknown": why}. Asked only with a plan, and only of a robot that is online, not running and not being
+        written to (each of those refuses a start anyway; a write can change what joins up). A start
+        (control.FRESH_LABELS) always asks the robot, inside the controller's lock like the head check's read; a
+        preview (Live's start checks, the scheduler's look, the Home Assistant summary) may reuse an answer for the
+        same areas and the same map up to CONNECTIVITY_REUSE_S old, a refusal too (a firmware that refuses the check
+        is not asked on every preview). A preview asks only a robot that is plainly stopped (no plan by its own flags,
+        idle or docked), and never queues behind a check already waiting for the robot: that one may be a start's,
+        holding the controller's lock. An area the robot calls invalid means the map has changed: it is read again, as
+        the app does, once per plan's areas and map read."""
+        r = self.rec
+        plan = next((p for p in r.plans or [] if p.get("id") == control.plan_id_of(args or {})), None)
+        if plan is None:
+            return {"unknown": "no such plan"}
+        ids = plan.get("areaIds")
+        online = bool(r.snapshot_at) and 0 <= time.time() - r.snapshot_at < control.ONLINE_S
+        writer = getattr(self, "map_writer", None)
+        if not online:
+            return {"unknown": "the robot is not reporting"}
+        if r.run_id or r.plan_active():
+            return {"unknown": "not asked while a plan runs"}
+        if writer and writer.lock.locked():
+            return {"unknown": "not asked during a write to the robot"}
+        key = (repr(ids), r.map_fetched)
+        if not control.FRESH_LABELS.get():
+            if r.plan_active() is not False or r.activity not in ("idle", "docked"):
+                return {"unknown": "not asked while the robot is moving, or the robot does not say it has no plan"}
+            hit = self._connectivity_cache.get(key)
+            if hit and 0 <= time.time() - hit[0] < CONNECTIVITY_REUSE_S:
+                return hit[1]
+            if r.connectivity_busy():
+                return {"unknown": "a check is in progress; try again in a moment"}
+        got = await r.check_connectivity(ids if isinstance(ids, list) else [])
+        self._connectivity_cache.pop(key, None)         # an unknown answer replaces a good one (it is not reused)
+        if "unknown" not in got or got.get("refused"):
+            self._connectivity_cache[key] = (time.time(), got)
+            while len(self._connectivity_cache) > CONNECTIVITY_KEPT:
+                del self._connectivity_cache[next(iter(self._connectivity_cache))]     # the oldest
+        if got.get("invalid") and key not in self._connectivity_woke:
+            self._connectivity_woke.append(key)
+            r.wake_map()
+        return got
 
     async def _plan_area_labels(self, args: dict) -> dict:
         """The area labels for the head check, as the area settings route reads them (main._area_labels): from the
@@ -408,12 +460,13 @@ class Ops:
             return False, [], "no plan chosen for this window"
         ctx = await self.context({"plan_id": w["plan_id"]})
         checks = control.check("start_plan", {"plan_id": w["plan_id"]}, ctx, control.gates(self.store), "scheduler")
-        # Raising a confirmation does not need a route to the robot or to know about the phone app (confirming does);
-        # keep those checks visible but soft.
+        # Raising a confirmation does not need a route to the robot or to know about the phone app or the areas'
+        # connectivity (confirming does: it asks the robot again); keep those checks visible but soft.
         # Only for a window that asks first: an auto-start window sends at once, and the send keeps them hard.
         if not w.get("auto_start"):
             for c in checks:
-                if c["name"] == "Route to the robot" or (c["name"] == "Phone app not driving it" and c["ok"] is None):
+                if c["name"] == "Route to the robot" or (c["name"] in ("Phone app not driving it", "Areas connected")
+                                                         and c["ok"] is None):
                     c["hard"] = False
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)
@@ -488,11 +541,31 @@ class Ops:
     async def _auto_start(self, w: dict) -> None:
         date = datetime.now().strftime("%Y-%m-%d")
         result = await self.controller.send("start_plan", {"plan_id": w["plan_id"]}, actor="scheduler")
+        if self._connectivity_unknown_only(result):
+            # The look reused a recent answer and the start's own ask got none (a timeout, the Yarbo app asking at the
+            # same moment, a late answer still possible). Refused, but not the window's outcome: the next minute looks
+            # and asks again. If the window ends this way it is logged as skipped, with this reason.
+            log.info("auto-start of window %s refused for now: %s", w.get("id"), result.get("refused"))
+            checks, reason = result.get("checks") or [], str(result.get("refused") or "")
+            self.scheduler.last_eval[f"{w['id']}:{date}"] = {
+                "at": time.time(), "checks": checks, "ok": False, "reason": reason,
+                "why": reasons.from_window(checks, reason)}
+            return
         self.store.log_schedule(w["id"], date, "started" if result.get("sent") else "failed",
                                 {"result": result.get("refused") or result.get("error") or result.get("msg")})
         await self.notifier.send("auto_start", f"{'Started' if result.get('sent') else 'Could not start'} "
                                  f"{self.plan_name(w['plan_id'])}",
                                  reasons.lines(result.get("why") or []) or str(result.get("refused") or result.get("msg") or ""))
+
+    @staticmethod
+    def _connectivity_unknown_only(result: dict) -> bool:
+        """Was a start refused only because Areas connected could not tell? A disconnected or invalid answer, any other
+        failed check, or an error is not this."""
+        if result.get("sent") or result.get("error") or not result.get("checks"):
+            return False
+        failed = [c for c in result["checks"]
+                  if (c["hard"] and c["ok"] is not True) or (not c["hard"] and c["ok"] is False)]
+        return bool(failed) and all(c["name"] == "Areas connected" and c["ok"] is None for c in failed)
 
     async def _skipped(self, w: dict, why: list[dict], reason: str = "") -> None:
         if any(r["code"] == "wrong_head" for r in why):

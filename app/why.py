@@ -26,6 +26,9 @@ CHECKS = {
     "Plan is for the attached head": ("plan_head", "That plan is for another head",
                                       "Pick a plan for the head that is on the robot (its areas' labels in the Yarbo "
                                       "app say which head each is for), or swap the head", "#live"),
+    "Areas connected": ("connectivity", "The robot reports areas of the plan it can't reach",
+                        "Join them to the rest with a pathway, or take them out of the plan, in the Yarbo app. A "
+                        "person can start anyway with the override", "#help/safety"),
     "Start point": ("start_point", "That start point is not valid",
                     "Pick a whole number from 0 to 99 percent of the plan", "#help/live"),
     "No active error": ("robot_error", "The robot has an active error",
@@ -49,6 +52,11 @@ CHECKS = {
                              "Wait for it to warm up. With no reading, check the weather station or the Home "
                              "Assistant temperature sensor", "#settings/rules"),
 }
+# "Areas connected" when the robot calls an area invalid (control.connectivity_check's detail starts with
+# MAP_INVALID): a pathway doesn't fix that, and nobody can start anyway.
+MAP_INVALID = "not valid on the robot's map"
+MAP_INVALID_CHECK = ("map_invalid", "The plan names areas that are not on the robot's map",
+                     "The panel is reading the map again; check the plan in the Yarbo app", "#help/safety")
 
 # The robot's own pause reasons (telemetry.PAUSE_REASONS), when it paused itself mid-plan.
 PAUSES = {
@@ -64,12 +72,16 @@ PAUSES = {
 
 def from_check(c: dict) -> dict:
     code, title, fix, link = CHECKS.get(c["name"], ("check", c["name"], "See the start rules", "#settings/rules"))
+    if code == "connectivity" and c["ok"] is False and str(c.get("detail") or "").startswith(MAP_INVALID):
+        code, title, fix, link = MAP_INVALID_CHECK
     if c["ok"] is None or c.get("detail") == "unknown":
         title = f"Cannot tell: {c['name'].lower()}"
         if code == "battery":
             fix = "Wait for the robot to report its charge"
         elif code in ("lawn", "cold"):
             fix = "Check the weather station or the Home Assistant weather sensors"
+        elif code == "connectivity":
+            fix = "Check again in a minute: the robot gave no clear answer to the connectivity check"
     return reason(code, title, fix, str(c.get("detail") or ""), link,
                   "block" if c.get("hard") else "warn", "check")
 
