@@ -1407,7 +1407,7 @@ async def setup_status(request: Request):
     polys = store.setting("camera_polygons", {}) or {}
     ws = weather_mod.config(store.setting("weather_sources"))
     heard = bool(r.tempest and r.tempest.last_obs_at)
-    ha_feeds = [k for k in ("rain", "temp", "humidity") if ws["ha"].get(k)] + (["soil"] if ws["ha"].get("soil") else [])
+    ha_feeds = [k for k in ("rain", "temp", "humidity", "soil", *weather_mod.SNOW_INPUTS) if ws["ha"].get(k)]
     ch = o.notifier.channels()
     src = (r.yard or {}).get("source") if isinstance(r.yard, dict) else None
 

@@ -1542,7 +1542,8 @@ class Recorder:
         while True:
             try:
                 cfg = self.weather_config()
-                if self.ha.enabled and any(cfg["ha"].get(k) for k in ("rain", "temp", "humidity", "soil")):
+                inputs = ("rain", "temp", "humidity", "soil", *weather_mod.SNOW_INPUTS)
+                if self.ha.enabled and any(cfg["ha"].get(k) for k in inputs):
                     row = await self.ha_weather.read(cfg, self.tempest_age_s())
                     if row:
                         self.store.add_weather(row)
@@ -1574,6 +1575,7 @@ class Recorder:
         self.conditions = evaluate(now, weather, last_rain, self.t.get("rain"), lat, lon, cfg, wcfg["units"])
         self.conditions["sources"] = {k: weather_mod.source_for(wcfg, k, age) for k in weather_mod.INPUTS}
         self.conditions["ha_weather"] = self.ha_weather.status()
+        self.conditions["snow"] = weather_mod.snow_now(weather, now, wcfg["snow_default_mm"])
         return self.conditions
 
     async def _conditions_loop(self) -> None:
