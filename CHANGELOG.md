@@ -34,6 +34,7 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   each), and draws the driving between areas dashed. The route is kept until the map, the plan or the head changes
   or the panel or another app sends the robot anything but a read (a settings change, say); **Preview again** asks
   anew, and a kept route says when it was asked. It is not asked for while a plan is running.
+
 ### Added
 
 - **Health warns if the Yarbo app has moved your robot to another cloud broker** (#233). The app chooses its broker
@@ -45,7 +46,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   ends the next morning: handy for snow clearing overnight. The night belongs to the day it starts on: tick Monday
   for a window from Monday evening into Tuesday morning. It starts at most once a night, its outcome is kept under
   that evening, and a skip notification says "last night". The window card says "next day" after the end time.
-
+- **Restart the robot from Robot → Health** (#55), as the Yarbo app's Restart Yarbo System does. It asks first and
+  goes only with control on, the robot on its charger and no plan open. While the robot is silent (about two
+  minutes) the top bar shows Restarting and starts and changes wait; Events note when it is back, and the panel
+  tells you if it isn't charging again afterwards. Shut down stays out: nothing could switch the robot back on.
+- **Rejoin a saved Wi-Fi network without typing its password** (#56). Robot → Health → Network offers **Rejoin**
+  for a network the robot has saved; the robot uses the password it keeps, as the Yarbo app does.
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
   since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow
   still falling; all or any of them. While they are not met the window waits quietly. Only measured depth readings

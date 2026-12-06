@@ -178,10 +178,9 @@ def test_a_join_needs_a_scanned_network_and_a_valid_password(name, pw):
     assert w.sent == []
 
 
-@pytest.mark.parametrize("name, pw", [("DemoNet", ""), ("DemoNet", None), ("Cafe-Open", ""),
-                                      ("Cafe-Open", "correct horse")])
-def test_a_join_without_a_password_or_to_an_open_network_is_not_sent(name, pw):
-    # Only a join with a password was captured: an empty one might replace a saved network's working password.
+@pytest.mark.parametrize("name, pw", [("Cafe-Open", ""), ("Cafe-Open", "correct horse")])
+def test_a_join_to_an_open_network_is_not_sent(name, pw):
+    # What the app sends to join an open network is still not known (#56).
     n, rec, w, _ = make()
     run(n.scan())
     with pytest.raises(ValueError):
@@ -336,3 +335,32 @@ def test_wifi_writes_need_the_robot_docked_idle_and_writes_on():
     stale.app.state.rec.snapshot_at = time.time() - 300
     assert "recent data" in main._network_write_block(stale)
     assert "a moment" in main._network_write_block(_request(starting="Start plan was sent 2 s ago; try again in a moment"))
+
+
+@pytest.mark.parametrize("pw", ["", None])
+def test_a_saved_network_is_rejoined_by_its_name_alone(pw):
+    # #56: the app rejoins a saved network with no password key at all, and the robot uses the one it keeps. An empty
+    # password is never sent (it might replace the saved one).
+    n, rec, w, store = make(effect=lambda c, p: setattr(rec, "connected", p["wifi_name"]))
+    rec.connected = "DemoNet-IoT"
+    run(n.scan())
+    out = run(n.join("DemoNet", pw))
+    assert out["ok"] is True
+    assert w.sent == [("change_to_wifi", {"wifi_name": "DemoNet"})]
+    assert store.events[-1][0] == "wifi_joined"
+
+
+def test_a_network_that_is_not_saved_still_needs_its_password():
+    n, rec, w, _ = make()
+    run(n.scan())
+    with pytest.raises(ValueError):
+        run(n.join("DemoNet-IoT", ""))
+    assert w.sent == []
+
+
+@pytest.mark.parametrize("data, name", [
+    ({"ip": "192.0.2.10", "name": "DemoNet", "saved": True, "security": "WPA2", "signal": "64"}, "DemoNet"),
+    ({"ip": "", "name": "", "saved": False, "security": "", "signal": ""}, None),    # just after a restart
+])
+def test_the_connected_network_reply_as_the_robot_sends_it(data, name):
+    assert network.parse_connected({"state": 0, "msg": "", "data": data, "topic": "get_connect_wifi_name"}) == name
