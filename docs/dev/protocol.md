@@ -460,6 +460,30 @@ payload and the per-area `save_area_params` are in `map-writes.md` (Dead-reckoni
 - `slope_degrees` and `push_snow_dir` of 9999 mean "not set". Some `slope_degrees` hold uninitialised doubles (e.g.
   2.7e-312): send them back as read.
 
+## The robot's body from its serial
+
+**[static read]** (Yarbo app 3.20.2, its device rules): the app works out the robot's body, which it calls its
+`DeviceVersion`, from the serial number alone; nothing is asked of the robot or the cloud. Counting the serial's
+characters from 1:
+
+- A serial shorter than 8 characters, or none, gives `UniversalBody` (the app notes whether it was missing or short).
+- Characters 5 to 8 are a model code, matched whole first: `1701` YarboMini, `1901` YarboMiniLadar (the app's
+  spelling), `0101` UniversalBody, `0103` Y40, `0104` Y40Series, `0105` Y40X.
+- Otherwise characters 7 and 8 alone, which the app calls the legacy segment: `02` or `03` EssentialCore; `04`, `05`
+  or `06` Y40Series.
+- Anything else gives `EssentialCore` (the app notes whether the code was all digits).
+- The app's robot-info object then turns YarboMini into YarboMiniLadar when the robot's list of Mini machine types
+  has an entry containing `LIDAR`. Its checks built on this: "is23" is UniversalBody, "is24" EssentialCore, "is26"
+  either Mini, "isY40Series" any of Y40, Y40Series and Y40X.
+
+For example the synthetic `YB000002DEMO01` has the code `0002`: no whole match, so `02` gives EssentialCore. The demo
+serial `YB0000DEMO0001` has `00DE`, which only the fall-back covers.
+
+The panel follows the two tables (`app/robotbody.py`) but takes both fall-backs (a short serial, a code in neither
+table) as **not known** rather than as the app's default body, and it doesn't read the Mini machine types. The serial
+is read on the server only: a page gets the body's name, never the serial. Map Studio's Snow tab uses it for the auger
+speed table and the deflector's degrees (`map-writes.md`, "Snow blower area settings").
+
 ## RTK at the dock
 
 A docked, idle robot often shows GGA quality 1 (no RTK fix), `rtcm_age = -1` and every RTCM counter at zero. In recorded runs

@@ -1723,6 +1723,21 @@ function lawnSummary(c) {
   return c.state === "Dry" && headKind(head) === "mower" ? "good to mow" : "";
 }
 
+// The snow readings (#154) in words, or null when there are none. Only a fresh depth is "measured"; an amount or rate
+// is always an estimate, and the default depth is for drawing only, so it is not shown here.
+function snowText(sn, units) {
+  if (!sn || (sn.last_depth_mm == null && sn.snowing == null && sn.estimate_mm == null)) return null;
+  const len = (mm, d = 1) => (units === "us" ? `${num(mm / 25.4, d)} in` : `${num(mm / 10, d)} cm`);
+  return [
+    sn.last_depth_mm != null
+      ? `${len(sn.last_depth_mm)} deep (${sn.measured_mm != null ? "measured" : "last measured"} `
+        + `${dur(sn.depth_age_s)} ago)`
+      : null,
+    sn.snowing != null ? (sn.snowing ? "snowing" : "not snowing") : null,
+    sn.estimate_mm != null ? `${len(sn.estimate_mm)} since ${clock(sn.estimate_since)} (estimate)` : null,
+  ].filter(Boolean).join(" · ");
+}
+
 async function conditionsCard() {
   if (Date.now() - conditionsCache.at > 30000) {
     try {
@@ -1753,7 +1768,8 @@ async function conditionsCard() {
     kv("Humidity · sun", `${num(i.rh)}% · ${num(i.solar)} W/m²`),
     kv(`Rain last hour · last ${num(c.config?.lookback_h ?? 6, 0)} h`, c.units === "us" ? `${num(i.rain_last_h_mm / 25.4, 2)} · ${num(i.rain_lookback_mm / 25.4, 2)} in`
                                                   : `${num(i.rain_last_h_mm, 2)} · ${num(i.rain_lookback_mm, 1)} mm`),
-    i.soil_pct != null ? kv("Soil moisture", `${num(i.soil_pct, 0)} %`) : null));
+    i.soil_pct != null ? kv("Soil moisture", `${num(i.soil_pct, 0)} %`) : null,
+    snowText(c.snow, c.units) ? kv("Snow", snowText(c.snow, c.units)) : null));
 }
 
 async function renderLive(s) {

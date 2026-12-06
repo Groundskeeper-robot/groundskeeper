@@ -35,6 +35,9 @@ def robot_schedules(reply) -> list[dict] | None:
                     "start_utc": it.get("start_time"), "end_utc": it.get("end_time")})
     return out
 HEADS = {"mower": {3, 5, 10}, "snow": {1}, "any": None}      # mower: lawn mower, Mower Pro, Lawn Mini
+# The heads a window may run with: a snow window also runs with the Plower (ADR 0016), which HEADS above leaves out,
+# so its runs are not counted, worded or maintained as the Snow Blower's.
+WINDOW_HEADS = {**HEADS, "snow": HEADS["snow"] | {11}}
 
 
 def new_window(**kw) -> dict:
@@ -128,7 +131,7 @@ class Scheduler:
                 continue
             if done in ("started", "pending", "confirmed", "dismissed", "expired", "skipped", "failed"):
                 continue
-            wanted = HEADS[w["head"]]
+            wanted = WINDOW_HEADS[w["head"]]
             if wanted is not None and head_type is not None and int(head_type) not in wanted:
                 self.last_eval[key] = {"at": time.time(), "checks": [], "ok": False,
                                        "reason": f"attached head is not a {w['head']} head",
