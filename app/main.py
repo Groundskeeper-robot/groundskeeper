@@ -2013,7 +2013,10 @@ async def control_log(request: Request, limit: int = 100, beats: bool = False, c
 @app.get("/api/schedule")
 async def schedule(request: Request):
     o = ops(request)
-    return {"windows": o.scheduler.windows(), "upcoming": o.scheduler.upcoming(datetime.now()),
+    upcoming = o.scheduler.upcoming(datetime.now())
+    for u in upcoming:                     # #246: a no-charging period that leaves the battery short at the start
+        u["wont_charge"] = o.wont_charge(u["next"], u["next_end"])
+    return {"windows": o.scheduler.windows(), "upcoming": upcoming,
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
             "plans": _with_heads(rec(request).plans, rec(request).map_raw),
             "robot_schedules": rec(request).robot_schedules}

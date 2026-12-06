@@ -40,7 +40,7 @@ const box = {
   getJSON: () => Promise.resolve(null),
   series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
   mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, brokerText: (b) => b,
-  chargingNote: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
+  chargingNote: () => null, noChargeRows: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
 };
 vm.createContext(box);
 vm.runInContext([
