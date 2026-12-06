@@ -22,7 +22,8 @@ to read the value at that time.
   - **Wi-Fi:** the network it is on and its signal (0–100 %), from the latest scan by the panel or the phone app.
   - **Scan** asks the robot for nearby networks (a few seconds; up to a minute on a weak link). Not during a plan.
   - **Join** a network from the list with its password, **Rejoin** one the robot has saved (it uses the password it
-    keeps), or **Forget** a saved one. Open networks can't be joined from here yet. All three need
+    keeps), or **Forget** a saved one. If the router's password changed, Forget the network, then Join it with the
+    new one. Open networks can't be joined from here yet. All three need
     map writing on (Settings → Safety) and the robot on its charger with no plan. The panel then asks the robot
     which network it is on, or scans again, and says whether it worked. A forgotten network needs its password to
     join again. Changing Wi-Fi can drop the robot's connection for a moment.
@@ -48,7 +49,8 @@ to read the value at that time.
   - **Restart the robot…** (Firmware card) restarts the robot's system, as the Yarbo app's **Restart Yarbo System**
     does. It asks first, and goes only with control on (Settings → Safety), the robot on its charger and no plan
     open, not even a paused one. The robot is then silent for about two minutes: the top bar shows **Restarting**,
-    what Live shows is from before, and starts wait until it reports again. Events note when it is back. Two
+    what Live shows is from before, and starts and changes to the robot wait until it reports again. Events note when
+    it is back. Two
     minutes later the panel checks it is charging again and notifies you if it isn't (seen once after a restart);
     switch wireless charging back on in the Yarbo app. There is no Shut down: once off, nothing can switch the
     robot back on from afar.

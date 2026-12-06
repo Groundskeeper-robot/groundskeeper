@@ -2642,7 +2642,15 @@ async function renderHealth() {
 /* ------------------------------------------------------- health: restart */
 // Restart the robot (#55): the app's Settings → Restart Yarbo System. The server's interlocks decide (a person, on the
 // charger, no plan); this only asks first and shows the restart while the robot is silent.
+// The row redraws itself from the status stream when the restart's state changes (restartKey), not with the view.
+const restartKey = (s) => { const r = s && s.ops && s.ops.restart; return r ? `${r.at}:${r.restarting}:${r.back_at}` : ""; };
+
 function restartRow(s) {
+  state.restartKey = restartKey(s);
+  return h("div", { id: "restart-row" }, restartRowBody(s));
+}
+
+function restartRowBody(s) {
   const rs = s && s.ops && s.ops.restart;
   if (rs && rs.restarting) {
     return stateLine("loading", "Restarting: the robot is usually silent for about two minutes. This updates by itself.");
@@ -2650,6 +2658,13 @@ function restartRow(s) {
   return h("div", { class: "row gap items-center wrap mt-8" },
     btn("Restart the robot…", restartRobot, "btn slim", { "data-key": "restart-robot" }),
     rs && rs.back_at ? h("span", { class: "muted small" }, `Back from a restart ${when(rs.back_at)}`) : null);
+}
+
+function updateRestartRow(s) {
+  if (state.view !== "health" || restartKey(s) === state.restartKey) return;
+  const el = document.getElementById("restart-row");
+  if (el) fill(el, restartRowBody(s));
+  state.restartKey = restartKey(s);
 }
 
 async function restartRobot() {
@@ -2660,8 +2675,7 @@ async function restartRobot() {
     action: "Restart", danger: true });
   if (!go) return;
   try { reportSend(await postJSON("/api/control/send", { cmd: "restart_container", args: {}, confirm: true }), "Restart"); }
-  catch (e) { toast(e.message); }
-  renderHealth();                            // the row shows the restart (status comes on the stream)
+  catch (e) { toast(e.message); }        // the row shows the restart when the status stream does (updateRestartRow)
 }
 
 /* ------------------------------------------------------- health: network */
@@ -2963,6 +2977,7 @@ function connectStream() {
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (healthHeadChanged(s)) renderHealth();
+    else updateRestartRow(s);
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();
       if (state.view === "live") renderLive(s);

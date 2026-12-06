@@ -467,9 +467,10 @@ interlocks for that command.
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
 - **Restart the robot:** a person only; the robot on its charger (unknown blocks); no plan open, a paused one included
-  (unknown blocks); no write and no firmware update under way; not already restarting. All hard. While a restart is
-  under way (`control.restarting`: until the robot is heard 20 s after it, at most 5 minutes) start and resume list
-  **Not restarting**, hard.
+  (unknown blocks); no write and no firmware update under way; no start this panel sent still waiting to show; not
+  already restarting. All hard ([ADR 0019](decisions/0019-restart-the-robot.md)). While a restart is under way
+  (`control.restarting`: until the robot is heard again after it was seen quiet for 30 s, at most 5 minutes) start and
+  resume list **Not restarting**, hard, and every write to the robot waits (`Controller.start_settling`).
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and
   **surfaces the robot's refusal** verbatim ([ADR 0006](decisions/0006-rtk-not-a-start-gate.md)).
 - **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update, a disconnected area) can be

@@ -378,16 +378,20 @@ restart (#55) and never the shut down: once off, nothing can switch the robot ba
 
 | Command | Payload | Notes |
 |---|---|---|
-| `restart_container` | `{}` | Restart the robot's system. Seen from the app; **[static read]** it waits 15 s for a reply. Reply: `{"data": "", "msg": "Container restarted successfully.", "state": 0}` (a third-party tool's record, firmware 3.14.11). Then the robot is silent for about 100–120 s and comes back by itself, awake and idle; seen on firmware V3.14.41 over the cloud, the panel heard it again with nothing done |
+| `restart_container` | `{}` | Restart the robot's system. Seen from the app; **[static read]** it waits 15 s for a reply. Reply: `{"data": "", "msg": "Container restarted successfully.", "state": 0}` (a third-party tool's record, firmware 3.14.11: **unverified**, not a capture of the app or the SDK). Then the robot is silent for about 100–120 s and comes back by itself, awake and idle; seen on firmware V3.14.41 over the cloud, the panel heard it again with nothing done |
 | `shutdown` | `{}` | **[static read]**: shut the robot down; waits 15 s for a reply |
 
 The panel's Restart (Robot → Health → Firmware, `control.CATALOGUE`): a person only, the robot on its charger, no plan
-open (a paused one included), no write or firmware update under way. It is confirmed by its reply. For up to 5 minutes
-after it, or until the robot is heard 20 s or more after it was sent, starts and resumes are refused ("Not restarting")
-and Live shows **Restarting**. Two minutes after the robot is back the panel looks at `charging_status`: one record
-(the third-party tool's, on a local broker) has the robot coming back with its charging off, so a robot that was on
-its charger and now reports none is notified ("switch wireless charging on in the Yarbo app"). The panel sends nothing
-to switch it back on.
+open (a paused one included), no write or firmware update under way, and no start this panel sent still waiting to
+show. It is confirmed by its reply; a reply with a non-zero `state` ends it there. From the send until the robot has
+been seen quiet (nothing for 30 s) and is then heard again, at most 5 minutes, starts, resumes and every write to the
+robot are refused ("Not restarting", "the robot is restarting") and Live shows **Restarting**. A robot that never goes
+quiet is held the full 5 minutes and Events say it may not have restarted. Two minutes after the robot is back, and
+once a full report from after its return has arrived, the panel looks at `charging_status`: one record (the
+third-party tool's, on a local broker; **unverified**) has the robot coming back with its charging off, so a robot that
+was on its charger and now reports none is notified ("switch wireless charging on in the Yarbo app"). The panel sends
+nothing to switch it back on. A panel restart while the robot restarts loses the follow-up (no "back" event, no
+charging look); "Robot online" still holds starts until the robot reports again.
 
 `set_working_state {"state":1}` [observed]: the app sends it about every 4 s while it is open. The robot streams its
 cameras only while someone sends it: with `smart_vision_control` on and no keep-awake it publishes nothing. The app

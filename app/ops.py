@@ -100,6 +100,7 @@ class Ops:
         self.network = Network(self.store, rec, self.map_writer)
         # A start and a write never overlap (#57, #69): each side asks the other right before it sends.
         self.controller.writing = self.map_writer.lock.locked
+        self.controller.restarting = self.restarting
         self.map_writer.start_block = self.write_hold
         self.phone_app_at = 0.0
         self._follow, self._follow_next = None, (None, 0.0)  # follow-cam: shown, and a new pick and since when
@@ -126,7 +127,7 @@ class Ops:
         self._charge_code = _UNSEEN           # charging_status last seen, so entering 3, 4 or 5 is said once
         # #55: the restart being followed (the controller's restart_at), when the robot was heard again, and whether
         # the charging check after it and the "no word" notice were done.
-        self._restart = {"at": None, "back_at": None, "charge_checked": False, "silent_said": False}
+        self._restart = {"at": None, "quiet_at": None, "back_at": None, "charge_checked": False, "silent_said": False}
 
     # -- plumbing ----------------------------------------------------------------------------------------------
     def _from_cloud(self, topic: str, data, ts: float) -> None:
@@ -358,6 +359,7 @@ class Ops:
             "plan_active": r.plan_active(),             # None = not known (a restart needs False, #55)
             "on_charger": on_charger(t) if t.get("charging") is not None else None,
             "restarting": self.restarting(),
+            "start_settling": self.controller.start_showing(),
             "yard": await self.yard_status(self.yard_window(g), g["yard_labels"]),    # never from args
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
@@ -1109,9 +1111,22 @@ class Ops:
     def _heard_at(self) -> float | None:
         return max(self.rec.update_at or 0.0, self.rec.heartbeat_at or 0.0) or None
 
+    def _restart_track(self, now: float) -> dict:
+        """The restart being followed, reset for a new one, with the moment the robot was first seen quiet (no word
+        for control.RESTART_GAP_S after the send). Asked on every check and every 30 s alert tick, so a two-minute
+        silence is always seen."""
+        at, st = self.controller.restart_at, self._restart
+        if st["at"] != at:
+            st.update(at=at, quiet_at=None, back_at=None, charge_checked=False, silent_said=False)
+        if at is not None and st["quiet_at"] is None and now - max(self._heard_at() or 0.0, at) >= control.RESTART_GAP_S:
+            st["quiet_at"] = now
+        return st
+
     def restarting(self) -> bool:
         """A restart this panel sent is under way (control.restarting): the robot is expected to be silent."""
-        return control.restarting(self.controller.restart_at, self._heard_at(), time.time())
+        now = time.time()
+        st = self._restart_track(now)
+        return control.restarting(self.controller.restart_at, self._heard_at(), now, st["quiet_at"])
 
     def restart_status(self) -> dict | None:
         at = self.controller.restart_at
@@ -1123,24 +1138,29 @@ class Ops:
         """After a restart (#55): an event when the robot is heard again, and a look at its charging a little later.
         Seen once, the robot came back with its charging off; the panel says so and sends nothing (switching charging
         back on is a separate command). No word at all within control.RESTART_MAX_S is said too."""
-        at, st, now = self.controller.restart_at, self._restart, time.time()
+        now = time.time()
+        at, st = self.controller.restart_at, self._restart_track(now)
         if at is None:
             return
-        if st["at"] != at:
-            st.update(at=at, back_at=None, charge_checked=False, silent_said=False)
         if st["back_at"] is None:
             heard = self._heard_at()
-            if heard and heard >= at + control.RESTART_QUIET_S:
+            if st["quiet_at"] and heard and heard > st["quiet_at"]:
                 st["back_at"] = heard
                 self.store.event("robot_restarted", f"the robot is reporting again, {heard - at:.0f} s after the "
                                                     "restart was sent")
             elif now - at >= control.RESTART_MAX_S and not st["silent_said"]:
                 st["silent_said"] = True
-                await self.notifier.send("lost_contact", "No word from Yarbo after its restart",
-                                         f"nothing from the robot {control.RESTART_MAX_S // 60} min after the "
-                                         "restart was sent; check it in the Yarbo app or at the robot")
+                if st["quiet_at"] is None:      # it never went quiet: the restart may not have happened
+                    self.store.event("robot_restarted", "the robot kept reporting after the restart was sent; it "
+                                                        "may not have restarted")
+                else:
+                    await self.notifier.send("lost_contact", "No word from Yarbo after its restart",
+                                             f"nothing from the robot {control.RESTART_MAX_S // 60} min after the "
+                                             "restart was sent; check it in the Yarbo app or at the robot")
             return
-        if not st["charge_checked"] and now - st["back_at"] >= RESTART_CHARGE_CHECK_S:
+        # Its charging is judged on a full report from after it came back, never on the merged one from before.
+        if (not st["charge_checked"] and now - st["back_at"] >= RESTART_CHARGE_CHECK_S
+                and (self.rec.snapshot_at or 0) > st["back_at"]):
             st["charge_checked"] = True
             if not on_charger(self.rec.t):
                 url = f"{self.cfg.panel_url}/#health" if self.cfg.panel_url else None
