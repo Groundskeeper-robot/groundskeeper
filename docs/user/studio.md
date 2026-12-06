@@ -63,9 +63,25 @@ deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle b
 for it). Every write is read back; a mismatch
 undoes everything sent.
 
+An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
+moving speed, obstacle avoidance mode, mowing height, target height, route angle and, under Advanced settings,
+perimeter direction, turning mode, overlap, the transit path offset, module gap, mowing order, no-go zone edges, edges
+order, perimeter mowing and its laps, and the buffers. **Route pattern** and **Boundary obstacle avoidance** are
+shown and set in the Yarbo app. Changing the obstacle avoidance mode also changes the robot's sensor bits for the
+area, as the app does; changing the mowing height switches Target height off, as the app does.
+
+**Mowing height** steps through the app's heights for your mower head, in 0.1 in: the Mower Pro's (0.8 to 4.0 in) or
+the other mowers' (1.2 to 4.0 in). The panel uses the head on the robot, or, with another head on (the snow blower
+in winter), the mower head it last saw mowing; until it has seen one, the height is read only. Below 2.7 in it shows
+Yarbo's advice against cutting that low.
+
+**Restore defaults** puts every mow setting of the area back to what the robot starts a new area with, as the app's
+restore does. It asks first; **Undo restore** puts the area's earlier settings back in full. Before any area settings
+save or restore the panel reads every area's settings and keeps a copy, so the earlier values are never lost.
+
 A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
-sensing, trimmer, **blades on**, and the **transit path offset** with its range and step, shown in inches like an
-area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
+sensing, trimmer, **blades on**, blade height (the same heights as an area's), turning mode (Smart Turn or Zero
+Turn), module gap, and the **transit path offset** with its range and step, shown in inches like an area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
 and the robot on its charger with no plan running. Otherwise they are shown read-only, with the reason.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is

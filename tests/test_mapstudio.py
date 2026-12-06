@@ -320,4 +320,5 @@ def test_no_vision_bypass_uses_the_apps_own_numbers_not_the_areas():
     got = {r["id"]: r["bypass"] for r in ms.summary(m, REF) if r["kind"] == "novisionzones"}
     assert got == {90: "not set", 91: "Gentle contact", 92: "Moderate bypass", 93: "Sensitive bypass",
                    97: "7 (not matched yet)"}
-    assert ms.AVOIDANCE_OPTIONS == [[1, "Moderate bypass"]]       # an area's 1 stays Moderate (captured)
+    assert dict(ms.AVOIDANCE_OPTIONS)[1] == "Moderate bypass"     # an area's 1 stays Moderate (captured)
+    assert dict(ms.AVOIDANCE_OPTIONS)[2] == "Gentle contact"      # where by_pass_level's 2 is Moderate

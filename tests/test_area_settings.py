@@ -29,18 +29,36 @@ READ = {"auto_step_angle": 90, "avoidance_level": 1, "buffer_dis": 0.0, "clean_t
         "parallel_offset_mode": 2, "route_order": 0, "sensor_switch": 8, "side_enable": True}
 
 
+# What this fake robot reads for an area whose settings were never saved (or were restored): id 0, other values.
+DEFAULTS = {**READ, "id": 0, "edge_circles": 2, "gap": 0.4,
+            "first_clean_params": {**READ["first_clean_params"], "blade_height": 0, "route_angle": 0}}
+
+
 class SettingsRobot(AreaRobot):
-    def __init__(self, raw, defaults=False, ignore=(), extra_key=None, **kw):
+    def __init__(self, raw, defaults=False, ignore=(), extra_key=None, restore="defaults", **kw):
         super().__init__(raw, **kw)
         self.params = {} if defaults else {1: copy.deepcopy(READ)}
-        self.ignore, self.extra_key = set(ignore), extra_key
+        self.ignore, self.extra_key, self.restore = set(ignore), extra_key, restore
+        self.drop_saves = False                      # answers every settings save, keeps none
 
     def _apply(self, cmd, payload):
+        if cmd == aset.RESTORE:
+            assert payload == {"id": payload["id"]}
+            if self.restore == "defaults":
+                self.params.pop(payload["id"], None)
+            elif self.restore == "odd":                  # changed, but not to the defaults
+                self.params[payload["id"]]["edge_circles"] = 6
+            elif self.restore == "error":                # done, but answered with an error
+                self.params.pop(payload["id"], None)
+                return {"state": 1, "msg": "busy", "data": ""}
+            return {"state": 0, "msg": "", "data": ""}
+        if cmd == aset.SAVE and self.drop_saves:
+            return {"state": 0, "msg": "", "data": ""}
         if cmd == aset.SAVE:
             assert payload["mapping_module_type"] is None and "clean_times_dis" not in payload
             rec = copy.deepcopy(payload)
             rec.pop("mapping_module_type")
-            old = self.params.get(rec["id"], {**READ, "id": 0})
+            old = self.params.get(rec["id"], DEFAULTS)
             for k in self.ignore:                    # the robot keeps its old value for these
                 aset._put(rec, k, aset.get(old, k))
             self.params[rec["id"]] = {**rec, "clean_times_dis": 0.0001, "current_blade_height": 0, "move2area_offset_count": {}}
@@ -48,7 +66,7 @@ class SettingsRobot(AreaRobot):
         return super()._apply(cmd, payload)
 
     async def read(self, aid):
-        out = copy.deepcopy(self.params.get(aid) or {**READ, "id": 0})
+        out = copy.deepcopy(self.params.get(aid) or DEFAULTS)
         if self.extra_key:
             out[self.extra_key] = 1
         return out
@@ -287,3 +305,290 @@ def test_the_write_checks_the_labels_again_under_its_lock(tmp_path):
     with pytest.raises(mw.WriteRefused, match="Lawn Mower"):
         run(robot, tmp_path, {"edge_circles": 3})
     assert not robot.sent
+
+
+# -- Restore defaults and Put back (#235) ----------------------------------------------------------------------------
+def restore(robot, tmp_path, **kw):
+    store, w = writer(robot, tmp_path)
+    return store, asyncio.run(aset.restore_defaults(w, 1, robot.read, REF, **kw))
+
+
+def test_restore_defaults_sends_the_apps_command_and_reads_the_defaults_back(tmp_path):
+    robot = SettingsRobot(sample_map())
+    store, r = restore(robot, tmp_path)
+    assert r["ok"] and r["after"]["id"] == 0 and r["before"]["edge_circles"] == 4, r
+    assert (aset.RESTORE, {"id": 1}) in robot.sent
+    assert any(e["kind"] == "area_settings_restored" for e in store.events(5))
+    kept = [store.version(v["id"])["json"]["settings"] for v in store.versions_like("area_params:1")]
+    assert any(k["id"] == 1 and k["edge_circles"] == 4 for k in kept)               # the area's own, for Put back
+
+
+def test_every_area_is_read_and_kept_before_a_settings_write(tmp_path):
+    robot = SettingsRobot(sample_map())
+    store, r = run(robot, tmp_path, {"edge_circles": 3})
+    snap = store.version(store.versions_like("area_params:all")[0]["id"])["json"]
+    ids = sorted(str(a["id"]) for a in robot.map["areas"])
+    assert sorted(snap["settings"]) == ids and snap["unread"] == {} and "edge_circles" in snap["for"]
+    assert snap["settings"]["1"]["edge_circles"] == 4                                # as it was before the save
+    assert r["kept"]["areas"] == len(ids)
+
+
+def test_restore_on_an_area_already_on_its_defaults_sends_nothing(tmp_path):
+    robot = SettingsRobot(sample_map(), defaults=True)
+    _, r = restore(robot, tmp_path)
+    assert r["ok"] and r["unchanged"] and robot.sent == []
+
+
+def test_a_restore_the_robot_ignores_changes_nothing_and_says_so(tmp_path):
+    robot = SettingsRobot(sample_map(), restore="ignore")
+    _, r = restore(robot, tmp_path)
+    assert not r["ok"] and "kept" in r["error"] and robot.params[1]["edge_circles"] == 4
+    assert [c for c, _ in robot.sent if c == aset.SAVE] == []                         # nothing to put back
+
+
+def test_a_restore_that_changes_something_else_puts_the_old_settings_back(tmp_path):
+    robot = SettingsRobot(sample_map(), restore="odd")
+    _, r = restore(robot, tmp_path)
+    assert not r["ok"] and r["rollback_ok"] and robot.params[1]["edge_circles"] == 4, r
+
+
+def test_a_restore_is_done_only_when_two_read_backs_say_defaults(tmp_path):
+    robot = SettingsRobot(sample_map())
+    reads = []
+    real = robot.read
+
+    async def flaky(aid):                       # the read right after the restore is a late id-0 reply; the robot kept its own
+        reads.append(aid)
+        out = await real(aid)
+        if len(reads) == len(robot.map["areas"]) + 2:
+            return {**out, "id": 0}
+        return out
+    robot.restore = "ignore"
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, flaky, REF))
+    assert not r["ok"] and r["unverified"] and r["put_back"], r
+
+
+def test_restore_is_gated_inside_the_lock(tmp_path):
+    robot = SettingsRobot(sample_map())
+    with pytest.raises(mw.WriteRefused, match="charger"):
+        restore(robot, tmp_path, check=lambda: "the robot must be on its charger")
+    assert robot.sent == []
+
+
+def test_undo_restore_saves_the_copy_the_panel_kept_whole(tmp_path):
+    robot = SettingsRobot(sample_map())
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, robot.read, REF))
+    assert isinstance(r["put_back"], int)
+    back = asyncio.run(aset.write(w, 1, None, robot.read, REF, put_back=r["put_back"]))
+    assert back["ok"] and back["after"]["id"] == 1 and back["after"]["edge_circles"] == 4, back
+    assert robot.params[1]["first_clean_params"]["blade_height"] == 25
+
+
+def test_undo_restore_takes_only_a_copy_kept_before_a_restore_of_this_area(tmp_path):
+    robot = SettingsRobot(sample_map())
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, robot.read, REF))
+    sent = len(robot.sent)
+    plain = store.save_version("area_params:1", {"at": 1, "settings": {**READ, "edge_circles": 6}})
+    plain_id = store.versions_like("area_params:1")[0]["id"]
+    for bad in (plain_id, 99999, "7", True):                            # a save's copy, unknown, not an id
+        with pytest.raises(ValueError, match="before a restore"):
+            asyncio.run(aset.write(w, 1, None, robot.read, REF, put_back=bad))
+    with pytest.raises(ValueError, match="before a restore"):          # another area's id
+        asyncio.run(aset.write(w, 2, None, robot.read, REF, put_back=r["put_back"]))
+    assert len(robot.sent) == sent and plain
+
+
+def test_undo_restore_is_refused_once_the_area_has_changed_since(tmp_path):
+    robot = SettingsRobot(sample_map())
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, robot.read, REF))
+    robot.params[1] = {**DEFAULTS, "id": 1, "edge_circles": 3}                # set again in the app since
+    with pytest.raises(mw.WriteRefused, match="changed after the restore"):
+        asyncio.run(aset.write(w, 1, None, robot.read, REF, put_back=r["put_back"]))
+
+
+def test_a_save_reports_what_it_changed_with_it_for_the_undo(tmp_path):
+    robot = SettingsRobot(sample_map())
+    robot.params[1]["current_index"] = 1
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"first_clean_params.blade_height": 22}, robot.read, REF, head=aset.MOWER_PRO))
+    assert r["ok"] and set(r["changed"]) == {"first_clean_params.blade_height", "current_index"}
+    ev = next(e for e in store.events(5) if e["kind"] == "area_settings_written")
+    assert "current_index 1 -> 0" in ev["detail"]
+    undo = {k: aset.get(r["before"], k) for k in r["changed"]}               # what the page sends back
+    back = asyncio.run(aset.write(w, 1, undo, robot.read, REF, head=aset.MOWER_PRO))
+    assert back["ok"] and robot.params[1]["current_index"] == 1 and robot.params[1]["first_clean_params"]["blade_height"] == 25
+
+
+# -- fields settled by a static read of the app (#14) ---------------------------------------------------------------
+def test_the_avoidance_mode_sets_the_area_vision_bits_and_keeps_the_rest():
+    out = aset.payload(READ, {"avoidance_level": 0}, 1)                     # Sensitive bypass: vision level 3
+    assert out["avoidance_level"] == 0
+    assert out["sensor_switch"] == 12 and out["m1pro_sensor_switch"] == 143   # 139: only bits 2-3 moved
+    out = aset.payload(READ, {"avoidance_level": 2}, 1)                     # Gentle contact: vision level 1
+    assert out["sensor_switch"] == 4 and out["m1pro_sensor_switch"] == 135
+    assert aset.payload(READ, {"edge_circles": 3}, 1)["m1pro_sensor_switch"] == 139
+
+
+def test_the_avoidance_mode_is_locked_when_the_bits_dont_match_the_level():
+    odd = {**READ, "sensor_switch": 12}                                      # Sensitive bits with the Moderate level
+    with pytest.raises(ValueError, match="sensor_switch"):
+        aset.payload(odd, {"avoidance_level": 0}, 1)
+    assert aset.avoidance_lock(READ) is None
+
+
+def test_mowing_height_uses_the_mower_heads_table_and_switches_target_height_off():
+    with pytest.raises(ValueError):                                          # no mower head known: read-only
+        aset.payload(READ, {"first_clean_params.blade_height": 22}, 1)
+    on = {**READ, "current_index": 1}
+    out = aset.payload(on, {"first_clean_params.blade_height": 22}, 1, head=aset.MOWER_PRO)      # 3.4 in
+    assert out["first_clean_params"]["blade_height"] == 22 and out["current_index"] == 0
+    with pytest.raises(ValueError):
+        aset.payload(READ, {"first_clean_params.blade_height": 22}, 1, head=aset.MOWER)           # not on its table
+    assert aset.payload(READ, {"first_clean_params.blade_height": 24}, 1, head=aset.MOWER)["first_clean_params"]["blade_height"] == 24
+    assert aset.payload(on, {"edge_circles": 3}, 1, head=aset.MOWER_PRO)["current_index"] == 1    # height untouched
+
+
+def test_the_height_tables_run_in_tenths_of_an_inch_from_the_lowest_cut():
+    pro = next(f for f in aset.fields_for(aset.MOWER_PRO) if f["key"] == "first_clean_params.blade_height")
+    assert pro["editable"] and pro["options"][0] == [100, "0.8 in"] and pro["options"][-1] == [0, "4.0 in"]
+    assert dict(pro["options"])[25] == "3.3 in" and len(pro["options"]) == 33
+    mower = next(f for f in aset.fields_for(aset.MOWER) if f["key"] == "first_clean_params.blade_height")
+    assert mower["options"][0] == [100, "1.2 in"] and dict(mower["options"])[24] == "3.3 in"
+    none = next(f for f in aset.fields_for(1) if f["key"] == "first_clean_params.blade_height")
+    assert not none["editable"]
+
+
+@pytest.mark.parametrize("changes", [{"first_clean_params.turn_type": 3}, {"edge_direction_mode": 2},
+                                     {"first_clean_params.land_push_pod_place": 10}, {"current_index": 1},
+                                     {"side_enable": False}])
+def test_the_static_read_fields_save(changes):
+    out = aset.payload(READ, changes, 1)
+    for k, v in changes.items():
+        assert aset.get(out, k) == v
+
+
+@pytest.mark.parametrize("changes", [{"first_clean_params.turn_type": 4}, {"edge_direction_mode": 3},
+                                     {"first_clean_params.land_push_pod_place": 20}, {"current_index": 2},
+                                     {"avoidance_level": 3}, {"enable_clean_times_dis": True}])
+def test_values_the_app_does_not_offer_are_refused(changes):
+    with pytest.raises(ValueError):
+        aset.payload(READ, changes, 1)
+
+
+def test_the_mower_head_is_the_one_on_the_robot_or_the_last_seen_mowing(tmp_path):
+    r = LabelRec(tmp_path, [3])
+    assert main._mower_head(r) == (None, None)
+    r.store.start_run(time.time() - 100, aset.MOWER_PRO, None)
+    r.store.start_run(time.time() - 50, 1, None)                             # a snow run since: not a mower
+    assert main._mower_head(r) == (aset.MOWER_PRO, "the last one the panel saw mowing")
+    r.head_type = aset.MOWER
+    assert main._mower_head(r) == (aset.MOWER, "on the robot")
+
+
+def test_a_height_save_is_refused_when_the_mower_head_changed_since_the_page_read(tmp_path, monkeypatch):
+    _no_write(monkeypatch)
+    rec = LabelRec(tmp_path, [3])
+    rec.head_type = aset.MOWER                                                # the page showed the Pro's heights
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(main.put_area_settings(_request(rec), 1, {"changes": {"first_clean_params.blade_height": 28},
+                                                              "mower_head": aset.MOWER_PRO}))
+    assert e.value.status_code == 409 and "mower head" in e.value.detail
+
+
+def test_the_page_shows_the_avoidance_mode_locked_when_its_bits_disagree(tmp_path, monkeypatch):
+    _no_write(monkeypatch)
+    rec = LabelRec(tmp_path, [3])
+
+    async def odd(aid):
+        return {**READ, "sensor_switch": 12}
+    rec.read_area_params = odd
+    got = asyncio.run(main.area_settings(_request(rec), 1))
+    assert "sensor_switch" in got["locks"]["avoidance_level"]
+    (tmp_path / "b").mkdir()
+    assert asyncio.run(main.area_settings(_request(LabelRec(tmp_path / "b", [3])), 1))["locks"] == {}
+
+
+# -- review fixes ----------------------------------------------------------------------------------------------------
+def test_a_restore_whose_second_read_shows_other_changes_puts_the_old_settings_back(tmp_path):
+    robot = SettingsRobot(sample_map(), restore="odd")
+    reads = []
+    real = robot.read
+
+    async def late(aid):                        # the first read after the restore is a late id-0 reply
+        reads.append(aid)
+        out = await real(aid)
+        return {**out, "id": 0} if len(reads) == len(robot.map["areas"]) + 2 else out
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, late, REF))
+    assert not r["ok"] and r["rollback_ok"] and robot.params[1]["edge_circles"] == 4, r
+
+
+def test_a_restore_the_robot_answers_with_an_error_is_not_reported_as_done(tmp_path):
+    robot = SettingsRobot(sample_map(), restore="error")
+    store, r = restore(robot, tmp_path)
+    assert not r["ok"] and r["unverified"] and r["after"]["id"] == 0 and r["put_back"], r
+    assert "state 1" in r["error"] and "defaults" in r["error"]
+    ev = next(e for e in store.events(5) if e["kind"] == "area_settings_unverified")
+    assert "state 1" in ev["detail"]
+
+
+def test_undo_restore_of_settings_equal_to_the_defaults_needs_the_areas_own_record_back(tmp_path):
+    robot = SettingsRobot(sample_map())
+    robot.params[1] = {**DEFAULTS, "id": 1}                  # its own record, holding the defaults' values
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.restore_defaults(w, 1, robot.read, REF))
+    assert r["ok"] and 1 not in robot.params
+    robot.drop_saves = True                                  # the robot answers the save but keeps the defaults
+    back = asyncio.run(aset.write(w, 1, None, robot.read, REF, put_back=r["put_back"]))
+    assert not back["ok"] and "id" in back["error"] and back["rollback_ok"], back
+    assert 1 not in robot.params                             # still on the defaults: no record was made for it
+
+
+def test_a_failed_save_of_an_area_on_its_defaults_goes_back_to_the_defaults(tmp_path):
+    robot = SettingsRobot(sample_map(), defaults=True, ignore={"edge_circles"})
+    _, r = run(robot, tmp_path, {"edge_circles": 3, "en_trimmer": False})
+    assert not r["ok"] and r["rollback_ok"], r
+    assert (aset.RESTORE, {"id": 1}) in robot.sent and 1 not in robot.params
+
+
+def test_undo_takes_back_a_height_off_todays_table_from_the_copy_kept_before_the_save(tmp_path):
+    robot = SettingsRobot(sample_map())
+    robot.params[1]["first_clean_params"]["blade_height"] = 24             # the legacy mower's 3.3 in, under a Pro
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"first_clean_params.blade_height": 25}, robot.read, REF, head=aset.MOWER_PRO))
+    assert r["ok"] and isinstance(r["undo"], int)
+    with pytest.raises(ValueError):                                         # not one of the Pro's choices
+        asyncio.run(aset.write(w, 1, {"first_clean_params.blade_height": 24}, robot.read, REF, head=aset.MOWER_PRO))
+    back = asyncio.run(aset.write(w, 1, {"first_clean_params.blade_height": 24}, robot.read, REF, head=aset.MOWER_PRO,
+                                  undo=r["undo"]))
+    assert back["ok"] and robot.params[1]["first_clean_params"]["blade_height"] == 24, back
+    with pytest.raises(ValueError):                                         # only the kept value, not any other
+        asyncio.run(aset.write(w, 1, {"first_clean_params.blade_height": 23}, robot.read, REF, head=aset.MOWER_PRO,
+                                      undo=r["undo"]))
+    with pytest.raises(ValueError, match="kept"):                           # another area's copy
+        asyncio.run(aset.write(w, 2, {"first_clean_params.blade_height": 24}, robot.read, REF, head=aset.MOWER_PRO,
+                                      undo=r["undo"]))
+
+
+def test_the_mower_head_is_asked_again_under_the_writers_lock(tmp_path, monkeypatch):
+    rec = LabelRec(tmp_path, [3])
+    rec.head_type = aset.MOWER_PRO
+    seen = {}
+
+    async def fake(writer, aid, changes, read, ref, check=None, **kw):
+        seen["before"] = check()
+        rec.head_type = aset.MOWER                                           # swapped while the write waited
+        seen["after"] = check()
+        return {"ok": True}
+    monkeypatch.setattr(aset, "write", fake)
+    asyncio.run(main.put_area_settings(_request(rec), 1, {"changes": {"first_clean_params.blade_height": 28},
+                                                          "mower_head": aset.MOWER_PRO}))
+    assert seen["before"] is None and "mower head changed" in seen["after"]
+    rec.head_type = aset.MOWER_PRO                                           # a change without a height: no head check
+    asyncio.run(main.put_area_settings(_request(rec), 1, {"changes": {"edge_circles": 3}}))
+    rec.head_type = aset.MOWER
+    assert seen["after"] is None

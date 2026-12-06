@@ -78,6 +78,8 @@ WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathwa
                             NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE, WALK_SAVE, WALK_DELETE,
                             AREA_SAVE, BACKUP_CMD, "get_all_map_backup",
                             "del_map_backup", "map_recovery", "save_mower_area_params", "rename_map_backup",   # backups.py
+                            "del_mower_area_params",                                     # areasettings.py
+                            "save_low_cfd_config",                                       # lowcfd.py
                             "save_area_params", "save_pathway_params", "save_sidewalk_params",       # snowsettings.py
                             "change_to_wifi", "forget_wifi"})                                                  # network.py
 # Backup bookkeeping: allowed during a plan or off the charger (nothing the robot drives by changes); every other write
@@ -109,12 +111,18 @@ PATHWAY_FIELDS = [
      "help": "Run the edge trimmer along the pathway."},
     {"key": "en_blade", "label": "Blades on", "type": "bool", "editable": True,
      "help": "Mow while driving the pathway (matched in the app 2026-10-10)."},
-    {"key": "blade_height", "label": "Blade height", "type": "number", "editable": False, "known": {"0": "all the way up, 4.0 in"},
-     "help": "The deck's lift position: 0 is all the way up (4.0 in, per the app), which every pathway has. The "
-             "scale between is not pinned yet (an area's 25 is 3.3 in)."},
+    {"key": "blade_height", "label": "Blade height", "control": "table", "type": "number", "editable": False,
+     "known": {"0": "all the way up, 4.0 in"},
+     "help": "The deck's lift position while mowing the pathway, in the app's 0.1 in steps for this mower head (the "
+             "same table as an area's). Yarbo advises not cutting below 2.7 in."},
     {"key": "blade_speed", "label": "Blade speed", "type": "number", "editable": False, "simple": False,
-     "help": "The robot's raw value, probably percent."},
-    {"key": "turn_type", "label": "Turn type", "type": "number", "editable": False, "simple": False, "help": "Meaning not known yet."},
+     "help": "The robot's raw value, probably percent; the app has no control for it."},
+    {"key": "turn_type", "label": "Turning mode", "control": "choice", "type": "number",
+     "options": [[1, "Smart Turn"], [0, "Zero Turn"]], "strict": True, "editable": True,
+     "help": "Smart Turn is the gentler three-point turn; Zero Turn turns on the spot (quicker, harder on grass)."},
+    {"key": "land_push_pod_place", "label": "Module gap", "control": "choice", "type": "number",
+     "options": [[50, "Loose"], [30, "Medium"], [10, "Tight"]], "strict": True, "editable": True,
+     "help": "The mowing module's clearance: Loose clogs less; the cutting height differs slightly."},
     # The area's Transit path offset controls (app, 2026-10-10: "the same settings as areas"), matched from the app on
     # one pathway (offset on/off, range -0.5..0.5 -> -0.5..0.7 m, step 0.1 -> 0.2 m). The app's sliders run -39.4 to
     # 39.4 in for the range and 3.9 to 19.7 in for the step (screenshot of the app's Pathway Settings, 2026-10-11).
@@ -204,21 +212,34 @@ def offset_problem(settings: dict) -> str | None:
     return None
 
 
-def pathway_params_payload(current: dict, changes: dict, pid: int) -> dict:
+def pathway_params_payload(current: dict, changes: dict, pid: int, fields: list | None = None,
+                           keep: dict | None = None) -> dict:
     """The save payload for a settings change: everything as the robot has it now, plus the checked changes.
-    Raises ValueError for an unknown or read-only field, or a value out of range."""
+    Raises ValueError for an unknown or read-only field, or a value out of range. fields: PATHWAY_FIELDS with the
+    blade height filled in for the mower head (areasettings.with_heights). keep: {field: value} kept from before the
+    panel's own last save (Undo); a choice field takes those back even when off today's choices."""
     why = read_problem(current)
     if why:
         raise ValueError(why)
+    editable = PATHWAY_EDITABLE if fields is None else {f["key"]: f for f in fields if f.get("editable")}
     out = params_for_save(current, pid)
     if "pathway_obs_perception_sw" in changes:
         lock = obstacle_lock(current)
         if lock:
             raise ValueError(f"Obstacle sensing: {lock}")
     for k, v in changes.items():
-        f = PATHWAY_EDITABLE.get(k)
+        f = editable.get(k)
         if f is None:
             raise ValueError(f"{k} cannot be changed here")
+        if f.get("strict"):                      # only the app's own choices
+            allowed = [o[0] for o in f["options"]]
+            if keep and k in keep and not isinstance(v, bool) and _same(keep[k], v):
+                _set_path(out, k, keep[k])
+                continue
+            if isinstance(v, bool) or v not in allowed:
+                raise ValueError(f"{f['label']}: one of {', '.join(o[1] for o in f['options'])}")
+            _set_path(out, k, int(v))
+            continue
         if f["type"] == "bool":
             if not isinstance(v, bool):
                 raise ValueError(f"{f['label']}: true or false")
@@ -1246,10 +1267,13 @@ def _differs(a: dict, b: dict) -> list[str]:
     return [k for k in COMPARE_KEYS if not _same(a.get(k), b.get(k))]
 
 
-async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, check=None) -> dict:
+async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, check=None, fields: list | None = None,
+                               keep_from=None) -> dict:
     """Change a pathway's mowing settings: read them fresh, save the full set with the changes, read back and
     compare EVERY field; if the robot ended up with something else, put the previous settings back. A save whose
-    reply is lost is still read back (it may have been applied). Every outcome is logged as an event."""
+    reply is lost is still read back (it may have been applied). Every outcome is logged as an event. keep_from: async
+    () -> {field: value} kept before the save being undone (Undo), read under the lock; a done save returns `undo`, the
+    id of its own kept copy."""
     async with writer.lock:
         why = check() if check else None      # the gate again, now that no other write can run
         if why:
@@ -1257,7 +1281,8 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
         before, err = await _read(writer, pid)
         if before is None:
             raise WriteRefused(f"could not read pathway {pid}'s settings first ({err})")
-        payload = pathway_params_payload(before, changes, pid)       # ValueError on bad input or unsafe read
+        keep = keep_from() if keep_from else None
+        payload = pathway_params_payload(before, changes, pid, fields, keep)   # ValueError on bad input or unsafe read
         if not any(not _same(get_path(payload, k), get_path(before, k)) for k in changes):
             return {"ok": True, "unchanged": True, "before": before, "after": before}
         bk = await writer.backup_first(f"pathway {pid}", "save_mower_pathway_params")
@@ -1277,16 +1302,18 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
         note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
         if not wrong:
             writer.store.save_version(f"pathway_params:{pid}", before)
+            undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
             writer.store.save_version(f"pathway_params:{pid}", after)
             writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
+            return {"ok": True, "before": before, "after": after, "robot_backup": bk, "undo": undo_id}
         if not _differs(after, before):
             again, _ = await _read(writer, pid)       # a late reply can hand back the pre-save state: look once more
             if again is not None and not _differs(again, target):
                 writer.store.save_version(f"pathway_params:{pid}", before)
+                undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
                 writer.store.save_version(f"pathway_params:{pid}", again)
                 writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-                return {"ok": True, "before": before, "after": again, "robot_backup": bk}
+                return {"ok": True, "before": before, "after": again, "robot_backup": bk, "undo": undo_id}
             writer.store.event("pathway_settings_failed", f"pathway {pid}: not applied{note}")
             return {"ok": False, "error": f"the robot did not apply it{note}", "before": before, "after": after,
                     "robot_backup": bk}

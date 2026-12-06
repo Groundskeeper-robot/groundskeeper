@@ -1314,9 +1314,15 @@ async function saveSettings(kind, id, changes, label = "Saved") {
   const pw = studio.pw, key = `${kind}:${id}`;
   // A write to the robot asks first (docs/dev/ui-design.md → Confirming), Undo too: it is a write of the old values.
   const what = { areas: "area", pathways: "pathway", deadends: "dead end" }[kind] || "shape";
+  // {put_back}: Undo restore, from the copy the server kept before Restore defaults, not a set of changes
+  const whole = changes.put_back !== undefined && Object.keys(changes).length === 1;
+  // Undo of a save carries `_undo`: the id of the copy the server kept before that save, so a value off today's
+  // height table (another head's) can still go back
+  const { _undo, ...edits } = changes;
+  changes = edits;
   const n = Object.keys(changes).length, undo = label === "Undone";
   const yes = await confirmDialog({
-    title: undo ? `Put back this ${what}'s settings from before your last save?`
+    title: undo ? `Put back this ${what}'s settings from before your last ${whole ? "restore" : "save"}?`
                 : `Save ${n} setting${n === 1 ? "" : "s"} for this ${what} to the robot?`,
     text: "The robot gets them now; the panel reads them back and puts them back if they don't match.",
     action: undo ? "Put back" : "Save to robot", returnTo: '[data-key="pw:save"]' });
@@ -1325,9 +1331,15 @@ async function saveSettings(kind, id, changes, label = "Saved") {
   renderStudioPanel();
   let failed = false;
   try {
-    const r = await sendJSON("PUT", SETTINGS_URL[kind](id), { changes });
+    const head = pw && pw.data && "mower_head" in pw.data ? { mower_head: pw.data.mower_head } : {};
+    const r = await sendJSON("PUT", SETTINGS_URL[kind](id), whole ? { put_back: changes.put_back }
+      : { changes, ...head, ...(_undo !== undefined ? { undo: _undo } : {}) });
     if (r.ok && !r.unchanged) {
-      studio.pwUndo[key] = label === "Undone" ? null : Object.fromEntries(Object.keys(changes).map((k) => [k, getPath(r.before, k)]));
+      // Undo carries what the save changed with it too (Target height after a new mowing height), where editable
+      const editable = new Set(((pw && pw.data && pw.data.fields) || []).filter((f) => f.editable).map((f) => f.key));
+      const keys = [...new Set([...Object.keys(changes), ...(r.changed || []).filter((k) => editable.has(k))])];
+      studio.pwUndo[key] = label === "Undone" || whole ? null
+        : { ...Object.fromEntries(keys.map((k) => [k, getPath(r.before, k)])), ...(r.undo != null ? { _undo: r.undo } : {}) };
       const links = (r.problems || []).length ? ` But: ${r.problems.join("; ")}.` : "";
       const bk = robotBackupText(r.robot_backup);
       toast(`${label}: the robot has the new settings (read back and checked).${links}${bk}`);
@@ -1345,6 +1357,38 @@ async function saveSettings(kind, id, changes, label = "Saved") {
   }
   pw.saving = false;
   if (studio.pw === pw) await loadSettings(kind, id, failed ? pw.edits : null);   // keep the edits after a failure
+}
+
+/* Restore defaults (#235): the app's restore for one area's mow settings (del_mower_area_params). Asks first, as every
+   write does; afterwards Undo puts the whole earlier record back. */
+async function restoreDefaults(id) {
+  const pw = studio.pw, key = `areas:${id}`;
+  const yes = await confirmDialog({
+    title: "Put this area's mow settings back to the robot's defaults?",
+    text: "Every setting of this area goes back to what the robot starts a new area with, as the Yarbo app's restore "
+      + "does. The panel keeps the settings it has now, and Undo puts them back.",
+    action: "Restore defaults", danger: true, returnTo: '[data-key="pw:defaults"]' });
+  if (!yes) return;
+  pw.saving = true;
+  renderStudioPanel();
+  try {
+    const r = await sendJSON("POST", `/api/areas/${id}/settings/defaults`);
+    if (r.ok && !r.unchanged) {
+      studio.pwUndo[key] = r.put_back ? { put_back: r.put_back } : null;
+      const links = (r.problems || []).length ? ` But: ${r.problems.join("; ")}.` : "";
+      toast(`Restored: the area is on the robot's defaults (read back and checked).${links}${robotBackupText(r.robot_backup)}`);
+    } else if (r.ok) {
+      toast("Nothing to restore: the area is already on the robot's defaults.");
+    } else {
+      if (r.put_back) studio.pwUndo[key] = { put_back: r.put_back };       // a read-back in doubt: Undo stays offered
+      toast(`Not restored: ${r.error}.${r.rollback_ok === false ? " The previous settings could NOT be put back; check in the app." : ""}` +
+            robotBackupText(r.robot_backup));
+    }
+  } catch (e) {
+    toast(`Not restored: ${e.message}${robotBackupText(e.data?.robot_backup)}`);
+  }
+  pw.saving = false;
+  if (studio.pw === pw) await loadSettings("areas", id);
 }
 
 /* The route preview: the robot plans the mowing route for the area (its saved settings, the robot's or the draft's
@@ -1439,7 +1483,7 @@ function settingRow(f, ctx) {
   if (control === "pending") {
     return h("div", { class: "pwrow ro", title: f.help },
       h("span", { class: "small" }, f.label),
-      h("span", { class: "muted small" }, f.options ? f.options.map((o) => o[1]).join(" · ") : "", " ", h("span", { class: "pendtag" }, "not matched yet")));
+      h("span", { class: "muted small" }, f.options ? f.options.map((o) => o[1]).join(" · ") : "", " ", h("span", { class: "pendtag" }, f.pending || "not matched yet")));
   }
   const v = f.key in pw.edits ? pw.edits[f.key] : getPath(cur, f.key);
   const show = f.show, unit = show ? show.unit : f.unit || "";
@@ -1472,7 +1516,7 @@ function settingRow(f, ctx) {
       h("span", { class: "muted small" }, unit));
   };
   let ctl, stack = false;
-  if (control === "value" || (ro && ["number", "slider"].includes(control))) {
+  if (control === "value" || (ro && ["number", "slider", "table"].includes(control))) {
     ctl = h("span", { class: "muted small mono", title: locks[f.key] ? `Read-only: ${locks[f.key]}` : f.help }, text(v));
   } else if (control === "bool") {
     ctl = h("label", { class: "switch", title: f.help },
@@ -1502,6 +1546,24 @@ function settingRow(f, ctx) {
                    oninput: (e) => { out.textContent = label(e.target.value); },
                    onchange: (e) => setEdit(f.key, stored(Number(e.target.value))) }),
       out);
+  } else if (control === "table") {
+    // Mowing height: − and + walk the app's table for the mower head (f.options, lowest cut first); a stored value
+    // off the table steps to the nearest one in that direction. Below f.low_below in, the app's warning shows.
+    const opts = f.options || [];
+    const inch = (x) => { const o = opts.find((p) => same(p[0], x)); return o ? parseFloat(o[1]) : null; };
+    const i = opts.findIndex((o) => same(o[0], v)), cur = inch(v);
+    const lower = i > 0 ? opts[i - 1] : i < 0 ? [...opts].reverse().find((o) => o[0] > v) : null;     // higher position = lower cut
+    const higher = i >= 0 && i < opts.length - 1 ? opts[i + 1] : i < 0 ? opts.find((o) => o[0] < v) : null;
+    const low = cur !== null && f.low_below !== undefined && cur < f.low_below;
+    stack = low;
+    ctl = h("span", { class: "levels" },
+      h("span", { class: "row gap items-center" },
+        h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !lower || null, "aria-label": `Lower ${f.label}`,
+                      "data-key": `pw:${f.key}:-`, onclick: () => setEdit(f.key, lower[0]) }, "−"),
+        h("span", { class: "mono small stepval" }, cur !== null ? `${cur.toFixed(1)} in` : `stored ${v}${known(v)}`),
+        h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !higher || null, "aria-label": `Raise ${f.label}`,
+                      "data-key": `pw:${f.key}:+`, onclick: () => setEdit(f.key, higher[0]) }, "+")),
+      low ? h("span", { class: "tiny warntext" }, `Below ${f.low_below} in: Yarbo advises against cutting this low.`) : null);
   } else if (control === "stepper") {
     const move = (d) => {
       const n = Math.min(f.max, Math.max(f.min, Number(((typeof v === "number" ? v : 0) + d).toFixed(4))));
@@ -1653,6 +1715,9 @@ function mowSettings(row) {
   const n = Object.keys(pw.edits).length, undo = studio.pwUndo[`${kind}:${row.id}`];
   return h("div", { class: "tidybox" }, head,
     pw.data.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: these were never set for this ${pw.kind === "deadends" ? "dead end" : "area"}.`) : null,
+    "mower_head" in pw.data ? h("p", { class: "muted tiny m-0", "data-key": "pw:mowerhead" }, pw.data.mower_head
+      ? `Mowing heights are the app's for the ${pw.data.mower_head === 5 ? "Mower Pro" : "mower"} (${pw.data.mower_head_from}).`
+      : "Mowing height is read-only until the panel sees a mower head: its heights depend on which mower it is.") : null,
     body,
     blocked ? h("p", { class: "small", style: `margin:0;color:${AMBER}` }, `Read-only now: ${blocked}.`) : null,
     h("div", { class: "row gap wrap" },
@@ -1660,8 +1725,10 @@ function mowSettings(row) {
           () => saveSettings(kind, row.id, { ...pw.edits }), "btn slim pri",
           { disabled: !n || ctx.locked || null, title: blocked || "Writes to the robot now, then reads it back to check", "data-key": "pw:save" }),
       n ? btn("Reset", () => { pw.edits = {}; renderStudioPanel(); }, "btn slim", { disabled: pw.saving || null, "data-key": "pw:reset" }) : null,
-      undo && !n ? btn("Undo last save", () => saveSettings(kind, row.id, undo, "Undone"), "btn slim",
-                       { disabled: ctx.locked || null, title: "Put back the values from before your last save", "data-key": "pw:undo" }) : null),
+      undo && !n ? btn(undo.put_back ? "Undo restore" : "Undo last save", () => saveSettings(kind, row.id, undo, "Undone"), "btn slim",
+                       { disabled: ctx.locked || null, title: undo.put_back ? "Put back the settings from before the restore" : "Put back the values from before your last save", "data-key": "pw:undo" }) : null,
+      kind === "areas" && !pw.data.defaults && !n ? btn("Restore defaults", () => restoreDefaults(row.id), "btn slim",
+          { disabled: ctx.locked || null, title: blocked || "Put every mow setting of this area back to the robot's defaults, as the app's restore does", "data-key": "pw:defaults" }) : null),
     kind === "areas" ? routeSection(row, n > 0) : null);
 }
 

@@ -221,3 +221,33 @@ def test_the_gate_is_checked_again_inside_the_lock(tmp_path):
     with pytest.raises(mw.WriteRefused):
         asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}, check=lambda: "a plan is running"))
     assert robot.sent == []
+
+
+# -- the app's choices from a static read (#15): turning mode, module gap, blade height from the mower head's table --
+def test_turning_mode_and_module_gap_take_only_the_apps_values():
+    from app import areasettings as aset
+    out = mw.pathway_params_payload(P52, {"turn_type": 1, "land_push_pod_place": 10}, 52)
+    assert out["turn_type"] == 1 and out["land_push_pod_place"] == 10
+    for bad in ({"turn_type": 2}, {"turn_type": True}, {"land_push_pod_place": 40}):
+        with pytest.raises(ValueError, match="one of"):
+            mw.pathway_params_payload(P52, bad, 52)
+    pro = aset.with_heights(mw.PATHWAY_FIELDS, "blade_height", aset.MOWER_PRO)
+    assert mw.pathway_params_payload(P52, {"blade_height": 25}, 52, pro)["blade_height"] == 25     # 3.3 in
+    with pytest.raises(ValueError):
+        mw.pathway_params_payload(P52, {"blade_height": 24}, 52, pro)                           # not on the Pro's table
+    with pytest.raises(ValueError):
+        mw.pathway_params_payload(P52, {"blade_height": 25}, 52)                                # no mower head known
+
+
+def test_undo_takes_back_a_height_off_todays_table_from_the_copy_kept_before_the_save(tmp_path):
+    from app import areasettings as aset
+    pro = aset.with_heights(mw.PATHWAY_FIELDS, "blade_height", aset.MOWER_PRO)
+    robot = ParamRobot({**P52, "blade_height": 24})                         # the legacy mower's 3.3 in
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"blade_height": 25}, fields=pro))
+    assert r["ok"] and isinstance(r["undo"], int)
+    keep = lambda: aset.kept_values(store, "pathway_params:52", r["undo"])
+    back = asyncio.run(mw.write_pathway_params(w, 52, {"blade_height": 24}, fields=pro, keep_from=keep))
+    assert back["ok"] and robot.params[52]["blade_height"] == 24, back
+    with pytest.raises(ValueError):
+        aset.kept_values(store, "pathway_params:53", r["undo"])                   # another pathway's copy

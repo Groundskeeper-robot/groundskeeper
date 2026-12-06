@@ -37,6 +37,21 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **More of an area's mow settings can be changed** (#14), from a reading of the Yarbo app's code: obstacle avoidance
+  mode (Moderate bypass, Sensitive bypass, Gentle contact), mowing height, Target height, perimeter direction,
+  turning mode (Smart Turn, U-Turn, Zero Turn, Curve Turn), module gap and the perimeter mowing switch. Mowing height
+  steps through the app's heights for your mower head in 0.1 in (the Mower Pro's or the other mowers'), from the head
+  on the robot or, with the snow blower on, the last mower head the panel saw; below 2.7 in it shows Yarbo's advice.
+  As in the app, the avoidance mode carries the area's sensor bits with it and a new height switches Target height
+  off. Route pattern and boundary obstacle avoidance stay in the Yarbo app.
+- **A pathway's blade height, turning mode and module gap** (#15), with the same heights as an area's.
+- **Restore an area's mow settings to the robot's defaults** (#235), as the app's restore does, with **Undo restore**
+  to put them back. Before any area settings save or restore, the panel now reads and keeps every area's settings.
+- **Robot → Health → Driving without RTK** (#51): how far the robot may drive on its own reckoning after losing its
+  RTK fix (inside an area, along a boundary, while drawing a map), read from the robot and changeable from 0 to 100 m,
+  as the app's PPVS (Beta) page does. A longer limit asks with a warning.
+
+  None of these writes has been tried on a real robot yet.
 - **Health warns if the Yarbo app has moved your robot to another cloud broker** (#233). The app chooses its broker
   from a question of its own; when its answer says the robot has moved to one the panel doesn't use, Robot → Health
   says the panel may stop hearing the robot, so a silent panel has an explanation. The panel only reads that answer
