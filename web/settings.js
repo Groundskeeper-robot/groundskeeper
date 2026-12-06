@@ -1064,6 +1064,9 @@ function secPanel(d) {
       srow("API", "Every endpoint with its schema.", h("a", { href: "/api/docs", target: "_blank", rel: "noopener" }, "/api/docs")),
       srow("Theme", "Light or dark for this browser; System follows your device.", selCtl({ key: "theme", value: currentTheme(),
         options: [["system", "System"], ["dark", "Dark"], ["light", "Light"]], onsave: setTheme })),
+      srow("Winter theme", "Ice-blue accents and cooler surfaces for this browser. Auto: while the snow blower is on.",
+        selCtl({ key: "winter", value: winterMode(), options: [["off", "Off"], ["auto", "Auto"], ["always", "Always"]],
+                 onsave: setWinter })),
       srow("AI assistant", ["The MCP token and how to connect are under ", slink("#settings/assistant", "AI assistant"), "."],
         sstate(d.st.mcp?.enabled ? GREEN : MUTED, d.st.mcp?.enabled ? "On" : "Off"))),
   ];
@@ -1074,6 +1077,15 @@ function currentTheme() { try { return localStorage.getItem("theme") || "system"
 function setTheme(v) {
   try { if (v === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", v); } catch { /* no storage */ }
   location.reload();
+}
+
+// The winter theme is per browser too (app.js winterOn); it changes no map colour, so it applies without a reload.
+function setWinter(v) {
+  try {
+    if (v === "auto") localStorage.removeItem("winter"); else localStorage.setItem("winter", v);
+  } catch { /* no storage */ }
+  applyWinter(state.status && state.status.robot ? state.status.robot.head_type : null);
+  toast("Saved.");
 }
 
 /* The light / dark switch in the top bar. A click is an explicit choice that stops following the device;

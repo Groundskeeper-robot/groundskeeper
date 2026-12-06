@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) { /* no storage */ }</script>
+<script>// The winter theme before the first paint: Always, or Auto with the snow blower last seen (app.js applyWinter)
+try {
+  const w = localStorage.getItem("winter"), snowHead = localStorage.getItem("winter.snow") === "1";
+  if (w === "always" || (w !== "off" && snowHead)) document.documentElement.dataset.winter = "";
+} catch (e) { /* no storage */ }</script>
 <title>Groundskeeper</title>
 <link rel="icon" href="/brand/favicon.svg?v=2" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
@@ -91,6 +96,12 @@
           <span><i class="sw novis"></i>No-vision</span>
           <span><i class="sw path"></i>Pathway</span>
           <span id="legend-throw" hidden title="Snow-throw direction line (as drawn in the app)"><i class="sw throw"></i>Snow throw</span>
+          <span id="legend-snow" hidden
+                title="The areas the snow blower clears, drawn snow-covered while it is the head. Not a measured depth"
+                ><i class="sw snow"></i>Snow</span>
+          <span id="legend-cleared" hidden
+                title="The path driven, at the snow blower's width: the photo shows through. The track is under Track"
+                ><i class="sw cleared"></i>Cleared</span>
           <span id="legend-track" class="legendgroup"><span><i class="sw fixed"></i>RTK fixed</span>
           <span><i class="sw float"></i>Float</span>
           <span><i class="sw single"></i>Single</span></span>

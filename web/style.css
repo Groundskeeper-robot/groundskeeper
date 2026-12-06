@@ -6,6 +6,7 @@
   --hover: #151C19; --current: #18231E; --sel: #1E2924; --raised: #1A2420; --raised-hover: #21302A; --pressed: #22302A;
   --text: #E6ECE8; --text2: #B7C4BD; --text3: #C9D4CE; --text4: #DCE5E0; --muted: #A3B1AA; --label: #93A29A; --dim: #7F8D86;
   --link: #9DD5A8; --barfill: #2F5A3B; --hit-bg: #3A2E14; --hit: #F7D38E; --on-accent: #0E1311;
+  --frost: #A9D9F5;   /* the winter theme's accent (nav and icons); unused outside it */
   /* status: what is good, needs care, is wrong, or is just information */
   --ok: #8BD49A; --warn: #F0B955; --bad: #F08A6E; --info: #79B8F0;
   /* neutral data series (charts of things that are neither good nor bad) */
@@ -25,6 +26,8 @@
   --robot-light: #F4F7FA;
   --onmap: #F2F5F3; --cam-label: #9FD3F0; --camera: #F2F5F3;
   --sidewalk: #C9D4CE; --route: #C3C9CC; --map-ink: #0E1311;   /* sidewalks, a planned route, dark outlines on the map */
+  /* snow on the map (#155): over the areas the snow blower clears, and the walls left along the cleared path */
+  --snow: #F3F7FA; --snow-wall: #B9CCDC;
   --prob-stuck: #F08A6E; --prob-error: #E46FB8; --prob-steep: #F0B955; --prob-position: #9AA7FF; --prob-effort: #D9D46A;
   --overlay: rgba(14, 19, 17, .88);
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
@@ -46,6 +49,7 @@
   --hover: #EDF2EF; --current: #E3EDE7; --sel: #E2ECE6; --raised: #F0F4F2; --raised-hover: #E5ECE8; --pressed: #DDE7E1;
   --text: #16201B; --text2: #34423B; --text3: #2A362F; --text4: #1F2924; --muted: #56655D; --label: #5E6E66; --dim: #7A8780;
   --link: #22703A; --barfill: #CFE8D6; --hit-bg: #FFF0C9; --hit: #7A5200; --on-accent: #FFFFFF;
+  --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
   --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
@@ -58,11 +62,35 @@
   --hover: #EDF2EF; --current: #E3EDE7; --sel: #E2ECE6; --raised: #F0F4F2; --raised-hover: #E5ECE8; --pressed: #DDE7E1;
   --text: #16201B; --text2: #34423B; --text3: #2A362F; --text4: #1F2924; --muted: #56655D; --label: #5E6E66; --dim: #7A8780;
   --link: #22703A; --barfill: #CFE8D6; --hit-bg: #FFF0C9; --hit: #7A5200; --on-accent: #FFFFFF;
+  --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
   --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
   --overlay: rgba(255, 255, 255, .9);
   color-scheme: light;
+ }
+/* Winter (#135; Settings → This panel → Winter theme, data-winter on <html>): cooler surfaces and an ice-blue link
+   and accent over either theme. Text, status and map colours stay as they are. The light blocks repeat as above. */
+:root[data-winter] {
+  --bg: #0D1218; --side: #0A0F14; --card: #131A21; --card2: #0E141A;
+  --line: #212B35; --line2: #2C3844; --line3: #384756; --rule: #1C2530; --chipline: #28333F;
+  --hover: #141C24; --current: #1A2836; --sel: #1C2834; --raised: #19222C; --raised-hover: #202C39; --pressed: #22303E;
+  --link: #9FD0F2; --barfill: #2A4C69;
+  --overlay: rgba(13, 18, 24, .88);
+ }
+@media (prefers-color-scheme: light) { :root[data-winter]:not([data-theme="dark"]) {
+  --bg: #F4F7FA; --side: #E9EFF5; --card: #FFFFFF; --card2: #F1F5F9;
+  --line: #D7E0E9; --line2: #C3CFDB; --line3: #AEBDCB; --rule: #E3EAF1; --chipline: #CED8E2;
+  --hover: #EAF0F6; --current: #DAE7F4; --sel: #DDE7F1; --raised: #EEF3F8; --raised-hover: #E1E9F1; --pressed: #D8E3EE;
+  --link: #1F5F99; --barfill: #CDE1F3;
+  --overlay: rgba(255, 255, 255, .9);
+ } }
+:root[data-winter][data-theme="light"] {
+  --bg: #F4F7FA; --side: #E9EFF5; --card: #FFFFFF; --card2: #F1F5F9;
+  --line: #D7E0E9; --line2: #C3CFDB; --line3: #AEBDCB; --rule: #E3EAF1; --chipline: #CED8E2;
+  --hover: #EAF0F6; --current: #DAE7F4; --sel: #DDE7F1; --raised: #EEF3F8; --raised-hover: #E1E9F1; --pressed: #D8E3EE;
+  --link: #1F5F99; --barfill: #CDE1F3;
+  --overlay: rgba(255, 255, 255, .9);
  }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: var(--fs-body)/1.45 var(--sans); }
@@ -93,6 +121,11 @@ a { color: var(--link); }
 .nav:hover { background: var(--hover); color: var(--text); }
 .nav[aria-current="page"] { background: var(--current); color: var(--text); }
 .nav[aria-current="page"] .ico { stroke: var(--ok); }
+/* Winter accents (#135): frost on the current nav item, a frost edge under the top bar and at the top of the nav */
+:root[data-winter] .nav[aria-current="page"] .ico { stroke: var(--frost); }
+:root[data-winter] .top { border-bottom-color: color-mix(in srgb, var(--frost) 55%, var(--line)); }
+:root[data-winter] .side {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--frost) 16%, transparent), transparent 260px); }
 .robotcard { margin-top: auto; padding: 12px; border-radius: var(--radius-12); background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
 .robotcard .label { margin-bottom: 4px; }
 .robotcard .readonly { margin-top: 8px; align-self: flex-start; }
@@ -690,7 +723,11 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .toolsel select:focus-visible { outline: 2px solid var(--info); }
 .toolsel option { background: var(--card); color: var(--text); }
 .sw.line { height: 5px; }
-.sw.throw { height: 3px; background: var(--head-snow); }
+.sw.throw { height: 3px; background: var(--head-snow); box-shadow: 0 0 0 1px var(--map-ink); }
+/* Snow on the map (#155): the snow over the areas, and the path cleared through it (the photo shows through) */
+.sw.snow { background: var(--snow); box-shadow: inset 0 0 0 1px var(--snow-wall); }
+.sw.cleared { background: linear-gradient(var(--snow) 0 25%, var(--snow-wall) 25% 35%, var(--road) 35% 65%,
+  var(--snow-wall) 65% 75%, var(--snow) 75%); }
 .legend span[hidden] { display: none; }
 .sw.ramp { width: 70px; height: 7px; border-radius: var(--radius-4); background: linear-gradient(90deg, var(--ramp-1), var(--ramp-2), var(--ramp-3), var(--ramp-4)); }
 .runnav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 10px 14px 0; }

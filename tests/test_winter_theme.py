@@ -1,0 +1,138 @@
+"""The winter theme (#135) and snow on the map (#155). The theme's tokens are kept equal to brand/tokens.json, cover
+the same tokens in its dark and light blocks, leave text, status and map colours alone, and keep text readable; its
+Auto rule follows the snow blower. The map's snow follows the head (Live: the attached one, a run: the run's) over the
+areas the snow blower clears, cut at the snow blower's width. The page script is run in node against stubs."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from app import coverage
+
+ROOT = Path(__file__).resolve().parent.parent
+needs_node = pytest.mark.node      # tests/conftest.py: skipped without node, fails in CI
+CSS = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
+TOKENS = json.loads((ROOT / "brand" / "tokens.json").read_text(encoding="utf-8"))["color"]["tokens"]
+# What the winter theme may change: surfaces, borders, the link and the bar fill. Never text, status or map colours.
+SURFACES = {"bg", "side", "card", "card2", "line", "line2", "line3", "rule", "chipline", "hover", "current", "sel",
+            "raised", "raised-hover", "pressed", "link", "barfill", "overlay"}
+TEXT = ["text", "text2", "text3", "text4", "muted", "label", "link"]       # dim is for text a reader can miss
+
+
+def _tokens(block: str) -> dict[str, str]:
+    return {k: re.sub(r"(?<![\d.])0\.", ".", v.replace(" ", "").lower())
+            for k, v in re.findall(r"--([\w-]+):\s*([^;]+);", block)}
+
+
+def _block(pattern: str) -> dict[str, str]:
+    m = re.search(pattern + r"\s*\{(.*?)\}", CSS, re.S)
+    assert m, f"no {pattern} block in web/style.css"
+    return _tokens(m.group(1))
+
+
+DARK = _tokens(CSS.split("@media")[0])
+LIGHT = {**DARK, **_block(r':root\[data-theme="light"\]')}
+WINTER_DARK = _block(r":root\[data-winter\]")
+WINTER_LIGHT = _block(r':root\[data-winter\]\[data-theme="light"\]')
+WINTER_SYSTEM_LIGHT = _block(r':root\[data-winter\]:not\(\[data-theme="dark"\]\)')
+
+
+def test_the_two_winter_light_blocks_are_the_same():
+    assert WINTER_LIGHT == WINTER_SYSTEM_LIGHT
+
+
+def test_winter_dark_and_light_change_the_same_tokens():
+    """A token set in only one of them would carry the dark value into the light theme (the dark block matches too)."""
+    assert set(WINTER_DARK) == set(WINTER_LIGHT)
+
+
+def test_winter_changes_only_surfaces_borders_and_the_link():
+    assert set(WINTER_DARK) <= SURFACES, set(WINTER_DARK) - SURFACES
+    assert set(WINTER_DARK) <= set(DARK)
+
+
+def test_brand_tokens_have_the_winter_values():
+    norm = lambda v: re.sub(r"(?<![\d.])0\.", ".", v.replace(" ", "").lower())
+    documented = {t["name"]: t["value"] for t in TOKENS if isinstance(t["value"], dict) and "winter-dark" in t["value"]}
+    assert set(documented) == set(WINTER_DARK), set(documented) ^ set(WINTER_DARK)
+    themes = (("winter-dark", WINTER_DARK), ("winter-light", WINTER_LIGHT))
+    differ = [(name, theme, v[theme], css[name]) for name, v in documented.items()
+              for theme, css in themes if norm(v[theme]) != css[name]]
+    assert not differ, f"brand/tokens.json and web/style.css disagree on the winter theme: {differ}"
+
+
+def _contrast(a: str, b: str) -> float:
+    def lum(h: str) -> float:
+        r, g, b_ = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b_)
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_text_stays_readable_in_winter(theme):
+    """WCAG AA (4.5:1) for every text token on the winter page, card and well backgrounds."""
+    vals = {**(DARK if theme == "dark" else LIGHT), **(WINTER_DARK if theme == "dark" else WINTER_LIGHT)}
+    low = [(t, s, round(_contrast(vals[t], vals[s]), 2)) for t in TEXT for s in ("bg", "card", "card2")
+           if _contrast(vals[t], vals[s]) < 4.5]
+    assert not low, low
+
+
+def test_the_frost_accent_reads_as_a_graphic_in_both_themes():
+    """The current nav icon: 3:1 against the nav rail, the graphics minimum."""
+    for base, winter in ((DARK, WINTER_DARK), (LIGHT, WINTER_LIGHT)):
+        assert _contrast(base["frost"], winter["side"]) >= 3
+
+
+def test_snow_and_its_walls_are_map_colours():
+    """Map colours are the same in both themes: snow is defined once, and the winter theme does not touch it."""
+    for name in ("snow", "snow-wall"):
+        assert name in DARK and name not in _block(r':root\[data-theme="light"\]') and name not in WINTER_DARK
+
+
+def test_the_map_cuts_snow_at_the_snow_blowers_width():
+    js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert float(re.search(r"const SNOW_DECK_M = ([\d.]+);", js).group(1)) == coverage.DEFAULT_DECK_M[1]
+
+
+def run_flow() -> dict:
+    out = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "winter_snow_flow.cjs")],
+                         capture_output=True, encoding="utf-8", timeout=60, check=True).stdout
+    return json.loads(out)
+
+
+@needs_node
+def test_auto_is_on_with_the_snow_blower_and_keeps_the_last_head_when_none_is_heard():
+    w = run_flow()["winterOn"]
+    #                   snow   mower  none   cover  not heard
+    assert w["auto"] == [True, False, False, False, False]
+    assert w["autoLast"] == [True, False, False, False, True]
+    assert w["always"] == w["alwaysLast"] == [True] * 5
+    assert w["off"] == w["offLast"] == [False] * 5
+
+
+@needs_node
+def test_the_page_remembers_the_head_for_its_next_load():
+    r = run_flow()
+    assert r["mode"] == {"none": "auto", "unknown": "auto"}
+    assert r["autoSnow"] and r["remembered"] == "1" and r["autoNotHeardAfterSnow"]
+    assert not r["autoMower"] and r["rememberedMower"] == "0" and not r["autoNotHeardAfterMower"]
+    assert r["alwaysMower"] and not r["offSnow"]
+
+
+@needs_node
+def test_snow_shows_for_the_snow_blower_live_and_for_a_snow_run():
+    s = run_flow()["snowOnMap"]
+    assert s["liveSnow"] and s["snowRunMowerNow"] and s["runsNoRun"]
+    assert not any((s["liveMower"], s["liveNoStatus"], s["studioSnow"], s["mowRunSnowNow"], s["runNoHead"]))
+
+
+@needs_node
+def test_snow_covers_the_areas_the_snow_blower_clears():
+    a = run_flow()["snowArea"]
+    assert a["snow"] and a["snowAndMower"] and a["none"] and a["noLabels"]
+    assert not any((a["mower"], a["blower"], a["nogo"], a["line"], a["nothing"]))

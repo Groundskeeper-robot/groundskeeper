@@ -54,7 +54,7 @@ const MAP = {
   body3d: tok("--robot-body", "#2A2D30"), frame3d: tok("--robot-frame", "#4A5055"), track3d: tok("--robot-track", "#17191A"),
   trim3d: tok("--robot-trim", "#F2C01E"), stop3d: tok("--robot-stop", "#D8322B"), light3d: tok("--robot-light", "#F4F7FA"),
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
-  obstacle: tok("--obstacle", "#22E0F0"),
+  obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -495,6 +495,10 @@ async function loadZones() {
   const layers = [
     { id: "areas-fill", type: "fill", filter: kind("areas"),
       paint: { "fill-color": colour("fill"), "fill-opacity": 0.12 } },
+    // Under the outlines of the areas drawn snow-covered (#155), a dark edge so they read on the snow as on the photo.
+    { id: "areas-casing", type: "line",
+      filter: ["all", kind("areas"), ["any", ["==", ["get", "head"], "none"], ["in", 1, ["get", "heads"]]]],
+      paint: { "line-color": MAP.ink, "line-width": 5, "line-opacity": 0.55 } },
     { id: "areas-line", type: "line", filter: ["all", kind("areas"), ["!=", ["get", "head"], "none"]],
       paint: { "line-color": colour("line"), "line-width": 2.5 } },
     { id: "areas-line-multi", type: "line", filter: headIs("multi"),
@@ -504,7 +508,11 @@ async function loadZones() {
     { id: "areas-line-none", type: "line", filter: headIs("none"),
       paint: { "line-color": MAP.area, "line-width": 2, "line-dasharray": [2, 2] } },
     // Snow-throw direction lines (an area's, pathway's or sidewalk's snowPiles, drawn along its edge in the app), in the
-    // snow blower's colour, with small arrowheads pointing the way the line was drawn.
+    // snow blower's colour, with small arrowheads pointing the way the line was drawn, and a dark edge that reads on
+    // snow.
+    { id: "snow-line-casing", type: "line", filter: kind("snowpiles"),
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": MAP.ink, "line-width": 5, "line-opacity": 0.7 } },
     { id: "snow-line", type: "line", filter: kind("snowpiles"), layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": HEAD_COLOURS.snow.line, "line-width": 2.5 } },
     { id: "snow-arrows", type: "symbol", filter: kind("snowpiles"),
@@ -533,6 +541,8 @@ async function loadZones() {
   raiseGroundShade();
   addZoneLabels(data.geojson);
   applyLayerVisibility();
+  syncSnow();
+  queueSnow();                                 // the areas the snow covers may have changed
   if (!state.fitted || MAP_EL.closest(".minimap")) state.fitted = fitYard();   // the small map always shows the whole yard
   raiseCameraLayers();
   renderPlans();
@@ -687,14 +697,24 @@ function applyLayerVisibility() {
   set("yard", state.layers.imagery);
   set("world", state.layers.imagery);
   set("ctx", state.layers.imagery);
-  for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-line", "snow-arrows",
-                    "nogo-fill", "nogo-line", "novis-line",
+  for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-line-casing", "snow-line",
+                    "snow-arrows", "nogo-fill", "nogo-line", "novis-line",
                     "fence-line", "sidewalks", "paths-edge", "paths-road", "paths", "charging"]) set(id, state.layers.zones);
   applyHeadDim(state.status);                  // Live dims other heads' areas; Map Studio shows every area alike
   // Map Studio shows the shapes: the run layers step aside there (their tools are hidden too).
   const studioOn = state.view === "studio";
   const on = (key) => state.layers[key] && !(studioOn && ["track", "trouble", "signal"].includes(key));
-  for (const id of ["track-line", "swath-line", "gaps-fill", "gaps-line", "replay", "planned-line", "offplan-line"]) set(id, on("track"));
+  for (const id of ["track-line", "gaps-fill", "gaps-line", "planned-line", "offplan-line"]) set(id, on("track"));
+  // With snow on the map the cleared path is the swath, and the replay point stays when the track is switched off.
+  // Not in 3D: MapLibre drapes a canvas over raised ground only within one tile, so it would be cut off.
+  const snowShown = snow.on && state.layers.zones && !want3d();
+  set("snow-cover", snowShown);
+  set("areas-casing", snow.on && state.layers.zones);
+  for (const id of ["#legend-snow", "#legend-cleared"]) { const el = $(id); if (el) el.hidden = !snowShown; }
+  set("swath-line", on("track") && !snow.on);
+  set("replay", on("track") || (snow.on && !studioOn));
+  const tkey = $("#legend-track");
+  if (tkey) tkey.hidden = snow.on && !state.layers.track;
   set("trouble-fill", on("trouble"));
   set("trouble-line", on("trouble"));
   set("trouble-events", on("trouble"));
@@ -760,6 +780,7 @@ function bindMapTools() {
         return;
       }
       state.layers[key] = !state.layers[key];
+      if (key === "track" && snow.on) writePref("snowTrack", state.layers.track);   // its own default while snow shows
       syncToolButtons();
       if (key === "trouble" && state.layers.trouble) loadProblems();
       if (key === "trouble" && state.view === "live" && state.status) renderLive(state.status);
@@ -875,6 +896,7 @@ async function refreshGround() {
 async function sync3d(animate = true) {
   const map = state.map;
   syncGround3dTools();
+  applyLayerVisibility();                      // the snow on the map is flat only
   if (!map || !state.mapReady) return;
   const on = want3d();
   if (on && !map.getSource("ground3d")) {
@@ -1866,6 +1888,46 @@ function runMetric(metric, info) {
   return metric === "rtk" || metric === "edge" || (metric === "blade" && !runHasBlades(info)) ? state.trackColor : metric;
 }
 
+/* The winter theme (#135): cooler surfaces and an ice-blue accent (style.css, data-winter on <html>). Settings → This
+   panel → Winter theme, per browser like the light / dark theme: Off, Auto (on while the snow blower is the attached
+   head) or Always. With no head heard (no status yet, the robot offline) Auto keeps what it last saw, which
+   index.html also reads before the first paint, so a reload doesn't flash. Status and map colours stay as they are. */
+const WINTER_MODES = ["off", "auto", "always"];
+function winterOn(mode, head, last) {
+  if (mode === "always") return true;
+  if (mode === "off") return false;
+  return head === null || head === undefined ? !!last : headKind(head) === "snow";
+}
+function winterMode() {
+  try {
+    const m = localStorage.getItem("winter");
+    return WINTER_MODES.includes(m) ? m : "auto";
+  } catch { return "auto"; }
+}
+function applyWinter(head) {
+  let last = false;
+  try {
+    if (head !== null && head !== undefined) localStorage.setItem("winter.snow", headKind(head) === "snow" ? "1" : "0");
+    last = localStorage.getItem("winter.snow") === "1";
+  } catch { /* no storage: Auto follows the head this page has heard */ last = headKind(head) === "snow"; }
+  document.documentElement.toggleAttribute("data-winter", winterOn(winterMode(), head, last));
+}
+
+/* Snow on the map (#155): with the snow blower as the head (Live: the attached head; a run's page: the run's own),
+   the areas it clears are drawn snow-covered and the path driven is cut out of the snow at its width, so the photo
+   shows through. Map Studio shows the shapes as they are. An area clears snow when the snow blower is one of its
+   heads, or no head is set (the same areas Live keeps undimmed for the snow blower). */
+const SNOW_DECK_M = 0.6;        // the snow blower's width: app/coverage.py DEFAULT_DECK_M[1] (tests keep them equal)
+function snowOnMap(view, run, status) {
+  if (view === "studio") return false;
+  const head = run ? run.info && run.info.head_type : status && status.robot && status.robot.head_type;
+  return headKind(head) === "snow";
+}
+function snowArea(f) {
+  const p = (f && f.properties) || {}, heads = Array.isArray(p.heads) ? p.heads : [];
+  return p.kind === "areas" && !!f.geometry && f.geometry.type === "Polygon" && (!heads.length || heads.includes(1));
+}
+
 const METRICS = {
   rtk: { label: "RTK fix", short: "RTK fix", field: "rtk_status", categorical: true, expr: rtkColorExpr,
          legend: [["RTK fixed", MAP.fixed], ["Float", MAP.float], ["Single point", MAP.single], ["Other", MUTED]] },
@@ -2134,6 +2196,7 @@ async function selectRun(id) {
   setSource("offplan", EMPTY);
   if (id === "recent") {
     state.run = null;
+    syncSnow();
     setSource("gaps", EMPTY);
     setSource("swath", EMPTY);
     setSource("replay", EMPTY);
@@ -2153,6 +2216,7 @@ async function selectRun(id) {
   state.run = { id, info: detail.run, endWhy: detail.end_why, join: detail.join_previous, fields: pts.fields, rows: pts.rows, coverage: null, range: null };
   state.replayIndex = 0;
   state.replayOn = false;
+  syncSnow();
   renderColourControl();
   drawRunTrack();
   robot3dSync();
@@ -2317,6 +2381,7 @@ function drawReplayTrack() {
   const feats = piecesUpTo(run.pieces, state.replayOn ? state.replayIndex : Infinity);
   setSource("track", { type: "FeatureCollection", features: feats });
   setSource("swath", { type: "FeatureCollection", features: feats.map((f) => ({ ...f, properties: {} })) });
+  queueSnow();
 }
 
 let replayDrawQueued = false;
@@ -2439,6 +2504,106 @@ function trackFeatures(rows, col = state.trackColor === "edge" ? 4 : 3) {
   return { type: "FeatureCollection", features: feats };
 }
 
+/* ------------------------------------------------------- snow on the map */
+// One canvas over the areas the snow blower clears (snowArea), shown under the outlines: the areas snow-white, the
+// path driven cut out at the head's width (the photo shows through) with a soft wall along each side. Live cuts the
+// last 24 h's track, a run's page the run's (as far as a replay has got). Redrawn at most every SNOW_REDRAW_MS.
+// While snow shows, the coloured track is behind the Track tool, off unless switched on then (remembered apart).
+const SNOW_MAX_PX = 2048, SNOW_MIN_MPP = 0.05, SNOW_WALL_M = 0.12, SNOW_PAD_M = 2, SNOW_REDRAW_MS = 250;
+const snow = { on: false, canvas: null, key: null, trackWas: null, timer: 0, at: 0 };
+
+function syncSnow() {
+  const want = snowOnMap(state.view, state.run, state.status);
+  if (want === snow.on) return;
+  snow.on = want;
+  if (want) {
+    snow.trackWas = state.layers.track;
+    state.layers.track = readPref("snowTrack", false, (v) => typeof v === "boolean");
+  } else if (snow.trackWas !== null) {
+    state.layers.track = snow.trackWas;
+    snow.trackWas = null;
+  }
+  syncToolButtons();
+  applyLayerVisibility();
+  if (want && !state.run && state.map) showRecentTrack({ redraw: true });   // with Track off its rows may be behind
+  queueSnow();
+}
+
+function queueSnow() {
+  if (snow.timer || !snow.on) return;
+  snow.timer = setTimeout(() => { snow.timer = 0; snow.at = Date.now(); drawSnow(); },
+                          Math.max(0, SNOW_REDRAW_MS - (Date.now() - snow.at)));
+}
+
+// The lines the snow is cleared along, as [[lon, lat], ...] each.
+function snowPaths() {
+  const run = state.run;
+  const feats = run ? (run.pieces ? piecesUpTo(run.pieces, state.replayOn ? state.replayIndex : Infinity) : [])
+    : trackFeatures(state.live.rows).features;
+  return feats.map((f) => f.geometry.coordinates);
+}
+
+function drawSnow() {
+  const map = state.map;
+  const areas = snow.on && state.mapData ? (state.mapData.geojson.features || []).filter(snowArea) : [];
+  if (!map || !map.getLayer("swath-line") || !areas.length) return;
+  // The box: the areas and a margin; metres per pixel so that it fits SNOW_MAX_PX.
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+  for (const f of areas) for (const ring of f.geometry.coordinates) for (const [x, y] of ring) {
+    w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y);
+  }
+  const ky = 111320, kx = ky * Math.cos((((s + n) / 2) * Math.PI) / 180);
+  w -= SNOW_PAD_M / kx; e += SNOW_PAD_M / kx; s -= SNOW_PAD_M / ky; n += SNOW_PAD_M / ky;
+  const mpp = Math.max(SNOW_MIN_MPP, ((e - w) * kx) / SNOW_MAX_PX, ((n - s) * ky) / SNOW_MAX_PX);
+  const W = Math.ceil(((e - w) * kx) / mpp), H = Math.ceil(((n - s) * ky) / mpp);
+  const c = snow.canvas || (snow.canvas = document.createElement("canvas"));
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext("2d");
+  const trace = (pts, close) => pts.forEach(([lon, lat], i) => {
+    const x = ((lon - w) * kx) / mpp, y = ((n - lat) * ky) / mpp;
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    if (close && i === pts.length - 1) g.closePath();
+  });
+  g.globalCompositeOperation = "source-over";
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = MAP.snow;
+  for (const f of areas) {
+    g.beginPath();
+    for (const ring of f.geometry.coordinates) trace(ring, true);
+    g.fill("evenodd");
+  }
+  const lines = snowPaths();
+  if (lines.length) {
+    const deck = (state.run && state.run.coverage && state.run.coverage.deck_m) || SNOW_DECK_M;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.beginPath();
+    for (const l of lines) trace(l, false);
+    g.globalCompositeOperation = "source-atop";          // the walls, on the snow only
+    g.strokeStyle = MAP.snowWall;
+    g.lineWidth = (deck + 2 * SNOW_WALL_M) / mpp;
+    g.stroke();
+    g.globalCompositeOperation = "destination-out";      // the cleared path: no snow left
+    g.strokeStyle = MAP.ink;
+    g.lineWidth = deck / mpp;
+    g.stroke();
+    g.globalCompositeOperation = "source-over";
+  }
+  const coords = [[w, n], [e, n], [e, s], [w, s]], key = coords.join(";");
+  const src = map.getSource("snow");
+  if (!src) {
+    map.addSource("snow", { type: "canvas", canvas: c, coordinates: coords, animate: false });
+    map.addLayer({ id: "snow-cover", type: "raster", source: "snow",
+                   paint: { "raster-opacity": 0.92, "raster-fade-duration": 0 } }, "swath-line");
+    applyLayerVisibility();
+  } else {
+    if (snow.key !== key) src.setCoordinates(coords);
+    src.play();
+    src.pause();                // a canvas source that isn't animated takes a new drawing when played once
+  }
+  snow.key = key;
+}
+
 /** The last 24 h on the live map. Keeps what it already has and asks only for newer points, and redraws only when
  * something changed. full: start over (first load, after the stream dropped); redraw: draw even if nothing is new
  * (coming back from a selected run). A request made while one is in flight is remembered, not lost. */
@@ -2464,6 +2629,7 @@ async function showRecentTrack({ full = false, redraw = false } = {}) {
       L.redrawPending = false;
       setSource("track", trackFeatures(L.rows));
       paint("track-line", "line-color", liveTrackExpr());
+      queueSnow();
     }
   } catch (e) {
     if (reset) L.resetPending = true;
@@ -2929,6 +3095,7 @@ function showView(hash) {
   syncLiveMode();
   if (!wide && !state.fitted) requestAnimationFrame(() => { state.fitted = fitYard(); });
   studioViewChanged(name);
+  syncSnow();
   syncToolButtons();
   sync3d();
 }
@@ -2974,6 +3141,8 @@ function connectStream() {
     robot3dLive(s.robot);
     styleRobot(s);
     applyHeadDim(s);
+    applyWinter(s.robot.head_type);
+    syncSnow();
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (healthHeadChanged(s)) renderHealth();
@@ -2987,7 +3156,7 @@ function connectStream() {
     // The track follows whichever way it is shown: the last 24 h every 3 s, or a selected run that is still recording
     // every 10 s (before, picking a run froze the live line until a reload). When the selected run stops being the
     // live one (it ended, or was folded into the run before it) it gets one last catch-up.
-    if (state.layers.track) {
+    if (state.layers.track || snow.on) {         // the snow's cleared path follows the track, shown or not
       const now = Date.now();
       if (!state.run && state.selectedRun === "recent") {
         if (now - lastTrack > 3000) { lastTrack = now; showRecentTrack(); }

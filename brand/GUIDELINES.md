@@ -83,6 +83,9 @@ theme; light follows the device or Settings → This panel → Theme.
   One colour, one meaning: a shape never shares a colour with a measurement, and Live and Map Studio draw the same
   thing the same way.
 - **Focus:** a solid 2 px `info` outline, offset 2 px (inset 2 px inside tabs and icon buttons).
+- **Winter:** the winter theme (Settings → This panel → Winter theme) gives the surfaces, borders, `link` and
+  `barfill` cooler values (`winter-dark`, `winter-light` in `tokens.json`) and adds the `frost` accent. Text,
+  status and map colours do not change. `snow` and `snow-wall` are map colours for snow on the map.
 
 ## Type
 
