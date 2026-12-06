@@ -31,7 +31,7 @@ const row = { kind: "sidewalks", id: 30 };
 const FIELDS = [
   { key: "first_clean_params.roller_speed", section: "First pass", label: "Auger speed mode", shown: "1700 · Balanced", help: "h" },
   { key: "first_clean_params.pitch_0_angle", section: "First pass", label: "Deflector angle: upper",
-    shown: "42 · 29° (8° on Snow24)", help: "h" },
+    shown: "42 · 29° (8° on some robots)", help: "h" },
   { key: "first_clean_params.plan_speed", section: "First pass", label: "Moving speed", shown: null, help: "h" },
   { key: "gap", section: "Area", label: "Overlap", shown: "30 cm", help: "h" },
   { key: "edge_circles", section: "Not in the app", label: "edge_circles", shown: "2", help: "h" },
@@ -53,6 +53,8 @@ const FIELDS = [
   out.sections = find(v2, (n) => n.attrs && n.attrs.class === "muted tiny pwgroup").map(text);
   out.rows = find(v2, (n) => n.attrs && n.attrs.class === "pwrow ro").map((r) => [text(r.kids[0]), text(r.kids[1])]);
   out.defaults = text(v2).includes("nothing is saved for this sidewalk");
+  const headTip = (v) => find(v.kids[0], (n) => n.tag === "tip")[0].attrs.title;
+  out.unknownBodyTip = headTip(v2);
   out.calls = calls.length;                                                 // drawn again: not read again
   box.studio.advanced = true;
   out.fine = find(box.snowSettings(row), (n) => n.attrs && n.attrs.class === "muted tiny pwgroup").map(text);
@@ -82,6 +84,19 @@ const FIELDS = [
   await tick();
   out.recovered = find(box.snowSettings(row), (n) => n.attrs && n.attrs.class === "pwrow ro").length;
   out.other = (box.snowSettings({ kind: "areas", id: 7 }), calls[calls.length - 1]);  // another feature: its own read
+  answer = () => Promise.resolve({ fields: [{ ...FIELDS[1], shown: "42 · 8°" }], defaults: false,
+                                   body: "EssentialCore" });
+  await tick();
+  // a robot whose body the server worked out: the header names it, the rows are drawn as sent
+  box.forgetSnow(null);
+  box.snowSettings({ kind: "areas", id: 8 });
+  await tick();
+  const known = box.snowSettings({ kind: "areas", id: 8 });
+  out.knownBody = { tip: headTip(known),
+                    rows: find(known, (n) => n.attrs && n.attrs.class === "pwrow ro").map((r) => text(r.kids[1])) };
+  box.forgetSnow(null);
+  answer = () => Promise.resolve({ fields: FIELDS, defaults: false });
+  box.snowSettings({ kind: "areas", id: 7 });
   await tick();
   // kept while the same feature stays selected; forgotten when the selection moves on, so coming back reads again
   const before = calls.length;
