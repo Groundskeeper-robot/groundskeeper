@@ -1492,10 +1492,11 @@ function stateColor(s) {
 // What charging says keeps it too (charging_label, set only for charging_status 3, 4 and 5): a charging problem, or a
 // no-charging period the user scheduled, while the robot sits on the dock not charging (#248). So does a firmware
 // update the robot reports as under way (#232).
+// An emergency stop that is on keeps it as well (#236).
 function statusCardShown(s) {
   const r = s.robot || {};
   const atRest = !s.run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
-  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress);
+  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress) || stopOn(r);
 }
 
 // Live's first card: what the robot is doing, and while a run goes, how it goes.
@@ -1510,6 +1511,8 @@ function statusCard(s) {
       h("span", { class: "muted" }, `${num(r.battery)}% · ${r.head}`)),
     r.error_code ? kv("Error code", colored(CORAL, String(r.error_code))) : null,
     r.charging_label ? kv("Charging", chargingNote(r)) : null,
+    stopOn(r) ? [kv("Emergency stop", colored(CORAL, r.stop_button.label)),
+                 h("p", { class: "small muted m-0" }, stopFix(r))] : null,
     ota ? kv(otaLabel(ota), colored(AMBER, `${num(ota.progress)}%`)) : null,
     run ? [
       kv("Run started", when(run.started)),
@@ -1531,6 +1534,18 @@ const chargingText = (r) => (r.charging_status === 4 && r.no_charge_until
   ? `${r.charging_label} until ${clock(r.no_charge_until)}` : r.charging_label);
 const chargingNote = (r) => titled(chargingAlert(r) ? colored(r.charging_status === 3 ? CORAL : AMBER, r.charging_label)
                                                     : h("span", null, chargingText(r)), r.charging_hint);
+// The robot's emergency stop (#236), as the server reads it: off, pressed (the button on the robot), locked (a
+// software lock) or unknown. On is pressed or locked. The panel only shows it: clearing it is for a person at the
+// robot or in the Yarbo app, and the panel has no way to send the unlock.
+const stopOn = (r) => !!(r && r.stop_button) && ["pressed", "locked"].includes(r.stop_button.label);
+const stopFix = (r) => `To clear it: ${r.stop_button.fix}. The panel cannot.`;
+// Health's line: unknown says why (no recent report, or a value with no meaning here), never "off".
+function stopText(r) {
+  const sb = (r && r.stop_button) || { state: null, label: "unknown" };
+  if (stopOn(r)) return titled(colored(CORAL, sb.label), stopFix(r));
+  if (sb.label === "off") return "off";
+  return colored(MUTED, sb.state === null ? "unknown (not reported lately)" : `unknown (state ${sb.state})`);
+}
 // The robot's no-charging periods as read (#246): set in the Yarbo app, daily, at the offset of the phone that saved
 // them. The panel only reads them. Times are shown as saved, so a period saved at another offset than this browser's
 // says which ("· UTC-5:00"); an `enabled` the panel can't read (null) is "?".
@@ -1575,6 +1590,9 @@ function renderChips(s, streamOk = true) {
   const st = s.pause_reason ? `paused: ${s.pause_reason}` : s.state;
   fill($("#chips"),
     s.demo ? titled(chip(SKY, ...(STACKED.matches ? [h("b", null, "Demo")] : [h("b", null, "Demo data"), " · synthetic robot"])), "Demo data · synthetic robot") : null,
+    stopOn(r) ? titled(alertChip("#live", CORAL, h("b", null, STACKED.matches ? "E-stop" : "Emergency stop"),
+                                 ` ${r.stop_button.label}`),
+                       stopFix(r)) : null,
     s.plan_error || s.recharge_error ? alertChip("#health", CORAL, h("b", null, "Robot error"), ` ${s.plan_error || s.recharge_error}`) : null,
     chargingAlert(r) ? titled(alertChip("#health", r.charging_status === 3 ? CORAL : AMBER,
                                         h("b", null, r.charging_label)), r.charging_hint) : null,
@@ -2599,6 +2617,7 @@ async function renderHealth() {
         fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null),
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
+        r ? kv("Emergency stop", stopText(r)) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
                      : h("p", { class: "muted small" }, "No error codes recorded."),
         h("details", null, h("summary", { class: "muted small" }, "Plan and recharge status dictionary"),
