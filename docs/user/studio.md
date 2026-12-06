@@ -81,12 +81,13 @@ are only opened, even with nothing changed.
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
   - **Cleaning mode**: Thin snow (under 2 in) or Heavy snow (over 2 in).
 - **Area**: **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and **Work twice**.
-- A **Pathway** has one set of these settings, not a first and second pass, so its rows are listed under Pathway.
-  For a pathway or a **Sidewalk**, Cleaning mode, Overlap, Work twice and Offset show only when the robot keeps a
-  value for them: it keeps none of them for a pathway, and only Work twice for a sidewalk. The Yarbo app's own page
-  may still show those controls.
-- **Not in the app**, with **Fine control** on: the chute angles, the obstacle switch and every other value in the
-  robot's record, as stored.
+- A **Pathway** has one set of these settings, not a first and second pass, so its rows are listed under Pathway,
+  with **Obstacle avoidance (Beta)**, a switch the Yarbo app's pathway page also has. The app's pathway page has no
+  Cleaning mode, Overlap or Work twice, and the robot keeps none of them for a pathway.
+- For a pathway or a **Sidewalk**, Cleaning mode, Overlap, Work twice and Offset show only when the robot keeps a
+  value for them: for a sidewalk it keeps only Work twice.
+- **Not in the app**, with **Fine control** on: the chute angles, an area's or a sidewalk's obstacle switch and every
+  other value in the robot's record, as stored.
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.

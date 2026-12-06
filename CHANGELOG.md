@@ -57,7 +57,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **A pathway's and a sidewalk's Snow settings show the robot's values** (#131). A pathway's record is one flat set
   of settings, not a first and second pass, so Map Studio's Snow tab showed every row of a pathway as "—" and its
-  values only under Not in the app. They now show under **Pathway**. A pathway or a sidewalk no longer shows
+  values only under Not in the app. They now show under **Pathway**, with Obstacle avoidance (Beta), as on the
+  Yarbo app's pathway page. A pathway or a sidewalk no longer shows
   Cleaning mode, Overlap or Work twice as "—" when the robot keeps no such value for it, and a sidewalk's tow length
   and width are named. "On the robot's defaults" now says what it means: nothing is saved yet, and the Yarbo app
   saves these settings as soon as its settings page is opened. The demo robot answers each kind in the shape a real

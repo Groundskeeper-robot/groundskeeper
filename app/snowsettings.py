@@ -134,8 +134,8 @@ LABELS = {
                                        "degrees)."),
     "chute_180_angle": ("Chute angle 180", "Not shown by the app's settings page; it sends it back as read (probably "
                                            "degrees)."),
-    "obs_avoid": ("Obstacle avoidance", "Not shown by the app's settings page; it sends it back when the robot has "
-                                        "it."),
+    "obs_avoid": ("Obstacle avoidance", "Not shown by the app's area settings page (its sidewalk page is not checked); "
+                                        "it sends it back when the robot has it."),
     "gap": ("Overlap", "The app's three overlaps: the robot stores 0.6 m less the overlap."),
     "clean_times": ("Work twice", "A second pass over it, with its own settings."),
     "route_offset_enable": ("Offset", "The second pass shifted by half the line spacing."),
@@ -145,6 +145,8 @@ LABELS = {
 IN_APP_PASS = ("roller_speed", "pitch_0_angle", "pitch_45_angle", "land_push_pod_place", "plan_speed",
                "heavy_snow_mode")
 EXTRA_PASS = ("chute_0_angle", "chute_180_angle", "obs_avoid")
+# The app's pathway page also has an Obstacle Avoidance (Beta) switch (docs/dev/map-writes.md, "The pathway page").
+PATHWAY_AVOID = ("Obstacle avoidance (Beta)", "Lets the robot detect obstacles on the path as it works.")
 KNOWN_TOP = {"id", "gap", "clean_times", "route_offset_enable", "first_clean_params", "double_clean_params"}
 
 
@@ -174,10 +176,10 @@ def _flat(rec: dict, kind: str) -> bool:
 
 
 # For a pathway or a sidewalk these rows show only when the robot keeps a value for them: the captured pathway record
-# has none of them, the sidewalk's has Work twice only. A key sent as null counts as not kept (the app's own saves send
-# heavy_snow_mode null). Every other row the app shows is always listed, a missing value as "—", so a key a later
-# firmware renames shows as a gap rather than vanishing.
-OPTIONAL = {"heavy_snow_mode", "gap", "clean_times", "route_offset_enable"}
+# has Obstacle avoidance only, the sidewalk's Work twice only (Obstacle avoidance is a row for a pathway alone). A key
+# sent as null counts as not kept (the app's own saves send heavy_snow_mode null). Every other row the app shows is
+# always listed, a missing value as "—", so a key a later firmware renames shows as a gap rather than vanishing.
+OPTIONAL = {"heavy_snow_mode", "gap", "clean_times", "route_offset_enable", "obs_avoid"}
 
 
 def fields(record: dict, kind: str = "areas") -> list[dict]:
@@ -185,9 +187,10 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     (Area, Pathway or Sidewalk), then the robot's other values under "Not in the app" (shown with Fine control).
 
     A pathway's record is flat (one set of pass settings, no first and second pass), so its pass rows are the Pathway
-    section. A pathway's or a sidewalk's Cleaning mode, Overlap, Work twice and Offset show only when the record has
-    a value for them (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass
-    tables for a pathway too: which table the app's pathway page uses is not known."""
+    section, with Obstacle avoidance, which the app's pathway page shows. A pathway's or a sidewalk's Cleaning mode,
+    Overlap, Work twice and Offset (and a pathway's Obstacle avoidance) show only when the record has a value for them
+    (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass tables for a pathway
+    too: which table the app's pathway page uses is not known."""
     rec = record if isinstance(record, dict) else {}
     whole = NOUN.get(kind, "area").capitalize()
     some = kind in ("pathways", "sidewalks")
@@ -196,12 +199,15 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
         return not some or k not in OPTIONAL or part.get(k) is not None
 
     if _flat(rec, kind):
-        shown = [k for k in IN_APP_PASS if keep(k, rec)]
+        keys = IN_APP_PASS + ("obs_avoid",) if kind == "pathways" else IN_APP_PASS
+        shown = [k for k in keys if keep(k, rec)]
         out = [_row(k, whole, rec.get(k), FIRST_PASS) for k in shown]
+        out = [{**r, "label": PATHWAY_AVOID[0], "help": PATHWAY_AVOID[1]} if r["key"] == "obs_avoid" else r
+               for r in out]
         top = [k for k in AREA_KEYS if keep(k, rec)]
         out += [_row(k, whole, rec.get(k)) for k in top]
         extra = [_row(k, "Not in the app", v) for k, v in sorted(rec.items()) if k != "id" and k not in shown
-                 and k not in top]
+                 and k not in top and not (k in keys and v is None)]       # a null the app shows stays hidden
         return out + extra
     first = decode_any(rec.get("first_clean_params"))
     second = decode_any(rec.get("double_clean_params"))

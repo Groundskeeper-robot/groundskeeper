@@ -155,8 +155,9 @@ def test_a_flat_pathway_record_shows_its_values_in_the_pathway_section():
                      ("Pathway", "Deflector angle: upper", "42 · 29° (8° on Snow24)"),
                      ("Pathway", "Deflector angle: lower", "10 · 61° (40° on Snow24)"),
                      ("Pathway", "Auger minimum height", "60 (about 0.35 cm)"),
-                     ("Pathway", "Moving speed", "0.4 m/s · Slow")]               # no Cleaning mode, Overlap, Work twice
-    assert r["obs_avoid"]["section"] == "Not in the app" and r["obs_avoid"]["shown"] == "on"
+                     ("Pathway", "Moving speed", "0.4 m/s · Slow"),
+                     ("Pathway", "Obstacle avoidance (Beta)", "on")]   # no Cleaning mode, Overlap, Work twice
+    assert r["obs_avoid"]["help"] == ss.PATHWAY_AVOID[1]
     assert r["chute_180_angle"]["label"] == "Chute angle 180"
     assert {"rotate_push_pod_place", "sensor_switch"} <= set(r) and "id" not in r
     assert got["defaults"] is False and got["twice"] is False
@@ -214,6 +215,24 @@ def test_a_pathway_missing_a_setting_the_app_shows_still_lists_it():
 def test_a_pathway_with_no_settings_at_all_has_no_first_pass():
     out = ss.fields({"id": 0}, "pathways")
     assert {f["section"] for f in out} == {"Pathway"} and len(out) == 5
+
+
+def test_a_pathway_without_obstacle_avoidance_shows_no_row_for_it():
+    rec = {k: v for k, v in PATHWAY_SHAPE.items() if k != "obs_avoid"}
+    assert "obs_avoid" not in {f["key"] for f in ss.fields(rec, "pathways")}
+    nulls = {**PATHWAY_SHAPE, "obs_avoid": None, "heavy_snow_mode": None}      # null is not kept: no row anywhere
+    keys = {f["key"] for f in ss.fields(nulls, "pathways")}
+    assert "obs_avoid" not in keys and "heavy_snow_mode" not in keys
+
+
+def test_obstacle_avoidance_stays_out_of_the_app_rows_for_an_area_and_a_sidewalk():
+    area = {f["key"]: f for f in ss.fields(PATHWAY_SHAPE, "areas")}
+    assert area["obs_avoid"]["section"] == "Not in the app" and area["obs_avoid"]["label"] == "Obstacle avoidance"
+    walk = {**SIDEWALK_SHAPE, "first_clean_params": {**SIDEWALK_PASS, "obs_avoid": False}}
+    r = {f["key"]: f for f in ss.fields(walk, "sidewalks")}
+    assert r["first_clean_params.obs_avoid"]["section"] == "Not in the app"
+    flat = {f["key"]: f for f in ss.fields({"id": 2, "roller_speed": 1600, "obs_avoid": True}, "sidewalks")}
+    assert flat["obs_avoid"]["section"] == "Not in the app" and flat["obs_avoid"]["label"] == "Obstacle avoidance"
 
 
 def test_a_flat_record_for_an_area_still_shows_every_area_row():
