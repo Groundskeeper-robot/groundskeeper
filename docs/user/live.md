@@ -62,7 +62,7 @@ Gaps and off-plan stretches are pink, edge passes violet.
 - **Map:** the robot (sky blue and pulsing while it works, amber when held mid-plan, with an arrowhead pointing
   where it is heading), its areas, no-go zones, pathways and today's track. **Colour** switches the track between RTK fix quality and edge passes; the legend at
   the foot of the map explains the colours.
-- **Map tools** (top right): layers (imagery, zones, labels, track, cameras), Problem areas, Signal, 3D and
+- **Map tools** (top right): layers (imagery, zones, labels, track, cameras), Obstacles, Problem areas, Signal, 3D and
   Fit yard. On a phone the row keeps Imagery, Zones and Track; the rest are under **More** (tap outside it or press
   Esc to close it). **Align**, next to the imagery credit just above the legend, lines the aerial photo up with the
   robot's map (also in [Settings → Map imagery](#settings/imagery)).
@@ -80,6 +80,13 @@ Gaps and off-plan stretches are pink, edge passes violet.
 - **Signal:** HaLow strength, RTK fixed share or satellites across the yard (30 days of runs, 2 m cells), or
   **Wi-Fi (survey)**: one network's signal in 4 m cells, picked from the networks the robot heard. Wi-Fi needs the
   survey on in [Settings → Robot](#settings/robot).
+- **Obstacles:** the obstacles the robot detected and keeps on its map, the list the Yarbo app shows on its
+  obstacle page. Each is drawn in cyan, solid when it is on in the app's list and dashed when off; tap one for its
+  number, its area and its size. Switching the layer on shows the last list the panel saw, also after a restart.
+  **Refresh**, in the legend, asks the robot for its list now (one read, never repeated by itself); the time beside it
+  says when the list was read. If the robot refuses or its answer makes no sense, the legend says so with the time
+  and the last list stays drawn. The panel only shows them: switching an obstacle on or off, or making one a no-go
+  zone, is done in the Yarbo app. Map Studio draws the layer too, without the tap: a tap there selects or draws.
 - **Problem areas:** a weak-positioning spot also says when HaLow was weak there (−77 dBm or lower) or corrections
   came late. A good link there points at the sky view instead: trees, walls, the house.
 - **Cameras:** the robot's own cameras (front, left, right, back), not the yard cameras of the follow-cam. The tile

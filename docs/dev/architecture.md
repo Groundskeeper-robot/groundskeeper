@@ -406,6 +406,7 @@ Reads: `/health` · `/api/status` · `/api/ha/summary` (for an HA integration; `
 `/api/snapshot` · `/api/replies` · `/api/commands` · `/api/runs` · `/api/runs/{id}` · `/api/track/points?since=&hours=` ·
 `/api/series?metric=&hours=` · `/api/events` · `/api/stats` · `/api/imagery` · `/api/runs/{id}/points` ·
 `/api/runs/{id}/coverage` · `/api/runs/{id}/plan-feedback?raw=` · `/api/problems?days=&run_id=` · `/api/signal?metric=&network=` · `GET /api/studio/backups/{id}/preview` · `/api/conditions` · `/api/weather/series` · `/api/health` ·
+`/api/obstacles` (the last list read; `POST /api/obstacles/refresh` asks the robot once, `get_grid_map_mirror`) ·
 `/api/settings` (includes `integrations`: each value in effect and where it came from) · `/api/control/catalogue` · `/api/control/log` · `/api/schedule` · `/api/maintenance` ·
 `/api/frigate/cameras` · `/api/frigate/snapshot/{camera}.jpg?height=` · `/api/followcam` · `/api/docs` (OpenAPI)
 

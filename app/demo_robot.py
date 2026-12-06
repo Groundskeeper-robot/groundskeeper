@@ -64,6 +64,9 @@ DOCK = (2.0, 21.0)
 DOCK_PHI = -math.pi / 2       # facing south, into the front lawn
 PLANS = [{"id": 1, "name": "Mow All", "areaIds": [11, 12, 13], "enable_self_order": True},
          {"id": 2, "name": "Front lawn", "areaIds": [11], "enable_self_order": True}]
+# Obstacles the robot detected (get_grid_map_mirror): id, state (1 on, 0 off, as the app's switch), area id, outline
+OBSTACLES = [(51, 1, 11, [(12.0, 7.0), (10.6, 7.4), (10.4, 8.6), (11.8, 8.9), (12.5, 8.0)]),
+             (52, 0, 12, [(-17.0, -18.0), (-18.2, -18.3), (-18.4, -19.5), (-17.1, -19.6)])]
 TREE = (-27.0, -23.0)         # where RTK suffers: under the tree's canopy, on its north side
 FIRMWARE = {"BodyVersionMsg": {"body_fw_version": "3.2.35"},
             "HeadAndVersionCheck": {"head_firmware_version": "1.4.10"},
@@ -185,6 +188,11 @@ def yard_map() -> dict:
                              "chargingPoint": {"x": DOCK[0], "y": DOCK[1], "phi": DOCK_PHI},
                              "startPoint": {"x": DOCK[0], "y": DOCK[1] - 1.5, "phi": DOCK_PHI}}],
     }
+
+
+def detected_obstacles() -> list[dict]:
+    """get_grid_map_mirror's answer: a list of obstacle polygons in the area's frame (docs/dev/protocol.md)."""
+    return [{"id": i, "state": s, "area_id": a, "label": 0, "range": _range(p)} for i, s, a, p in OBSTACLES]
 
 
 def backup_map(bid: int, name: str, ts: float, auto: bool) -> dict:
@@ -690,6 +698,8 @@ class DemoTransport:
             return 0, "", r.wifi()
         if cmd == "get_connect_wifi_name":
             return 0, "", "DemoNet"
+        if cmd == "get_grid_map_mirror":
+            return 0, "", detected_obstacles()
         if cmd == "preview_snowbot_area_path":
             p = r.preview(payload)
             return p["state"], p["msg"], p["data"]
