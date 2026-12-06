@@ -130,6 +130,40 @@ def _finite(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
 
 
+OBSTACLES_CMD = "get_grid_map_mirror"
+
+
+def _int(v, default: int | None) -> int | None:
+    """v when it is a whole number (never a bool), else the default."""
+    return v if type(v) is int else default
+
+
+def parse_obstacles(body) -> tuple[list[dict], str | None]:
+    """The obstacles in a get_grid_map_mirror reply ({state, msg, data}) and the reply's error, if any. As the app
+    reads it ([static read], docs/dev/protocol.md → Detected obstacles): `data` is a list of {id, state, area_id,
+    label, range}; state, area_id and label default to 0, range to []; only an obstacle with at least 3 points is
+    kept. An item without a whole-number id, or a point without finite x and y, is left out."""
+    if not isinstance(body, dict):
+        return [], "no reply"
+    if body.get("state") != 0:
+        return [], str(body.get("msg") or f"the robot answered state {body.get('state')}")
+    data = decode_any(body.get("data"))
+    if not isinstance(data, list):
+        return [], "the reply holds no obstacle list"
+    out = []
+    for item in data:
+        if not isinstance(item, dict) or _int(item.get("id"), None) is None:
+            continue
+        pts = [{"x": float(p["x"]), "y": float(p["y"])} for p in item.get("range") or []
+               if isinstance(p, dict) and _finite(p.get("x")) is not None and _finite(p.get("y")) is not None]
+        if len(pts) < 3:
+            continue
+        state = _int(item.get("state"), 0)
+        out.append({"id": item["id"], "state": state, "on": state == 1, "area_id": _int(item.get("area_id"), 0),
+                    "label": _int(item.get("label"), 0), "range": pts})
+    return out, None
+
+
 def _ota_text(v, limit: int) -> str | None:
     """A short printable string from a firmware update report, or None (anything but a non-empty string)."""
     if not isinstance(v, str):
@@ -218,6 +252,7 @@ class Recorder:
         self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
         self._preview_lock = asyncio.Lock()
         self._snow_lock = asyncio.Lock()
+        self._obstacle_lock = asyncio.Lock()      # get_grid_map_mirror: one read at a time (replies match by topic)
         self._snow_timeouts: dict[str, list[float]] = {}   # per snow read: when one timed out (a late answer may come)
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
@@ -599,6 +634,29 @@ class Recorder:
         await self.request("get_all_map_backup", timeout=10)
         await asyncio.sleep(0)  # let _handle store the reply first
         return self.backups()
+
+    # -- detected obstacles (get_grid_map_mirror; §7.3) ---------------------------------------------------------------
+    def obstacles_reading(self) -> bool:
+        return self._obstacle_lock.locked()
+
+    async def read_obstacles(self) -> dict:
+        """Ask the robot for the obstacles it detected, once, when someone presses Refresh (never on a timer: no
+        capture of this read yet). One at a time, 15 s as the app waits; replies match by topic only, so an answer to
+        the phone app's own read is kept the same way. Returns obstacles()."""
+        async with self._obstacle_lock:
+            await self.request(OBSTACLES_CMD, timeout=15)
+        await asyncio.sleep(0)       # let _handle keep the reply first
+        return self.obstacles()
+
+    def obstacles(self) -> dict:
+        """The last answer to get_grid_map_mirror the panel saw, as polygons on the map. Kept like any reply, so it
+        outlives a restart (_restore) and is dropped for another robot (_forget_robot_state). Asks the robot nothing."""
+        kept = self.replies.get(OBSTACLES_CMD)
+        at = kept["ts"] if kept else None
+        items, error = parse_obstacles(kept["data"]) if kept else ([], None)
+        fc = geo.obstacles_to_geojson(items, self.map_raw or {}, self.gps_ref)
+        return {"read_at": at, "error": error, "reading": self.obstacles_reading(), "geojson": fc,
+                "count": len(fc["features"]), "on": sum(1 for f in fc["features"] if f["properties"]["on"])}
 
     async def fetch_backup(self, bid: int) -> dict:
         async with self._backup_lock:
