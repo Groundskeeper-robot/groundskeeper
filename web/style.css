@@ -13,6 +13,7 @@
   --ramp-1: #79B8F0; --ramp-2: #8BD49A; --ramp-3: #F0B955; --ramp-4: #F08A6E;
   /* the map: shapes, the track, analysis; never shared between families */
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
+  --obstacle: #22E0F0;   /* obstacles the robot detected: cyan, a hue no other shape, track or status uses */
   /* an area's head (its labels): line and fill. Lawn mower magenta (never green: that is ok and the RTK-fixed track),
      snow blower ice blue, blower amber, Smart Cover violet */
   --head-mower: #E062E6; --head-mower-fill: #C03FD0; --head-snow: #85B7EB; --head-snow-fill: #378ADD;
@@ -176,6 +177,8 @@ a { color: var(--link); }
 .sw.float { background: var(--trk-float); height: 5px; }
 .sw.single { background: var(--trk-single); height: 5px; }
 .sw.gap { background: color-mix(in srgb, var(--gap) 25%, transparent); border: 2px dashed var(--gap); }
+.sw.obstacle { background: color-mix(in srgb, var(--obstacle) 35%, transparent); border: 2px solid var(--obstacle); }
+.sw.obstacle.off { background: color-mix(in srgb, var(--obstacle) 12%, transparent); border-style: dashed; }
 .zlabel { font: 600 var(--fs-small) var(--sans); color: var(--onmap); text-shadow: 0 0 3px var(--map-ink), 0 0 3px var(--map-ink), 0 0 6px var(--bg); white-space: nowrap; pointer-events: none; }
 .zlabel.nogo { color: var(--nogo-label); }
 .zlabel.cam { color: var(--cam-label); font-style: italic; }
@@ -395,6 +398,7 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .inuse { font-size: var(--fs-control); font-weight: 600; color: var(--ok); }
 .linkbtn { padding: 0; min-height: 32px; border: 0; background: none; color: var(--link); cursor: pointer; font-size: var(--fs-control); }
 .linkbtn.muted { color: var(--muted); text-decoration: underline; }
+.linkbtn[aria-disabled="true"] { color: var(--muted); cursor: progress; }
 /* stateLine (app.js): a card's loading, empty or error line; the Try again in it sits in the sentence */
 .stateline { margin: 0; font-size: var(--fs-small); color: var(--muted); }
 .stateline.error { color: var(--bad); }

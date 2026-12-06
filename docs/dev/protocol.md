@@ -133,9 +133,10 @@ an owner's app sending `set_plan_roller {"state": 99}` in the docked capture). T
 `check_map_connectivity`, `get_connected_wifi_info`, `get_connect_wifi_name`, `get_wifi_list`,
 `get_saved_wifi_list`, `bag_record`, `get_plan_feedback`, `get_recharge_path`, `mower_head_sensor_switch`.
 Not all of them are reads: `set_working_state`, `set_plan_roller`, `bag_record` and `mower_head_sensor_switch` are on
-it. Eight of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
+it. Nine of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
 `read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params`,
-`read_sidewalk_params` and `read_no_charge_period`.
+`read_sidewalk_params`, `read_no_charge_period` and `get_grid_map_mirror`. The 28 are as read in 3.19.10;
+`get_grid_map_mirror` comes from the 3.20.2 read (Detected obstacles, below).
 
 ## Read commands
 
@@ -165,6 +166,7 @@ it. Eight of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `get_wifi_list` | `{"wifi_list": [...]}`: about 20 networks, strongest first |
 | `get_connect_wifi_name` | The connected network, `{ip, name, signal}` [static read]; no answer when there is none |
 | `read_clean_area` | `state: -2` "An error occurred while reading the area data"; use `read_all_clean_area` |
+| `get_grid_map_mirror` | The obstacles the robot detected, as polygons. **[static read]** (app 3.20.2), below |
 
 Compute-only requests (the robot calculates and answers; nothing on it changes):
 
@@ -198,6 +200,40 @@ moved the robot.
 - **Backups hold a second copy of every pathway and sidewalk** (same name and points, fresh ids, other start/end
   ids). De-duplicate before comparing a backup with the live map.
 - **Feature ids are global across kinds and look sequential, and the robot reuses freed ids.**
+
+### Detected obstacles
+
+`get_grid_map_mirror`. Everything in this section is **[static read]** (Yarbo app 3.20.2) unless marked otherwise:
+none of it is a capture, and what the robot does is not shown by it.
+
+- **What the app sends:** `get_grid_map_mirror` with the payload `{}`, and it waits 15 s for the answer. Despite the
+  name, the answer is not a raster.
+- **When the app sends it:** the robot names its set of detected obstacles with an integer, `key_map_obstacle`, in
+  the device message. When the key differs from the one the app last kept for that robot, the app offers its
+  obstacle page, and opening that page sends the request. The device message also carries `map_obstacle_switch`
+  (int), which the app stores and never reads.
+- **The answer:** a `state` other than 0 is an error, with the reason in `msg`. Otherwise `data` is a list, one item
+  per obstacle: `id` (int), `state` (int, default 0; the app names 0 DISABLE and 1 ENABLE), `area_id` (int, default
+  0), `label` (int, default 0; the app parses it and never uses it) and `range`, a list of `{x, y, phi}` points
+  (default empty). The app keeps only obstacles with at least 3 points. There is no width, height, resolution,
+  origin or encoding.
+- **Frame:** the local map frame of the other features (metres, x west, y north). When the app makes an obstacle
+  into a no-go zone, it gives the zone the obstacle's `range` and the `ref` of the area whose id is the obstacle's
+  `area_id`, and shows an error if no area has that id.
+- **How the app draws it:** each obstacle a closed polygon, filled and outlined, with a look of its own for state 1.
+- **What the app writes:** its Save button on the obstacle page sends `ignore_obstacles {zone: [{id, state}, ...]}`
+  (15 s), and "make no-go zone" saves the outline with `save_nogozone`. The panel sends neither.
+- **Not known:** what `label` means; whether `phi` is ever non-zero; how long a detection lasts; how large the answer
+  gets; and what ENABLE and DISABLE do on the robot. That `state` says whether the robot heeds an obstacle is
+  **inferred** from the write's name only.
+
+What the panel does with it: it sends the read only when someone presses Refresh on the Obstacles map layer (never on
+a timer), one at a time, waiting 15 s as the app does. It keeps the last good list, with the robot's serial and the
+answer's time, including an answer to the phone app's own read, since replies are matched by topic name. A refused or
+odd answer is shown beside that list and never replaces it, and a list kept for another serial is not shown. It draws
+each obstacle in the `ref` of the area its `area_id` names, and in the map origin (`read_gps_ref`) when no area has
+that id: **inferred**, since the app's own drawing of that case was not read. The on/off look follows `state` 1 (on)
+and anything else (off), as the app's drawing does.
 
 ### Wi-Fi list
 
