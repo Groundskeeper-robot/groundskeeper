@@ -303,6 +303,13 @@ all pass, the panel raises one confirmation (valid 30 minutes) and notifies with
 Gates: Conditions (§9), battery, presence (an alarm panel, `zone.home` or person entities), yard clear (§11), and
 "phone app not active" (§5.5). **Auto-start** is opt-in per window and skips the confirmation, never the checks.
 A skipped window records why and what would fix it.
+The robot's no-charging periods (`read_no_charge_period`, made in the Yarbo app, read at each map refresh and when
+`charging_status` turns 4) are listed on Health, and Live gives the end of the one it is in. A window is marked "won't
+charge in time" when the robot reports `charging_status` 4 below the battery minimum inside a period that lasts to the
+window's end, and "may start late" when the period ends inside the window (it is checked each minute until its end).
+Status 4 is required because the app offers Start Charging there (`robot-states.md`), after which the robot charges
+inside the period. A period that only begins later is not judged, since how fast it charges until then is not known.
+The mark is display only, never part of a start verdict.
 
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every

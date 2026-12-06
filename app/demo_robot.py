@@ -246,6 +246,17 @@ def snow_params(cmd: str = "read_area_params") -> dict:
             "double_clean_params": {**snow, "roller_speed": 1300}}
 
 
+def no_charge_periods(now: float) -> list[dict]:
+    """Made-up no-charging periods in read_no_charge_period's shape (protocol.md): one overnight period that is on,
+    one afternoon period that is off, both at the demo machine's own UTC offset (as the app saves the phone's).
+    The simulated robot charges through them (charging_status 2, as after Start Charging in the app), so Health lists
+    them but no schedule window is marked for them."""
+    off = round(time.localtime(now).tm_gmtoff / 60)
+    tz = f"{'-' if off < 0 else '+'}{abs(off) // 60}:{abs(off) % 60:02d}"
+    return [{"id": 1, "start_time": "23:00:00", "end_time": "06:00:00", "enable": True, "timezone": tz},
+            {"id": 2, "start_time": "13:00:00", "end_time": "15:00:00", "enable": False, "timezone": tz}]
+
+
 def low_cfd_config() -> dict:
     return {"area_low_cfd_configs": {str(a[0]): {"area": round(area_m2(offset(a[2], 0.3)), 1),
                                                  "area_max_low_cfd_dis": 50.0, "path_max_low_cfd_dis": 10.0}
@@ -652,6 +663,8 @@ class DemoTransport:
             return 0, "", low_cfd_config()
         if cmd == "read_schedules":
             return 0, "", []
+        if cmd == "read_no_charge_period":
+            return 0, "", no_charge_periods(now)
         if cmd == "get_plan_feedback":
             fb = r.plan_feedback(now)
             return fb["state"], fb["msg"], fb["data"]
