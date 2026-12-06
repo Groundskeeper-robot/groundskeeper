@@ -346,6 +346,10 @@ class Ops:
         area_labels = await self._plan_area_labels(args)
         connectivity = await self._plan_connectivity(args)
         g = control.gates(self.store)
+        # The last awaits: the robot's state below (plan, charger, restart) is read after them, so a plan started
+        # from the phone app during a lookup is not missed (#55: a restart must not end it).
+        yard = await self.yard_status(self.yard_window(g), g["yard_labels"])    # never from args
+        presence = await self.presence()
         t = r.t
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
         quiet = g["phone_app_quiet_s"]
@@ -360,11 +364,11 @@ class Ops:
             "on_charger": on_charger(t) if t.get("charging") is not None else None,
             "restarting": self.restarting(),
             "start_settling": self.controller.start_showing(),
-            "yard": await self.yard_status(self.yard_window(g), g["yard_labels"]),    # never from args
+            "yard": yard,
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
             "air_temp_c": self.air_temp_c(),        # ADR 0016's cold floor for a snow head
-            "presence": await self.presence(),
+            "presence": presence,
             "writing": (wrote or writer.lock.locked() or writer.lock.holds != holds) if writer else None,
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
             # ADR 0009: the head and the age of the message that named it, not the merged snapshot's
@@ -1162,7 +1166,8 @@ class Ops:
         if (not st["charge_checked"] and now - st["back_at"] >= RESTART_CHARGE_CHECK_S
                 and (self.rec.snapshot_at or 0) > st["back_at"]):
             st["charge_checked"] = True
-            if not on_charger(self.rec.t):
+            # A run since it came back explains a robot off its charger: only an idle one is said.
+            if not on_charger(self.rec.t) and not (self.rec.run_id or self.rec.plan_active()):
                 url = f"{self.cfg.panel_url}/#health" if self.cfg.panel_url else None
                 await self.notifier.send("charging", "Yarbo isn't charging after its restart",
                                          "it was on its charger when it restarted and now reports no charging. Check "

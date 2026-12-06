@@ -105,7 +105,8 @@ def _ops(tmp_path, restart_at):
     o = Ops.__new__(Ops)
     o.store, o.notifier = Store(str(tmp_path)), FakeNotifier()
     o.rec = SimpleNamespace(t={"charging": 1}, update_at=restart_at + 1, heartbeat_at=restart_at + 1,
-                            snapshot_at=restart_at + 1)                        # its own reply, then nothing
+                            snapshot_at=restart_at + 1, run_id=None,           # its own reply, then nothing
+                            plan_active=lambda: False)
     o.cfg = SimpleNamespace(panel_url="")
     o.controller = SimpleNamespace(restart_at=restart_at)
     o._restart = {"at": None, "quiet_at": None, "back_at": None, "charge_checked": False, "silent_said": False}
@@ -180,3 +181,12 @@ def test_a_robot_that_never_went_quiet_is_noted_not_announced(tmp_path):
     _heard_now(o)
     asyncio.run(o._check_restart())
     assert _sent(o) == [] and any("may not have restarted" in e["detail"] for e in o.store.events())
+
+
+def test_a_run_started_after_the_restart_is_not_a_charging_problem(tmp_path):
+    o = _ops(tmp_path, time.time() - 200)
+    o.rec.t = {"charging": 0}
+    _back(o)
+    o.rec.snapshot_at, o.rec.run_id = time.time(), 7                 # a person started a plan once it was back
+    asyncio.run(o._check_restart())
+    assert o._restart["charge_checked"] and _sent(o) == []
