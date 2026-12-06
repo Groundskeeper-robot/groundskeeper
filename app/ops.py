@@ -45,6 +45,8 @@ _UNSEEN = object()        # no charging_status seen yet by this process
 # Activities where there is nothing for a guard to pause (or send home): the robot is already stopped or heading in.
 NOT_PAUSABLE = {"paused", "charging_break", "returning", "docking", "docked", "idle"}
 NOT_DOCKABLE = {"charging_break", "returning", "docking", "docked"}
+RESTART_CHARGE_CHECK_S = 120   # #55: how long after the robot is back from a restart its charging is looked at
+RESTART_SHOW_S = 15 * 60       # a restart shows in the status this long after it was sent
 BUSY = {"mowing", "transit", "planning", "moving"}
 # How each guard is named in Settings → Run rules → During a run, for its notices (#54).
 GUARD_RULES = {"person": "person guard", "rain": "rain guard", "away": "everyone-left guard", "dark": "after-dark guard"}
@@ -122,6 +124,9 @@ class Ops:
         self._codes: dict = {}                # last plan / recharge error code reported, so each alerts once
         self._pause_code = None               # the robot's own pause reason last seen, so each pause alerts once
         self._charge_code = _UNSEEN           # charging_status last seen, so entering 3, 4 or 5 is said once
+        # #55: the restart being followed (the controller's restart_at), when the robot was heard again, and whether
+        # the charging check after it and the "no word" notice were done.
+        self._restart = {"at": None, "back_at": None, "charge_checked": False, "silent_said": False}
 
     # -- plumbing ----------------------------------------------------------------------------------------------
     def _from_cloud(self, topic: str, data, ts: float) -> None:
@@ -350,6 +355,9 @@ class Ops:
             "error_code": int(t.get("error_code") or 0),
             "battery": t.get("battery"),
             "running": bool(r.run_id) or bool(r.plan_active()),
+            "plan_active": r.plan_active(),             # None = not known (a restart needs False, #55)
+            "on_charger": on_charger(t) if t.get("charging") is not None else None,
+            "restarting": self.restarting(),
             "yard": await self.yard_status(self.yard_window(g), g["yard_labels"]),    # never from args
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
@@ -1003,6 +1011,7 @@ class Ops:
                 self._last_error = err
                 await self._check_robot_alerts()
                 await self._check_charging()
+                await self._check_restart()
                 head = t.get("head_type")
                 if head is not None and self._head is not None and head != self._head:
                     n = (self.store.setting("head_changes", 0) or 0) + 1
@@ -1095,6 +1104,49 @@ class Ops:
             self._lost_since = None
             await self.notifier.send("lost_contact", "Yarbo is reporting again",
                                      f"after about {gap / 60:.0f} min without data")
+
+    def _heard_at(self) -> float | None:
+        return max(self.rec.update_at or 0.0, self.rec.heartbeat_at or 0.0) or None
+
+    def restarting(self) -> bool:
+        """A restart this panel sent is under way (control.restarting): the robot is expected to be silent."""
+        return control.restarting(self.controller.restart_at, self._heard_at(), time.time())
+
+    def restart_status(self) -> dict | None:
+        at = self.controller.restart_at
+        if at is None or time.time() - at > RESTART_SHOW_S:
+            return None
+        return {"at": at, "restarting": self.restarting(), "back_at": self._restart["back_at"]}
+
+    async def _check_restart(self) -> None:
+        """After a restart (#55): an event when the robot is heard again, and a look at its charging a little later.
+        Seen once, the robot came back with its charging off; the panel says so and sends nothing (switching charging
+        back on is a separate command). No word at all within control.RESTART_MAX_S is said too."""
+        at, st, now = self.controller.restart_at, self._restart, time.time()
+        if at is None:
+            return
+        if st["at"] != at:
+            st.update(at=at, back_at=None, charge_checked=False, silent_said=False)
+        if st["back_at"] is None:
+            heard = self._heard_at()
+            if heard and heard >= at + control.RESTART_QUIET_S:
+                st["back_at"] = heard
+                self.store.event("robot_restarted", f"the robot is reporting again, {heard - at:.0f} s after the "
+                                                    "restart was sent")
+            elif now - at >= control.RESTART_MAX_S and not st["silent_said"]:
+                st["silent_said"] = True
+                await self.notifier.send("lost_contact", "No word from Yarbo after its restart",
+                                         f"nothing from the robot {control.RESTART_MAX_S // 60} min after the "
+                                         "restart was sent; check it in the Yarbo app or at the robot")
+            return
+        if not st["charge_checked"] and now - st["back_at"] >= RESTART_CHARGE_CHECK_S:
+            st["charge_checked"] = True
+            if not on_charger(self.rec.t):
+                url = f"{self.cfg.panel_url}/#health" if self.cfg.panel_url else None
+                await self.notifier.send("charging", "Yarbo isn't charging after its restart",
+                                         "it was on its charger when it restarted and now reports no charging. Check "
+                                         "it sits on the dock, or switch wireless charging on in the Yarbo app.",
+                                         url=url)
 
     async def _check_charging(self) -> None:
         """charging_status 3, 4 and 5 (docs/dev/robot-states.md): an Events line when the robot enters one, and a
@@ -1199,6 +1251,6 @@ class Ops:
                 "map_write_enabled": bool(self.store.setting("map_write_enabled", False)),
                 "frigate": self.frigate.status(), "notify": self.notifier.channels(),
                 "pending": self.scheduler.pending(), "guards": self.guard_status(),
-                "last_command": self.controller.last, "link": self.link.status(),
+                "last_command": self.controller.last, "link": self.link.status(), "restart": self.restart_status(),
                 "phone_app_seen_s": (round(time.time() - max(self.phone_app_at, self.rec.app_stream_at))
                                      if max(self.phone_app_at, self.rec.app_stream_at) else None)}

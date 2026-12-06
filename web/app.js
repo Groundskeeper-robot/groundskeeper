@@ -1599,6 +1599,10 @@ function renderChips(s, streamOk = true) {
     s.stalled ? alertChip("#live", CORAL, h("b", null, "Not moving"), ` for ${dur(s.stalled_s)}`) : null,
     s.rtk_wait ? alertChip("#live", AMBER, h("b", null, "Waiting for an RTK fix"), ` for ${dur(s.stalled_s)}`) : null,
     s.lost_contact ? alertChip("#health", CORAL, h("b", null, "No data"), ` for ${dur(s.data_age_s)}`) : null,
+    s.ops && s.ops.restart && s.ops.restart.restarting
+      ? titled(alertChip("#health", AMBER, h("b", null, "Restarting")),
+               "The robot is restarting: it is usually silent for about two minutes. What Live shows is from before.")
+      : null,
     opsAlerts(s),
     chipGroup("switches", "Switches", opsSwitches(s)),
     linksOk ? chipGroup("conn linksok", "Connections", titled(chipLink("#settings/robot", GREEN, "Links ok"), links.map((c) => c.title).join("\n")))
@@ -2614,7 +2618,8 @@ async function renderHealth() {
           : `${s.ota.progress === null ? "no progress yet" : `${num(s.ota.progress)}%`} · ${when(s.ota.at)}`),
           `Reported by the robot · state ${s.ota.state === null ? "not given" : s.ota.state} (meaning not known)`)
           : null,
-        fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null),
+        fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null,
+        restartRow(s)),
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
@@ -2622,6 +2627,31 @@ async function renderHealth() {
                      : h("p", { class: "muted small" }, "No error codes recorded."),
         h("details", null, h("summary", { class: "muted small" }, "Plan and recharge status dictionary"),
           hv ? Object.entries(hv.status_dictionary).map(([k, v]) => kv(k, `${v.meaning}: ${v.action}`)) : null))));
+}
+
+/* ------------------------------------------------------- health: restart */
+// Restart the robot (#55): the app's Settings → Restart Yarbo System. The server's interlocks decide (a person, on the
+// charger, no plan); this only asks first and shows the restart while the robot is silent.
+function restartRow(s) {
+  const rs = s && s.ops && s.ops.restart;
+  if (rs && rs.restarting) {
+    return stateLine("loading", "Restarting: the robot is usually silent for about two minutes. This updates by itself.");
+  }
+  return h("div", { class: "row gap items-center wrap mt-8" },
+    btn("Restart the robot…", restartRobot, "btn slim", { "data-key": "restart-robot" }),
+    rs && rs.back_at ? h("span", { class: "muted small" }, `Back from a restart ${when(rs.back_at)}`) : null);
+}
+
+async function restartRobot() {
+  const go = await confirmDialog({
+    title: "Restart the robot?",
+    text: "It restarts its system, as the Yarbo app's Restart Yarbo System does, and is silent for about two " +
+          "minutes. Only on its charger with no plan. Afterwards the panel checks that it is charging again.",
+    action: "Restart", danger: true });
+  if (!go) return;
+  try { reportSend(await postJSON("/api/control/send", { cmd: "restart_container", args: {}, confirm: true }), "Restart"); }
+  catch (e) { toast(e.message); }
+  renderHealth();                            // the row shows the restart (status comes on the stream)
 }
 
 /* ------------------------------------------------------- health: network */
@@ -2674,8 +2704,14 @@ function drawNetwork() {
         h("span", { class: "row gap" },
           here ? h("span", { class: "muted small" }, "connected") : h("button", { type: "button", class: "btn slim",
             disabled: block || open || net.busy || null,
-            title: block || (open ? "Open networks can't be joined from here yet" : "Join this network"),
-            onclick: () => { net.joining = { name: n.name, pw: "" }; drawNetwork(); } }, "Join"),
+            title: block || (open ? "Open networks can't be joined from here yet"
+                             : n.saved ? "Rejoin it with the password the robot keeps" : "Join this network"),
+            onclick: async () => {
+              if (!n.saved) { net.joining = { name: n.name, pw: "" }; drawNetwork(); return; }
+              if (await confirmDialog({ title: `Rejoin ${n.name}?`, action: "Rejoin",
+                                        text: "The robot uses the password it keeps for it. Its Wi-Fi drops for a moment." }))
+                netAct("join", "/api/network/wifi/join", { name: n.name, password: "" });
+            } }, n.saved ? "Rejoin" : "Join"),
           n.saved || here ? h("button", { type: "button", class: "btn slim", disabled: block || net.busy || null,
             title: block || (here ? "Forget it: the robot leaves this network now" : "Forget it on the robot"),
             onclick: async () => {

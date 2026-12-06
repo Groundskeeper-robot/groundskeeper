@@ -9,10 +9,11 @@ scan on the robot, so it is asked for, never polled, and not while a plan runs.
 Join and forget are the phone app's own commands (captured 2026-10-05 and 2026-10-10, docs/dev/protocol.md → Wi-Fi):
     change_to_wifi {"wifi_name": "...", "password": "..."}
     forget_wifi    {"wifi_name": "..."}
-Only a join WITH a password was captured, so a join always carries one (what the app sends to rejoin a saved or an
-open network is not known: an empty password might replace a saved one). Their replies were not captured either, so
-neither is judged by its reply: a join is confirmed when get_connect_wifi_name names the network, a forget when a fresh
-scan no longer marks it saved. Both go through the map writer (its lock, its route and its audit log, with the password
+A network the robot has saved is rejoined with its name only, no `password` key, the robot using the one it keeps
+(**[static read]** app 3.19.10, and seen from the app on a robot, #56): an empty password is never sent, since it might
+replace the saved one. A network that isn't saved needs its password. An open network's join is still not known, so it
+is refused. A reply's `state` other than 0 is a refusal; otherwise a join is confirmed when get_connect_wifi_name names
+the network, a forget when a fresh scan no longer marks it saved. Both go through the map writer (its lock, its route and its audit log, with the password
 and the network name left out), only while the gate passes (main._network_write_block: map writing on, robot on its
 charger, no plan), checked again once the lock is held. Neither can be undone from here: putting a forgotten network
 back needs its password. The password is passed through to the robot once and never kept or logged; network names
@@ -224,10 +225,14 @@ class Network:
             raise ValueError("that network is not in the latest scan; scan again first")
         if not net["security"]:
             raise ValueError("joining an open network is not supported yet (the app's command for it was not captured)")
-        check_password(password)
+        if password == "" and net["saved"]:
+            payload = {"wifi_name": name}         # rejoin: the robot uses the password it keeps
+        else:
+            check_password(password)
+            payload = {"wifi_name": name, "password": password}
         async with self.writer.lock:
             self._held_gate(gate)
-            r = await self.writer._send(JOIN, {"wifi_name": name, "password": password})
+            r = await self.writer._send(JOIN, payload)
             if not r["sent"]:
                 raise WriteRefused(f"not sent: {r.get('error')}")
             if r.get("state") not in (None, 0):

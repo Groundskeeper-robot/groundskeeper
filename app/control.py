@@ -1,8 +1,8 @@
 """Robot control (spec §10). The only module that can command the robot, and it is OFF until switched on.
 
 Every request passes, in order:
-1. the catalogue (five official run commands, the cameras-on switch and the keep-awake; anything else, including
-   manual drive, is refused),
+1. the catalogue (five official run commands, the cameras-on switch, the keep-awake and the robot restart; anything
+   else, including manual drive and shut down, is refused),
 2. the master switch (setting `control_enabled`, default False),
 3. the interlocks for that command (§10.3), enforced here and not only in the UI,
 then goes out through app.link.RobotLink (the Yarbo cloud, the only route to the robot) and is written to the audit
@@ -39,7 +39,14 @@ CATALOGUE = {
     # Fixed payload {"state": 1}; there is no "state 0". People only, and only inside a window a person started from
     # the Cameras tile (Controller.keep_awake, §13), so /api/control/send alone cannot keep the robot awake.
     "set_working_state": {"label": "Keep awake", "args": ()},
+    # The app's Settings → Restart Yarbo System (docs/dev/protocol.md → System; #55). People only, docked on its
+    # charger with no plan; the robot answers at once and is then silent for about two minutes. `shutdown` is not
+    # here: once off, nothing can switch the robot back on remotely.
+    "restart_container": {"label": "Restart the robot", "args": ()},
 }
+RESTART = "restart_container"
+RESTART_QUIET_S = 20          # a message this long after the restart was sent means the robot is back
+RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
 HARD_BLOCKED = {"cmd_vel"}  # manual drive: never, from anyone
 KEEP_AWAKE = "set_working_state"
 KEEP_AWAKE_PAYLOAD = {"state": 1}
@@ -299,6 +306,9 @@ CONFIRM = {
              and max(abs(t.get("speed_l") or 0), abs(t.get("speed_r") or 0)) < 0.05, "the robot has stopped"),
     "cmd_recharge": (45, lambda t: _i(t, "recharging") > 0 or _i(t, "charging") > 0,
                      "the robot is heading to its dock"),
+    # #55: the one catalogue command the robot answers (state 0, "Container restarted successfully."), so its reply is
+    # the confirmation; its state then goes quiet rather than changing. The app waits 15 s for it [static read].
+    RESTART: (15, None, "the robot replied OK"),
 }
 
 
@@ -348,6 +358,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         w = ctx.get("writing")
         add("No write to the robot in progress", w is False,
             "a write to the robot is in progress" if w else "no write in progress" if w is False else "unknown")
+        if ctx.get("restarting"):
+            # #55: listed only while one is under way; the robot may answer for a few seconds after it was sent.
+            add("Not restarting", False, "the robot is restarting; wait until it reports again")
     if cmd == "resume" and (actor == "guard" or actor in STRICT_ACTORS):
         # Nobody pressed this here (a guard, an AI assistant, an API token): every check is hard and unknown counts as a fail
         # (blades start spinning).
@@ -395,6 +408,26 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             "only the Cameras tile keeps it awake, after a press of play" if a is None else
             f"{a / 60:.0f} of {KEEP_AWAKE_MAX_S // 60} min" if a < KEEP_AWAKE_MAX_S else
             f"{KEEP_AWAKE_MAX_S // 60} min are up: press Open on the Cameras tile to keep watching")
+    if cmd == RESTART:
+        # #55: it drops the robot's links for about two minutes and ends anything it was doing, so only a person,
+        # only on the charger, only with no plan (a paused one included: a restart can drop the robot's own holds),
+        # and never during a write or a firmware update. Unknown fails closed.
+        add("People only", actor == "user", "a person at the panel" if actor == "user"
+            else f"{actor} may not restart the robot")
+        on = ctx.get("on_charger")
+        add("On its charger", on is True, "docked" if on is True else "not on its charger" if on is False else "unknown")
+        active = ctx.get("plan_active")
+        add("No plan", active is False and not ctx["running"],
+            "no plan" if active is False and not ctx["running"]
+            else "unknown" if active is None else "a plan is open (running or paused)")
+        w = ctx.get("writing")
+        add("No write to the robot in progress", w is False,
+            "a write to the robot is in progress" if w else "no write in progress" if w is False else "unknown")
+        fu = ctx.get("firmware_update")
+        add("No firmware update in progress", fu is None, _update_detail(fu))
+        add("Not already restarting", not ctx.get("restarting"),
+            "the robot is restarting" if ctx.get("restarting") else "no restart under way")
+        return out
     if cmd == "resume":                  # a person's: a guard's, an assistant's and a token's returned above
         add("Emergency stop off", *stop_check(ctx, strict=False))
     if cmd != "start_plan":
@@ -469,6 +502,14 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
     return out
 
 
+def restarting(restart_at: float | None, heard_at: float | None, now: float) -> bool:
+    """A restart sent at `restart_at` is under way until the robot is heard RESTART_QUIET_S after it (it answers at
+    once, then is silent for about two minutes) or RESTART_MAX_S have passed."""
+    if restart_at is None or now - restart_at >= RESTART_MAX_S:
+        return False
+    return not (heard_at and heard_at >= restart_at + RESTART_QUIET_S)
+
+
 def _update_detail(fu) -> str:
     """The No firmware update in progress check's detail, from the context's {version, progress} (or None)."""
     if fu is None:
@@ -531,6 +572,7 @@ class Controller:
         self.last_human_cmd_at = 0.0      # last command sent from this panel by a person or the scheduler
         self.last: dict | None = None     # the last background-confirmed command, for the status stream
         self.start_out: dict | None = None  # the last start or resume this panel sent: {"cmd", "at"} (#69)
+        self.restart_at: float | None = None  # when this panel last sent the robot a restart (#55)
         self.writing = lambda: False      # a write to the robot holds the writer's lock; set by Ops
         self._tasks: set = set()
         self._beat_at = None              # monotonic time of the last keep-awake attempt (the rate limit), any viewer
@@ -735,6 +777,8 @@ class Controller:
                 if cmd in ("start_plan", "resume"):
                     self.start_out = {"cmd": cmd, "at": time.time()}   # before the send: a send that fails half-way holds too
                 route = self.link.command(cmd, payload)
+                if cmd == RESTART:
+                    self.restart_at = time.time()
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
                 if actor != "guard" and cmd not in RUN_NEUTRAL:
