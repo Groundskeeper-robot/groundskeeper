@@ -16,27 +16,34 @@ out (Recorder.request_snow_params). An answer must carry the id asked for, or 0,
 
 The saves (`save_area_params`, `save_pathway_params`, `save_sidewalk_params`) send the record the way the app's model
 builds it from the read (**[static read]**, Yarbo app 3.20.2; docs/dev/map-writes.md, "Snow blower settings: the
-saves"): save_payload(). Only the controls the app's pages have and the static read settled are editable (EDIT), each
-within the app's own range or choices. write() follows the other settings writers: under the writer's lock it asks the
-gate again, checks the feature is still the snow blower's on a fresh map, reads the record fresh, refuses a record the
-robot has never saved (id 0), makes the robot backup, sends, reads back and compares every field, and puts the previous
-record back on a mismatch. Not yet replayed on a robot: the first send needs the owner's go (ADR 0014)."""
+saves"): save_payload(). Only the controls the app's pages have and the static read settled are editable (edit_spec),
+each within the app's own range or choices, for the robot's body when app.robotbody knows it. write() follows the
+other settings writers: under the writer's lock it asks the gate again, checks the feature is still the snow blower's
+on a fresh map, reads the record fresh, refuses a record the robot has never saved (id 0), makes the robot backup,
+sends, reads back and compares every field, and puts the previous record back on a mismatch. Not yet replayed on a
+robot: the first send needs the owner's go (ADR 0014)."""
 import copy
 import time
 
 from .areasettings import SPEED_LEVELS, flat, get
 from .codec import decode_any
 from .mapwrite import WriteRefused, _same
+from .robotbody import ESSENTIAL_CORE, UNIVERSAL_BODY
 
 READS = {"areas": "read_area_params", "pathways": "read_pathway_params", "sidewalks": "read_sidewalk_params"}
 NOUN = {"areas": "area", "pathways": "pathway", "sidewalks": "sidewalk"}
 
 MODES = ("Quiet", "Balanced", "Power", "Turbo")
-# roller_speed per Auger speed mode, Quiet to Turbo. The first pass depends on the robot's body, which the panel does
-# not know, so a stored value is named only when one mode, on any of the tables that apply, is within 50 of it.
-FIRST_PASS = ((1600, 1700, 1800, 1900), (1250, 1400, 1600, 1800))      # the body the app calls EssentialCore; others
+# roller_speed per Auger speed mode, Quiet to Turbo. The first pass depends on the robot's body (app.robotbody, from
+# the serial): the app's table for EssentialCore, another for every other body. With the body not known, a stored
+# value is named only when one mode, on any of the tables that apply, is within 50 of it.
+FIRST_PASS = ((1600, 1700, 1800, 1900), (1250, 1400, 1600, 1800))      # EssentialCore; every other body
 SECOND_PASS = ((1300, 1600, 1800, 1900),)                               # any body
 NEAR = 50                                                               # the app highlights the mode within 50
+# The deflector's degrees: the app shows 71 minus the stored value, or 50 minus it on the body it calls Snow24.
+# Snow24 is **inferred** to be EssentialCore and not UniversalBody (docs/dev/map-writes.md); any other body, or none
+# known, gets both on the row.
+DEFLECTOR = {ESSENTIAL_CORE: 50, UNIVERSAL_BODY: 71}
 # Auger minimum height: the app's table, push-rod position -> cm (6.1 cm at 0, about 0.1 cm lower per step, 0 at 64);
 # these are the points map-writes.md gives. In between is interpolated, so it is shown as "about".
 HEIGHT_POINTS = ((0, 6.1), (10, 5.1), (60, 0.35), (64, 0.0))
@@ -102,7 +109,14 @@ def _speed(v) -> str:
     return f"{_tidy(v)} m/s · {name}" if name else f"{_tidy(v)} m/s"
 
 
-def _shown(key: str, v, tables) -> str:
+def first_pass(body: str | None) -> tuple:
+    """The Auger speed tables for a first pass: the body's own when it is known, both when it isn't."""
+    if body is None:
+        return FIRST_PASS
+    return FIRST_PASS[:1] if body == ESSENTIAL_CORE else FIRST_PASS[1:]
+
+
+def _shown(key: str, v, tables, body: str | None = None) -> str:
     """The value as the row shows it: the stored number first, then the app's name or the app's formula."""
     if v is None:
         return "—"
@@ -110,8 +124,12 @@ def _shown(key: str, v, tables) -> str:
         name = mode_name(v, tables)
         return f"{_tidy(v)} · {name}" if name else _tidy(v)
     if key in ("pitch_0_angle", "pitch_45_angle"):
-        # the app's degrees on either body, on the row itself: a tooltip can't be read on a touch screen
-        return f"{_tidy(v)} · {_tidy(71 - v)}° ({_tidy(50 - v)}° on Snow24)" if _num(v) else _tidy(v)
+        # the app's degrees, on the row itself (a tooltip can't be read on a touch screen): the body's, or both
+        if not _num(v):
+            return _tidy(v)
+        if body in DEFLECTOR:
+            return f"{_tidy(v)} · {_tidy(DEFLECTOR[body] - v)}°"
+        return f"{_tidy(v)} · {_tidy(71 - v)}° ({_tidy(50 - v)}° on some robots)"
     if key == "land_push_pod_place":
         cm = height_cm(v)
         return f"{_tidy(v)} (about {cm:g} cm)" if cm is not None else _tidy(v)
@@ -133,8 +151,9 @@ def _shown(key: str, v, tables) -> str:
 
 LABELS = {
     "roller_speed": ("Auger speed mode", "Quiet, Balanced, Power or Turbo. The numbers behind them differ by robot "
-                                         "body, which the panel doesn't know, so a mode is named when one mode, on any "
-                                         "body's table, is within 50 of the stored value."),
+                                         "body, which the panel works out from the serial number; when it can't, a "
+                                         "mode is named when one mode, on any body's table, is within 50 of the "
+                                         "stored value."),
     "pitch_0_angle": ("Deflector angle: upper", "The upper end of the deflector slider (the app's furthest throw)."),
     "pitch_45_angle": ("Deflector angle: lower", "The lower end of the deflector slider."),
     "land_push_pod_place": ("Auger minimum height", "A push-rod position, 10 to 64: a larger number is a lower auger. "
@@ -161,21 +180,27 @@ PATHWAY_AVOID = ("Obstacle avoidance (Beta)", "Lets the robot detect obstacles o
 KNOWN_TOP = {"id", "gap", "clean_times", "route_offset_enable", "first_clean_params", "double_clean_params"}
 
 
-def _deflector(v) -> str:
-    """How the row's degrees are worked out, for its tooltip: the robot's body (which formula) isn't known, so the row
-    shows both."""
+def _deflector(v, body: str | None = None) -> str:
+    """How the row's degrees are worked out, for its tooltip: the body's formula, or both when the panel can't tell
+    which the app uses for this robot."""
+    if body in DEFLECTOR:
+        base = DEFLECTOR[body]
+        sum_ = f"{base} − {_tidy(v)} = {_tidy(base - v)}°" if _num(v) else f"{base} minus the stored value in degrees"
+        return (f"The app shows {sum_} on this robot's body ({body}, from its serial number); which body uses which "
+                "formula is worked out from the app, not read from it.")
     if not _num(v):
-        return "The app shows 71 minus the stored value in degrees (50 minus it on the body it calls Snow24)."
-    return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° "
-            f"(50 − {_tidy(v)} = {_tidy(50 - v)}° on the body it calls Snow24).")
+        return ("The app shows 71 minus the stored value in degrees on most robots, 50 minus it on some; the panel "
+                "can't tell which this robot is from its serial number.")
+    return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° on most robots, 50 − {_tidy(v)} = {_tidy(50 - v)}° "
+            "on some; the panel can't tell which this robot is from its serial number.")
 
 
-def _row(key: str, section: str, value, tables=(), path: str | None = None) -> dict:
+def _row(key: str, section: str, value, tables=(), path: str | None = None, body: str | None = None) -> dict:
     label, help_ = LABELS.get(key, (key, "The robot's own value; the panel doesn't know what it does."))
     if key in ("pitch_0_angle", "pitch_45_angle"):
-        help_ = f"{help_} {_deflector(value)}"
-    return {"key": path or key, "section": section, "label": label, "value": value, "shown": _shown(key, value, tables),
-            "help": help_}
+        help_ = f"{help_} {_deflector(value, body)}"
+    return {"key": path or key, "section": section, "label": label, "value": value,
+            "shown": _shown(key, value, tables, body), "help": help_}
 
 
 def _flat(rec: dict, kind: str) -> bool:
@@ -193,7 +218,7 @@ def _flat(rec: dict, kind: str) -> bool:
 OPTIONAL = {"heavy_snow_mode", "gap", "clean_times", "route_offset_enable", "obs_avoid"}
 
 
-def fields(record: dict, kind: str = "areas") -> list[dict]:
+def fields(record: dict, kind: str = "areas", body: str | None = None) -> list[dict]:
     """The rows to show, in the app's order: First pass, Second pass (only with Work twice on), the whole feature's
     (Area, Pathway or Sidewalk), then the robot's other values under "Not in the app" (shown with Fine control).
 
@@ -201,7 +226,8 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     section, with Obstacle avoidance, which the app's pathway page shows. A pathway's or a sidewalk's Cleaning mode,
     Overlap, Work twice and Offset (and a pathway's Obstacle avoidance) show only when the record has a value for them
     (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass tables for a pathway
-    too: which table the app's pathway page uses is not known."""
+    too, from both of them whatever the body: which table the app's pathway page uses is not known. `body`
+    (app.robotbody, or None when not known) picks an area's first-pass table and the deflector's formula."""
     rec = record if isinstance(record, dict) else {}
     whole = NOUN.get(kind, "area").capitalize()
     some = kind in ("pathways", "sidewalks")
@@ -212,7 +238,8 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     if _flat(rec, kind):
         keys = IN_APP_PASS + ("obs_avoid",) if kind == "pathways" else IN_APP_PASS
         shown = [k for k in keys if keep(k, rec)]
-        out = [_row(k, whole, rec.get(k), FIRST_PASS) for k in shown]
+        # Which table the app's pathway page names the auger mode from is not known: both stay possible.
+        out = [_row(k, whole, rec.get(k), FIRST_PASS, body=body) for k in shown]
         out = [{**r, "label": PATHWAY_AVOID[0], "help": PATHWAY_AVOID[1]} if r["key"] == "obs_avoid" else r
                for r in out]
         top = [k for k in AREA_KEYS if keep(k, rec)]
@@ -225,11 +252,11 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     first = first if isinstance(first, dict) else {}
     second = second if isinstance(second, dict) else {}
     twice = rec.get("clean_times") == 2
-    out = [_row(k, "First pass", first.get(k), FIRST_PASS, f"first_clean_params.{k}") for k in IN_APP_PASS
+    out = [_row(k, "First pass", first.get(k), first_pass(body), f"first_clean_params.{k}", body) for k in IN_APP_PASS
            if keep(k, first)]
     if twice:
-        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}") for k in IN_APP_PASS
-                if keep(k, second)]
+        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}", body)
+                for k in IN_APP_PASS if keep(k, second)]
         if keep("route_offset_enable", rec):
             out.append(_row("route_offset_enable", "Second pass", rec.get("route_offset_enable")))
     out += [_row(k, whole, rec.get(k)) for k in AREA_KEYS if keep(k, rec)]
@@ -245,17 +272,19 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     return out + extra
 
 
-def view(kind: str, fid: int, name: str, record: dict, blocked: str | None = None) -> dict:
+def view(kind: str, fid: int, name: str, record: dict, body: str | None = None, *,
+         blocked: str | None = None) -> dict:
     """The route's answer: the raw record, the rows (an editable one carries its control: edit_spec), whether these
-    are the robot's defaults (id 0), and why saving is off (if it is)."""
+    are the robot's defaults (id 0), the robot's body (its name only, never the serial it came from; None when not
+    known) and why saving is off (if it is)."""
     rows = []
-    for r in fields(record, kind):
-        spec = edit_spec(kind, r["key"], record)
+    for r in fields(record, kind, body):
+        spec = edit_spec(kind, r["key"], record, body)
         # a number's meaning (the mode's name, the deflector's degrees, the auger's cm) stays beside its control
         note = {"note": r["shown"]} if r["key"].rpartition(".")[2] in NUMBERS else {}
         rows.append({**r, **spec, **note, "editable": True} if spec else r)
     return {"kind": kind, "id": fid, "name": name, "record": record, "fields": rows,
-            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2,
+            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2, "body": body,
             "blocked": blocked or save_problem(kind, record)}
 
 
@@ -278,11 +307,13 @@ LEFT_OUT_PASS = {"rotate_push_pod_place"}
 LEFT_OUT_TOP = {"areas": set(), "pathways": {"sensor_switch"}, "sidewalks": {"tow_length", "tow_width"}}
 PASSES = ("first_clean_params", "double_clean_params")
 
-# The app's ranges and choices [static read]. roller_speed: the panel doesn't know the robot's body, so a first pass (or
-# a pathway) may take any value of either first-pass table, a second pass one of its own table's.
-FIRST_SPEEDS = sorted({x for t in FIRST_PASS for x in t})
+# The app's ranges and choices [static read]. roller_speed: a first pass takes its body's table (first_pass) when the
+# body is known, either table's values when it isn't; a pathway either table's whatever the body (which table the app's
+# pathway page uses is not known); a second pass its own table's.
 SECOND_SPEEDS = sorted({x for t in SECOND_PASS for x in t})
-DEFLECTOR_MAX = 42             # 55 on the body the app calls Snow24; the panel can't tell, so it keeps to both's range
+# The deflector slider runs to 42, or to 55 on the body the app calls Snow24. That Snow24 is EssentialCore is only
+# inferred (DEFLECTOR above), so a save keeps to 42 on every body: within the slider's range whichever body it is.
+DEFLECTOR_MAX = 42
 AUGER_MIN, AUGER_MAX = 10, 64  # the Auger minimum height slider
 SNOW_GAPS = [[0.6, "0 cm"], [0.45, "15 cm"], [0.3, "30 cm"]]
 NUMBERS = {"roller_speed", "pitch_0_angle", "pitch_45_angle", "land_push_pod_place"}     # their rows keep a note
@@ -290,22 +321,39 @@ ID0_WHY = ("the robot has no saved settings for this {noun} yet (it answers with
            "settings once in the Yarbo app, which saves them, then change them here")
 
 
-def _speed_spec(second: bool) -> dict:
-    speeds = SECOND_SPEEDS if second else FIRST_SPEEDS
-    return {"control": "choice", "type": "number", "options": [[x, str(x)] for x in speeds], "strict": True,
-            "help": ("Auger speed mode: the app's Quiet, Balanced, Power and Turbo are "
-                     + ("1300, 1600, 1800 and 1900 on the second pass, on any body."
-                        if second else "1250, 1400, 1600 and 1800 on most bodies, 1600, 1700, 1800 and 1900 on the "
-                                       "one it calls EssentialCore. The panel doesn't know the body."))}
+def _modes(table) -> str:
+    return ", ".join(f"{m} {x}" for m, x in zip(MODES, table))
 
 
-def edit_spec(kind: str, key: str, record: dict) -> dict | None:
+def _speed_spec(second: bool, body: str | None, pathway: bool = False) -> dict:
+    """Auger speed mode's choices: the second pass's table; a first pass's body's table when the body is known; else
+    (and on a pathway) the values of both first-pass tables."""
+    if second:
+        tables, why = SECOND_PASS, f"On the second pass, on any body: {_modes(SECOND_PASS[0])}."
+    elif body is not None and not pathway:
+        tables = first_pass(body)
+        why = f"On this robot's body ({body}, from its serial number): {_modes(tables[0])}."
+    else:
+        tables = FIRST_PASS
+        why = (f"EssentialCore: {_modes(FIRST_PASS[0])}; every other body: {_modes(FIRST_PASS[1])}. "
+               + ("Which table the app's pathway page uses is not known." if pathway and body is not None
+                  else "The panel can't tell this robot's body from its serial number."))
+    options = []
+    for x in sorted({x for t in tables for x in t}):
+        name = mode_name(x, tables) if len(tables) == 1 else None
+        options.append([x, f"{x} · {name}" if name else str(x)])
+    return {"control": "choice", "type": "number", "options": options, "strict": True,
+            "help": f"Auger speed mode: the app's Quiet, Balanced, Power and Turbo. {why}"}
+
+
+def edit_spec(kind: str, key: str, record: dict, body: str | None = None) -> dict | None:
     """How the Snow tab edits this row, or None for a row that stays read only: what the static read settled, on the
     controls the app's page for this kind has (map-writes.md). Pathways: Moving speed, Auger speed mode, Auger minimum
     height and the deflector. Areas and sidewalks: those per pass, Cleaning mode, Work twice; areas also Overlap and
     the Offset switch (with Work twice on). A row the record holds no value for (or a null), a stepper whose stored
     value is outside the range the panel knows, and Obstacle avoidance (its switch is matched to obs_avoid only by
-    inference) stay read only."""
+    inference) stay read only. `body` (app.robotbody, None when not known) narrows a first pass's Auger speed mode to
+    its body's table."""
     if not isinstance(record, dict) or kind not in SAVES:
         return None
     part, _, leaf = key.rpartition(".")
@@ -321,12 +369,16 @@ def edit_spec(kind: str, key: str, record: dict) -> dict | None:
     if value is None or (part and not isinstance(record.get(part), dict)):
         return None
     if leaf == "roller_speed":
-        return _speed_spec(second)
+        return _speed_spec(second, body, kind == "pathways")
     if leaf in ("pitch_0_angle", "pitch_45_angle", "land_push_pod_place"):
         lo, hi = (AUGER_MIN, AUGER_MAX) if leaf == "land_push_pod_place" else (0, DEFLECTOR_MAX)
         if not _num(value) or not lo <= value <= hi:
             return None             # outside the range the panel knows (a Snow24 deflector): one click would jump it
-        return {"control": "stepper", "type": "number", "min": lo, "max": hi, "step": 1, "integer": True}
+        spec = {"control": "stepper", "type": "number", "min": lo, "max": hi, "step": 1, "integer": True}
+        if leaf != "land_push_pod_place":
+            spec["help"] = (f"{LABELS[leaf][1]} {_deflector(value, body)} Saved from 0 to {DEFLECTOR_MAX}: the app "
+                            "allows 55 on the body it calls Snow24, which is only inferred to be EssentialCore.")
+        return spec
     if leaf == "plan_speed":
         return {"control": "choice", "type": "number", "options": SPEED_LEVELS, "strict": True}
     if leaf == "heavy_snow_mode" and isinstance(value, bool):
@@ -416,7 +468,7 @@ def _put(rec: dict, key: str, value) -> None:
     rec[last] = value
 
 
-def save_payload(kind: str, rec: dict, changes: dict, fid: int) -> dict:
+def save_payload(kind: str, rec: dict, changes: dict, fid: int, body: str | None = None) -> dict:
     """The save for feature `fid`: the read as the app's model sends it, plus the checked changes. ValueError for a
     read that can't be saved back, an unknown or read-only field, or a value outside the app's range or choices."""
     why = save_problem(kind, rec)
@@ -424,7 +476,7 @@ def save_payload(kind: str, rec: dict, changes: dict, fid: int) -> dict:
         raise ValueError(why)
     out = _model(kind, rec, fid)
     for k, v in changes.items():
-        spec = edit_spec(kind, k, rec)
+        spec = edit_spec(kind, k, rec, body)
         if spec is None:
             raise ValueError(f"{k} cannot be changed here")
         label = LABELS.get(k.rpartition(".")[2], (k,))[0]
@@ -508,7 +560,7 @@ async def feature_block(writer, kind: str, fid: int) -> str | None:
     return None
 
 
-async def write(writer, kind: str, fid: int, changes: dict, read, check=None) -> dict:
+async def write(writer, kind: str, fid: int, changes: dict, read, check=None, body: str | None = None) -> dict:
     """Change a snow blower area's, pathway's or sidewalk's settings. read: async (command, id) -> the raw reply
     (Recorder.request_snow_params). Raises WriteRefused before anything is sent and ValueError for bad input; after
     the first send it returns what happened, always with robot_backup. Every outcome is an event."""
@@ -529,7 +581,7 @@ async def write(writer, kind: str, fid: int, changes: dict, read, check=None) ->
             raise WriteRefused(f"could not read the {noun}'s snow settings first ({err})")
         if before.get("id") == 0:
             raise WriteRefused(ID0_WHY.format(noun=noun))
-        new = save_payload(kind, before, changes, fid)            # ValueError on bad input or a read unsafe to save
+        new = save_payload(kind, before, changes, fid, body)      # ValueError on bad input or a read unsafe to save
         if all(_same(get(new, k), get(before, k)) for k in changes):
             return {"ok": True, "unchanged": True, "before": before, "after": before}
         what = ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changes)

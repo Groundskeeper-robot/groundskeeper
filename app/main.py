@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
-from . import snowsettings
+from . import robotbody, snowsettings
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
@@ -1216,7 +1216,9 @@ async def snow_settings(request: Request, kind: str, fid: int):
         record = snowsettings.record_of(reply, fid)
     except snowsettings.SnowReadError as exc:
         raise HTTPException(503, str(exc))
-    return snowsettings.view(kind, fid, f.get("name") or "", record, _pathway_write_block(request))
+    # the body names the auger mode and the deflector's degrees; only its name leaves, never the serial
+    return snowsettings.view(kind, fid, f.get("name") or "", record, robotbody.body_of(getattr(r, "sn", None)),
+                             blocked=_pathway_write_block(request))
 
 
 @app.put("/api/snow-settings/{kind}/{fid}")
@@ -1233,7 +1235,8 @@ async def put_snow_settings(request: Request, kind: str, fid: int, body: dict = 
         raise HTTPException(400, "send {changes: {field: value}}")
     try:
         return await snowsettings.write(ops(request).map_writer, kind, fid, changes, r.request_snow_params,
-                                        check=lambda: _pathway_write_block(request))
+                                        check=lambda: _pathway_write_block(request),
+                                        body=robotbody.body_of(getattr(r, "sn", None)))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
@@ -1435,7 +1438,7 @@ async def setup_status(request: Request):
     polys = store.setting("camera_polygons", {}) or {}
     ws = weather_mod.config(store.setting("weather_sources"))
     heard = bool(r.tempest and r.tempest.last_obs_at)
-    ha_feeds = [k for k in ("rain", "temp", "humidity") if ws["ha"].get(k)] + (["soil"] if ws["ha"].get("soil") else [])
+    ha_feeds = [k for k in ("rain", "temp", "humidity", "soil", *weather_mod.SNOW_INPUTS) if ws["ha"].get(k)]
     ch = o.notifier.channels()
     src = (r.yard or {}).get("source") if isinstance(r.yard, dict) else None
 
@@ -1820,6 +1823,8 @@ async def put_setting(request: Request, key: str, value: Any = Body(None)):
                 raise HTTPException(400, f"bad value for {k}")
             if k == "guard_resume_after_min" and not 1 <= v <= 45:
                 raise HTTPException(400, "resume after: 1 to 45 minutes")
+            if k == "snow_min_temp_c" and not control.COLD_FLOOR_C <= v <= 10:     # ADR 0016: only ever warmer
+                raise HTTPException(400, f"coldest snow start: {control.COLD_FLOOR_C:g} to 10 °C")
             merged[k] = v
         before = control.gates(r.store)
         r.store.set_setting(key, {k: merged[k] for k in control.GATE_DEFAULTS})

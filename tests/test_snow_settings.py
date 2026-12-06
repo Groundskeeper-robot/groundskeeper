@@ -3,13 +3,14 @@ from a static read of the app (docs/dev/map-writes.md); the answers' shapes from
 (docs/dev/protocol.md). Every value here is made up."""
 import asyncio
 import json
+import logging
 import re
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
-from app import main, snowsettings as ss
+from app import main, robotbody, snowsettings as ss
 from app.commands import READ_ONLY_COMMANDS
 
 PASS = {"roller_speed": 1700, "chute_0_angle": 0, "chute_180_angle": 180, "pitch_0_angle": 42, "pitch_45_angle": 10,
@@ -25,8 +26,8 @@ MAP = {"areas": [{"id": 7, "name": "Front", "labels": [1]}, {"id": 8, "name": "L
 class SnowRec:
     """The recorder's side of the route: the robot's map and a scripted answer to each snow read."""
 
-    def __init__(self, answer):
-        self.map_raw, self.answer, self.sent = MAP, answer, []
+    def __init__(self, answer, sn=None):
+        self.map_raw, self.answer, self.sent, self.sn = MAP, answer, [], sn
         self.store = SimpleNamespace(setting=lambda k, d=None: d)        # map writing off: the save gate says so
 
     async def request_snow_params(self, cmd, fid):
@@ -153,8 +154,8 @@ def test_a_flat_pathway_record_shows_its_values_in_the_pathway_section():
     r = {f["key"]: f for f in got["fields"]}
     shown = [(f["section"], f["label"], f["shown"]) for f in got["fields"] if f["section"] != "Not in the app"]
     assert shown == [("Pathway", "Auger speed mode", "1600"),    # Quiet on one body, Power on the other
-                     ("Pathway", "Deflector angle: upper", "42 · 29° (8° on Snow24)"),
-                     ("Pathway", "Deflector angle: lower", "10 · 61° (40° on Snow24)"),
+                     ("Pathway", "Deflector angle: upper", "42 · 29° (8° on some robots)"),
+                     ("Pathway", "Deflector angle: lower", "10 · 61° (40° on some robots)"),
                      ("Pathway", "Auger minimum height", "60 (about 0.35 cm)"),
                      ("Pathway", "Moving speed", "0.4 m/s · Slow"),
                      ("Pathway", "Obstacle avoidance (Beta)", "on")]   # no Cleaning mode, Overlap, Work twice
@@ -334,23 +335,95 @@ def test_each_value_shows_the_stored_number_and_the_apps_name_for_it():
     assert r["gap"]["shown"] == "30 cm" and r["clean_times"]["shown"] == "off"
 
 
-def test_the_deflector_rows_show_the_apps_degrees_for_either_body():
+def test_the_deflector_rows_show_the_apps_degrees_both_ways_when_the_body_is_not_known():
     # the body, so the formula, isn't known: the row gives both, on screen (a tooltip can't be read on a phone)
     r = rows({**RECORD, "clean_times": 2})
-    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on Snow24)"
-    assert r["first_clean_params.pitch_45_angle"]["shown"] == "10 · 61° (40° on Snow24)"
-    assert r["double_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on Snow24)"
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on some robots)"
+    assert r["first_clean_params.pitch_45_angle"]["shown"] == "10 · 61° (40° on some robots)"
+    assert r["double_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on some robots)"
     assert rows({"first_clean_params": {**PASS, "pitch_0_angle": 55}})[
-        "first_clean_params.pitch_0_angle"]["shown"] == "55 · 16° (-5° on Snow24)"
+        "first_clean_params.pitch_0_angle"]["shown"] == "55 · 16° (-5° on some robots)"
     for odd, shown in ((None, "—"), ("x", "x"), (True, "True")):
         assert rows({"first_clean_params": {**PASS, "pitch_0_angle": odd}})[
             "first_clean_params.pitch_0_angle"]["shown"] == shown
 
 
 def test_no_row_keeps_a_worked_out_value_in_its_tooltip_alone():
-    for f in ss.fields({**RECORD, "clean_times": 2, "edge_circles": 2}):
-        worked_out = re.findall(r"= (-?[\d.]+°)", f["help"])
-        assert all(v in f["shown"] for v in worked_out), f"{f['key']}: {worked_out} is only in the tooltip"
+    for body in (None, robotbody.ESSENTIAL_CORE, robotbody.UNIVERSAL_BODY, robotbody.Y40):
+        for f in ss.fields({**RECORD, "clean_times": 2, "edge_circles": 2}, body=body):
+            worked_out = re.findall(r"= (-?[\d.]+°)", f["help"])
+            assert all(v in f["shown"] for v in worked_out), f"{body} {f['key']}: {worked_out} is only in the tooltip"
+
+
+# -- the robot's body, from its serial (app/robotbody.py) -------------------------------------------------------------
+# Synthetic serials in the demo's style: the fifth to eighth characters are the model code the app reads.
+@pytest.mark.parametrize("serial,body", [
+    ("YB001701DEMO01", "YarboMini"), ("YB001901DEMO01", "YarboMiniLadar"), ("YB000101DEMO01", "UniversalBody"),
+    ("YB000103DEMO01", "Y40"), ("YB000104DEMO01", "Y40Series"), ("YB000105DEMO01", "Y40X"),
+    # the older serials: the code's last two characters alone
+    ("YB000002DEMO01", "EssentialCore"), ("YB009903DEMO01", "EssentialCore"), ("YB000102DEMO01", "EssentialCore"),
+    ("YB001702DEMO01", "EssentialCore"), ("YB00XX03DEMO01", "EssentialCore"), ("YB000004DEMO01", "Y40Series"),
+    ("YB000005DEMO01", "Y40Series"), ("YB000106DEMO01", "Y40Series"), ("YB0103", None),
+    # where the app only falls back to a default of its own, the panel doesn't guess
+    ("YB0000DEMO0001", None), ("YB000001DEMO01", None), ("YB000107DEMO01", None), ("YB0001", None), ("", None),
+    (None, None), (1234567890, None)])
+def test_the_body_is_read_from_the_serial_as_the_app_does(serial, body):
+    assert robotbody.body_of(serial) == body
+
+
+ESSENTIAL_SN, UNIVERSAL_SN, Y40_SN = "YB000002DEMO01", "YB000101DEMO01", "YB000103DEMO01"
+
+
+def rows_for(record, body):
+    return {f["key"]: f for f in ss.fields(record, body=body)}
+
+
+def test_on_essentialcore_the_rows_use_its_table_and_its_degrees_only():
+    r = rows_for({**RECORD, "clean_times": 2, "first_clean_params": {**PASS, "roller_speed": 1600}}, "EssentialCore")
+    assert r["first_clean_params.roller_speed"]["shown"] == "1600 · Quiet"
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 8°"
+    assert r["first_clean_params.pitch_45_angle"]["shown"] == "10 · 40°"
+    assert r["double_clean_params.pitch_0_angle"]["shown"] == "42 · 8°"
+    assert r["double_clean_params.roller_speed"]["shown"] == "1300 · Quiet"  # the second pass: one table, any body
+    help_ = r["first_clean_params.pitch_0_angle"]["help"]
+    assert "50 − 42 = 8°" in help_ and "EssentialCore" in help_ and "71" not in help_
+
+
+def test_on_universalbody_the_rows_use_the_other_table_and_71_less_the_value():
+    r = rows_for({**RECORD, "first_clean_params": {**PASS, "roller_speed": 1600}}, "UniversalBody")
+    assert r["first_clean_params.roller_speed"]["shown"] == "1600 · Power"
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 29°"
+    assert "50" not in r["first_clean_params.pitch_0_angle"]["help"]
+    assert rows_for(RECORD, "UniversalBody")["first_clean_params.roller_speed"]["shown"] == "1700"   # not on its table
+
+
+def test_a_body_not_tied_to_a_deflector_formula_names_the_auger_mode_but_keeps_both_degrees():
+    r = rows_for({**RECORD, "first_clean_params": {**PASS, "roller_speed": 1600}}, "Y40")
+    assert r["first_clean_params.roller_speed"]["shown"] == "1600 · Power"
+    assert r["first_clean_params.pitch_0_angle"]["shown"] == "42 · 29° (8° on some robots)"
+
+
+def test_odd_deflector_values_stay_as_stored_on_a_known_body():
+    for odd, shown in ((None, "—"), ("x", "x"), (True, "True")):
+        r = rows_for({"first_clean_params": {**PASS, "pitch_0_angle": odd}}, "EssentialCore")
+        assert r["first_clean_params.pitch_0_angle"]["shown"] == shown
+        assert "50 minus the stored value" in r["first_clean_params.pitch_0_angle"]["help"]
+
+
+@pytest.mark.parametrize("serial,body,upper", [(ESSENTIAL_SN, "EssentialCore", "42 · 8°"),
+                                               (UNIVERSAL_SN, "UniversalBody", "42 · 29°"),
+                                               (Y40_SN, "Y40", "42 · 29° (8° on some robots)"),
+                                               ("YB0000DEMO0001", None, "42 · 29° (8° on some robots)"),
+                                               (None, None, "42 · 29° (8° on some robots)")])
+def test_the_route_works_the_body_out_and_never_returns_the_serial(serial, body, upper, caplog):
+    caplog.set_level(logging.DEBUG)
+    for kind, fid, record in (("areas", 7, RECORD), ("pathways", 20, PATHWAY_SHAPE)):
+        got = call(SnowRec(ok(record), sn=serial), kind, fid)
+        assert got["body"] == body
+        shown = {f["label"]: f["shown"] for f in got["fields"] if f["section"] != "Not in the app"}
+        assert shown["Deflector angle: upper"] == upper
+        if serial:
+            assert serial not in json.dumps(got) and serial not in caplog.text
 
 
 @pytest.mark.parametrize("value,shown", [(1600, "1600"), (1800, "1800"), (1250, "1250 · Quiet"),

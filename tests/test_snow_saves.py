@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app import auth, main, mapwrite as mw, mcp_server, snowsettings as ss
+from app import auth, main, mapwrite as mw, mcp_server, robotbody, snowsettings as ss
 from app.store import Store
 
 PASS = {"roller_speed": 1600, "chute_0_angle": 0, "chute_180_angle": 170, "pitch_0_angle": 40, "pitch_45_angle": 12,
@@ -430,8 +430,8 @@ def test_no_token_or_assistant_may_save():
 
 
 class RouteRec:
-    def __init__(self, robot, **gate):
-        self.map_raw, self.robot = MAP, robot
+    def __init__(self, robot, sn=None, **gate):
+        self.map_raw, self.robot, self.sn = MAP, robot, sn
         self.settings = {"map_write_enabled": gate.get("enabled", True)}
         self.store = SimpleNamespace(setting=lambda k, d=None: self.settings.get(k, d))
         self.snapshot_at, self.run_id = time.time() - 2, None
@@ -445,8 +445,8 @@ class RouteRec:
         return await self.robot.read_areas()
 
 
-def request(robot, tmp_path, **gate):
-    r = RouteRec(robot, **gate)
+def request(robot, tmp_path, sn=None, **gate):
+    r = RouteRec(robot, sn, **gate)
     store, w = writer(robot, tmp_path)
     cloud = SimpleNamespace(state="connected")
     ops = SimpleNamespace(cloud=cloud, map_writer=w, controller=SimpleNamespace(start_settling=lambda: None))
@@ -513,4 +513,79 @@ def test_the_view_marks_the_rows_the_tab_may_change():
 def test_the_view_says_why_a_save_is_off():
     assert "id 0" in ss.view("areas", 7, "Drive", {**AREA, "id": 0})["blocked"]
     assert ss.view("areas", 7, "Drive", AREA)["blocked"] is None
-    assert ss.view("areas", 7, "Drive", AREA, "map writing is switched off")["blocked"] == "map writing is switched off"
+    off = "map writing is switched off"
+    assert ss.view("areas", 7, "Drive", AREA, blocked=off)["blocked"] == off
+
+
+# -- the robot's body (app/robotbody.py, from the serial) -------------------------------------------------------------
+ESSENTIAL, UNIVERSAL = robotbody.ESSENTIAL_CORE, robotbody.UNIVERSAL_BODY
+ESSENTIAL_SN = "YB000002DEMO01"                 # synthetic: the fifth to eighth characters are the model code
+SPEED_KEY = "first_clean_params.roller_speed"
+
+
+def speeds(kind, key, rec, body):
+    return [o[0] for o in ss.edit_spec(kind, key, rec, body)["options"]]
+
+
+def test_a_first_pass_offers_its_bodys_auger_table_when_the_body_is_known():
+    key = "first_clean_params.roller_speed"
+    assert speeds("areas", key, AREA, ESSENTIAL) == [1600, 1700, 1800, 1900]
+    assert speeds("areas", key, AREA, UNIVERSAL) == [1250, 1400, 1600, 1800]
+    assert speeds("areas", key, AREA, None) == [1250, 1400, 1600, 1700, 1800, 1900]
+    spec = ss.edit_spec("areas", key, AREA, ESSENTIAL)
+    assert spec["options"][0] == [1600, "1600 · Quiet"] and "EssentialCore, from its serial number" in spec["help"]
+    assert "can't tell this robot's body" in ss.edit_spec("areas", key, AREA, None)["help"]
+    assert "can't tell" not in spec["help"]
+
+
+def test_a_second_pass_and_a_pathway_keep_their_tables_whatever_the_body():
+    twice = {**AREA, "clean_times": 2}
+    for body in (ESSENTIAL, UNIVERSAL, None):
+        assert speeds("areas", "double_clean_params.roller_speed", twice, body) == [1300, 1600, 1800, 1900]
+        assert speeds("pathways", "roller_speed", PATHWAY, body) == [1250, 1400, 1600, 1700, 1800, 1900]
+    assert "pathway page uses is not known" in ss.edit_spec("pathways", "roller_speed", PATHWAY, ESSENTIAL)["help"]
+
+
+def test_the_bodys_table_is_what_a_save_accepts():
+    key = "first_clean_params.roller_speed"
+    with pytest.raises(ValueError, match="Auger speed mode"):
+        ss.save_payload("areas", AREA, {key: 1250}, 7, ESSENTIAL)
+    assert ss.save_payload("areas", AREA, {key: 1700}, 7, ESSENTIAL)["first_clean_params"]["roller_speed"] == 1700
+    with pytest.raises(ValueError, match="Auger speed mode"):
+        ss.save_payload("areas", AREA, {key: 1700}, 7, UNIVERSAL)
+    assert ss.save_payload("areas", AREA, {key: 1250}, 7)["first_clean_params"]["roller_speed"] == 1250
+
+
+def test_the_deflector_keeps_to_42_on_every_body_and_says_why():
+    for body in (ESSENTIAL, UNIVERSAL, None):
+        spec = ss.edit_spec("areas", "first_clean_params.pitch_0_angle", AREA, body)
+        assert spec["max"] == 42 and "allows 55" in spec["help"] and "only inferred" in spec["help"]
+        assert ss.edit_spec("pathways", "pitch_0_angle", {**PATHWAY, "pitch_0_angle": 50}, body) is None
+    assert "50 − 40 = 10°" in ss.edit_spec("areas", "first_clean_params.pitch_0_angle", AREA, ESSENTIAL)["help"]
+    with pytest.raises(ValueError, match="0 to 42"):
+        ss.save_payload("areas", AREA, {"first_clean_params.pitch_0_angle": 43}, 7, ESSENTIAL)
+
+
+def test_write_checks_the_change_against_the_body(tmp_path):
+    robot = SnowRobot()
+    with pytest.raises(ValueError, match="Auger speed mode"):
+        save(robot, tmp_path, "areas", 7, {"first_clean_params.roller_speed": 1250}, body=ESSENTIAL)
+    assert robot.sent == []
+
+
+def test_the_route_saves_for_the_body_from_the_serial_and_never_returns_it(tmp_path):
+    robot = SnowRobot()
+    with pytest.raises(HTTPException) as e:
+        put(request(robot, tmp_path, sn=ESSENTIAL_SN), "areas", 7, {"changes": {SPEED_KEY: 1250}})
+    assert e.value.status_code == 400 and robot.saves() == []
+    r = put(request(robot, tmp_path, sn=ESSENTIAL_SN), "areas", 7, {"changes": {SPEED_KEY: 1700}})
+    assert r["ok"] and ESSENTIAL_SN not in str(r)
+    assert put(request(SnowRobot(), tmp_path / "x"), "areas", 7,
+               {"changes": {SPEED_KEY: 1250}})["ok"]      # no serial: either table
+
+
+def test_the_view_carries_the_body_and_its_specs():
+    v = ss.view("areas", 7, "Drive", AREA, ESSENTIAL)
+    assert v["body"] == ESSENTIAL and v["blocked"] is None
+    row = next(r for r in v["fields"] if r["key"] == "first_clean_params.roller_speed")
+    assert [o[0] for o in row["options"]] == [1600, 1700, 1800, 1900] and row["note"] == "1600 · Quiet"
