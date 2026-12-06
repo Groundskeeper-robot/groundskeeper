@@ -81,6 +81,7 @@ def _check(cmd, actor, head, stop, age=5.0, **over):
     ctx = good_ctx(head_type=head, head_age_s=5.0, stop_button=stop, stop_age_s=age, **over)
     if head == SNOW:
         ctx["area_labels"] = {}
+        ctx.setdefault("air_temp_c", -3.0)            # warm enough for snow (ADR 0016)
     checks = control.check(cmd, {"plan_id": 1} if cmd == "start_plan" else {}, ctx, dict(control.GATE_DEFAULTS), actor)
     found = [c for c in checks if c["name"] == "Emergency stop off"]
     return (found[0] if found else None), control.verdict(checks, override=True)
