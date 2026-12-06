@@ -704,6 +704,9 @@ class DemoTransport:
         if cmd == "preview_snowbot_area_path":
             p = r.preview(payload)
             return p["state"], p["msg"], p["data"]
+        if cmd == "check_map_connectivity":     # the demo yard's areas all join up; an id it doesn't have is invalid
+            ids = payload.get("ids") if isinstance(payload.get("ids"), list) else []
+            return 0, "", {"disconnected": [], "invalid": [i for i in ids if i not in {a[0] for a in AREAS}]}
         return -1, f"{cmd} is not simulated", None
 
 

@@ -42,6 +42,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
   Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
   snow runs with none of the panel's checks.
+- **Areas connected, a new start check** (#229). Right before each start the panel asks the robot whether it can
+  reach every area of the plan (`check_map_connectivity`, as the Yarbo app does) and names the areas it can't. As in
+  the app, you can start anyway with the override; the scheduler, an assistant and an API token are refused. An area
+  the robot calls not valid on its map refuses every start. When the robot gives no clear answer the check says it
+  cannot tell: your own start goes ahead, every other start is refused (so if the robot's firmware never answers it,
+  no scheduled, assistant or API token start goes). Live's start checks show it too. An auto-start window whose start
+  got no clear answer tries again the next minute.
+
 - **An Obstacles map layer** (#234): the obstacles the robot detected and keeps on its map, the list the Yarbo app
   shows on its obstacle page, in Live and Map Studio. Each is drawn in cyan, solid when on in the app's list and
   dashed when off; tap one on Live for its area and size. The layer shows the last good list the panel saw (a
