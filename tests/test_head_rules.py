@@ -10,7 +10,7 @@ from app import control
 NOT_THE_SNOW_BLOWER = [None, 0, 2, 3, 4, 5, 6, "1", True, 1.0, 1.5, [1]]
 WET = {"plans": [{"id": 1}], "error_code": 0, "battery": 90, "running": False, "route_state": "connected",
        "yard": {"ok": True, "detail": "clear", "events": []}, "phone_app_active": False, "conditions": "Wet",
-       "presence": True, "writing": False}
+       "presence": True, "writing": False, "air_temp_c": -3.0}
 STARTS = [("start_plan", {"plan_id": 1}, "user"), ("start_plan", {"plan_id": 1}, "scheduler"),
           ("start_plan", {"plan_id": 1}, "mcp"), ("start_plan", {"plan_id": 1}, "token"),
           ("resume", {}, "guard"), ("resume", {}, "mcp"), ("resume", {}, "token")]
@@ -72,3 +72,99 @@ def test_the_snow_blower_keeps_every_other_rule(cmd, args, actor, over, name):
 def test_the_snow_blower_keeps_the_battery_rule():
     (ok, reason), _ = _checked("start_plan", {"plan_id": 1}, "scheduler", head_type=1, battery=5)
     assert not ok and "Battery" in reason
+
+
+# -- ADR 0016: the cold floor, for the snow heads only ---------------------------------------------------------------
+SNOW_HEADS = [1, 11]                                  # the Snow Blower, and the Plower by its head number alone
+UNATTENDED = [s for s in STARTS if s[2] != "user"]
+DRY_START = {**WET, "conditions": "Dry"}             # so the Plower, which keeps Lawn dry, is judged on the cold alone
+
+
+def _cold(cmd, args, actor, head, temp, cfg=None, override=False):
+    ctx = {**DRY_START, "snapshot_age_s": 5, "head_age_s": 5, "head_type": head, "air_temp_c": temp}
+    checks = control.check(cmd, args, ctx, {**control.GATE_DEFAULTS, **(cfg or {})}, actor)
+    return control.verdict(checks, override=override), {c["name"]: c for c in checks}
+
+
+@pytest.mark.parametrize("cmd, args, actor", STARTS)
+@pytest.mark.parametrize("head", SNOW_HEADS)
+def test_no_snow_start_below_the_robots_limit_even_with_an_override(cmd, args, actor, head):
+    if cmd == "resume" and actor == "user":
+        return
+    (ok, reason), by_name = _cold(cmd, args, actor, head, -25.5, override=True)
+    assert not ok and "Warm enough for snow" in reason and by_name["Warm enough for snow"]["hard"]
+
+
+@pytest.mark.parametrize("cmd, args, actor", STARTS)
+@pytest.mark.parametrize("head", SNOW_HEADS)
+def test_at_the_limit_and_above_a_snow_start_goes(cmd, args, actor, head):
+    for temp in (-25, -25.0, -10, 3):
+        (ok, reason), by_name = _cold(cmd, args, actor, head, temp)
+        assert ok, f"{temp} °C refused a {cmd} from {actor} with head {head}: {reason}"
+        assert by_name["Warm enough for snow"]["ok"] is True
+
+
+@pytest.mark.parametrize("head", SNOW_HEADS)
+def test_the_owners_warmer_limit_refuses_unattended_starts_and_a_person_may_override(head):
+    warmer = {"snow_min_temp_c": -10}
+    for cmd, args, actor in UNATTENDED:
+        (ok, reason), _ = _cold(cmd, args, actor, head, -15, warmer, override=True)
+        assert not ok and "coldest start set" in reason, (cmd, actor)
+    (ok, reason), by_name = _cold("start_plan", {"plan_id": 1}, "user", head, -15, warmer)
+    assert not ok and "can be overridden" in reason and not by_name["Warm enough for snow"]["hard"]
+    (ok, _), _ = _cold("start_plan", {"plan_id": 1}, "user", head, -15, warmer, override=True)
+    assert ok
+
+
+@pytest.mark.parametrize("head", SNOW_HEADS)
+def test_a_setting_colder_than_the_limit_never_lowers_it(head):
+    for bad in (-40, "-40", None, True):
+        (ok, reason), _ = _cold("start_plan", {"plan_id": 1}, "scheduler", head, -30, {"snow_min_temp_c": bad})
+        assert not ok and "robot's limit" in reason, f"setting {bad!r} lowered the floor"
+
+
+@pytest.mark.parametrize("head", SNOW_HEADS)
+@pytest.mark.parametrize("temp", [None, "−3", True, float("nan")])
+def test_no_temperature_refuses_unattended_snow_starts_and_shows_unknown_to_a_person(head, temp):
+    for cmd, args, actor in UNATTENDED:
+        (ok, reason), _ = _cold(cmd, args, actor, head, temp)
+        assert not ok and "Warm enough for snow" in reason, (cmd, actor, temp)
+    (ok, reason), by_name = _cold("start_plan", {"plan_id": 1}, "user", head, temp)
+    cold = by_name["Warm enough for snow"]
+    assert ok and cold["ok"] is None and not cold["hard"]
+
+
+@pytest.mark.parametrize("head", [None, 0, 2, 3, 4, 5, 6])
+def test_a_fresh_report_of_another_head_or_none_has_no_cold_floor(head):
+    (ok, _), by_name = _cold("start_plan", {"plan_id": 1}, "scheduler", head, -40)
+    assert "Warm enough for snow" not in by_name
+
+
+@pytest.mark.parametrize("head", ["1", True, 1.0, 1.5, [1]])
+def test_a_head_value_that_is_not_a_head_number_keeps_the_cold_floor(head):
+    assert control.cold_floor_applies(head, 5)
+
+
+@pytest.mark.parametrize("actor", ["guard", "mcp", "token"])
+@pytest.mark.parametrize("head", [1, 11, 3, None])
+@pytest.mark.parametrize("age", [control.ONLINE_S, 3600, None, -1, True])
+def test_an_unattended_resume_with_a_stale_or_unknown_head_keeps_the_cold_floor(actor, head, age):
+    # Only a relaxation needs a fresh report (ADR 0009); a snow head named long ago, or no head known, keeps it.
+    ctx = {**DRY_START, "snapshot_age_s": 5, "head_age_s": age, "head_type": head, "air_temp_c": -40}
+    ok, reason = control.verdict(control.check("resume", {}, ctx, control.GATE_DEFAULTS, actor), override=True)
+    assert not ok and "robot's limit" in reason, (actor, head, age)
+
+
+def test_a_stale_snow_head_start_is_refused_by_both_checks():
+    ctx = {**DRY_START, "snapshot_age_s": 5, "head_age_s": None, "head_type": 1, "air_temp_c": -40}
+    names = {c["name"]: c for c in control.check("start_plan", {"plan_id": 1}, ctx, control.GATE_DEFAULTS, "user")}
+    assert names["Warm enough for snow"]["ok"] is False and names["Warm enough for snow"]["hard"]
+
+
+def test_the_plower_keeps_lawn_dry():
+    (ok, reason), by_name = _cold("start_plan", {"plan_id": 1}, "scheduler", 11, -3)
+    assert ok and by_name["Lawn dry"]["ok"] is True
+    ctx = {**WET, "snapshot_age_s": 5, "head_age_s": 5, "head_type": 11}
+    ok, reason = control.verdict(control.check("start_plan", {"plan_id": 1}, ctx, control.GATE_DEFAULTS,
+                                               "scheduler"), override=False)
+    assert not ok and "Lawn dry" in reason            # ADR 0009's relaxations stay the Snow Blower's
