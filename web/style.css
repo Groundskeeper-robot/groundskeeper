@@ -390,6 +390,7 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .inuse { font-size: var(--fs-control); font-weight: 600; color: var(--ok); }
 .linkbtn { padding: 0; min-height: 32px; border: 0; background: none; color: var(--link); cursor: pointer; font-size: var(--fs-control); }
 .linkbtn.muted { color: var(--muted); text-decoration: underline; }
+.linkbtn[aria-disabled="true"] { color: var(--muted); cursor: progress; }
 /* stateLine (app.js): a card's loading, empty or error line; the Try again in it sits in the sentence */
 .stateline { margin: 0; font-size: var(--fs-small); color: var(--muted); }
 .stateline.error { color: var(--bad); }

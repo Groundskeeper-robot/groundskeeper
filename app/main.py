@@ -875,7 +875,8 @@ async def problem_areas(request: Request, days: float = 60, run_id: int | None =
 
 @app.get("/api/obstacles")
 async def obstacles(request: Request):
-    """The obstacles the robot detected, as of the last get_grid_map_mirror answer the panel saw (asks nothing)."""
+    """The obstacles the robot detected: the last good get_grid_map_mirror list the panel saw, and the newest
+    answer's error when that one was refused (asks nothing)."""
     return rec(request).obstacles()
 
 
@@ -891,7 +892,7 @@ async def obstacles_refresh(request: Request):
     try:
         return await r.read_obstacles()
     except asyncio.TimeoutError:
-        raise HTTPException(504, "the robot did not answer get_grid_map_mirror")
+        raise HTTPException(504, "the robot did not answer in 15 s")
     except ConnectionError as exc:
         raise HTTPException(409, str(exc) or "no route to the robot")
 

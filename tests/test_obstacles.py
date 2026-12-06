@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app import demo_robot as dr, geo, main
 from app.commands import READ_ONLY_COMMANDS
-from app.recorder import OBSTACLES_CMD, parse_obstacles
+from app.recorder import OBSTACLES_CMD, SESSION_SKIP_REPLIES, parse_obstacles
 from tests.test_demo_robot import _recorder
 
 SQUARE = [{"x": 0.0, "y": 0.0, "phi": 0.0}, {"x": 1.0, "y": 0.0, "phi": 0.0}, {"x": 1.0, "y": 1.0, "phi": 0.0},
@@ -109,19 +109,26 @@ def _with_demo(r, coro_fn):
     return asyncio.run(go())
 
 
+def _rec(tmp_path):
+    """A recorder following the demo robot's serial, as the panel does once it knows the robot."""
+    r = _recorder(tmp_path)
+    r.sn = r._state_sn = dr.DEMO_SN
+    return r
+
+
 def _request(r):
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(rec=r)))
 
 
 def test_nothing_is_shown_before_the_first_read_and_nothing_is_asked(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
     sent = r.reads_sent
     view = asyncio.run(main.obstacles(_request(r)))
     assert view["read_at"] is None and view["error"] is None and view["count"] == 0 and r.reads_sent == sent
 
 
 def test_refresh_reads_the_demo_robots_obstacles_once(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
 
     async def refresh():
         before = r.reads_sent
@@ -136,15 +143,15 @@ def test_refresh_reads_the_demo_robots_obstacles_once(tmp_path):
 
 
 def test_the_last_list_outlives_a_restart(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
     _with_demo(r, r.read_obstacles)
-    again = _recorder(tmp_path)                       # a new process on the same data
+    again = _rec(tmp_path)                            # a new process on the same data
     view = again.obstacles()
     assert view["count"] == 2 and view["read_at"] and again.reads_sent == 0
 
 
 def test_a_second_refresh_while_one_is_in_flight_is_refused(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
 
     async def both():
         tick, r.transport.tick = r.transport.tick, lambda now: None      # the robot is slow to answer
@@ -160,14 +167,14 @@ def test_a_second_refresh_while_one_is_in_flight_is_refused(tmp_path):
 
 
 def test_no_route_to_the_robot_is_refused_before_anything_is_sent(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
     with pytest.raises(HTTPException) as refused:
         asyncio.run(main.obstacles_refresh(_request(r)))
     assert refused.value.status_code == 409 and r.reads_sent == 0
 
 
 def test_a_robot_that_does_not_answer_is_a_timeout_not_a_hang(tmp_path, monkeypatch):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
     r.can_read = lambda: True
     r._send_read = lambda cmd, payload=None: "demo"          # sent, never answered
 
@@ -180,14 +187,71 @@ def test_a_robot_that_does_not_answer_is_a_timeout_not_a_hang(tmp_path, monkeypa
             await main.obstacles_refresh(_request(r))
         return refused.value
     err = asyncio.run(go())
-    assert err.status_code == 504 and OBSTACLES_CMD in err.detail
+    assert err.status_code == 504 and err.detail == "the robot did not answer in 15 s"
     assert not r.obstacles_reading() and r.obstacles()["read_at"] is None
 
 
 def test_an_answer_to_the_phone_apps_own_read_is_kept_the_same_way(tmp_path):
-    r = _recorder(tmp_path)
+    r = _rec(tmp_path)
     r.gps_ref = dr.REF                                # no map read yet: drawn in the map origin
     r._handle(f"snowbot/{dr.DEMO_SN}/device/data_feedback",
               {"topic": OBSTACLES_CMD, "state": 0, "msg": "", "data": dr.detected_obstacles()}, 1_800_000_000.0)
     view = r.obstacles()
     assert view["count"] == 2 and view["read_at"] == 1_800_000_000.0
+
+
+def _answer(r, body, ts, sn=dr.DEMO_SN):
+    r._handle(f"snowbot/{sn}/device/data_feedback", {"topic": OBSTACLES_CMD, **body}, ts)
+
+
+GOOD = {"state": 0, "msg": "", "data": dr.detected_obstacles()}
+T0 = 1_800_000_000.0
+
+
+@pytest.mark.parametrize("bad, why", [({"state": -1, "msg": "busy", "data": None}, "busy"),
+                                      ({"state": 0, "msg": "", "data": {"id": 1}}, "the reply holds no obstacle list")])
+def test_a_refused_or_odd_answer_keeps_the_last_good_list_and_says_why(tmp_path, bad, why):
+    r = _rec(tmp_path)
+    r.gps_ref = dr.REF
+    _answer(r, GOOD, T0)
+    _answer(r, bad, T0 + 100)
+    view = r.obstacles()
+    assert view["count"] == 2 and view["read_at"] == T0 and view["error"] == why and view["error_at"] == T0 + 100
+    again = _rec(tmp_path)                            # on disk too: the refusal never replaced the list
+    again.gps_ref = dr.REF
+    view = again.obstacles()
+    assert view["count"] == 2 and view["read_at"] == T0
+    _answer(r, GOOD, T0 + 200)                        # a good answer again: the error is gone
+    view = r.obstacles()
+    assert view["error"] is None and view["error_at"] is None and view["read_at"] == T0 + 200
+
+
+def test_after_a_restart_the_time_is_the_last_answers_even_when_the_list_did_not_change(tmp_path):
+    r = _rec(tmp_path)
+    _answer(r, GOOD, T0)
+    _answer(r, GOOD, T0 + 3600)                       # the same list, read an hour later
+    assert _rec(tmp_path).obstacles()["read_at"] == T0 + 3600
+
+
+def test_another_robots_obstacles_never_stand_for_this_one_after_a_restart_either(tmp_path):
+    r = _rec(tmp_path)
+    r.gps_ref = dr.REF
+    _answer(r, GOOD, T0)
+    _answer(r, {"state": -1, "msg": "busy", "data": None}, T0 + 1)
+    r._follow("YB0000DEMO0002")                       # another robot from now on
+    view = r.obstacles()
+    assert view["count"] == 0 and view["read_at"] is None and view["error"] is None
+    other = _recorder(tmp_path)                       # restarted, following the other robot
+    other.sn = other._state_sn = "YB0000DEMO0002"
+    other.gps_ref = dr.REF
+    assert other.obstacles()["count"] == 0 and other.obstacles()["read_at"] is None
+    unknown = _recorder(tmp_path)                     # no robot followed yet: nothing stands for it
+    unknown.gps_ref = dr.REF
+    assert unknown.obstacles()["read_at"] is None
+    back = _rec(tmp_path)                             # the first robot again: its own list is its own
+    back.gps_ref = dr.REF
+    assert back.obstacles()["count"] == 2
+
+
+def test_the_panels_own_read_is_not_recorded_as_an_app_edit():
+    assert OBSTACLES_CMD in SESSION_SKIP_REPLIES

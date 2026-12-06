@@ -27,9 +27,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **An Obstacles map layer** (#234): the obstacles the robot detected and keeps on its map, the list the Yarbo app
   shows on its obstacle page, in Live and Map Studio. Each is drawn in cyan, solid when on in the app's list and
-  dashed when off; tap one for its area and size. The layer shows the last list the panel saw; **Refresh** in its
-  legend asks the robot once (`get_grid_map_mirror`, a read, from a static read of the app and not yet seen on a
-  robot). The panel never switches an obstacle on or off. See Help → Live.
+  dashed when off; tap one on Live for its area and size. The layer shows the last good list the panel saw (a
+  refused read is shown beside it and never replaces it); **Refresh** in its legend asks the robot once
+  (`get_grid_map_mirror`, a read, from a static read of the app and not yet seen on a robot). The panel never
+  switches an obstacle on or off. See Help → Live.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

@@ -133,9 +133,10 @@ an owner's app sending `set_plan_roller {"state": 99}` in the docked capture). T
 `check_map_connectivity`, `get_connected_wifi_info`, `get_connect_wifi_name`, `get_wifi_list`,
 `get_saved_wifi_list`, `bag_record`, `get_plan_feedback`, `get_recharge_path`, `mower_head_sensor_switch`.
 Not all of them are reads: `set_working_state`, `set_plan_roller`, `bag_record` and `mower_head_sensor_switch` are on
-it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
-`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params` and
-`read_sidewalk_params`.
+it. Eight of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
+`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params`,
+`read_sidewalk_params` and `get_grid_map_mirror`. The 28 are as read in 3.19.10; `get_grid_map_mirror` comes from the
+3.20.2 read (Detected obstacles, below).
 
 ## Read commands
 
@@ -227,11 +228,12 @@ none of it is a capture, and what the robot does is not shown by it.
   **inferred** from the write's name only.
 
 What the panel does with it: it sends the read only when someone presses Refresh on the Obstacles map layer (never on
-a timer), one at a time, waiting 15 s as the app does. As with any reply it keeps the last answer, including one to
-the phone app's own read, since replies are matched by topic name. It draws each obstacle in the `ref` of the area its
-`area_id` names, and in the map origin (`read_gps_ref`) when no area has that id: **inferred**, since the app's own
-drawing of that case was not read. The on/off look follows `state` 1 (on) and anything else (off), as the app's
-drawing does.
+a timer), one at a time, waiting 15 s as the app does. It keeps the last good list, with the robot's serial and the
+answer's time, including an answer to the phone app's own read, since replies are matched by topic name. A refused or
+odd answer is shown beside that list and never replaces it, and a list kept for another serial is not shown. It draws
+each obstacle in the `ref` of the area its `area_id` names, and in the map origin (`read_gps_ref`) when no area has
+that id: **inferred**, since the app's own drawing of that case was not read. The on/off look follows `state` 1 (on)
+and anything else (off), as the app's drawing does.
 
 ### Wi-Fi list
 

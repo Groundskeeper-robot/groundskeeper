@@ -371,9 +371,11 @@ async function initMap() {
                    paint: { "line-color": MAP.obstacle, "line-width": 2 } });
     map.addLayer({ id: "obstacles-line-off", type: "line", source: "obstacles", filter: ["!=", ["get", "on"], true],
                    paint: { "line-color": MAP.obstacle, "line-width": 2, "line-dasharray": [2, 1.5] } });
-    map.on("click", "obstacles-fill", (e) => obstaclePopup(e));
-    map.on("mouseenter", "obstacles-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "obstacles-fill", () => { map.getCanvas().style.cursor = ""; });
+    // Map Studio's clicks select and draw, and its tools own the cursor; so do drawing and aligning on Live.
+    const obstacleQuiet = () => state.view === "studio" || !!state.align || !!ops.drawing;
+    map.on("click", "obstacles-fill", (e) => { if (!obstacleQuiet()) obstaclePopup(e); });
+    map.on("mouseenter", "obstacles-fill", () => { if (!obstacleQuiet()) map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "obstacles-fill", () => { if (!obstacleQuiet()) map.getCanvas().style.cursor = ""; });
     // The signal grid sits over the areas and the track while it is switched on; the robot stays on top.
     map.addLayer({ id: "signal-fill", type: "fill", source: "signal",
                    paint: { "fill-color": ["interpolate", ["linear"], ["get", "t"], 0, CORAL, 0.5, AMBER, 1, GREEN], "fill-opacity": 0.7 } });
@@ -1002,14 +1004,20 @@ function problemPopup(e) {
 /* The obstacles the robot detected (get_grid_map_mirror). Switching the layer on shows the last answer the panel saw;
    only Refresh asks the robot, once (docs/user/live.md → Obstacles). The panel never switches one on or off. */
 async function loadObstacles() {
+  clearTimeout(loadObstacles.again);
   try {
-    drawObstacles(await getJSON("/api/obstacles"));
+    const d = await getJSON("/api/obstacles");
+    drawObstacles(d);
+    // Another read is under way (another browser's, or one this page was refused for): look again once it must be
+    // over (the server waits 15 s for an answer), so "Reading…" never stays on.
+    if (d.reading && state.layers.obstacles) loadObstacles.again = setTimeout(loadObstacles, 16000);
   } catch (e) {
-    drawObstacles({ error: e.message, geojson: EMPTY });
+    drawObstacles({ ...(state.obstacles || { geojson: EMPTY }), reading: false, error: e.message, error_at: null });
   }
 }
 
 async function refreshObstacles() {
+  if (state.obstacles && state.obstacles.reading) return;     // one read at a time: a press while reading waits
   drawObstacles({ ...(state.obstacles || { geojson: EMPTY }), reading: true });
   try {
     drawObstacles(await postJSON("/api/obstacles/refresh"));
@@ -1025,15 +1033,18 @@ function drawObstacles(d) {
   const feats = (d.geojson || EMPTY).features, on = feats.filter((f) => f.properties.on).length;
   const swatch = (n, off) => (n ? h("span", { title: `${off ? "Off" : "On"} in the Yarbo app's obstacle list` },
     h("i", { class: off ? "sw obstacle off" : "sw obstacle" }), `${off ? "Off" : "On"} ${n}`) : null);
-  const refresh = d.reading ? h("span", { class: "muted" }, "Reading…")
-    : btn("Refresh", refreshObstacles, "linkbtn", { "data-key": "obstacles-refresh",
-                                                     title: "Ask the robot for the obstacles it detected" });
+  // The same button in both states (aria-disabled while reading, not disabled), so keyboard focus stays on it.
+  const refresh = btn(d.reading ? "Reading…" : "Refresh", refreshObstacles, "linkbtn",
+    { "data-key": "obstacles-refresh", "aria-disabled": d.reading ? "true" : null,
+      title: d.reading ? "Asking the robot…" : "Ask the robot for the obstacles it detected" });
+  // The last good list stays drawn after a failed read; the failure is said beside it, with its time.
+  const failed = d.error ? h("span", { class: "stateline error", role: "alert" },
+    `Could not read them${d.error_at ? ` at ${when(d.error_at)}` : ""}: ${d.error}`) : null;
   fill($("#obstaclescale"),
-    d.error ? h("span", { class: "stateline error", role: "alert" }, `Could not read them: ${d.error}`)
-      : !d.read_at ? h("span", { class: "muted" }, "Not read yet")
+    !d.read_at ? (failed ? null : h("span", { class: "muted" }, "Not read yet"))
       : !feats.length ? h("span", { class: "muted" }, "None found")
       : [swatch(on, false), swatch(feats.length - on, true)],
-    d.read_at ? h("span", { class: "muted" }, `· ${when(d.read_at)}`) : null, refresh);
+    d.read_at ? h("span", { class: "muted" }, `· ${when(d.read_at)}`) : null, failed, refresh);
 }
 
 function obstaclePopup(e) {

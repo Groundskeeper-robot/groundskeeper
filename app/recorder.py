@@ -54,7 +54,7 @@ NOT_CAPTURED = {"cmd_vel", "heart_beat", "set_working_state"}
 SESSION_COUNT_ONLY = {("app", "cmd_vel"), ("app", "heart_beat"), ("app", "set_working_state"), ("device", "DeviceMSG"),
                       ("device", "heart_beat")}
 SESSION_SKIP_REPLIES = {"get_device_msg", "get_map", "get_plan_feedback", "read_gps_ref", "read_all_plan",
-                        "read_low_cfd_config", "get_wifi_list", "get_connect_wifi_name"}
+                        "read_low_cfd_config", "get_wifi_list", "get_connect_wifi_name", "get_grid_map_mirror"}
 SESSION_MAX_ENTRIES = 3000
 SESSION_MAX_BYTES = 200_000     # per message
 # The panel's own sends of these two are matched to their echoes one for one (Recorder.own_echo), not by a time window:
@@ -131,6 +131,7 @@ def _finite(v):
 
 
 OBSTACLES_CMD = "get_grid_map_mirror"
+OBSTACLES_KEPT = "obstacles_kept"   # store setting: the last good list, {sn, at, items}, one row replaced per read
 
 
 def _int(v, default: int | None) -> int | None:
@@ -253,6 +254,8 @@ class Recorder:
         self._preview_lock = asyncio.Lock()
         self._snow_lock = asyncio.Lock()
         self._obstacle_lock = asyncio.Lock()      # get_grid_map_mirror: one read at a time (replies match by topic)
+        self._obstacles: dict | None = None       # its last good list, {sn, at, items}: kept in the store too
+        self._obstacles_failed: dict | None = None   # the newest answer, when refused or odd: {sn, at, error}
         self._snow_timeouts: dict[str, list[float]] = {}   # per snow read: when one timed out (a late answer may come)
         self._sent: dict[str, float] = {}
         self._own_lock = threading.Lock()         # own_echo is called from the cloud thread and the event loop
@@ -288,6 +291,8 @@ class Recorder:
         self.cfd = self.store.latest_version("cfd")
         for topic, item in self.store.latest_replies().items():
             self.replies[topic] = {"ts": item["changed"], "changed": item["changed"], "data": item["data"]}
+        kept = self.store.setting(OBSTACLES_KEPT)
+        self._obstacles = kept if isinstance(kept, dict) and isinstance(kept.get("items"), list) else None
         closed = self.store.close_orphan_runs()
         if closed:
             self.store.event("run_closed", f"{closed} run(s) left open by a previous process")
@@ -648,14 +653,29 @@ class Recorder:
         await asyncio.sleep(0)       # let _handle keep the reply first
         return self.obstacles()
 
+    def _on_obstacles(self, sn: str, reply: dict, ts: float) -> None:
+        """Keep an answer to get_grid_map_mirror (anyone's: replies match by topic). A good list replaces the kept
+        one, in memory and in the store, with the serial of the robot that sent it and the answer's time; a refused or
+        odd answer is noted beside it and never replaces it."""
+        items, error = parse_obstacles(reply)
+        if error:
+            self._obstacles_failed = {"sn": sn, "at": ts, "error": error}
+            return
+        self._obstacles, self._obstacles_failed = {"sn": sn, "at": ts, "items": items}, None
+        self.store.set_setting(OBSTACLES_KEPT, self._obstacles)
+
     def obstacles(self) -> dict:
-        """The last answer to get_grid_map_mirror the panel saw, as polygons on the map. Kept like any reply, so it
-        outlives a restart (_restore) and is dropped for another robot (_forget_robot_state). Asks the robot nothing."""
-        kept = self.replies.get(OBSTACLES_CMD)
-        at = kept["ts"] if kept else None
-        items, error = parse_obstacles(kept["data"]) if kept else ([], None)
-        fc = geo.obstacles_to_geojson(items, self.map_raw or {}, self.gps_ref)
-        return {"read_at": at, "error": error, "reading": self.obstacles_reading(), "geojson": fc,
+        """The last good list get_grid_map_mirror gave the panel, as polygons on the map, and the newest answer's
+        error with its time when that one was refused or odd (the list stays). Kept in the store with the robot's
+        serial, so it outlives a restart (_restore) and never stands for another robot: a list or an error from
+        another serial is ignored, after a restart too (_forget_robot_state clears memory only). Asks the robot
+        nothing."""
+        def mine(d):
+            return d if isinstance(d, dict) and self.sn and d.get("sn") == self.sn else None
+        kept, failed = mine(self._obstacles), mine(self._obstacles_failed)
+        fc = geo.obstacles_to_geojson(kept["items"] if kept else [], self.map_raw or {}, self.gps_ref)
+        return {"read_at": kept["at"] if kept else None, "error": failed["error"] if failed else None,
+                "error_at": failed["at"] if failed else None, "reading": self.obstacles_reading(), "geojson": fc,
                 "count": len(fc["features"]), "on": sum(1 for f in fc["features"] if f["properties"]["on"])}
 
     async def fetch_backup(self, bid: int) -> dict:
@@ -715,6 +735,8 @@ class Recorder:
                 previous = self.replies.get(reply_to, {})
                 self.replies[reply_to] = {"ts": ts, "changed": ts if changed else previous.get("changed", ts),
                                           "data": body}
+            if reply_to == OBSTACLES_CMD:
+                self._on_obstacles(parts[1], data, ts)
         elif channel == "device" and name == "DeviceMSG" and isinstance(data, dict):
             # The robot streams these only while the phone app is connected; the panel's own reads come back on
             # data_feedback, never here. Every one counts (the demo robot's aside): if one were ever caused by the
@@ -1170,6 +1192,7 @@ class Recorder:
                 log.exception("Wi-Fi survey wrap-up failed")
         self.wifi_survey, self._wifi_waiting = None, None
         self.replies = {}                # its map backups and Wi-Fi lists are not the next robot's
+        self._obstacles, self._obstacles_failed = None, None   # nor its obstacles (the stored list carries its serial)
         self.snapshot, self.snapshot_at, self.update_at, self.t = {}, 0.0, 0.0, {}
         self.head_type, self.head_at = None, 0.0
         self.heartbeat, self.heartbeat_at = {}, 0.0

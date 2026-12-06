@@ -73,10 +73,11 @@ Gaps and off-plan stretches are pink, edge passes violet.
   survey on in [Settings → Robot](#settings/robot).
 - **Obstacles:** the obstacles the robot detected and keeps on its map, the list the Yarbo app shows on its
   obstacle page. Each is drawn in cyan, solid when it is on in the app's list and dashed when off; tap one for its
-  number, its area and its size. Switching the layer on shows the last list the panel saw. **Refresh**, in the
-  legend, asks the robot for its list now (one read, never repeated by itself); the time beside it says when the list
-  was read. The panel only shows them: switching an obstacle on or off, or making one a no-go zone, is done in the
-  Yarbo app. The layer works the same in Map Studio.
+  number, its area and its size. Switching the layer on shows the last list the panel saw, also after a restart.
+  **Refresh**, in the legend, asks the robot for its list now (one read, never repeated by itself); the time beside it
+  says when the list was read. If the robot refuses or its answer makes no sense, the legend says so with the time
+  and the last list stays drawn. The panel only shows them: switching an obstacle on or off, or making one a no-go
+  zone, is done in the Yarbo app. Map Studio draws the layer too, without the tap: a tap there selects or draws.
 - **Problem areas:** a weak-positioning spot also says when HaLow was weak there (−77 dBm or lower) or corrections
   came late. A good link there points at the sky view instead: trees, walls, the house.
 - **Cameras:** the robot's own cameras (front, left, right, back), not the yard cameras of the follow-cam. The tile
