@@ -22,6 +22,7 @@ READ_ONLY_COMMANDS = frozenset({
     "get_wifi_list",             # the Wi-Fi networks the robot hears (a ~4 s scan): the survey and Health → Network
     "get_connect_wifi_name",     # the Wi-Fi network it is on (no answer when none): Health → Network
     "read_schedules",            # the robot's own schedules (made in the app): the Schedule page warns about them
+    "read_no_charge_period",     # its no-charging periods (made in the app): Health lists them, Schedule warns (#246)
     "read_area_params",          # a snow blower area's settings, by id (Map Studio's Snow tab shows them)
     "read_pathway_params",       # a pathway's snow blower settings, by id
     "read_sidewalk_params",      # a snow blower sidewalk's settings, by id

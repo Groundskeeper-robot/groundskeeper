@@ -25,8 +25,8 @@ row (**Pause** or **Resume**, **Stop**, **Dock**), just above the page bar, so t
 have scrolled; the Control card then has nothing left to show and steps aside. Docked or
 idle there is no bar. At rest there is no status card either: the robot's state and battery are in the top bar and
 the Control card's header. It stays while charging has something to say (a charging problem or a no-charging
-period) or a firmware update is under way. **Lawn conditions** folds to one line on a phone (the state and what it
-means; "good to mow" is said only with a mower on the robot); tap it for the rules and readings.
+period, with the time it ends) or a firmware update is under way. **Lawn conditions** folds to one line on a phone
+(the state and what it means; "good to mow" is said only with a mower on the robot); tap it for the rules and readings.
 
 The bar at the top of every page: problems first, tinted in their colour (a robot error, a guard, a run waiting
 for you). Then the switches, **Control** (and **Map writing** in Map Studio): click to switch one off; switching it
