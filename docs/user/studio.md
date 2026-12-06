@@ -74,16 +74,28 @@ no heads set) has its **Mow settings**; a snow blower area has **Snow settings**
 clears has its Snow settings too (a patrol line or path memory has none). Use the tabs with a click, or with the
 Left and Right arrow keys once one has focus. Blow and Smart Cover say they are set in the Yarbo app.
 
-**Snow settings** are read from the robot when the tab opens (**Refresh** reads them again) and are read only:
-change them in the Yarbo app. Each row shows the number the robot stores and, where the panel can tell, the
-app's name for it. The app's words come from a reading of its code, and the robot's answers have been seen from a
-real robot only a few times, so a value the panel can't place shows as the bare number, and a missing one as "—".
-"On the robot's defaults" means nobody has opened those settings in the Yarbo app yet: the app saves them when they
-are only opened, even with nothing changed.
+**Snow settings** are read from the robot when the tab opens (**Refresh** reads them again). Each row shows the
+number the robot stores and, where the panel can tell, the app's name for it. The app's words come from a reading of
+its code, and the robot's answers have been seen from a real robot only a few times, so a value the panel can't place
+shows as the bare number, and a missing one as "—".
+
+The settings the Yarbo app's page has can be changed here: pick a value, then **Save** (it lists each change, old
+and new, and asks first). An edited
+row drops its "On the robot" line until it is saved. The save makes a robot backup first, sends the whole record as
+the app would, reads it back and checks every value; a mismatch puts the old settings back. **Reset** drops your
+edits. Saving needs the same as the mow settings (map writing on, the robot on its charger, no plan running);
+otherwise the rows are read only, with the reason. "On the robot's defaults" means nobody has opened those settings
+in the Yarbo app yet; the panel won't save over the defaults, so open them once in the app (the app saves them when
+they are only opened, even with nothing changed), then change them here. The snow saves have not yet been tried on a
+real robot.
 
 Some of the app's numbers depend on the robot's body (its model). The panel works the body out from the robot's
 serial number, as the app does, and the info mark by **Snow settings** names it; the serial itself never leaves the
-panel's server. When the serial doesn't say, the rows give the numbers for every body, as below.
+panel's server. When the serial doesn't say, the rows give the numbers for every body, as below. Editing follows the
+body too: a first pass's Auger speed mode offers that body's four numbers, or every body's when the panel can't tell
+(a pathway's always offers every body's, since which table the app's pathway page uses isn't known). The deflector is
+saved from 0 to 42 on every body: the app allows 55 on one body, but which body that is has only been worked out, so
+a stored number above 42 is shown and not changed.
 
 - **First pass** (and **Second pass** when Work twice is on, with an area's **Offset**, the second pass shifted by half
   the line spacing):
@@ -102,12 +114,13 @@ panel's server. When the serial doesn't say, the rows give the numbers for every
   - **Cleaning mode**: Thin snow (under 2 in) or Heavy snow (over 2 in).
 - **Area**: **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and **Work twice**.
 - A **Pathway** has one set of these settings, not a first and second pass, so its rows are listed under Pathway,
-  with **Obstacle avoidance (Beta)**, a switch the Yarbo app's pathway page also has. The app's pathway page has no
+  with **Obstacle avoidance (Beta)**, a switch the Yarbo app's pathway page also has (read only here: that the
+  switch is this value is a guess). The app's pathway page has no
   Cleaning mode, Overlap or Work twice, and the robot keeps none of them for a pathway.
 - For a pathway or a **Sidewalk**, Cleaning mode, Overlap, Work twice and Offset show only when the robot keeps a
   value for them: for a sidewalk it keeps only Work twice.
 - **Not in the app**, with **Fine control** on: the chute angles, an area's or a sidewalk's obstacle switch and every
-  other value in the robot's record, as stored.
+  other value in the robot's record, as stored. These are read only; a save sends them back as read.
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.

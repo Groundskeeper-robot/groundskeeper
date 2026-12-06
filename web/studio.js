@@ -1662,18 +1662,69 @@ function mowSettings(row) {
 }
 
 /* Snow settings: a snow blower area's, pathway's or sidewalk's (read_area_params / read_pathway_params /
-   read_sidewalk_params, from a static read of the app: docs/dev/map-writes.md). Read only; they are changed in the app.
-   The server gives each row its section, the app's label and the value as shown (the stored number first); Fine control
+   read_sidewalk_params, from a static read of the app: docs/dev/map-writes.md). The server gives each row its section,
+   the app's label and the value as shown (the stored number first); a row the static read settled is `editable`, with
+   its control, and is drawn by settingRow like the mow settings. Saving writes to the robot (save_area_params /
+   save_pathway_params / save_sidewalk_params), reads back and puts the old values back on a mismatch. Fine control
    adds the robot's other values. */
-function loadSnow(kind, id) {
-  const sn = { kind, id, loading: true, data: null, error: null };
+const snowSame = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-4 : a === b);
+function loadSnow(kind, id, keepEdits = null) {
+  const sn = { kind, id, loading: true, data: null, error: null, edits: keepEdits || {}, saving: false };
   studio.snow = sn;
   sendJSON("GET", `/api/snow-settings/${kind}/${id}`)
-    .then((d) => { sn.data = d; }, (e) => { sn.error = (e && e.message) || "no answer"; })
+    .then((d) => {
+      sn.data = d;
+      // Edits kept after a failed save stay only where the fresh read still lets them be made and still changes
+      // something (a second pass is not editable once Work twice went off in the app meanwhile).
+      for (const [k, v] of Object.entries(sn.edits)) {
+        const f = (d.fields || []).find((x) => x.key === k);
+        if (!f || !f.editable || snowSame(v, getPath(d.record || {}, k))) delete sn.edits[k];
+      }
+    }, (e) => { sn.error = (e && e.message) || "no answer"; })
     .finally(() => { sn.loading = false; if (studio.snow === sn) renderStudioPanel(); });
   return sn;
 }
 const SNOW_NOUN = { areas: "area", pathways: "pathway", sidewalks: "sidewalk" };
+// A value as the confirm lists it: the option's name where the row has one, else the number.
+const snowValue = (f, v) => {
+  const o = ((f && f.options) || []).find((x) => snowSame(x[0], v));
+  return o ? String(o[1]) : v === undefined || v === null ? "—" : String(v);
+};
+async function saveSnow(sn) {
+  const n = Object.keys(sn.edits).length, noun = SNOW_NOUN[sn.kind];
+  if (!n || sn.saving) return;
+  const items = Object.entries(sn.edits).map(([k, v]) => {
+    const f = ((sn.data && sn.data.fields) || []).find((x) => x.key === k);
+    const old = getPath((sn.data && sn.data.record) || {}, k);
+    return `${f ? `${f.section} · ${f.label}` : k}: ${snowValue(f, old)} → ${snowValue(f, v)}`;
+  });
+  // A write to the robot asks first (docs/dev/ui-design.md → Confirming), listing each change.
+  const yes = await confirmDialog({
+    title: `Save ${n} snow setting${n === 1 ? "" : "s"} for this ${noun} to the robot?`,
+    text: "The robot gets them now, after a map backup; the panel reads them back and puts the old ones back if they "
+          + "don't match.",
+    items, action: "Save to robot", returnTo: '[data-key="snow:save"]' });
+  if (!yes || studio.snow !== sn) return;
+  sn.saving = true;
+  renderStudioPanel();
+  let failed = false;
+  try {
+    const r = await sendJSON("PUT", `/api/snow-settings/${sn.kind}/${sn.id}`, { changes: { ...sn.edits } });
+    const bk = robotBackupText(r.robot_backup);
+    if (r.ok && r.unchanged) toast("Nothing to change: the robot already has these settings.");
+    else if (r.ok) toast(`Saved: the robot has the new settings (read back and checked).${bk}`);
+    else {
+      failed = !r.unverified;
+      const lost = r.rollback_ok === false ? " The previous settings could NOT be put back; check in the app." : "";
+      toast(`Not saved: ${r.error}.${lost}${bk}`);
+    }
+  } catch (e) {
+    failed = true;
+    toast(`Not saved: ${e.message}${robotBackupText(e.data?.robot_backup)}`);
+  }
+  sn.saving = false;
+  if (studio.snow === sn) { loadSnow(sn.kind, sn.id, failed ? sn.edits : null); renderStudioPanel(); }
+}
 // The settings read stays while its feature's Snow tab is open (a redraw, Fine control) and is forgotten when the
 // selection or the tab moves on, so coming back reads them again (they may have been changed in the app meanwhile).
 function forgetSnow(sel) {
@@ -1686,7 +1737,7 @@ function snowSettings(row) {
   // Refresh is drawn in every state and stays focusable while loading (aria-disabled, not disabled), so keyboard focus
   // stays on it across the redraws, a failed read included. Try again is the state line's own button, gone once the
   // read starts: focus moves to Refresh, which does the same thing, rather than dropping to the page.
-  const read = () => { if (!sn.loading) { loadSnow(kind, row.id); renderStudioPanel(); } };
+  const read = () => { if (!sn.loading && !sn.saving) { loadSnow(kind, row.id); renderStudioPanel(); } };
   const retry = () => { read(); $('[data-key="snow:refresh"]')?.focus({ preventScroll: true }); };
   const fineSwitch = h("label", { class: "switch small", title: "Show the robot's values the app does not show" },
     h("input", { type: "checkbox", role: "switch", "aria-label": "Fine control", "data-key": "snow:advanced",
@@ -1701,8 +1752,9 @@ function snowSettings(row) {
   // table and, where the panel can tie it to one, the deflector's formula; the rows come worked out from the server.
   const body = sn.data && sn.data.body;
   const head = cardHead(["Snow settings ",
-      tip("Read from the robot and laid out as in the Yarbo app, where they are changed. Each value is the number the "
-          + "robot stores, with the app's name for it where the panel can tell. Fine control adds the robot's values "
+      tip("Read from the robot and laid out as in the Yarbo app. Each value is the number the robot stores, with the "
+          + "app's name for it where the panel can tell. Saving writes to the robot straight away (not to the draft) "
+          + "and reads it back to check; a mismatch puts the old settings back. Fine control adds the robot's values "
           + "the app does not show. "
           + (!sn.data ? ""
              : body ? `The panel reads this robot's body from its serial number as ${body}, the app's name for it, and `
@@ -1710,7 +1762,8 @@ function snowSettings(row) {
              : "Where the app's numbers depend on the robot's body and the panel can't tell it from the serial "
                + "number, both are given."))],
     h("span", { class: "row gap items-center" }, sn.error ? null : fineSwitch,
-      btn("Refresh", read, "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
+      btn("Refresh", read, "btn slim", { "aria-disabled": sn.loading || sn.saving ? "true" : null,
+                                         "data-key": "snow:refresh",
                                          title: "Read the settings from the robot again" })));
   const box = (...kids) => h("div", { class: "tidybox", "data-key": "snow" }, head, ...kids);
   if (sn.loading) return box(stateLine("loading", "Loading…"));
@@ -1718,21 +1771,41 @@ function snowSettings(row) {
     const why = String(sn.error).replace(/\.$/, "");
     return box(stateLine("error", `Could not load the snow settings: ${why}.`, retry));
   }
+  const blocked = sn.data.blocked;
+  const same = snowSame;
+  const cur = sn.data.record || {};
+  const ctx = { cur, pw: sn, fine: false, locks: {}, same, locked: !!blocked || sn.saving,
+    setEdit: (k, v) => {
+      if (same(v, getPath(cur, k))) delete sn.edits[k]; else sn.edits[k] = v;
+      renderStudioPanel();
+    } };
   const fields = (sn.data.fields || []).filter((f) => fine || f.section !== "Not in the app");
   const sections = [];
   for (const f of fields) {
     const last = sections[sections.length - 1];
     if (!last || last.name !== f.section) sections.push({ name: f.section, rows: [] });
-    sections[sections.length - 1].rows.push(h("div", { class: "pwrow ro", title: f.help },
-      h("span", { class: "small" }, f.label),
-      h("span", { class: /^[\d−-]/.test(f.shown || "") ? "muted small mono" : "muted small" }, f.shown ?? "—")));
+    sections[sections.length - 1].rows.push(f.editable
+      ? [settingRow(f, ctx), f.note && !(f.key in sn.edits)
+          ? h("p", { class: "muted tiny m-0 snownote" }, `On the robot: ${f.note}`) : null]
+      : h("div", { class: "pwrow ro", title: f.help },
+          h("span", { class: "small" }, f.label),
+          h("span", { class: /^[\d−-]/.test(f.shown || "") ? "muted small mono" : "muted small" }, f.shown ?? "—")));
   }
+  const n = Object.keys(sn.edits).length;
   return box(
     sn.data.defaults ? h("p", { class: "muted small m-0",
                                 title: "The Yarbo app saves these when its settings page is opened, even with nothing "
                                        + "changed." },
       `On the robot's defaults: nothing is saved for this ${SNOW_NOUN[kind]} yet.`) : null,
-    sections.map((sec) => [h("p", { class: "muted tiny pwgroup" }, sec.name), sec.rows]));
+    sections.map((sec) => [h("p", { class: "muted tiny pwgroup" }, sec.name), sec.rows]),
+    blocked ? h("p", { class: "small snowwarn m-0" }, `Read-only now: ${blocked}.`) : null,
+    h("div", { class: "row gap wrap" },
+      btn(sn.saving ? "Saving…" : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot",
+          () => saveSnow(sn), "btn slim pri",
+          { disabled: !n || ctx.locked || null, "data-key": "snow:save",
+            title: blocked || "Writes to the robot now, then reads it back to check" }),
+      n ? btn("Reset", () => { sn.edits = {}; renderStudioPanel(); }, "btn slim",
+              { disabled: sn.saving || null, "data-key": "snow:reset" }) : null));
 }
 
 function tidySection(row) {

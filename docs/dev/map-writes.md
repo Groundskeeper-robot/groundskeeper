@@ -280,7 +280,8 @@ for a snow blower area with `read_area_params {id}`, for a pathway with `read_pa
 (and the Smart Cover's patrol line) with `read_sidewalk_params {id}`; each waits 15 s for its `data_feedback`. The
 plower's areas use `read_ps_area_params`, which the panel doesn't send. Map Studio's Snow tab
 (`GET /api/snow-settings/{kind}/{id}`, `app/snowsettings.py`) sends one of the three, one at a time, only for an area
-labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record read only. The
+labelled for the snow blower (1), a sidewalk of `head_type` 1, or a pathway, and shows the record (saving it is the
+next section). The
 `read_area_params` answer in the #131 capture (firmware 3.14.11, through the robot's own broker) has the record itself
 as `data`, with its `id` (0 for a read of id 1: the defaults); the pathway pair is in the same capture, and all
 three replies are in a later docked capture (`protocol.md`). So the panel also takes `data` as JSON text or wrapped
@@ -295,10 +296,77 @@ itself (a tooltip can't be read on a touch screen): 50 − value on EssentialCor
 both ("on some robots") on any other body or one not known. The auger height is the table above, interpolated
 between 0, 10, 60 and 64.
 
-Still open for #131: the units of `roller_speed` and the angles; whether Snow24 also takes in the Y40 bodies;
-what the robot does with a save that leaves out `rotate_push_pod_place` (the key was still there after one, but only
-on a record that had never been saved); and whether a partial save merges or replaces (next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs
-the test-object replay on a real robot.
+### Snow blower settings: the saves (#131)
+
+**[static read]** (Yarbo app 3.20.2) unless marked otherwise; it agrees with the docked capture above. **Not yet
+replayed on a robot**: the first send needs the owner's go, on a test feature, before it is used on real ones.
+
+- **Commands.** An area saves with `save_area_params`, a pathway with `save_pathway_params`, a sidewalk with
+  `save_sidewalk_params`. Each waits 15 s for its `data_feedback` and treats a `state` other than 0 as failed. The
+  area and pathway saves check the account's role first; the sidewalk save doesn't.
+- **A pass, as sent.** Always `roller_speed`, `chute_0_angle`, `chute_180_angle`, `pitch_0_angle`, `pitch_45_angle`,
+  `land_push_pod_place` (integers), `plan_speed` and `heavy_snow_mode`; `obs_avoid` only when it is not null.
+- **Nulls and missing keys.** The app's model turns a key that is present but null into its default (an integer 0,
+  `plan_speed` 0.0, `heavy_snow_mode` and `obs_avoid` false), and leaves a key the read lacks as null. That is where
+  the capture's `heavy_snow_mode: null` on a pathway's and a sidewalk's save comes from. `rotate_push_pod_place` is not
+  in the model, so it is never sent; nor are a pathway's `sensor_switch` and a sidewalk's `tow_length` and
+  `tow_width`.
+- **The record around the passes** (area and sidewalk): always `id`, `gap` (0.0 when the read has none, hence the
+  sidewalk's `gap: 0.0`) and `clean_times`; the patrol keys, `custom_app_title`, `patrol_photo`,
+  `single_alert_or_five_sec`, `detected_abnormal_push_options`, `turning_mode`, `contract_dis`, both passes,
+  `edge_direction_mode`, `mapping_module_type`, `route_offset_enable` and `edge_circles` only when not null.
+- **A pathway** sends its one flat pass with `id` added. Its Auger Minimum Height writes `land_push_pod_place`, its
+  Deflector Angle writes `pitch_45_angle` (the lower end) and `pitch_0_angle` (the upper), and its Auger Speed Mode
+  writes `roller_speed`, as on an area's page.
+- **The id.** The app reads with the map feature's id and saves with that id, never the reply's, and doesn't check
+  the reply's id: after an id-0 read (the robot's defaults) it saves the defaults under the feature's id.
+- **No follow-up.** The area page also sends `save_clean_area` (and then `read_all_clean_area`) only when the area
+  itself changed on the page: its algorithm, slope or labels. The panel's Snow tab changes none of them, so it sends
+  neither, and no cloud map backup.
+- **Restore defaults.** The app's "restore defaults" sends `del_area_params`, `del_pathway_params` or
+  `del_sidewalk_params` `{id}`. The panel doesn't send them.
+- **Work twice.** Turning it on copies the stored second pass into the editor; a save with `clean_times` 2 carries
+  the edited copy. `double_clean_params` is sent whenever the read had it, whatever `clean_times` is.
+- **Ranges.** The deflector's two handles keep 0 ≤ `pitch_45_angle` ≤ `pitch_0_angle` ≤ 42 (55 on Snow24); the auger
+  minimum height runs 10 to 64; `plan_speed` is one of the five levels 0.3 to 0.7; `gap` 0.6, 0.45 or 0.3;
+  `clean_times` 1 or 2; `roller_speed` one of the tables above.
+
+**The panel's save** (`PUT /api/snow-settings/{kind}/{id}` with `{"changes": {"<key>": value}}`, `app/snowsettings.py`
+`write`). A key is a top-level field (`gap`) or `<pass>.<field>` (`first_clean_params.roller_speed`); a pathway's are
+the bare field names. Gated like the area and pathway mow settings (map writing on, on the charger, no plan running);
+closed to API tokens and MCP. Under the map writer's lock it checks the gate again, reads the map fresh (the feature
+must still be the snow blower's), reads the settings, builds the save as the app's model does from that read plus the
+changes, saves a version, makes the robot backup, sends, reads back and compares every field.
+
+- **What it edits.** A pathway's Moving speed, Auger speed mode, Auger minimum height and deflector ends. An area's and
+  a sidewalk's the same per pass (the second only with Work twice on), Cleaning mode when the read holds a true or
+  false, and Work twice; an area's also Overlap and, with Work twice on, Offset. The chute angles, `obs_avoid` (its
+  switch is **inferred**), `turning_mode`, `edge_circles` and the patrol keys are sent back as read, as is a deflector
+  end or auger height stored outside the ranges below (a Snow24 deflector above 42).
+- **What it refuses**, before anything is sent: an id-0 read (the app would save the defaults; the panel asks the
+  owner to open the settings once in the app instead), a read lacking a key the save needs or holding a key the panel
+  doesn't know (a save would drop it), a value outside the ranges above, a deflector lower end above its upper end,
+  and a second-pass change with Work twice off.
+- **The robot's body** (`app/robotbody.py`, from the serial; only its name reaches the page). A first pass's
+  `roller_speed` takes its body's table when the body is known, and any value of both first-pass tables when it
+  isn't (**inferred** to be safe: each is a value the app sends on some body). A pathway's takes either table's
+  values whatever the body, since which table the app's pathway page uses is not known; a second pass, its own table.
+  The deflector keeps to 42 on every body, EssentialCore included: the 55 is the body the app calls Snow24, which is
+  only **inferred** to be EssentialCore (above), and 42 is inside the slider's range whichever body it is.
+- **The check.** A changed field must read back as sent; another field as before, or as the save sent it (a null the
+  model turned into its default; a key the read lacked and the save sent as null may also come back as that
+  default). The id must be the feature's own: id 0 after a save means the robot didn't keep it. A read-back that is
+  still the old record is read once more (a late reply); if it still is, the save is reported as not applied and
+  nothing is sent back. Any other mismatch sends the old record back (built the same way) and reads again; a key the
+  robot reset that the app's model leaves out can't be put back, and is reported as not restored. Events:
+  `snow_settings_written`, `snow_settings_failed`, `snow_settings_unverified`.
+
+Still open for #131: the units of `roller_speed` and the angles; whether Snow24 is EssentialCore and also takes in the
+Y40 bodies (and so whether the deflector may reach 55); which table the pathway page's Auger speed mode uses; the values
+of `turning_mode`; what the robot does with a save that leaves out `rotate_push_pod_place` (the key was still there
+after one, but only on a record that had never been saved); and whether a partial save merges or replaces (next
+section). Under ADR 0014 the payload is documentable from this read plus the capture, but the write still needs the
+test-object replay on a real robot.
 
 ### Dead-reckoning limits (#51)
 
