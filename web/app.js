@@ -726,10 +726,11 @@ function syncToolButtons() {
   }
 }
 
-function fitTo(coords) {
+// eventData: REVEAL when a person asked for this from a control below the map (#270); the panel's own fits pass none.
+function fitTo(coords, eventData = undefined) {
   if (!coords.length) return;
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
-  state.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60 });
+  state.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 60 }, eventData);
 }
 
 // The phone's More menu (style.css shows it only at 700 px or less). The tools in it are the same buttons as on a
@@ -2221,7 +2222,7 @@ function plannedSection() {
     h("div", { class: "row gap mb-6" },
       btn(run.plannedShown ? "Hide on the map" : "Show on the map", show, "btn slim"), ask),
     stretches.length ? h("ul", { class: "gaplist" }, stretches.slice(0, 5).map((f) => h("li", null,
-      btn("Show", () => { if (!run.plannedShown) show(); fitTo(f.geometry.coordinates); }, "btn slim"),
+      btn("Show", () => { if (!run.plannedShown) show(); fitTo(f.geometry.coordinates, REVEAL); }, "btn slim"),
       h("span", null, h("b", null, `${num(f.properties.length_m, 1)} m`),
         f.properties.kind === "across" ? " across the plan's lines" : ` off the plan, up to ${num(f.properties.max_off_m, 1)} m away`,
         h("span", { class: "muted" }, ` · ${clock(f.properties.from)}`))))) : null];
