@@ -234,6 +234,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **The latest map, plan or settings version is the last one saved**, even when two saves land in the same
   tick of a coarse clock (Windows), where either could come back as the latest before.
 
+- **A failed webhook no longer writes its address to the log** (#312). The log says why it failed (the
+  status it answered, no answer in time, or no connection), never the address, which often holds a token. A failed
+  Home Assistant notification is logged the same way.
+
 ## 0.20.4 — 2026-11-29
 
 ### Security
