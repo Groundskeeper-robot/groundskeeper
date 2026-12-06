@@ -3,7 +3,7 @@
    from that source; the browser never contacts an imagery source itself. */
 "use strict";
 
-const pick = { data: null, checking: false };
+const pick = { data: null, checking: false, editingKey: null };
 
 const send = sendJSON;   // app.js
 
@@ -113,12 +113,17 @@ function keyArea(c) {
   return h("div", { class: "keyedit" },
     field(`${c.auth.label[0].toUpperCase()}${c.auth.label.slice(1)}`, secretField(`${c.name} key`, {
       set: !!c.has_key, key: `key-${c.id}`, add: "Add key…", placeholder: "Paste it here",
+      // Settings redraws while a check runs: a box opened (but not typed in yet) stays open.
+      open: pick.editingKey === c.id, ontoggle: (open) => { pick.editingKey = open ? c.id : null; },
       onsave: async (v) => {
         const r = await send("PUT", "/api/imagery/key", { provider: c.id, key: v });
         await done(r?.warning || (r?.probe?.ok ? `Key saved on the server. ${c.name} has imagery at your yard.`
           : `Key saved on the server. ${c.name}: ${r?.probe?.detail || "not checked"}.`));
       },
-      ondelete: async () => { await send("PUT", "/api/imagery/key", { provider: c.id, key: "" }); await done("Key deleted."); },
+      ondelete: async () => {
+        const r = await send("PUT", "/api/imagery/key", { provider: c.id, key: "" });
+        await done(r?.warning || "Key deleted.");     // e.g. the environment's key is used again
+      },
     }), { help: c.has_key ? null : ["Not contacted until a key is added.",
                                     c.auth.signup ? [" ", h("a", { href: c.auth.signup, target: "_blank", rel: "noopener" }, "Get one")] : null] }));
 }

@@ -131,16 +131,34 @@ const classOf = (root, cls) => root.all().filter((e) => (e.attrs.class || "").sp
   byKey(box, "ha-edit").on.click();
   byKey(box, "ha-input").value = "zzz"; fail = "The server refused it.";
   byKey(box, "ha-save").on.click(); await settle();
-  out.secretFailed = [...view(), classOf(box, "src").map((e) => e.textContent)[0]];
+  out.secretFailed = [...view(), classOf(box, "src").map((e) => e.textContent)[0], here(), byKey(box, "ha-input").value];
   byKey(box, "ha-cancel").focus(); byKey(box, "ha-cancel").on.click();
   out.secretCancel = [...view(), here()];
   confirmAnswer = false; await byKey(box, "ha-delete").on.click(); await settle();
   out.secretKept = [view()[0], deleted.length];
+  const okDelete = deleted.length; let delFail = true;
+  const failing = T.secretField("Key B", { set: true, key: "kb", onsave: async () => {},
+    ondelete: async () => { if (delFail) throw new Error("Not deleted."); } });
+  doc.body.append(failing);
+  confirmAnswer = true; await byKey(failing, "kb-delete").on.click(); await settle();
+  out.secretDeleteFailed = [classOf(failing, "fld-err").map((e) => e.textContent)[0], here()];
   confirmAnswer = true; await byKey(box, "ha-delete").on.click(); await settle();
   out.secretDeleted = [view()[0], deleted.length, here()];
   const envOnly = T.secretField("Key", { set: true, source: "From KEY in the container.", onsave: async () => {} });
   out.secretNoDelete = [envOnly.querySelectorAll("[data-key]").map((e) => e.attrs["data-key"]),
                         classOf(envOnly, "src").map((e) => e.textContent)];
+  // An unset one says where one would come from; open starts with the box open and ontoggle reports each change.
+  const secretOpened = [];
+  const hinted = T.secretField("Key C", { key: "kc", hint: "From KC in the environment, when set.", open: true,
+    onsave: async () => {}, ontoggle: (o) => secretOpened.push(o) });
+  doc.body.append(hinted);
+  out.secretOpen = [hinted.querySelectorAll("[data-key]").map((e) => e.attrs["data-key"]),
+                    classOf(hinted, "src").map((e) => e.textContent)];
+  byKey(hinted, "kc-cancel").on.click();
+  out.secretHint = [classOf(hinted, "src").map((e) => e.textContent), secretOpened.slice()];
+  byKey(hinted, "kc-edit").on.click(); byKey(hinted, "kc-input").value = "v";
+  byKey(hinted, "kc-save").on.click(); await settle();
+  out.secretToggles = secretOpened;
 
   // Field: the label names one input with for=, help and error are tied to it; a stepper is a labelled group.
   const one = T.field("Height", T.unitField({ value: 30, "data-key": "h" }, "cm"), { help: "From the ground." });

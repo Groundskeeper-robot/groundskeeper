@@ -154,7 +154,7 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Number with unit | `unitField(attrs, unit)`, `.unitfield` | a measured value; the unit after it, the value in `mono` |
 | Slider | `slider(attrs, show)`, `.sliderctl` | a value along a range; its value shown beside it in an `<output>` |
 | Stepper | `stepper(value, {min, max, step, show, onchange})`, `.stepper` | a small whole number; 32 px buttons, the value in an `<output>` |
-| Secret field | `secretField(name, {set, source, onsave, ondelete})`, `.secret` | every key, token or secret address the panel keeps: masked when set, says where it comes from, Replace…, Delete… (asks first); never shown again |
+| Secret field | `secretField(name, {set, source, hint, onsave, ondelete, open, ontoggle})`, `.secret` | every key, token or secret address the panel keeps: masked when set, says where it comes from (`hint` when unset), Replace…, Delete… (asks first); a refusal keeps focus in the box; never shown again. A page that redraws on a timer passes `open`/`ontoggle` so an open box stays open |
 | Fold | `fold({summary, count, open, ontoggle}, ...body)`, `.fold` | a long or rarely needed part (a history, every check, an edit log); the summary gives the count |
 | Note | `note(kind, ...text)`, `.note` | a short explanation or warning in a card; kinds `info`, `warn`, `bad`; an icon and a bold first sentence, never colour alone |
 | Bar | `bar(value, max, {label, kind})`, `.level` | a level or progress; neutral unless the value itself is good or bad |

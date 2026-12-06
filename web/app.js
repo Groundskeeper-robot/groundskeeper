@@ -350,34 +350,37 @@ function stepper(value, { min = -Infinity, max = Infinity, step = 1, show = Stri
 
 /* A key or token kept on the server: never shown again, so it reads masked (or Not set), with where it comes from.
    Add… or Replace… opens a password box (the old value stays until the new one is saved); Delete asks first.
-   onsave(value) and ondelete() return promises; a rejection's message is shown under the field. No ondelete: no
-   Delete (a key that comes from the environment is changed there). */
-function secretField(name, { set = false, source = "Saved on this server. Never shown again, even here.", onsave,
-                             ondelete = null, placeholder = "Paste the new one", add = "Add…", key = name } = {}) {
+   onsave(value) and ondelete() return promises; a rejection's message is shown under the field and focus goes back
+   to the box. No ondelete: no Delete (a key that comes from the environment is changed there). `source` says where a
+   set one comes from; `hint` is what an unset one says (where one would come from, how to get one back). `open`
+   starts with the box open and ontoggle(open) reports it, so a page that redraws often can keep it open. */
+function secretField(name, { set = false, source = "Saved on this server. Never shown again, even here.", hint = null,
+                             onsave, ondelete = null, placeholder = "Paste the new one", add = "Add…", key = name,
+                             open = false, ontoggle = null } = {}) {
   const box = h("div", { class: "secret" });
   let input = null, busy = false, error = null;
   // The page may have redrawn the field (onsave often reloads it), so look in the document, then in the box.
   const focusKey = (k) => [...document.querySelectorAll("[data-key]"), ...box.querySelectorAll("[data-key]")]
     .find((e) => e.dataset.key === k && !e.disabled)?.focus();
+  const toggled = (now) => { if (ontoggle) ontoggle(now); };
   const run = async (work, after) => {
     busy = true; error = null; draw();
     try { await work(); after(); } catch (e) { error = e.message || String(e); } finally { busy = false; draw(); }
     if (!error) focusKey(`${key}-edit`);
+    else if (input) input.focus();                       // a refused save: back to the box, the text still in it
+    else focusKey(`${key}-delete`);
   };
   const save = () => {
     if (busy) return;                      // Enter while a save is on its way
     const value = input.value.trim();
     if (!value) { error = `Paste the ${name} first.`; draw(); input.focus(); return; }
-    run(() => onsave(value), () => { set = true; input = null; });
+    run(() => onsave(value), () => { set = true; input = null; toggled(false); });
   };
-  const edit = () => {
-    input = h("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false", placeholder,
-                         "aria-label": name, "data-key": `${key}-input`,
-                         onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } } });
-    draw();
-    input.focus();
-  };
-  const cancel = () => { input = null; error = null; draw(); focusKey(`${key}-edit`); };
+  const makeInput = () => h("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false",
+    placeholder, "aria-label": name, "data-key": `${key}-input`,
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } } });
+  const edit = () => { input = makeInput(); toggled(true); draw(); input.focus(); };
+  const cancel = () => { input = null; error = null; toggled(false); draw(); focusKey(`${key}-edit`); };
   const del = async () => {
     const yes = await confirmDialog({ title: `Delete the ${name}?`, text: "You can add one again later.",
                                       action: "Delete", danger: true });
@@ -387,13 +390,14 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
     ? [input,
        btn("Save", save, "btn slim pri", { "data-key": `${key}-save`, disabled: busy }),
        btn("Cancel", cancel, "btn slim", { "data-key": `${key}-cancel`, disabled: busy }),
-       h("p", { class: "src" }, set ? "The old one stays until this one is saved." : source)]
+       h("p", { class: "src" }, set ? "The old one stays until this one is saved." : hint || source)]
     : [h("span", { class: set ? "mask" : "mask unset", "aria-label": set ? `${name}: set, hidden` : `${name}: not set` },
          set ? "••••••••••••" : "Not set"),
        btn(set ? "Replace…" : add, edit, "btn slim", { "data-key": `${key}-edit`, disabled: busy }),
        set && ondelete ? btn("Delete…", del, "linkbtn muted", { "data-key": `${key}-delete`, disabled: busy }) : null,
-       set && source ? h("p", { class: "src" }, source) : null],
+       set ? (source ? h("p", { class: "src" }, source) : null) : hint ? h("p", { class: "src" }, hint) : null],
     error ? h("p", { class: "fld-err", role: "alert" }, error) : null);
+  if (open) input = makeInput();
   draw();
   return box;
 }

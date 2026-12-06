@@ -917,9 +917,12 @@ function secHA(d) {
   const result = h("span", { class: "small" });
   const form = h("form", { class: "login", onsubmit: (e) => {
       e.preventDefault();
+      // A token typed into the open box goes with the address, so Save does not drop it.
       const f = e.target, values = {}, urlNow = f.url.value.trim();
-      if (!ival(ig.url) && urlNow === HA_DEFAULT_URL && !tok.set) { toast("Add the token too; the address alone is not saved."); return; }
+      const typed = f.querySelector('[data-key="ha_token-input"]')?.value.trim() || "";
+      if (!ival(ig.url) && urlNow === HA_DEFAULT_URL && !tok.set && !typed) { toast("Add the token too; the address alone is not saved."); return; }
       if (urlNow !== String(ival(ig.url))) values.url = urlNow || emptied(ig.url);
+      if (typed) values.token = typed;
       if (!Object.keys(values).length) { toast("Nothing changed."); return; }
       saveIntegration("home_assistant", values, "Saved; Home Assistant is being used right away.");
     } },
@@ -931,6 +934,8 @@ function secHA(d) {
                       mono("http://192.0.2.20:8123"), ")."] : null] }),
       field("Long-lived access token", secretField("Home Assistant token", {
         set: !!tok.set, source: whenceText("home_assistant", "token", tok), key: "ha_token", add: "Add token…",
+        // Unset or switched off: still say where one would come from (and offer the environment's back).
+        hint: ig.token ? whenceText("home_assistant", "token", tok) : null,
         placeholder: "From your HA profile, Security tab",
         // An Address typed but not saved yet goes with the token, so the redraw after saving does not lose it.
         onsave: (v) => {

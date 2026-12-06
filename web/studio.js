@@ -2088,7 +2088,7 @@ function draftSection() {
     m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
     changeList(d.diff, (r) => focusChange(r, d.overlay)),
     sendSection(d, fresh),
-    existing.length ? fold({ summary: "Already on the robot", count: existing.length },
+    existing.length ? fold({ summary: "Issues already on the robot", count: existing.length },
       h("div", { class: "linklist" }, existing.map(issueRow))) : null,
     fold({ summary: "Edit log and export" },
       h("ol", { class: "small log" }, m.log.map((l) => h("li", null, l))),

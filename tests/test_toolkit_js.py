@@ -48,7 +48,7 @@ def test_the_secret_field_is_masked_once_saved_and_never_shows_the_value():
 
 def test_a_failed_replace_keeps_the_box_and_the_old_key_and_cancel_goes_back():
     r = flow()
-    assert r["secretFailed"] == [None, ["ha-input", "ha-save", "ha-cancel"], "The server refused it.",
+    assert r["secretFailed"][:4] == [None, ["ha-input", "ha-save", "ha-cancel"], "The server refused it.",
                                  "The old one stays until this one is saved."]
     assert r["secretCancel"][1:] == [["ha-edit", "ha-delete"], None, "ha-edit"]
 
@@ -58,6 +58,15 @@ def test_delete_asks_first_and_a_key_from_the_environment_has_no_delete():
     assert r["secretKept"][1] == 0                     # answered no: nothing deleted
     assert r["secretDeleted"] == ["Not set", 1, "ha-edit"]   # Add… takes focus from the gone Delete…
     assert r["secretNoDelete"] == [["Key-edit"], ["From KEY in the container."]]
+
+
+def test_a_refused_secret_keeps_focus_and_an_unset_one_says_where_one_comes_from():
+    r = flow()
+    assert r["secretFailed"][-2:] == ["ha-input", "zzz"]     # refused: back in the box, the text still there
+    assert r["secretDeleteFailed"] == ["Not deleted.", "kb-delete"]
+    assert r["secretOpen"] == [["kc-input", "kc-save", "kc-cancel"], ["From KC in the environment, when set."]]
+    assert r["secretHint"] == [["From KC in the environment, when set."], [False]]
+    assert r["secretToggles"] == [False, True, False]
 
 
 def test_a_field_ties_its_label_help_and_error_to_the_control():
