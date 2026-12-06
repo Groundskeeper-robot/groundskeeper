@@ -180,6 +180,8 @@ class Recorder:
         self.plans: list = []
         self.cfd: dict | None = None
         self.robot_schedules: list | None = None   # the robot's own (app-made) schedules; None = not read yet
+        self.snow_switches: dict | None = None     # the app's Auto Schedule switches (scheduler.snow_switches)
+        self._switches_task: asyncio.Task | None = None
         self.yard: dict | None = imagery.yard_meta
 
         self.detector = RunDetector(cfg.run_idle_end_s)
@@ -1118,7 +1120,7 @@ class Recorder:
         self.poses.clear()
         self._pose_rt, self._pose_at = None, 0.0
         self.gps_ref, self.map_raw, self.map_geojson, self.map_fetched = None, None, None, 0.0
-        self.plans, self.cfd, self.robot_schedules = [], None, None
+        self.plans, self.cfd, self.robot_schedules, self.snow_switches = [], None, None, None
         self.activity, self.activity_at = "idle", 0.0
         self.plan, self.plan_at, self.run_plan = None, 0.0, None
         self.detector = RunDetector(self.cfg.run_idle_end_s)
@@ -1500,7 +1502,27 @@ class Recorder:
                         len(far), geo.FAR_M / 1000)
         if bbox:
             self.yard = await self.imagery.ensure_yard(geo.pad(bbox, 60))
+        # Read on the side: the app waits up to 60 s for this answer, and a map refresh someone is waiting on (a backup
+        # preview) must not. One read at a time, since replies are matched by topic only.
+        if self._switches_task is None or self._switches_task.done():
+            self._switches_task = asyncio.create_task(self._read_snow_switches())
         log.info("map refreshed: %d features, %d plans", len(self.map_geojson["features"]), len(self.plans))
+
+    async def _read_snow_switches(self) -> None:
+        """The app's Auto Schedule switches (ADR 0016), read after each map refresh as the app reads them:
+        read_global_params {"id": 1}, waiting up to 60 s ([static read] app 3.19.10 and 3.20.2). Only read: the app
+        saves them in a whole save_global_params, which the panel never sends."""
+        try:
+            found = scheduler.snow_switches(await self.request("read_global_params", timeout=60, payload={"id": 1}))
+        except (asyncio.TimeoutError, ConnectionError) as exc:
+            log.info("read_global_params: no reply (%s)", type(exc).__name__)
+            return
+        if found is None:
+            return
+        before, self.snow_switches = self.snow_switches, found
+        if found["creates_schedules"] and not (before or {}).get("creates_schedules"):
+            self.store.event("robot_auto_schedule_on", "Automatically Schedules is on in the Yarbo app: the robot "
+                             "may start snow runs with none of the panel's checks")
 
     def yard_bounds(self) -> tuple[list[float] | None, list[dict]]:
         """The yard's [west, south, east, north] and the map shapes left out of it as too far away (geo.yard_bounds):

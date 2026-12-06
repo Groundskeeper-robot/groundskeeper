@@ -303,6 +303,19 @@ Gates: Conditions (§9), battery, presence (an alarm panel, `zone.home` or perso
 "phone app not active" (§5.5). **Auto-start** is opt-in per window and skips the confirmation, never the checks.
 A skipped window records why and what would fix it.
 
+**Start conditions** (#156, [ADR 0016](decisions/0016-snow-starts-wait-for-measured-snow.md)) are for snow windows
+only (`app/startconds.py`). They come before the checks: while unmet the window waits, its reason is info
+(`why.conditions_unmet`) and a window that ends that way is skipped with no notification. The readings
+(`startconds.readings`) are the measured depth and new snow from the depth input, an estimated new snow from the
+Snowfall input, "still snowing" and "stopped snowing for": unknown is None and meets nothing, and new snow counts
+from `Store.last_clear_end` (the end of the last Snow Blower or Plower run that finished its plan) or 7 days back.
+`startconds.evaluate` says whether they are met and whether that rests on measured readings only; an auto-start
+window starts by itself only then, and otherwise raises the usual confirmation. A window with `repeat` may start
+again the same day after a start or a confirmed one, once the scheduler has seen its conditions unmet since that
+start (in memory, so a restart waits to see that again) and at least `REPEAT_GAP_S` after it. The app's own Auto
+Schedule switches are read (`read_global_params`, `scheduler.snow_switches`) and flagged on the Schedule page when
+both are on; the panel never writes them.
+
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every
   head. Snow piles are drawn from the map; push directions are kept in the area records but not drawn.

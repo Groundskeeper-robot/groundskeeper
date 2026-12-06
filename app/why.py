@@ -110,6 +110,15 @@ def wrong_head(wanted: str) -> dict:
                   f"Fit the {wanted} head, or set the window's head to any", "", "#schedule", source="schedule")
 
 
+def conditions_unmet(cond: dict) -> dict:
+    """A snow window waiting for its start conditions (#156): not a fault, so it is info, and nobody is told."""
+    waiting = [i["label"] + ("" if i["now"] is not None else " (unknown)") for i in cond.get("items", []) if not i["met"]]
+    return reason("conditions", "Waiting for its snow conditions",
+                  "It starts when they are met; the window's conditions are on Schedule",
+                  ("Not yet: " if cond.get("mode") == "all" else "None yet of: ") + ", ".join(waiting), "#schedule",
+                  "info", "schedule")
+
+
 def from_window(checks: list[dict], text: str) -> list[dict]:
     """A schedule window's last check (scheduler.last_eval) as reasons."""
     if checks:

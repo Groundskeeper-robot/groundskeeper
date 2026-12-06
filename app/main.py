@@ -27,6 +27,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
 from . import snowsettings
+from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
@@ -1982,10 +1983,18 @@ async def control_log(request: Request, limit: int = 100, beats: bool = False, c
 @app.get("/api/schedule")
 async def schedule(request: Request):
     o = ops(request)
-    return {"windows": o.scheduler.windows(), "upcoming": o.scheduler.upcoming(datetime.now()),
+    upcoming = o.scheduler.upcoming(datetime.now())
+    # Each snow window's start conditions as they stand now (#156); the weather is read only when a window has some.
+    snow = o.snow_readings() if any(u["window"].get("conditions") for u in upcoming) else {"values": None}
+    for u in upcoming:
+        u["conditions_now"] = startconds.evaluate(u["window"].get("conditions"), snow["values"] or {})
+    return {"windows": o.scheduler.windows(), "upcoming": upcoming,
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
             "plans": _with_heads(rec(request).plans, rec(request).map_raw),
-            "robot_schedules": rec(request).robot_schedules}
+            "robot_schedules": rec(request).robot_schedules, "snow_switches": rec(request).snow_switches,
+            "snow": {**snow, "units": weather_mod.config(rec(request).store.setting("weather_sources"))["units"],
+                     "readings": {k: {"label": v[0], "unit": v[1], "measured": v[2], "range": v[3]}
+                                  for k, v in startconds.READINGS.items()}}}
 
 
 @app.put("/api/schedule/windows")

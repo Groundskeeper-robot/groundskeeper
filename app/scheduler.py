@@ -4,14 +4,21 @@ then they start without the run rules, so the panel reads them (robot_schedules)
 A window is "plan P may run on these days between HH:MM and HH:MM". Inside a window the gates are evaluated every
 minute; when they all pass the scheduler raises a pending start (notify-to-confirm by default). A window that ends
 without passing is logged as skipped with the reasons. If the panel is down, nothing runs (the stated trade-off).
+
+A snow window may also have start conditions (app/startconds.py, #156): until they are met it waits quietly, and
+only conditions met on measured readings let an auto-start window start by itself (otherwise it asks). A snow window
+set to repeat may start again the same day, once its conditions have been unmet since its last start and at least
+REPEAT_GAP_S after it: so a clear that never finishes, or snow that never stops counting, never starts it again.
 """
+import json
 import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import why
+from . import startconds, why
 
 PENDING_TTL_S = 30 * 60
+REPEAT_GAP_S = startconds.REPEAT_GAP_S
 DAY_BITS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")    # read_schedules' week_day: bit 0 = Sunday (map-writes.md)
 
 
@@ -34,6 +41,29 @@ def robot_schedules(reply) -> list[dict] | None:
                     "plan_id": it.get("plan_id"), "days": [d for i, d in enumerate(DAY_BITS) if mask >> i & 1],
                     "start_utc": it.get("start_time"), "end_utc": it.get("end_time")})
     return out
+
+
+def snow_switches(reply) -> dict | None:
+    """The app's two snow schedule switches from a read_global_params reply ([static read] app 3.20.2; ADR 0016):
+    Snowfall Notification (`enable_weather_schedule`) and Automatically Schedules (`enable_no_notice`), which the app
+    shows only while the first is on and says creates schedules by itself. None = no usable answer; a key missing or
+    not a bool is None (unknown). `creates_schedules`: both on (True), either off (False), otherwise unknown."""
+    if not isinstance(reply, dict) or reply.get("state") not in (None, 0):
+        return None
+    data = reply.get("data")
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return None
+    if not isinstance(data, dict):
+        return None
+    notify, auto = (data.get(k) if isinstance(data.get(k), bool) else None
+                    for k in ("enable_weather_schedule", "enable_no_notice"))
+    creates = True if notify and auto else False if notify is False or auto is False else None
+    return {"snowfall_notification": notify, "automatically_schedules": auto, "creates_schedules": creates}
+
+
 HEADS = {"mower": {3, 5, 10}, "snow": {1}, "any": None}      # mower: lawn mower, Mower Pro, Lawn Mini
 # The heads a window may run with: a snow window also runs with the Plower (ADR 0016), which HEADS above leaves out,
 # so its runs are not counted, worded or maintained as the Snow Blower's.
@@ -42,7 +72,7 @@ WINDOW_HEADS = {**HEADS, "snow": HEADS["snow"] | {11}}
 
 def new_window(**kw) -> dict:
     w = {"id": uuid.uuid4().hex[:8], "name": "", "enabled": True, "days": [1, 4], "start": "09:00", "end": "14:00",
-         "plan_id": None, "head": "mower", "auto_start": False}
+         "plan_id": None, "head": "mower", "auto_start": False, "conditions": None, "repeat": False}
     w.update({k: v for k, v in kw.items() if k in w})
     return w
 
@@ -62,6 +92,13 @@ def validate(w: dict) -> dict:
         raise ValueError("head must be mower, snow or any")
     out["plan_id"] = int(out["plan_id"]) if out["plan_id"] is not None else None
     out["enabled"], out["auto_start"] = bool(out["enabled"]), bool(out["auto_start"])
+    out["conditions"] = startconds.validate(out["conditions"])
+    if out["conditions"] and out["head"] != "snow":
+        raise ValueError("start conditions are for snow windows only")
+    if not isinstance(out["repeat"], bool):
+        raise ValueError("repeat: true or false")
+    if out["repeat"] and not out["conditions"]:
+        raise ValueError("a window repeats only on start conditions (it would start again at once)")
     return out
 
 
@@ -93,6 +130,9 @@ class Scheduler:
     def __init__(self, store):
         self.store = store
         self.last_eval: dict[str, dict] = {}   # window id -> {"at", "checks", "verdict"}
+        # window id -> the ts of the start after which its conditions were seen unmet (a repeat needs it). In memory:
+        # after a restart a repeating window waits to see them unmet again, the quiet direction.
+        self._unmet_after: dict[str, float] = {}
 
     def windows(self) -> list[dict]:
         return self.store.setting("schedule_windows", []) or []
@@ -113,36 +153,54 @@ class Scheduler:
     def clear_pending(self) -> None:
         self.store.set_setting("schedule_pending", None)
 
-    async def tick(self, now: datetime, head_type, evaluate, raise_pending, auto_start, on_skip=None) -> None:
+    async def tick(self, now: datetime, head_type, evaluate, raise_pending, auto_start, on_skip=None,
+                   conditions=None) -> None:
         """evaluate(window) -> (ok, checks, reason) (async); raise_pending(window, checks) and auto_start(window);
-        on_skip(window, reasons) when a window ends without a start (async, optional)."""
+        on_skip(window, reasons) when a window ends without a start (async, optional); conditions(window) -> a
+        startconds.evaluate result (sync, optional: without it a window with conditions never finds them met)."""
         for w in self.windows():
             date = active_occurrence(w, now)
             key = f"{w['id']}:{now.strftime('%Y-%m-%d')}"
-            done = self.store.schedule_outcome(w["id"], now.strftime("%Y-%m-%d"))
+            last = self.store.schedule_last(w["id"], now.strftime("%Y-%m-%d"))
+            done = last["outcome"] if last else None
             if date is None:
                 # Window just ended without a decision today: log a skip with the last reasons we saw.
                 ev = self.last_eval.pop(key, None)
+                self._unmet_after.pop(w["id"], None)
                 if ev and not done and w.get("enabled") and now.weekday() in w["days"] and now.strftime("%H:%M") >= w["end"]:
                     self.store.log_schedule(w["id"], now.strftime("%Y-%m-%d"), "skipped",
                                             {"reason": ev["reason"], "why": ev.get("why") or []})
                     if on_skip:
                         await on_skip(w, ev.get("why") or [], ev.get("reason") or "")
                 continue
-            if done in ("started", "pending", "confirmed", "dismissed", "expired", "skipped", "failed"):
+            again = done in ("started", "confirmed") and bool(w.get("repeat") and w.get("conditions"))
+            if done in ("started", "pending", "confirmed", "dismissed", "expired", "skipped", "failed") and not again:
                 continue
             wanted = WINDOW_HEADS[w["head"]]
             if wanted is not None and head_type is not None and int(head_type) not in wanted:
-                self.last_eval[key] = {"at": time.time(), "checks": [], "ok": False,
-                                       "reason": f"attached head is not a {w['head']} head",
-                                       "why": [why.wrong_head(w["head"])]}
+                if not again:
+                    self.last_eval[key] = {"at": time.time(), "checks": [], "ok": False,
+                                           "reason": f"attached head is not a {w['head']} head",
+                                           "why": [why.wrong_head(w["head"])]}
                 continue
+            cond = None
+            if w.get("conditions"):
+                cond = conditions(w) if conditions else startconds.evaluate(w["conditions"], {})
+                if again and not cond["met"]:
+                    self._unmet_after[w["id"]] = last["ts"]
+                if again and (not cond["met"] or self._unmet_after.get(w["id"]) != last["ts"]
+                              or time.time() - last["ts"] < REPEAT_GAP_S):
+                    continue                     # already started today: waits for its conditions to come round again
+                if not cond["met"]:
+                    self.last_eval[key] = {"at": time.time(), "checks": [], "ok": False, "conditions": cond,
+                                           "reason": startconds.UNMET, "why": [why.conditions_unmet(cond)]}
+                    continue
             ok, checks, reason = await evaluate(w)
-            self.last_eval[key] = {"at": time.time(), "checks": checks, "ok": ok, "reason": reason,
+            self.last_eval[key] = {"at": time.time(), "checks": checks, "ok": ok, "reason": reason, "conditions": cond,
                                    "why": [] if ok else why.from_window(checks, reason)}
             if not ok or self.pending():
                 continue
-            if w.get("auto_start"):
+            if w.get("auto_start") and (cond is None or cond["measured_only"]):
                 await auto_start(w)
             else:
                 await raise_pending(w, checks)

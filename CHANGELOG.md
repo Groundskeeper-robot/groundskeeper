@@ -25,6 +25,15 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
+  since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow
+  still falling; all or any of them. While they are not met the window waits quietly. Only measured depth readings
+  let an auto-start window start by itself: one met on an estimate or on whether it is snowing asks you first. A
+  window can **start again the same day after each clear**, once its conditions have gone and come back, and at
+  least an hour after its last start. Every start check still applies. Schedule shows each window's conditions as
+  they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
+  Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
+  snow runs with none of the panel's checks.
 - **A cold floor for snow runs** (#126, ADR 0016). With the snow blower or the Plower attached, a start checks
   **Warm enough for snow**: nothing starts below −25 °C, the lowest temperature Yarbo gives for the robot with the
   Snow Blower, and **Coldest snow start** in Settings → Run rules can set a warmer limit. Below that limit the

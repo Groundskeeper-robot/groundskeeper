@@ -452,6 +452,13 @@ class Store:
     def runs(self, limit: int = 100) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT * FROM runs ORDER BY started DESC LIMIT ?", (limit,))]
 
+    def last_clear_end(self) -> float | None:
+        """When the last snow run (Snow Blower or Plower) that finished its plan ended: start conditions count new
+        snow from there (#156). A stopped or cut-short run is not a clear."""
+        r = self.db.execute("SELECT MAX(ended) AS e FROM runs WHERE end_reason = 'plan finished' "
+                            "AND head_type IN (1, 11)").fetchone()
+        return r["e"] if r else None
+
     def run(self, run_id: int) -> dict | None:
         r = self.db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return dict(r) if r else None
@@ -639,6 +646,12 @@ class Store:
         r = self.db.execute("SELECT outcome FROM schedule_log WHERE window_id=? AND date=? ORDER BY ts DESC LIMIT 1",
                             (window_id, date)).fetchone()
         return r["outcome"] if r else None
+
+    def schedule_last(self, window_id: str, date: str) -> dict | None:
+        """The newest outcome logged for a window on a date, with when it was logged ({outcome, ts})."""
+        r = self.db.execute("SELECT outcome, ts FROM schedule_log WHERE window_id=? AND date=? ORDER BY ts DESC LIMIT 1",
+                            (window_id, date)).fetchone()
+        return dict(r) if r else None
 
     def schedule_log(self, limit: int = 100) -> list[dict]:
         rows = [dict(r) for r in self.db.execute("SELECT * FROM schedule_log ORDER BY ts DESC LIMIT ?", (limit,))]

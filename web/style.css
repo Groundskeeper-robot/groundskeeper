@@ -316,6 +316,14 @@ a { color: var(--link); }
 .formrow .field { margin: 2px 0 6px; }
 .days { display: flex; flex-wrap: wrap; gap: var(--space-10); border: 0; margin: 4px 0 10px; padding: 0; }
 .days label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-control); }
+/* A snow window's start conditions (#156): one row per condition, the reading's select taking the room. */
+.conds { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); border: 0;
+  margin: var(--space-4) 0 var(--space-10); padding: 0; }
+.conds > .row { align-self: stretch; }
+.conds .field { width: auto; margin: 0; }
+.conds select.field { flex: 1 1 16em; min-width: 0; }
+.conds .field.condnum { width: 6em; text-align: right; font-family: var(--mono); }
+.conds label { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--fs-control); }
 .camrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); padding: 6px 0; border-top: 1px solid var(--rule); }
 .login { display: flex; flex-direction: column; gap: var(--space-2); }
 .pad0 { padding: 0 12px; }
