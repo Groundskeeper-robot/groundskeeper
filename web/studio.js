@@ -134,7 +134,7 @@ function studioFit(coords) {
   if (!coords.length) return;
   const b = coords.reduce((acc, [x, y]) => [Math.min(acc[0], x), Math.min(acc[1], y), Math.max(acc[2], x), Math.max(acc[3], y)],
                           [Infinity, Infinity, -Infinity, -Infinity]);
-  state.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 21, duration: 400 });
+  state.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 21, duration: 400 }, REVEAL);
 }
 
 /* --------------------------------------------------------------- map setup */

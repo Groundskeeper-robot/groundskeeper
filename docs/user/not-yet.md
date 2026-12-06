@@ -14,6 +14,7 @@ What the panel cannot do today, and what would unlock it. A line goes when the f
 | Pathway blade height and blade speed | Changing one pathway's blade height or speed in the app with the panel running |
 | Change how far the robot drives without an RTK fix (50 m in an area, 10 m on pathways) | The commands are known from a static read of the app (`save_low_cfd_config`, and `save_area_params` per area); a build and a replay on the robot (#51). The panel already shows the values per area |
 | Restart or shut down the robot | The commands are known (`restart_container`, `shutdown`, from a static read of the app); a replay with the robot docked (#55) |
+| Connect through the Yarbo app's newer cloud broker | A robot seen on it. Until then Robot → Health warns when the Yarbo app says the robot has moved there, since the panel may stop hearing it |
 | Map writes, backups and the safety switches from an AI assistant | Not planned: those stay in the panel, with you |
 | Drive the robot by hand | Never: manual driving is blocked on purpose |
 | Unlock the emergency stop | Never: that is for a person at the robot or in the Yarbo app; Live says how |

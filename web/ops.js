@@ -894,7 +894,7 @@ async function renderSchedule() {
         h("b", null, w.name || planName(w.plan_id)),
         h("span", { class: "muted small" }, u.active ? "window open now" : u.next ? `next ${when(u.next)}` : "no upcoming window")),
       kv("Plan", planName(w.plan_id)),
-      kv("When", `${w.days.map((x) => DAYS[x]).join(", ") || "no days"} · ${w.start}–${w.end}`),
+      kv("When", `${w.days.map((x) => DAYS[x]).join(", ") || "no days"} · ${w.start}–${w.end}${w.end < w.start ? " next day" : ""}`),
       kv("Head", w.head), kv("Start", w.auto_start ? "automatically (if control is on)" : "ask me first"),
       u.conditions_now ? conditionsView(u.conditions_now, d.snow, w) : null,
       u.today ? kv("Today", u.today) : null,

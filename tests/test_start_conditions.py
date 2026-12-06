@@ -519,6 +519,7 @@ def fake_ops(store, **kw):
     from types import SimpleNamespace
     from app.ops import Ops
     sent = []
+    kw.setdefault("scheduler", scheduler.Scheduler(store))
 
     async def send(kind, title, body, **extra):
         sent.append((kind, title, body))

@@ -1,7 +1,9 @@
 """The scheduler (spec §8). The panel owns scheduling; the robot keeps schedules only if the Yarbo app saves one, and
 then they start without the run rules, so the panel reads them (robot_schedules) and warns, but never writes them.
 
-A window is "plan P may run on these days between HH:MM and HH:MM". Inside a window the gates are evaluated every
+A window is "plan P may run on these days between HH:MM and HH:MM". A window whose end is earlier than its
+start crosses midnight and ends the next morning (#241); such a night belongs to the day it starts on: its day in the list,
+its one outcome, its skip and its notification all name the evening it began. Inside a window the gates are evaluated every
 minute; when they all pass the scheduler raises a pending start (notify-to-confirm by default). A window that ends
 without passing is logged as skipped with the reasons. If the panel is down, nothing runs (the stated trade-off).
 
@@ -160,8 +162,8 @@ def validate(w: dict) -> dict:
         if not (0 <= int(hh) <= 23 and 0 <= int(mm) <= 59):
             raise ValueError(f"bad {key} time")
         out[key] = f"{int(hh):02d}:{int(mm):02d}"
-    if out["start"] >= out["end"]:
-        raise ValueError("a window must end after it starts (no overnight windows yet)")
+    if out["start"] == out["end"]:
+        raise ValueError("a window can't start and end at the same time")
     if out["head"] not in HEADS:
         raise ValueError("head must be mower, snow or any")
     out["plan_id"] = int(out["plan_id"]) if out["plan_id"] is not None else None
@@ -176,28 +178,68 @@ def validate(w: dict) -> dict:
     return out
 
 
+def crosses_midnight(w: dict) -> bool:
+    return w["end"] < w["start"]
+
+
+def _span(w: dict, day: datetime) -> tuple[datetime, datetime]:
+    """The occurrence that starts on `day`'s date: its start and end, wall-clock times (an overnight one ends the next
+    day; on the night the clocks change it is an hour longer or shorter)."""
+    hh, mm = map(int, w["start"].split(":"))
+    ehh, emm = map(int, w["end"].split(":"))
+    start = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    end = day.replace(hour=ehh, minute=emm, second=0, microsecond=0)
+    if crosses_midnight(w):
+        end = (day + timedelta(days=1)).replace(hour=ehh, minute=emm, second=0, microsecond=0)
+    return start, end
+
+
 def active_occurrence(w: dict, now: datetime) -> str | None:
-    """The date key (YYYY-MM-DD) of the window occurrence containing `now` (local time), or None."""
-    if not w.get("enabled") or now.weekday() not in w["days"]:
+    """The date key (YYYY-MM-DD) of the window occurrence containing `now` (local time), or None. An overnight
+    occurrence's key is the date it started on, so 02:00 on Tuesday is in Monday's window."""
+    if not w.get("enabled"):
         return None
-    hhmm = now.strftime("%H:%M")
-    return now.strftime("%Y-%m-%d") if w["start"] <= hhmm < w["end"] else None
-
-
-def next_occurrence(w: dict, now: datetime) -> datetime | None:
-    if not w.get("enabled") or not w["days"]:
-        return None
-    for d in range(0, 8):
+    for d in (0, -1) if crosses_midnight(w) else (0,):
         day = now + timedelta(days=d)
         if day.weekday() not in w["days"]:
             continue
-        hh, mm = map(int, w["start"].split(":"))
-        start = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        ehh, emm = map(int, w["end"].split(":"))
-        end = day.replace(hour=ehh, minute=emm, second=0, microsecond=0)
-        if end > now:
-            return max(start, now) if start <= now else start
+        start, end = _span(w, day)
+        if start <= now < end:
+            return day.strftime("%Y-%m-%d")
     return None
+
+
+def occurrence_date(w: dict, now: datetime) -> str:
+    """The date key a window's outcome is logged under now: its running occurrence's, else today's."""
+    return active_occurrence(w, now) or now.strftime("%Y-%m-%d")
+
+
+def ended_occurrence(w: dict, now: datetime) -> str | None:
+    """The date key of the window's latest occurrence that has ended by `now`, or None (none in the last week)."""
+    for d in range(0, -8, -1):
+        day = now + timedelta(days=d)
+        if day.weekday() in w["days"] and _span(w, day)[1] <= now:
+            return day.strftime("%Y-%m-%d")
+    return None
+
+
+def next_span(w: dict, now: datetime) -> tuple[datetime, datetime] | None:
+    """The occurrence running now or the next one: (start, end), with start no earlier than `now`."""
+    if not w.get("enabled") or not w["days"]:
+        return None
+    for d in range(-1 if crosses_midnight(w) else 0, 8):
+        day = now + timedelta(days=d)
+        if day.weekday() not in w["days"]:
+            continue
+        start, end = _span(w, day)
+        if end > now:
+            return max(start, now), end
+    return None
+
+
+def next_occurrence(w: dict, now: datetime) -> datetime | None:
+    span = next_span(w, now)
+    return span[0] if span else None
 
 
 class Scheduler:
@@ -212,6 +254,14 @@ class Scheduler:
         # Both in memory: a restart waits again.
         self._met_since: dict[str, float] = {}
         self._met_seen: set[str] = set()
+        # window id -> the date key of the occurrence the last tick found it in. raise_pending and auto_start log their
+        # outcome under it (occurrence), not under a date worked out again after the checks' awaits: an overnight
+        # window whose end passed meanwhile would otherwise log under the next night's date and lose it.
+        self.acting: dict[str, str] = {}
+
+    def occurrence(self, w: dict, now: datetime) -> str:
+        """The date key a start or confirmation for `w` belongs to: the occurrence its tick was acting in."""
+        return self.acting.get(w["id"]) or occurrence_date(w, now)
 
     def _conditions(self, w: dict, conditions) -> dict:
         """A window's conditions now; reading them failing is unmet (it waits), never an error for every window."""
@@ -248,21 +298,27 @@ class Scheduler:
         startconds.evaluate result (sync, optional: without it a window with conditions never finds them met)."""
         for w in self.windows():
             date = active_occurrence(w, now)
-            key = f"{w['id']}:{now.strftime('%Y-%m-%d')}"
-            last = self.store.schedule_last(w["id"], now.strftime("%Y-%m-%d"))
-            done = last["outcome"] if last else None
             if date is None:
-                # Window just ended without a decision today: log a skip with the last reasons we saw.
-                ev = self.last_eval.pop(key, None)
+                # Window just ended without a decision: log a skip with the last reasons we saw, under the date the
+                # occurrence started on (the evening before, for one that crossed midnight).
                 self._unmet_after.pop(w["id"], None)
                 self._met_since.pop(w["id"], None)
+                ended = ended_occurrence(w, now)
+                if ended is None:
+                    continue
+                key = f"{w['id']}:{ended}"
+                ev = self.last_eval.pop(key, None)
                 self._met_seen.discard(key)
-                if ev and not done and w.get("enabled") and now.weekday() in w["days"] and now.strftime("%H:%M") >= w["end"]:
-                    self.store.log_schedule(w["id"], now.strftime("%Y-%m-%d"), "skipped",
+                if ev and w.get("enabled") and not self.store.schedule_last(w["id"], ended):
+                    self.store.log_schedule(w["id"], ended, "skipped",
                                             {"reason": ev["reason"], "why": ev.get("why") or []})
                     if on_skip:
                         await on_skip(w, ev.get("why") or [], ev.get("reason") or "")
                 continue
+            key = f"{w['id']}:{date}"
+            self.acting[w["id"]] = date
+            last = self.store.schedule_last(w["id"], date)
+            done = last["outcome"] if last else None
             again = done in ("started", "confirmed") and bool(w.get("repeat") and w.get("conditions"))
             if done in ("started", "pending", "confirmed", "dismissed", "expired", "skipped", "failed") and not again:
                 continue
@@ -317,14 +373,13 @@ class Scheduler:
     def upcoming(self, now: datetime) -> list[dict]:
         out = []
         for w in self.windows():
-            nxt = next_occurrence(w, now)
-            key = f"{w['id']}:{now.strftime('%Y-%m-%d')}"
-            eh, em = map(int, w["end"].split(":"))      # windows end on the day they start (validate)
-            end = nxt.replace(hour=eh, minute=em, second=0, microsecond=0) if nxt else None
-            out.append({"window": w, "next": nxt.timestamp() if nxt else None,
-                        "next_end": end.timestamp() if end else None,
+            span = next_span(w, now)
+            date = occurrence_date(w, now)
+            key = f"{w['id']}:{date}"
+            out.append({"window": w, "next": span[0].timestamp() if span else None,
+                        "next_end": span[1].timestamp() if span else None,
                         "active": active_occurrence(w, now) is not None,
-                        "today": self.store.schedule_outcome(w["id"], now.strftime("%Y-%m-%d")),
+                        "today": self.store.schedule_outcome(w["id"], date),
                         "last_eval": self.last_eval.get(key)})
         out.sort(key=lambda x: x["next"] or 9e12)
         return out
