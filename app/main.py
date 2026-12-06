@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
-from . import robotbody, snowsettings
+from . import lowcfd, robotbody, snowsettings
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -1060,6 +1060,24 @@ async def _head_block(r, a: dict) -> tuple:
     return labels, err or areasettings.other_head_block(labels)
 
 
+def _mower_head(r) -> tuple:
+    """(the mower head whose height table applies, where it came from): the head on the robot when it is a mower, else
+    the head of the panel's latest mowing run (the mower's settings are kept while another head is on); (None, None)
+    when no mower head was ever seen. The app itself uses the head on the robot only."""
+    head = getattr(r, "head_type", None)
+    if head in (areasettings.MOWER, areasettings.MOWER_PRO):
+        return head, "on the robot"
+    last = r.store.last_head((areasettings.MOWER, areasettings.MOWER_PRO))
+    return (last, "the last one the panel saw mowing") if last is not None else (None, None)
+
+
+def _same_heights(body: dict, head, height: bool) -> None:
+    """A height change is refused if the mower head (so its table) differs from the one the page showed: the same lift
+    position is another height on the other table."""
+    if height and body.get("mower_head") != head:
+        raise HTTPException(409, "the mower head the heights are for has changed since the page read them; reload")
+
+
 @app.get("/api/areas/{aid}/settings")
 async def area_settings(request: Request, aid: int):
     """An area's mowing settings as the robot has them, the fields the editor knows, and why saving is off (if it is).
@@ -1072,8 +1090,10 @@ async def area_settings(request: Request, aid: int):
     labels, head = await _head_block(r, a)
     shown = ([areasettings.AREA_LABELS.get(x, f"label {x}") for x in labels]       # None hides the Labels row
              if isinstance(labels, list) and all(isinstance(x, int) for x in labels) else None)
+    mower, mower_from = _mower_head(r)
     return {"id": aid, "name": a.get("name") or "", "settings": data, "defaults": data.get("id") == 0,
-            "labels": shown, "fields": areasettings.AREA_FIELDS,
+            "labels": shown, "fields": areasettings.fields_for(mower), "mower_head": mower, "mower_head_from": mower_from,
+            "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data)}.items() if v},
             "blocked": head or _pathway_write_block(request) or areasettings.read_problem(data)}
 
 
@@ -1110,20 +1130,42 @@ async def area_preview(request: Request, aid: int, body: dict = Body(None)):
 
 @app.put("/api/areas/{aid}/settings")
 async def put_area_settings(request: Request, aid: int, body: dict = Body(...)):
-    """{changes: {"edge_circles": 3, "first_clean_params.plan_speed": 0.5}} (stored units: metres, m/s, degrees)."""
+    """{changes: {"edge_circles": 3, "first_clean_params.plan_speed": 0.5}} (stored units: metres, m/s, degrees), with
+    mower_head: the head whose heights the page showed; or {put_back: id}: Undo restore, from the copy the panel kept
+    before Restore defaults (the browser never sends a record)."""
     r = rec(request)
     a = _robot_area(r, aid)
     why = (await _head_block(r, a))[1] or _pathway_write_block(request)
     if why:
         raise HTTPException(409, why)
-    changes = body.get("changes")
-    if not isinstance(changes, dict) or not changes:
-        raise HTTPException(400, "send {changes: {field: value}}")
+    changes, put_back = body.get("changes"), body.get("put_back")
+    if put_back is None and (not isinstance(changes, dict) or not changes):
+        raise HTTPException(400, "send {changes: {field: value}} or {put_back: id}")
+    head = _mower_head(r)[0]
+    if put_back is None:
+        _same_heights(body, head, "first_clean_params.blade_height" in changes)
     try:
-        return await areasettings.write(ops(request).map_writer, aid, changes, r.read_area_params, _gps_ref(request),
-                                        check=lambda: _pathway_write_block(request))
+        return await areasettings.write(ops(request).map_writer, aid, None if put_back is not None else changes,
+                                        r.read_area_params, _gps_ref(request),
+                                        check=lambda: _pathway_write_block(request), put_back=put_back, head=head)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/areas/{aid}/settings/defaults")
+async def restore_area_defaults(request: Request, aid: int):
+    """Put this area's mow settings back to the robot's defaults (del_mower_area_params, #235), gated like a save.
+    The result's `before` is what Put back sends."""
+    r = rec(request)
+    a = _robot_area(r, aid)
+    why = (await _head_block(r, a))[1] or _pathway_write_block(request)
+    if why:
+        raise HTTPException(409, why)
+    try:
+        return await areasettings.restore_defaults(ops(request).map_writer, aid, r.read_area_params, _gps_ref(request),
+                                                   check=lambda: _pathway_write_block(request))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
 
@@ -1204,7 +1246,10 @@ async def pathway_settings(request: Request, pid: int):
     obs = mapwrite.obstacle_lock(settings)
     if obs:
         locks["pathway_obs_perception_sw"] = obs
-    return {"id": pid, "name": p.get("name") or "", "settings": settings, "fields": mapwrite.PATHWAY_FIELDS,
+    mower, mower_from = _mower_head(r)
+    return {"id": pid, "name": p.get("name") or "", "settings": settings,
+            "fields": areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", mower),
+            "mower_head": mower, "mower_head_from": mower_from,
             "locks": locks, "blocked": _pathway_write_block(request) or mapwrite.read_problem(settings)}
 
 
@@ -1320,8 +1365,11 @@ async def put_pathway_settings(request: Request, pid: int, body: dict = Body(...
     if not isinstance(changes, dict) or not changes:
         raise HTTPException(400, "send {changes: {field: value}}")
     try:
+        head = _mower_head(rec(request))[0]
+        _same_heights(body, head, "blade_height" in changes)
+        fields = areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", head)
         return await mapwrite.write_pathway_params(ops(request).map_writer, pid, changes,
-                                                   check=lambda: _pathway_write_block(request))
+                                                   check=lambda: _pathway_write_block(request), fields=fields)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
@@ -2520,6 +2568,51 @@ def _network_write_block(request: Request, held: bool = False) -> str | None:
     if not held and ops(request).map_writer.lock.locked():
         return "another write to the robot is in progress"
     return ops(request).controller.start_settling()
+
+
+# -- how far the robot may drive without an RTK fix (#51, app/lowcfd.py) ----------------------------------------------
+async def _read_cfd(r) -> dict:
+    reply = await r.request(lowcfd.READ)
+    data = reply.get("data") if isinstance(reply, dict) else None
+    if reply.get("state") not in (0, None) or not isinstance(data, dict):
+        raise ValueError("the robot returned no limits")
+    r.cfd = data
+    return data
+
+
+@app.get("/api/low-cfd")
+async def low_cfd(request: Request):
+    """The robot's dead-reckoning limits, read from it now, the rows the panel may change and why saving is off."""
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        data = await _read_cfd(r)
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    areas = data.get(lowcfd.TABLE) if isinstance(data.get(lowcfd.TABLE), dict) else {}
+    return {"settings": data, "fields": lowcfd.FIELDS, "areas": len(areas),
+            "blocked": _pathway_write_block(request) or lowcfd.read_problem(data)}
+
+
+@app.put("/api/low-cfd")
+async def put_low_cfd(request: Request, body: dict = Body(...)):
+    """{changes: {"area_max_low_cfd_dis": 30}} (metres): saved whole as the app saves it, read back, put back on a
+    mismatch. Gated as the settings saves are: docked, idle, map writing on."""
+    r = rec(request)
+    why = _pathway_write_block(request)
+    if why:
+        raise HTTPException(409, why)
+    changes = body.get("changes")
+    if not isinstance(changes, dict) or not changes:
+        raise HTTPException(400, "send {changes: {field: metres}}")
+    try:
+        return await lowcfd.write(ops(request).map_writer, changes, lambda: _read_cfd(r),
+                                  check=lambda: _pathway_write_block(request))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.get("/api/network")

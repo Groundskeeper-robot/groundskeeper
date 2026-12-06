@@ -21,9 +21,9 @@ def limit(kind: str) -> int:
     return AREA_MAX_POINTS if kind == "areas" else MAX_POINTS
 POLYGONS = geo.POLYGON_KINDS
 LINES = geo.LINE_KINDS
-# The app's obstacle avoidance modes for an area's avoidance_level. Only Moderate bypass is matched so far (captured);
-# the rest are added here as they are.
-AVOIDANCE_OPTIONS = [[1, "Moderate bypass"]]
+# The app's obstacle avoidance modes for an area's avoidance_level, in the app's order: Moderate bypass 1 (captured),
+# Sensitive bypass 0 and Gentle contact 2 ([static read] app 3.19.10, from the app's level -> sensor bits tables).
+AVOIDANCE_OPTIONS = [[1, "Moderate bypass"], [0, "Sensitive bypass"], [2, "Gentle contact"]]
 # A no-vision zone's by_pass_level numbers the same modes differently: the app's own option list ([static read]
 # app 3.19.10, docs/dev/map-writes.md). 0 is a new zone's default, before a mode is picked. Labels only: the panel
 # never changes it.

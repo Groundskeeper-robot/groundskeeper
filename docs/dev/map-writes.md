@@ -130,6 +130,24 @@ edge_direction_mode 0, edge_bypass_sw true, move2area_offset_enable true, move2a
 move2area_step_offset 0.10`, first pass `{blade_speed 80, blade_height 0, turn_type 1, route_angle 0,
 plan_speed 0.7}`, second pass `{blade_height 0, turn_type 1, route_angle 90, plan_speed 0.5}`, `side_enable true`.
 
+**Restore defaults** (#235): `del_mower_area_params {"id": N}` (and `del_mower_pathway_params {"id": N}` for a
+pathway), 15 s reply, a non-zero `state` an error; no role gate. After an area's the app sends `read_clean_area {id}`
+to refresh the area and closes the page; the settings are read again when it reopens **[static read]** (app 3.20.2).
+The panel offers it for an area: gated and backed up like a save, then read back, done when the read is the robot's
+defaults (id 0, as for an area never saved). If the robot kept the area's own settings nothing changed; anything else
+puts the area's own back. **Undo restore** saves the whole earlier record. Not yet replayed on a robot.
+
+**Every area's settings before a write** (#235): the robot's one read of all areas (`read_all_area_params`) is a
+debug command in app 3.20.2, so before any area settings save or restore the panel reads each area with
+`read_mower_area_params` and keeps the set as one local version (`area_params:all`). An area that can't be read is
+listed with the copy; only the area being written must read.
+
+**What the panel sends with a change, as the app does** **[static read]**: a new obstacle avoidance mode moves the
+area vision level (bits 2–3) of both `sensor_switch` and `m1pro_sensor_switch` with it and keeps their other bits
+(the app's tables give whole values for each body; keeping the other bits is the panel's choice, so a boundary
+setting is never reset). It refuses when the bits read don't match the level as the app pairs them. A new mowing
+height sets `current_index` to 0 (Target height off), unless Target height is changed in the same save.
+
 ### App setting ↔ robot field
 
 Matched by changing one setting in the app per save.
@@ -138,9 +156,9 @@ Matched by changing one setting in the app per save.
 |---|---|---|
 | Moving Speed: Slowest/Slow/Medium/Fast/Fastest | `first_clean_params.plan_speed` (m/s); Fastest = 0.7, default 0.5 | 0.7 matched; levels 0.3/0.4/0.5/0.6/0.7 **[static read]** |
 | Route Angle | `first_clean_params.route_angle` (degrees) | matched |
-| Turning Mode: Smart Turn / U-Turn / Zero Turn | `turn_type`: 1 = Smart Turn | 1 matched; rest below **[static read]** |
+| Turning Mode: Smart Turn / U-Turn / Zero Turn / Curve Turn | `turn_type`: 1 = Smart Turn | 1 matched; rest below **[static read]** |
 | Obstacle Avoidance Mode | `avoidance_level`: 1 = Moderate bypass | 1 matched; 0, 2 below **[static read]** |
-| Perimeter Direction: Follow Original Path / CCW / CW | `edge_direction_mode`: 0 = Follow Original Path | others not yet known |
+| Perimeter Direction: Follow Original Path / CCW / CW | `edge_direction_mode`: 0 / 1 / 2 | 0 matched; 1, 2 **[static read]** |
 | Overlap 0/4/8 in | `gap` = 0.5 m − overlap (8 in → 0.30; default 0.40) | matched (0.5 inferred); tiers below |
 | Transit Path Offset, Range 0–78.7 in, Step 3.9–19.7 in | `move2area_offset_enable`, `move2area_max_offset` (m), `move2area_step_offset` (m) | matched |
 | No-Go Zone Edges | `mower_ngz_edge_sw` | matched |
@@ -151,11 +169,13 @@ Matched by changing one setting in the app per save.
 | Mowing Order (Boundary first) | `edge_area_first` | probable |
 | Perimeter First / NGZ Edge First | `route_order` | probable |
 | Extend Area Boundary 0–3.3 ft | `buffer_dis` | probable |
-| Mowing Height (in) | `first_clean_params.blade_height` = the deck lift position, not mm | partial (below) |
-| Module Gap: Loose/Medium/Tight | `land_push_pod_place`? | Not yet known |
-| Route Pattern: Parallel/Spiral/Checkboard/Diamond/Adaptive | `parallel_offset_mode`? `auto_step_angle`? | Not yet known |
-| Boundary Obstacle Avoidance | `edge_bypass_sw`? `m1pro_sensor_switch` bits? | Not yet known |
-| Target Height (max → mowing height over N sessions) | `mower_target_height_count`, `enable_clean_times_dis`? | Not yet known |
+| Mowing Height (in) | `first_clean_params.blade_height` = the deck lift position, not mm | 25 matched; tables below **[static read]** |
+| Module Gap: Loose/Medium/Tight | `first_clean_params.land_push_pod_place`: 50 / 30 / 10 | 50 and 30 seen; table **[static read]** |
+| Route Pattern: Parallel/Spiral/Checkerboard/Diamond/Adaptive | the area record's `algorithm_type`, with `auto_step_angle` and `parallel_offset_mode` | **[static read]**, below; not built |
+| Boundary Obstacle Avoidance | `edge_bypass_sw`? edge bits of the sensor switches? | Not yet known (below) |
+| Target Height (max → mowing height over 5 mows) | `current_index`: 1 on, 0 off | **[static read]** |
+| Perimeter Mowing (laps on/off) | `side_enable` | **[static read]** |
+| Path Offset (shifts the second pass) | `enable_clean_times_dis` | **[static read]**; not built |
 
 What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 
@@ -176,6 +196,27 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
 - **`avoidance_level`**, derived from the app's level → `sensor_switch` tables (mower 0 → 12, 1 → 8, 2 → 4; Mower
   Pro 13, 9, 5): 0 Sensitive bypass, 1 Moderate bypass, 2 Gentle contact. This numbering is not `by_pass_level`'s
   (No-vision zones, below).
+- **Perimeter direction** (`edge_direction_mode`): the option's index as is, 0 Follow Original Path, 1
+  Counterclockwise, 2 Clockwise. With a trimmer fitted the app sets 1 when it reads and saves (app 3.20.2).
+- **Target Height** is a switch the app writes to `current_index`: 1 on, 0 off. Changing the mowing height sets it to
+  0. The app's text has the height start at 4 in and step down over 5 mows; `mower_target_height_count` has no
+  control and is only sent back as read (probably the robot's count: **inferred**) (app 3.20.2).
+- **Module Gap**: `land_push_pod_place` Loose 50, Medium 30, Tight 10, in an area's `first_clean_params` and in a
+  pathway's own record (app 3.20.2).
+- **Route Pattern** is saved on the area's own record as `algorithm_type` (through `save_clean_area`): Parallel 0,
+  Spiral 1, Adaptive 4. Checkerboard and Diamond send `algorithm_type` 0 with `auto_step_angle` 90 or 60 and
+  `parallel_offset_mode` 2; picking Parallel leaves those two as they were, so Parallel and Checkerboard can't be
+  told apart from the robot's values alone. The panel doesn't change it yet (app 3.20.2).
+- **Perimeter Mowing**: `side_enable` is the switch for the boundary laps; `edge_circles` the number (2, 3 or 4).
+  `enable_clean_times_dis` is the app's **Path Offset** switch, which shifts the second pass, not Target Height.
+  `slope_compensate_switch` is the Work Preferences page's **Adaptive Slope** (global settings), only sent back as
+  read on an area (app 3.20.2).
+- **Which height table**: the Mower Pro's when the head on the robot is the Mower Pro (`head_type` 5), the other
+  otherwise; the body plays no part (app 3.20.2). The app looks only at the head on the robot, so with the snow
+  blower on it would show the other table. The panel uses the head on the robot when it is a mower, else the mower
+  head of its latest mowing run, else keeps the height read only.
+- **Boundary obstacle avoidance** is not settled: on one area the app showed the switch off while
+  `m1pro_sensor_switch` 139 reads edge vision level 2 (Moderate), so the switch is not those bits alone.
 - **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is listed as 4.0 in, the top
   of the scale (whether the robot treats 0 as a separate "up" position is not shown). The app has one table per
   mower, in 0.1 in steps:
@@ -187,8 +228,9 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
     measured `lift_motor_place` back into a height. The app warns below 2.7 in.
 
 **Mowing height:** `blade_height` matches the deck's `mower_head_info01.lift_motor_place` while mowing (50 when
-parked or in transit). Known pairs: 25 = 3.3 in, and 0 = blades up / 4.0 in on pathways. The captures alone did not
-show whether 0 is on the scale (the app's tables list it as 4.0 in); the panel keeps mowing height read-only. Yarbo's
+parked or in transit). Known pairs: 25 = 3.3 in, and 0 = blades up / 4.0 in on pathways. The panel offers the app's
+table for the mower head and only its positions; a pathway's page uses the same row, so the same table (app 3.20.2).
+A pathway's `blade_speed` has no control in any of the app's settings pages; it is only sent back as read. Yarbo's
 published cutting range is 0.8–4.0 in (20–102 mm); the SDK's `mower_target_cmd` takes 20–100 mm. Yarbo advises not
 cutting below 2.7 in.
 
@@ -383,8 +425,15 @@ the first needs a feature whose left-out key holds a value other than the defaul
 
 ### Dead-reckoning limits (#51)
 
-**[static read]** (Yarbo app 3.19.7, not 3.19.10). The reply keys and default distances of `read_low_cfd_config` are
-in `protocol.md`.
+**[static read]** (Yarbo app 3.19.7; checked against 3.20.2: the same keys, a whole-record save, 15 s replies, the
+three 0–100 m sliders in steps of one display unit, and the save role-gated like the other settings saves). The
+reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. The app has no restore for them.
+
+**What the panel does** (Robot → Health → Driving without RTK): it reads the record fresh, changes only the three
+distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
+read, left out when empty), reads it back and compares every key, and on a mismatch sends the earlier record back.
+The two switches are shown, not changed. It does not send the per-area `save_area_params` (the open risk below).
+Gated like the settings saves (map writing on, docked, no plan). Not yet replayed on a robot.
 
 - **Where the app sets them.** A "PPVS (Beta)" screen under Yarbo Lab in the device settings (PPVS is the app's
   Precise Positioning Vision System), and a per-area page reached from it. That is why #51 found no setting next to

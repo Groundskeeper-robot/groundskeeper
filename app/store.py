@@ -298,6 +298,13 @@ class Store:
                               (started, head_type, plan))
         return cur.lastrowid
 
+    def last_head(self, heads) -> int | None:
+        """The head of the latest run made with one of `heads` (HeadMsg.head_type), or None."""
+        heads = [int(x) for x in heads]
+        r = self.db.execute(f"SELECT head_type FROM runs WHERE head_type IN ({','.join('?' * len(heads))}) "
+                            "ORDER BY started DESC LIMIT 1", heads).fetchone()
+        return r["head_type"] if r else None
+
     def end_run(self, run_id: int, ended: float, reason: str, stats) -> None:
         self.run_ends()                     # the count starts from the runs on record, before this one ends
         self.db.execute(

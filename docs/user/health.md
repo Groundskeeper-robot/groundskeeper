@@ -27,6 +27,14 @@ to read the value at that time.
     map writing on (Settings → Safety) and the robot on its charger with no plan. The panel then asks the robot
     which network it is on, or scans again, and says whether it worked. A forgotten network needs its password to
     join again. Changing Wi-Fi can drop the robot's connection for a moment.
+- **Driving without RTK:** how far the robot may drive on its own reckoning after it loses its RTK fix, before it
+  stops: inside an area, along a boundary or pathway, and while a map is drawn (0 to 100 m each). These are the
+  Yarbo app's PPVS (Beta) settings under Yarbo Lab, read from the robot when the card opens. Change a distance and
+  **Save**: a longer one asks with a warning, since the robot can drift off its path the further it drives without
+  RTK. The robot gets the whole set as the app sends it, the panel reads it back, and a mismatch puts the old values
+  back. The PPVS and Global apply switches, and the robot's own limits per area (Map Studio shows them), are set in
+  the Yarbo app; whether an area's own limits win over these is not known yet. Saving needs map writing on and the
+  robot on its charger with no plan.
 - **Power:** charge, voltage, cell temperatures. A charging problem the robot reports shows here, on Live's status
   card and in the top bar: **Charging failed** in red (put Yarbo at the centre of the dock) and **Charging delayed**
   in amber (the battery is overheating). A **No-charging period** you scheduled (the robot does not charge then)
