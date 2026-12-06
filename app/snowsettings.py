@@ -16,16 +16,22 @@ out (Recorder.request_snow_params). An answer must carry the id asked for, or 0,
 "never saved, these are the defaults": the capture in #131 is a read for id 1 answered with id 0."""
 from .areasettings import SPEED_LEVELS
 from .codec import decode_any
+from .robotbody import ESSENTIAL_CORE, UNIVERSAL_BODY
 
 READS = {"areas": "read_area_params", "pathways": "read_pathway_params", "sidewalks": "read_sidewalk_params"}
 NOUN = {"areas": "area", "pathways": "pathway", "sidewalks": "sidewalk"}
 
 MODES = ("Quiet", "Balanced", "Power", "Turbo")
-# roller_speed per Auger speed mode, Quiet to Turbo. The first pass depends on the robot's body, which the panel does
-# not know, so a stored value is named only when one mode, on any of the tables that apply, is within 50 of it.
-FIRST_PASS = ((1600, 1700, 1800, 1900), (1250, 1400, 1600, 1800))      # the body the app calls EssentialCore; others
+# roller_speed per Auger speed mode, Quiet to Turbo. The first pass depends on the robot's body (app.robotbody, from
+# the serial): the app's table for EssentialCore, another for every other body. With the body not known, a stored
+# value is named only when one mode, on any of the tables that apply, is within 50 of it.
+FIRST_PASS = ((1600, 1700, 1800, 1900), (1250, 1400, 1600, 1800))      # EssentialCore; every other body
 SECOND_PASS = ((1300, 1600, 1800, 1900),)                               # any body
 NEAR = 50                                                               # the app highlights the mode within 50
+# The deflector's degrees: the app shows 71 minus the stored value, or 50 minus it on the body it calls Snow24.
+# Snow24 is **inferred** to be EssentialCore and not UniversalBody (docs/dev/map-writes.md); any other body, or none
+# known, gets both on the row.
+DEFLECTOR = {ESSENTIAL_CORE: 50, UNIVERSAL_BODY: 71}
 # Auger minimum height: the app's table, push-rod position -> cm (6.1 cm at 0, about 0.1 cm lower per step, 0 at 64);
 # these are the points map-writes.md gives. In between is interpolated, so it is shown as "about".
 HEIGHT_POINTS = ((0, 6.1), (10, 5.1), (60, 0.35), (64, 0.0))
@@ -91,7 +97,14 @@ def _speed(v) -> str:
     return f"{_tidy(v)} m/s · {name}" if name else f"{_tidy(v)} m/s"
 
 
-def _shown(key: str, v, tables) -> str:
+def first_pass(body: str | None) -> tuple:
+    """The Auger speed tables for a first pass: the body's own when it is known, both when it isn't."""
+    if body is None:
+        return FIRST_PASS
+    return FIRST_PASS[:1] if body == ESSENTIAL_CORE else FIRST_PASS[1:]
+
+
+def _shown(key: str, v, tables, body: str | None = None) -> str:
     """The value as the row shows it: the stored number first, then the app's name or the app's formula."""
     if v is None:
         return "—"
@@ -99,8 +112,12 @@ def _shown(key: str, v, tables) -> str:
         name = mode_name(v, tables)
         return f"{_tidy(v)} · {name}" if name else _tidy(v)
     if key in ("pitch_0_angle", "pitch_45_angle"):
-        # the app's degrees on either body, on the row itself: a tooltip can't be read on a touch screen
-        return f"{_tidy(v)} · {_tidy(71 - v)}° ({_tidy(50 - v)}° on Snow24)" if _num(v) else _tidy(v)
+        # the app's degrees, on the row itself (a tooltip can't be read on a touch screen): the body's, or both
+        if not _num(v):
+            return _tidy(v)
+        if body in DEFLECTOR:
+            return f"{_tidy(v)} · {_tidy(DEFLECTOR[body] - v)}°"
+        return f"{_tidy(v)} · {_tidy(71 - v)}° ({_tidy(50 - v)}° on some robots)"
     if key == "land_push_pod_place":
         cm = height_cm(v)
         return f"{_tidy(v)} (about {cm:g} cm)" if cm is not None else _tidy(v)
@@ -122,8 +139,9 @@ def _shown(key: str, v, tables) -> str:
 
 LABELS = {
     "roller_speed": ("Auger speed mode", "Quiet, Balanced, Power or Turbo. The numbers behind them differ by robot "
-                                         "body, which the panel doesn't know, so a mode is named when one mode, on any "
-                                         "body's table, is within 50 of the stored value."),
+                                         "body, which the panel works out from the serial number; when it can't, a "
+                                         "mode is named when one mode, on any body's table, is within 50 of the "
+                                         "stored value."),
     "pitch_0_angle": ("Deflector angle: upper", "The upper end of the deflector slider (the app's furthest throw)."),
     "pitch_45_angle": ("Deflector angle: lower", "The lower end of the deflector slider."),
     "land_push_pod_place": ("Auger minimum height", "A push-rod position, 10 to 64: a larger number is a lower auger. "
@@ -150,21 +168,27 @@ PATHWAY_AVOID = ("Obstacle avoidance (Beta)", "Lets the robot detect obstacles o
 KNOWN_TOP = {"id", "gap", "clean_times", "route_offset_enable", "first_clean_params", "double_clean_params"}
 
 
-def _deflector(v) -> str:
-    """How the row's degrees are worked out, for its tooltip: the robot's body (which formula) isn't known, so the row
-    shows both."""
+def _deflector(v, body: str | None = None) -> str:
+    """How the row's degrees are worked out, for its tooltip: the body's formula, or both when the panel can't tell
+    which the app uses for this robot."""
+    if body in DEFLECTOR:
+        base = DEFLECTOR[body]
+        sum_ = f"{base} − {_tidy(v)} = {_tidy(base - v)}°" if _num(v) else f"{base} minus the stored value in degrees"
+        return (f"The app shows {sum_} on this robot's body ({body}, from its serial number); which body uses which "
+                "formula is worked out from the app, not read from it.")
     if not _num(v):
-        return "The app shows 71 minus the stored value in degrees (50 minus it on the body it calls Snow24)."
-    return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° "
-            f"(50 − {_tidy(v)} = {_tidy(50 - v)}° on the body it calls Snow24).")
+        return ("The app shows 71 minus the stored value in degrees on most robots, 50 minus it on some; the panel "
+                "can't tell which this robot is from its serial number.")
+    return (f"The app shows 71 − {_tidy(v)} = {_tidy(71 - v)}° on most robots, 50 − {_tidy(v)} = {_tidy(50 - v)}° "
+            "on some; the panel can't tell which this robot is from its serial number.")
 
 
-def _row(key: str, section: str, value, tables=(), path: str | None = None) -> dict:
+def _row(key: str, section: str, value, tables=(), path: str | None = None, body: str | None = None) -> dict:
     label, help_ = LABELS.get(key, (key, "The robot's own value; the panel doesn't know what it does."))
     if key in ("pitch_0_angle", "pitch_45_angle"):
-        help_ = f"{help_} {_deflector(value)}"
-    return {"key": path or key, "section": section, "label": label, "value": value, "shown": _shown(key, value, tables),
-            "help": help_}
+        help_ = f"{help_} {_deflector(value, body)}"
+    return {"key": path or key, "section": section, "label": label, "value": value,
+            "shown": _shown(key, value, tables, body), "help": help_}
 
 
 def _flat(rec: dict, kind: str) -> bool:
@@ -182,7 +206,7 @@ def _flat(rec: dict, kind: str) -> bool:
 OPTIONAL = {"heavy_snow_mode", "gap", "clean_times", "route_offset_enable", "obs_avoid"}
 
 
-def fields(record: dict, kind: str = "areas") -> list[dict]:
+def fields(record: dict, kind: str = "areas", body: str | None = None) -> list[dict]:
     """The rows to show, in the app's order: First pass, Second pass (only with Work twice on), the whole feature's
     (Area, Pathway or Sidewalk), then the robot's other values under "Not in the app" (shown with Fine control).
 
@@ -190,7 +214,8 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     section, with Obstacle avoidance, which the app's pathway page shows. A pathway's or a sidewalk's Cleaning mode,
     Overlap, Work twice and Offset (and a pathway's Obstacle avoidance) show only when the record has a value for them
     (OPTIONAL); an area's rows always show. Auger speed mode is named from the area's first-pass tables for a pathway
-    too: which table the app's pathway page uses is not known."""
+    too, from both of them whatever the body: which table the app's pathway page uses is not known. `body`
+    (app.robotbody, or None when not known) picks an area's first-pass table and the deflector's formula."""
     rec = record if isinstance(record, dict) else {}
     whole = NOUN.get(kind, "area").capitalize()
     some = kind in ("pathways", "sidewalks")
@@ -201,7 +226,8 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     if _flat(rec, kind):
         keys = IN_APP_PASS + ("obs_avoid",) if kind == "pathways" else IN_APP_PASS
         shown = [k for k in keys if keep(k, rec)]
-        out = [_row(k, whole, rec.get(k), FIRST_PASS) for k in shown]
+        # Which table the app's pathway page names the auger mode from is not known: both stay possible.
+        out = [_row(k, whole, rec.get(k), FIRST_PASS, body=body) for k in shown]
         out = [{**r, "label": PATHWAY_AVOID[0], "help": PATHWAY_AVOID[1]} if r["key"] == "obs_avoid" else r
                for r in out]
         top = [k for k in AREA_KEYS if keep(k, rec)]
@@ -214,11 +240,11 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     first = first if isinstance(first, dict) else {}
     second = second if isinstance(second, dict) else {}
     twice = rec.get("clean_times") == 2
-    out = [_row(k, "First pass", first.get(k), FIRST_PASS, f"first_clean_params.{k}") for k in IN_APP_PASS
+    out = [_row(k, "First pass", first.get(k), first_pass(body), f"first_clean_params.{k}", body) for k in IN_APP_PASS
            if keep(k, first)]
     if twice:
-        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}") for k in IN_APP_PASS
-                if keep(k, second)]
+        out += [_row(k, "Second pass", second.get(k), SECOND_PASS, f"double_clean_params.{k}", body)
+                for k in IN_APP_PASS if keep(k, second)]
         if keep("route_offset_enable", rec):
             out.append(_row("route_offset_enable", "Second pass", rec.get("route_offset_enable")))
     out += [_row(k, whole, rec.get(k)) for k in AREA_KEYS if keep(k, rec)]
@@ -234,7 +260,8 @@ def fields(record: dict, kind: str = "areas") -> list[dict]:
     return out + extra
 
 
-def view(kind: str, fid: int, name: str, record: dict) -> dict:
-    """The route's answer: the raw record, the rows, and whether these are the robot's defaults (id 0)."""
-    return {"kind": kind, "id": fid, "name": name, "record": record, "fields": fields(record, kind),
-            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2}
+def view(kind: str, fid: int, name: str, record: dict, body: str | None = None) -> dict:
+    """The route's answer: the raw record, the rows, whether these are the robot's defaults (id 0), and the robot's
+    body (its name only, never the serial it came from; None when not known)."""
+    return {"kind": kind, "id": fid, "name": name, "record": record, "fields": fields(record, kind, body),
+            "defaults": record.get("id") == 0, "twice": record.get("clean_times") == 2, "body": body}

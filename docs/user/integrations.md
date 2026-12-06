@@ -13,6 +13,14 @@ All optional. Each is set in Settings and has a Test button.
   list of the HA entities that fit it (matched by HA's device class, likely ones first, with what each reads now);
   "Show all sensors" adds the rest, and "Type an id…" takes anything else. **Soil moisture** sensors (Zigbee2MQTT ones arrive
   in HA as entities) hold the lawn at Damp or Wet above the levels you set, however long ago it rained.
+  **Snow** comes from Home Assistant only (a Tempest cannot measure it): a **Snow depth** sensor at the yard (a
+  laser or ultrasonic sensor over a spot that is never cleared), and **Snowfall** (a snow amount or rate, as snow
+  and not its water; an on/off snow sensor; or a weather entity's snowy or not). If the depth sensor gives the
+  distance down to the surface rather than the depth (an ESPHome ultrasonic sensor does), set **Sensor height**, its
+  height above bare ground. Pick only a sensor in your yard: the depth is the one snow reading the panel counts as
+  measured. Snowfall is always an estimate, whatever it comes from, so it is shown but never trusted to start the
+  robot by itself. Both show on Live's Lawn conditions card; **Snow depth when not measured** (3 in) is drawn when
+  no depth has been measured in 2 hours, and never meets a rule.
 - **Frigate** ([Cameras](#settings/cameras)): tick the cameras that see the yard and draw what each covers. They
   feed the yard-clear check, the person and pet guard, and the follow-cam.
 - **Home Assistant** ([Home Assistant](#settings/ha)): with an address and a long-lived token the panel reads
