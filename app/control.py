@@ -45,7 +45,7 @@ CATALOGUE = {
     "restart_container": {"label": "Restart the robot", "args": ()},
 }
 RESTART = "restart_container"
-RESTART_QUIET_S = 20          # a message this long after the restart was sent means the robot is back
+RESTART_GAP_S = 30            # this long without a word after the restart was sent = the robot went quiet (it restarted)
 RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
 HARD_BLOCKED = {"cmd_vel"}  # manual drive: never, from anyone
 KEEP_AWAKE = "set_working_state"
@@ -427,6 +427,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         add("No firmware update in progress", fu is None, _update_detail(fu))
         add("Not already restarting", not ctx.get("restarting"),
             "the robot is restarting" if ctx.get("restarting") else "no restart under way")
+        # A start this panel just sent can take a minute to show in the robot's state (#69): no restart under it.
+        settling = ctx.get("start_settling")
+        add("No start just sent", not settling, settling or "no start waiting to show")
         return out
     if cmd == "resume":                  # a person's: a guard's, an assistant's and a token's returned above
         add("Emergency stop off", *stop_check(ctx, strict=False))
@@ -502,12 +505,13 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
     return out
 
 
-def restarting(restart_at: float | None, heard_at: float | None, now: float) -> bool:
-    """A restart sent at `restart_at` is under way until the robot is heard RESTART_QUIET_S after it (it answers at
-    once, then is silent for about two minutes) or RESTART_MAX_S have passed."""
+def restarting(restart_at: float | None, heard_at: float | None, now: float, quiet_at: float | None) -> bool:
+    """A restart sent at `restart_at` is under way until the robot is heard again after it was seen to go quiet
+    (`quiet_at`: no word for RESTART_GAP_S; it answers at once, then is silent for about two minutes), or
+    RESTART_MAX_S have passed. A robot that keeps talking has not restarted yet: the restart still holds."""
     if restart_at is None or now - restart_at >= RESTART_MAX_S:
         return False
-    return not (heard_at and heard_at >= restart_at + RESTART_QUIET_S)
+    return not (quiet_at and heard_at and heard_at > quiet_at)
 
 
 def _update_detail(fu) -> str:
@@ -574,6 +578,7 @@ class Controller:
         self.start_out: dict | None = None  # the last start or resume this panel sent: {"cmd", "at"} (#69)
         self.restart_at: float | None = None  # when this panel last sent the robot a restart (#55)
         self.writing = lambda: False      # a write to the robot holds the writer's lock; set by Ops
+        self.restarting = lambda: False   # a restart this panel sent is under way (#55); set by Ops
         self._tasks: set = set()
         self._beat_at = None              # monotonic time of the last keep-awake attempt (the rate limit), any viewer
         self._beat_ok_at = None           # monotonic time of the last one that went out; None = none since it stopped
@@ -719,10 +724,17 @@ class Controller:
                 "why": why.from_checks(checks, self.enabled(), ctx.get("plans") if cmd == "start_plan" else None)}
 
     def start_settling(self) -> str | None:
-        """Why a write to the robot must wait: a start or resume this panel sent has not shown in the robot's state
-        yet (#69). The robot can take a minute to act, so this holds for LATE_WATCH_S from the send. Once the robot
-        shows the plan the hold ends for good (a later pause does not bring it back) and the plan checks take over,
-        the writer's own included. None = no start in the way."""
+        """Why a write to the robot must wait for the robot itself: a restart this panel sent is under way (#55), or
+        a start or resume this panel sent has not shown in the robot's state yet (start_showing, #69). None = go."""
+        if self.restarting():
+            return "the robot is restarting; wait until it reports again"
+        return self.start_showing()
+
+    def start_showing(self) -> str | None:
+        """A start or resume this panel sent has not shown in the robot's state yet (#69). The robot can take a minute
+        to act, so this holds for LATE_WATCH_S from the send. Once the robot shows the plan the hold ends for good (a
+        later pause does not bring it back) and the plan checks take over, the writer's own included. None = no start
+        in the way."""
         s = self.start_out
         if not s:
             return None
@@ -776,9 +788,9 @@ class Controller:
                 fut = self._expect(cmd)
                 if cmd in ("start_plan", "resume"):
                     self.start_out = {"cmd": cmd, "at": time.time()}   # before the send: a send that fails half-way holds too
-                route = self.link.command(cmd, payload)
                 if cmd == RESTART:
-                    self.restart_at = time.time()
+                    self.restart_at = time.time()   # before the send, as start_out: a send that fails half-way holds too
+                route = self.link.command(cmd, payload)
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
                 if actor != "guard" and cmd not in RUN_NEUTRAL:
@@ -805,6 +817,8 @@ class Controller:
         elif result["sent"]:
             result.update(await self._confirm(cmd, fut))
             reply = result.get("reply") or {}
+            if cmd == RESTART and result.get("confirmed") is False and reply:
+                self.restart_at = None          # the robot refused it: it is not restarting
             result.update(state=reply.get("state"), msg=reply.get("msg") or result["confirm"])
         result["latency_ms"] = round((time.time() - started) * 1000)
         rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)
