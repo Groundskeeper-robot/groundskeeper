@@ -14,12 +14,14 @@ const cut = (from, to) => {
 const fn = (name) => cut(`function ${name}(`, "\n}\n");
 
 const store = new Map();
+let writes = 0;
 const html = {
   attrs: new Set(),
   toggleAttribute(name, on) { if (on) this.attrs.add(name); else this.attrs.delete(name); },
 };
 const box = {
-  localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
+  localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null),
+                  setItem: (k, v) => { writes++; store.set(k, String(v)); },
                   removeItem: (k) => store.delete(k) },
   document: { documentElement: html },
 };
@@ -27,7 +29,8 @@ vm.createContext(box);
 vm.runInContext([
   cut("const HEAD_KIND", ";\n"), cut("const headKind", ";\n"), cut("const WINTER_MODES", ";\n"),
   fn("winterOn"), fn("winterMode"), fn("applyWinter"), cut("const SNOW_DECK_M", ";"), fn("snowOnMap"), fn("snowArea"),
-  "this.api = { winterOn, winterMode, applyWinter, snowOnMap, snowArea, SNOW_DECK_M };",
+  cut("const snow = ", ";\n"), fn("syncSnow"), fn("flipLayer"),
+  "this.api = { winterOn, winterMode, applyWinter, snowOnMap, snowArea, SNOW_DECK_M, syncSnow, flipLayer, snow };",
 ].join("\n"), box);
 const api = box.api;
 const out = {};
@@ -51,6 +54,10 @@ out.autoSnow = on();
 out.remembered = store.get("winter.snow");
 api.applyWinter(null);                 // the robot went quiet: Auto keeps what it last saw
 out.autoNotHeardAfterSnow = on();
+writes = 0;
+api.applyWinter(1);                    // the same head again: nothing written
+api.applyWinter(1);
+out.writesForSameHead = writes;
 api.applyWinter(5);
 out.autoMower = on();
 out.rememberedMower = store.get("winter.snow");
@@ -71,6 +78,7 @@ out.snowOnMap = {
   liveNoStatus: api.snowOnMap("live", null, null), studioSnow: api.snowOnMap("studio", null, st(1)),
   snowRunMowerNow: api.snowOnMap("runs", run(1), st(5)), mowRunSnowNow: api.snowOnMap("runs", run(5), st(1)),
   runNoHead: api.snowOnMap("runs", run(null), st(1)), runsNoRun: api.snowOnMap("runs", null, st(1)),
+  runLoading: api.snowOnMap("runs", null, st(1), 42), runLoaded: api.snowOnMap("runs", run(1), st(5), 42),
 };
 
 // snowArea: areas for the snow blower or with no head set; not a mow-only area, not another kind of shape.
@@ -84,4 +92,30 @@ out.snowArea = {
   nothing: api.snowArea(null),
 };
 out.deck = api.SNOW_DECK_M;
+
+// syncSnow and the Track tool: mower -> snow -> mower puts Track back as it was; pressing Track while snow shows
+// writes only the snow's own remembered state.
+const prefs = [];
+Object.assign(box, {
+  state: { view: "live", run: null, selectedRun: "recent", status: st(5), map: null,
+           layers: { track: true, zones: true } },
+  readPref: (key, fallback) => (store.has(`pref.${key}`) ? JSON.parse(store.get(`pref.${key}`)) : fallback),
+  writePref: (key, v) => { prefs.push([key, v]); store.set(`pref.${key}`, JSON.stringify(v)); },
+  syncToolButtons() {}, applyLayerVisibility() {}, showRecentTrack() {}, queueSnow() {}, setSource() {}, EMPTY: null,
+});
+const S = box.state, flow = {};
+api.syncSnow();
+flow.mower = [api.snow.on, S.layers.track];
+S.status = st(1); api.syncSnow();
+flow.snow = [api.snow.on, S.layers.track];
+api.flipLayer("track");
+flow.pressedInSnow = [S.layers.track, prefs.slice()];
+S.status = st(5); api.syncSnow();
+flow.backToMower = [api.snow.on, S.layers.track];
+api.flipLayer("track");
+flow.pressedWithMower = [S.layers.track, prefs.length];
+api.flipLayer("track");
+S.status = st(1); api.syncSnow();
+flow.snowAgain = [api.snow.on, S.layers.track];
+out.flow = flow;
 process.stdout.write(JSON.stringify(out));

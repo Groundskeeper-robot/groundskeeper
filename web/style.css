@@ -70,26 +70,27 @@
   color-scheme: light;
  }
 /* Winter (#135; Settings → This panel → Winter theme, data-winter on <html>): cooler surfaces and an ice-blue link
-   and accent over either theme. Text, status and map colours stay as they are. The light blocks repeat as above. */
+   and accent over either theme, and a darker label in light (4.5:1 on its tinted states). Status and map colours
+   stay. The light blocks repeat as above. */
 :root[data-winter] {
   --bg: #0D1218; --side: #0A0F14; --card: #131A21; --card2: #0E141A;
   --line: #212B35; --line2: #2C3844; --line3: #384756; --rule: #1C2530; --chipline: #28333F;
   --hover: #141C24; --current: #1A2836; --sel: #1C2834; --raised: #19222C; --raised-hover: #202C39; --pressed: #22303E;
-  --link: #9FD0F2; --barfill: #2A4C69;
+  --link: #9FD0F2; --barfill: #2A4C69; --label: #93A29A;
   --overlay: rgba(13, 18, 24, .88);
  }
 @media (prefers-color-scheme: light) { :root[data-winter]:not([data-theme="dark"]) {
   --bg: #F4F7FA; --side: #E9EFF5; --card: #FFFFFF; --card2: #F1F5F9;
   --line: #D7E0E9; --line2: #C3CFDB; --line3: #AEBDCB; --rule: #E3EAF1; --chipline: #CED8E2;
   --hover: #EAF0F6; --current: #DAE7F4; --sel: #DDE7F1; --raised: #EEF3F8; --raised-hover: #E1E9F1; --pressed: #D8E3EE;
-  --link: #1F5F99; --barfill: #CDE1F3;
+  --link: #1F5F99; --barfill: #CDE1F3; --label: #58675F;
   --overlay: rgba(255, 255, 255, .9);
  } }
 :root[data-winter][data-theme="light"] {
   --bg: #F4F7FA; --side: #E9EFF5; --card: #FFFFFF; --card2: #F1F5F9;
   --line: #D7E0E9; --line2: #C3CFDB; --line3: #AEBDCB; --rule: #E3EAF1; --chipline: #CED8E2;
   --hover: #EAF0F6; --current: #DAE7F4; --sel: #DDE7F1; --raised: #EEF3F8; --raised-hover: #E1E9F1; --pressed: #D8E3EE;
-  --link: #1F5F99; --barfill: #CDE1F3;
+  --link: #1F5F99; --barfill: #CDE1F3; --label: #58675F;
   --overlay: rgba(255, 255, 255, .9);
  }
 * { box-sizing: border-box; }
@@ -125,7 +126,7 @@ a { color: var(--link); }
 :root[data-winter] .nav[aria-current="page"] .ico { stroke: var(--frost); }
 :root[data-winter] .top { border-bottom-color: color-mix(in srgb, var(--frost) 55%, var(--line)); }
 :root[data-winter] .side {
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--frost) 16%, transparent), transparent 260px); }
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--frost) 10%, transparent), transparent 260px); }
 .robotcard { margin-top: auto; padding: 12px; border-radius: var(--radius-12); background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
 .robotcard .label { margin-bottom: 4px; }
 .robotcard .readonly { margin-top: 8px; align-self: flex-start; }
@@ -725,7 +726,7 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .sw.line { height: 5px; }
 .sw.throw { height: 3px; background: var(--head-snow); box-shadow: 0 0 0 1px var(--map-ink); }
 /* Snow on the map (#155): the snow over the areas, and the path cleared through it (the photo shows through) */
-.sw.snow { background: var(--snow); box-shadow: inset 0 0 0 1px var(--snow-wall); }
+.sw.snowcover { background: var(--snow); box-shadow: inset 0 0 0 1px var(--snow-wall); }
 .sw.cleared { background: linear-gradient(var(--snow) 0 25%, var(--snow-wall) 25% 35%, var(--road) 35% 65%,
   var(--snow-wall) 65% 75%, var(--snow) 75%); }
 .legend span[hidden] { display: none; }

@@ -88,11 +88,13 @@ concrete in aerial photos; shapes rely on outlines and hatching, not fill alone.
 
 **Winter theme** (#135): `data-winter` on `<html>` (Settings → This panel → Winter theme: Off, Auto while the snow
 blower is the attached head, Always; per browser, like the theme, and set before the first paint from what the page
-last saw). Its blocks in `style.css` follow the light ones and override only surfaces, borders, `link`, `barfill`
-and `overlay` with cooler values, the same tokens in its dark and light blocks; text, status and map colours stay,
-so JS that read them once at start stays right. `frost` is its accent (the current nav icon, a tint on the top bar
-and the nav). `brand/tokens.json` gives each overridden token `winter-dark` and `winter-light` values;
-`tests/test_winter_theme.py` keeps them equal to the CSS and checks text contrast (4.5:1) on the winter surfaces.
+last saw). Its blocks in `style.css` follow the light ones and override only surfaces, borders, `link`, `barfill`,
+`overlay` and `label` (darker in light) with cooler values, the same tokens in its dark and light blocks; other text,
+status and map colours stay, so JS that read them once at start stays right (`label` is read by CSS only). `frost` is
+its accent (the current nav icon, a tint on the top bar and the nav). `brand/tokens.json` gives each overridden token
+`winter-dark` and `winter-light` values (overlays: a missing one falls back to `dark` or `light`);
+`tests/test_winter_theme.py` keeps them equal to the CSS and checks 4.5:1 for every text token but `dim` on `bg`,
+`card`, `card2`, `side`, `current`, `sel` and the frost-tinted top of the nav, and 3:1 for `frost` on `current`.
 
 **Snow on the map** (#155): `--snow` and `--snow-wall` are map colours (one value in both themes). With the snow
 blower as the head (Live: attached; a run's page: the run's) the clearing areas are drawn on one canvas under the

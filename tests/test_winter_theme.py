@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 needs_node = pytest.mark.node      # tests/conftest.py: skipped without node, fails in CI
 CSS = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
 TOKENS = json.loads((ROOT / "brand" / "tokens.json").read_text(encoding="utf-8"))["color"]["tokens"]
-# What the winter theme may change: surfaces, borders, the link and the bar fill. Never text, status or map colours.
+# What the winter theme may change: surfaces, borders, the link, the bar fill and the label (darker in light, for its
+# tinted states). Never the other text, status or map colours: JS reads some of those once at start.
 SURFACES = {"bg", "side", "card", "card2", "line", "line2", "line3", "rule", "chipline", "hover", "current", "sel",
-            "raised", "raised-hover", "pressed", "link", "barfill", "overlay"}
+            "raised", "raised-hover", "pressed", "link", "barfill", "overlay", "label"}
 TEXT = ["text", "text2", "text3", "text4", "muted", "label", "link"]       # dim is for text a reader can miss
 
 
@@ -64,6 +65,11 @@ def test_brand_tokens_have_the_winter_values():
     assert not differ, f"brand/tokens.json and web/style.css disagree on the winter theme: {differ}"
 
 
+def _mix(a: str, b: str, p: float) -> str:
+    """color-mix(in srgb, a p, b)."""
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * p + int(b[i:i + 2], 16) * (1 - p)):02x}" for i in (1, 3, 5))
+
+
 def _contrast(a: str, b: str) -> float:
     def lum(h: str) -> float:
         r, g, b_ = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
@@ -73,19 +79,28 @@ def _contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
+def _winter(theme: str) -> dict[str, str]:
+    vals = {**(DARK if theme == "dark" else LIGHT), **(WINTER_DARK if theme == "dark" else WINTER_LIGHT)}
+    # The top of the nav, tinted with frost (style.css: :root[data-winter] .side).
+    tint = int(re.search(r":root\[data-winter\] \.side \{[^}]*var\(--frost\) (\d+)%", CSS).group(1)) / 100
+    return {**vals, "navtop": _mix(vals["frost"], vals["side"], tint)}
+
+
 @pytest.mark.parametrize("theme", ["dark", "light"])
 def test_text_stays_readable_in_winter(theme):
-    """WCAG AA (4.5:1) for every text token on the winter page, card and well backgrounds."""
-    vals = {**(DARK if theme == "dark" else LIGHT), **(WINTER_DARK if theme == "dark" else WINTER_LIGHT)}
-    low = [(t, s, round(_contrast(vals[t], vals[s]), 2)) for t in TEXT for s in ("bg", "card", "card2")
-           if _contrast(vals[t], vals[s]) < 4.5]
+    """WCAG AA (4.5:1) for every text token but dim on the winter page, cards, wells, the nav (with its frost tint)
+    and the nav's current and selected states."""
+    vals = _winter(theme)
+    low = [(t, s, round(_contrast(vals[t], vals[s]), 2)) for t in TEXT
+           for s in ("bg", "card", "card2", "side", "current", "sel", "navtop") if _contrast(vals[t], vals[s]) < 4.5]
     assert not low, low
 
 
-def test_the_frost_accent_reads_as_a_graphic_in_both_themes():
-    """The current nav icon: 3:1 against the nav rail, the graphics minimum."""
-    for base, winter in ((DARK, WINTER_DARK), (LIGHT, WINTER_LIGHT)):
-        assert _contrast(base["frost"], winter["side"]) >= 3
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_frost_accent_reads_as_a_graphic(theme):
+    """The current nav icon sits on --current: 3:1, the graphics minimum."""
+    vals = _winter(theme)
+    assert _contrast(vals["frost"], vals["current"]) >= 3
 
 
 def test_snow_and_its_walls_are_map_colours():
@@ -121,14 +136,16 @@ def test_the_page_remembers_the_head_for_its_next_load():
     assert r["mode"] == {"none": "auto", "unknown": "auto"}
     assert r["autoSnow"] and r["remembered"] == "1" and r["autoNotHeardAfterSnow"]
     assert not r["autoMower"] and r["rememberedMower"] == "0" and not r["autoNotHeardAfterMower"]
+    assert r["writesForSameHead"] == 0                    # a status with the same head writes nothing
     assert r["alwaysMower"] and not r["offSnow"]
 
 
 @needs_node
 def test_snow_shows_for_the_snow_blower_live_and_for_a_snow_run():
     s = run_flow()["snowOnMap"]
-    assert s["liveSnow"] and s["snowRunMowerNow"] and s["runsNoRun"]
+    assert s["liveSnow"] and s["snowRunMowerNow"] and s["runsNoRun"] and s["runLoaded"]
     assert not any((s["liveMower"], s["liveNoStatus"], s["studioSnow"], s["mowRunSnowNow"], s["runNoHead"]))
+    assert not s["runLoading"]                            # a run's page still loading: the head on Live doesn't decide
 
 
 @needs_node
@@ -136,3 +153,14 @@ def test_snow_covers_the_areas_the_snow_blower_clears():
     a = run_flow()["snowArea"]
     assert a["snow"] and a["snowAndMower"] and a["none"] and a["noLabels"]
     assert not any((a["mower"], a["blower"], a["nogo"], a["line"], a["nothing"]))
+
+
+@needs_node
+def test_track_steps_aside_for_snow_and_comes_back():
+    f = run_flow()["flow"]
+    assert f["mower"] == [False, True]
+    assert f["snow"] == [True, False]                      # off by default while snow shows
+    assert f["pressedInSnow"] == [True, [["snowTrack", True]]]
+    assert f["backToMower"] == [False, True]               # the mower's Track as it was
+    assert f["pressedWithMower"] == [False, 1]             # pressing Track without snow writes nothing
+    assert f["snowAgain"] == [True, True]                  # the snow's own choice, remembered

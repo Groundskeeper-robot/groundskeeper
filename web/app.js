@@ -706,12 +706,20 @@ function applyLayerVisibility() {
   const on = (key) => state.layers[key] && !(studioOn && ["track", "trouble", "signal"].includes(key));
   for (const id of ["track-line", "gaps-fill", "gaps-line", "planned-line", "offplan-line"]) set(id, on("track"));
   // With snow on the map the cleared path is the swath, and the replay point stays when the track is switched off.
-  // Not in 3D: MapLibre drapes a canvas over raised ground only within one tile, so it would be cut off.
+  // Not in 3D: MapLibre drapes a canvas over raised ground only within one tile, so it would be cut off. The cleared
+  // path (the swath, in the road's grey) shows wherever the robot drove, areas or not (a run along sidewalks).
   const snowShown = snow.on && state.layers.zones && !want3d();
+  const snowAreas = snowShown && !!state.mapData && (state.mapData.geojson.features || []).some(snowArea);
   set("snow-cover", snowShown);
-  set("areas-casing", snow.on && state.layers.zones);
-  for (const id of ["#legend-snow", "#legend-cleared"]) { const el = $(id); if (el) el.hidden = !snowShown; }
-  set("swath-line", on("track") && !snow.on);
+  set("areas-casing", snowShown);
+  const snowKey = $("#legend-snow"), clearedKey = $("#legend-cleared");
+  if (snowKey) snowKey.hidden = !snowAreas;
+  if (clearedKey) clearedKey.hidden = !(snow.on && !studioOn);
+  if (snowShown && !snow.visible) queueSnow();             // skipped while hidden: draw it now
+  snow.visible = snowShown;
+  set("swath-line", on("track") || (snow.on && !studioOn));
+  paint("swath-line", "line-color", snow.on ? MAP.road : MAP.fixed);
+  paint("swath-line", "line-opacity", snow.on ? 0.45 : 0.22);
   set("replay", on("track") || (snow.on && !studioOn));
   const tkey = $("#legend-track");
   if (tkey) tkey.hidden = snow.on && !state.layers.track;
@@ -779,8 +787,7 @@ function bindMapTools() {
         applyLayerVisibility();
         return;
       }
-      state.layers[key] = !state.layers[key];
-      if (key === "track" && snow.on) writePref("snowTrack", state.layers.track);   // its own default while snow shows
+      flipLayer(key);
       syncToolButtons();
       if (key === "trouble" && state.layers.trouble) loadProblems();
       if (key === "trouble" && state.view === "live" && state.status) renderLive(state.status);
@@ -1907,8 +1914,11 @@ function winterMode() {
 function applyWinter(head) {
   let last = false;
   try {
-    if (head !== null && head !== undefined) localStorage.setItem("winter.snow", headKind(head) === "snow" ? "1" : "0");
     last = localStorage.getItem("winter.snow") === "1";
+    if (head !== null && head !== undefined && (headKind(head) === "snow") !== last) {
+      last = !last;
+      localStorage.setItem("winter.snow", last ? "1" : "0");          // written only when it changes
+    }
   } catch { /* no storage: Auto follows the head this page has heard */ last = headKind(head) === "snow"; }
   document.documentElement.toggleAttribute("data-winter", winterOn(winterMode(), head, last));
 }
@@ -1918,8 +1928,8 @@ function applyWinter(head) {
    shows through. Map Studio shows the shapes as they are. An area clears snow when the snow blower is one of its
    heads, or no head is set (the same areas Live keeps undimmed for the snow blower). */
 const SNOW_DECK_M = 0.6;        // the snow blower's width: app/coverage.py DEFAULT_DECK_M[1] (tests keep them equal)
-function snowOnMap(view, run, status) {
-  if (view === "studio") return false;
+function snowOnMap(view, run, status, selected = "recent") {
+  if (view === "studio" || (!run && selected !== "recent")) return false;   // a run's page still loading: not yet
   const head = run ? run.info && run.info.head_type : status && status.robot && status.robot.head_type;
   return headKind(head) === "snow";
 }
@@ -2510,10 +2520,10 @@ function trackFeatures(rows, col = state.trackColor === "edge" ? 4 : 3) {
 // last 24 h's track, a run's page the run's (as far as a replay has got). Redrawn at most every SNOW_REDRAW_MS.
 // While snow shows, the coloured track is behind the Track tool, off unless switched on then (remembered apart).
 const SNOW_MAX_PX = 2048, SNOW_MIN_MPP = 0.05, SNOW_WALL_M = 0.12, SNOW_PAD_M = 2, SNOW_REDRAW_MS = 250;
-const snow = { on: false, canvas: null, key: null, trackWas: null, timer: 0, at: 0 };
+const snow = { on: false, visible: false, canvas: null, key: null, trackWas: null, timer: 0, at: 0 };
 
 function syncSnow() {
-  const want = snowOnMap(state.view, state.run, state.status);
+  const want = snowOnMap(state.view, state.run, state.status, state.selectedRun);
   if (want === snow.on) return;
   snow.on = want;
   if (want) {
@@ -2523,15 +2533,22 @@ function syncSnow() {
     state.layers.track = snow.trackWas;
     snow.trackWas = null;
   }
+  if (!want && !state.run) setSource("swath", EMPTY);      // Live draws the swath only for the snow
   syncToolButtons();
   applyLayerVisibility();
   if (want && !state.run && state.map) showRecentTrack({ redraw: true });   // with Track off its rows may be behind
   queueSnow();
 }
 
+// A map tool pressed. Track has its own remembered state while snow shows (syncSnow puts the other one back).
+function flipLayer(key) {
+  state.layers[key] = !state.layers[key];
+  if (key === "track" && snow.on) writePref("snowTrack", state.layers.track);
+}
+
 function queueSnow() {
   if (snow.timer || !snow.on) return;
-  snow.timer = setTimeout(() => { snow.timer = 0; snow.at = Date.now(); drawSnow(); },
+  snow.timer = setTimeout(() => { snow.timer = 0; snow.at = Date.now(); liveSwath(); drawSnow(); },
                           Math.max(0, SNOW_REDRAW_MS - (Date.now() - snow.at)));
 }
 
@@ -2543,10 +2560,21 @@ function snowPaths() {
   return feats.map((f) => f.geometry.coordinates);
 }
 
+// Live's cleared path: the last 24 h at the snow blower's width (a run's page draws its own, drawRunTrack).
+function liveSwath() {
+  if (!snow.on || state.run || !state.map) return;
+  setSource("swath", { type: "FeatureCollection",
+                       features: trackFeatures(state.live.rows).features.map((f) => ({ ...f, properties: {} })) });
+  const b = state.mapData && state.mapData.bounds, lat = b ? (b[1] + b[3]) / 2 : 40;
+  const mpp22 = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** 22;
+  paint("swath-line", "line-width",
+    ["interpolate", ["exponential", 2], ["zoom"], 15, SNOW_DECK_M / mpp22 / 128, 22, SNOW_DECK_M / mpp22]);
+}
+
 function drawSnow() {
   const map = state.map;
   const areas = snow.on && state.mapData ? (state.mapData.geojson.features || []).filter(snowArea) : [];
-  if (!map || !map.getLayer("swath-line") || !areas.length) return;
+  if (!map || !map.getLayer("swath-line") || !areas.length || !snow.visible) return;   // hidden: drawn when shown
   // The box: the areas and a margin; metres per pixel so that it fits SNOW_MAX_PX.
   let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
   for (const f of areas) for (const ring of f.geometry.coordinates) for (const [x, y] of ring) {

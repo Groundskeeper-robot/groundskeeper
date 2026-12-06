@@ -193,5 +193,5 @@ accent over either of them, also for this browser only:
   the panel hears no head (the robot offline) it keeps what it last saw.
 - **Always** or **Off**: whatever the head.
 
-It changes no text, status or map colour, so the map, the track and the warnings read the same with it on. Snow on
+It changes no status or map colour, so the map, the track and the warnings read the same with it on. Snow on
 the map follows the head, not this setting ([Live](#help/live)).

@@ -61,12 +61,13 @@ fixed, amber float, red-orange single point. Gaps and off-plan stretches are pin
 
 **Snow on the map.** With the snow blower on the robot (on a run's page: when the run was a snow run) the areas it
 clears, those for the snow blower and those with no head set, are drawn snow-covered, and the path it has driven is
-cut out of the snow at the snow blower's width (0.6 m) with a pale wall along each side, so the photo shows
-through where it has cleared. Live cuts the last 24 hours' track; a run's page the run's, as far as a replay has got.
-The snow is drawn, not measured: it does not show depth or where snow really lies. Those areas get a dark edge under
+cut out of the snow at the snow blower's width (0.6 m) with a pale wall along each side, so the photo shows through
+where it has cleared. Outside those areas (pathways, sidewalks) the path it has driven is drawn as a grey band of the
+same width. Live shows the last 24 hours' track; a run's page the run's, as far as a replay has got. The snow is
+drawn, not measured: it does not show depth or where snow really lies. The snow-covered areas get a dark edge under
 their outline. The coloured track is behind **Track**, off while snow shows; switch it on and that is remembered for
-the next time snow shows. The legend adds **Snow** and **Cleared**. The snow goes with Zones, and Map Studio shows the
-areas without it, and so does the 3D view for now.
+the next time snow shows. The legend adds **Cleared**, and **Snow** when there are areas to cover. The snow goes with
+Zones; Map Studio and, for now, the 3D view show the areas without it.
 
 - **Map:** the robot (sky blue and pulsing while it works, amber when held mid-plan, with an arrowhead pointing
   where it is heading), its areas, no-go zones, pathways and today's track. **Colour** switches the track between RTK fix quality and edge passes; the legend at
