@@ -23,6 +23,7 @@ def good_ctx(**over):
            "battery": 90, "running": False, "yard": {"ok": True, "detail": "clear", "events": []},
            "phone_app_active": False, "conditions": "Dry", "presence": True, "writing": False,
            "head_type": 3, "head_age_s": 5.0}          # a fresh report of the lawn mower (Plan is for the attached head)
+    ctx.update(stop_button=0, stop_age_s=5.0)         # ...and of the emergency stop, off (#236)
     ctx.update(over)
     return ctx
 

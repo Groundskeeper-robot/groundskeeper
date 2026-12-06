@@ -18,7 +18,7 @@ import logging
 import random
 import time
 
-from . import why
+from . import telemetry, why
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +185,30 @@ def snow_blower(head_type, snapshot_age_s) -> bool:
     return 0 <= snapshot_age_s < ONLINE_S
 
 
+def stop_known(code, age_s) -> int | None:
+    """The emergency stop's state (telemetry.STOP_BUTTON: 0 off, 1 pressed, 3 locked) from the last message that
+    carried it, or None when that is not known: none heard, not a whole number, or a report past the Robot online
+    limit or from the future, as for the head. A value without a meaning (2, say) is returned as it is."""
+    if type(code) is not int:
+        return None
+    if isinstance(age_s, bool) or not isinstance(age_s, (int, float)) or not 0 <= age_s < ONLINE_S:
+        return None
+    return code
+
+
+def stop_check(ctx: dict, strict: bool) -> tuple:
+    """(ok, detail, hard) for "Emergency stop off" (#236). On (pressed or locked) refuses a start or a resume from
+    anyone, with no override: a person stopped the robot there, and only a person there or in the Yarbo app clears it
+    (the panel has no way to send the unlock). Not known (no recent report, or a value without a meaning) fails closed
+    for those nobody is watching (strict: an assistant, an API token, a guard's resume); a person sees it listed."""
+    code = stop_known(ctx.get("stop_button"), ctx.get("stop_age_s"))
+    if code == 0:
+        return True, "off", True
+    if code in telemetry.STOP_BUTTON_FIX:
+        return False, f"{telemetry.STOP_BUTTON[code]}: {telemetry.STOP_BUTTON_FIX[code]}", True
+    return None, "unknown" if code is None else f"unknown (state {code})", strict
+
+
 def _i(t: dict, k: str) -> int:
     v = t.get(k)
     return int(v) if isinstance(v, (int, float)) else 0
@@ -253,6 +277,7 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         # Nobody pressed this here (a guard, an AI assistant, an API token): every check is hard and unknown counts as a fail
         # (blades start spinning).
         add("No active error", not ctx["error_code"], f"error code {ctx['error_code'] or 'none'}")
+        add("Emergency stop off", *stop_check(ctx, strict=True))
         yc = ctx["yard"]
         add("Yard clear (Frigate)", yc["ok"] is True, yc["detail"])
         pa = ctx["phone_app_active"]
@@ -293,6 +318,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             "only the Cameras tile keeps it awake, after a press of play" if a is None else
             f"{a / 60:.0f} of {KEEP_AWAKE_MAX_S // 60} min" if a < KEEP_AWAKE_MAX_S else
             f"{KEEP_AWAKE_MAX_S // 60} min are up: press Open on the Cameras tile to keep watching")
+    if cmd == "resume":                  # a person's: a guard's, an assistant's and a token's returned above
+        add("Emergency stop off", *stop_check(ctx, strict=False))
     if cmd != "start_plan":
         return out
     plan_ids = {p.get("id") for p in ctx["plans"]}
@@ -310,6 +337,7 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             "from the beginning" if pct == 0 else f"from {pct}% of the plan" if pct
             else f"{repr(args['start_percent'])[:40]} refused: a whole number from 0 to {START_PERCENT_MAX}")
     add("No active error", not ctx["error_code"], f"error code {ctx['error_code'] or 'none'}")
+    add("Emergency stop off", *stop_check(ctx, strict=actor in STRICT_ACTORS))
     batt = ctx["battery"]
     add("Battery", batt is not None and batt >= cfg["min_battery_pct"],
         f"{batt}% (minimum {cfg['min_battery_pct']}%)" if batt is not None else "unknown")

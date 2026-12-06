@@ -156,6 +156,25 @@ means the physical controller has taken over and the app stops then). `working_s
 0 none, 1 snow blower, 2 leaf blower, 3 mower, 4 smart cover, 5 mower pro, 10 Lawn Mini, 11 plower, 99 trimmer
 (`app/telemetry.py` names them all).
 
+**The emergency stop: `BodyMsg.body_stop_button_state`** **[static read] (app 3.20.2)**, not a `StateMSG` field.
+The app reads it from the device message's `BodyMsg` block: 0 off, 1 the physical stop button pressed, 3 a software
+lock; it counts the stop as active at 1 or 3. In the compact form the app also decodes it is bits 36–37 of `bds`, and
+in the protobuf uplink it is `BodyMsg` tag 3; the panel reads only the JSON field. What the app shows:
+- At 1 (still 1 after a second): a dialog telling the user to pull the button up. Nothing is sent.
+- At 3: an "Emergency Stop Active" dialog with Cancel and Unlock; outside Smart Vision, when a `bds` flag is set
+  (its JSON key was not found), one that first sends the user to Smart Vision to check around the robot.
+- On any change from 0 to another value the app stops its own controls and sends `push_rod_cmd` stop. When 1 goes
+  back to 0 while a plan is working it asks whether to continue the plan, and Continue sends `resume`.
+- **`emergency_unlock {"confirm": 1}`** is sent only from a person's tap: Unlock in one of those dialogs, or a control
+  in Smart Vision that sends it with no dialog. Never for state 1, and never on its own; the app waits 15 s for a
+  reply. The joystick's stop button sends `stop`: the app has no command that sets the lock.
+
+**Inferred:** that a robot at 1 or 3 will not run a plan until it is cleared (the app's flow implies it), and that
+`get_device_msg`'s reply carries `BodyMsg` as the streamed `DeviceMSG` does (both have the same shape elsewhere). No
+capture has shown the field yet. The panel shows it on Live and Health, refuses a start or a resume while it is 1 or 3,
+and treats no recent report, or any other value, as not known (`control.stop_check`, #236). It never sends
+`emergency_unlock` or `push_rod_cmd`: clearing a stop is for a person at the robot or in the Yarbo app.
+
 **`StateMSG.stuck` is unreliable.** In a recorded mow it stayed 0 through a stuck spell of about 12 minutes and
 fired only twice, for a second each, at other times. Never trust it alone: the panel's own stall rule (mowing,
 between areas or heading home, but within 1 m for 3 minutes) catches what it misses.

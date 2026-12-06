@@ -30,6 +30,10 @@ CHECKS = {
                     "Pick a whole number from 0 to 99 percent of the plan", "#help/live"),
     "No active error": ("robot_error", "The robot has an active error",
                         "Clear the error on the robot or in the Yarbo app", "#health"),
+    # #236: the panel never sends the unlock; clearing it is for a person at the robot or in the Yarbo app.
+    "Emergency stop off": ("estop_on", "The robot's emergency stop is on",
+                           "Pressed: pull the stop button on the robot back up. Locked: check around the robot, then "
+                           "unlock it in the Yarbo app", "#help/live"),
     "Battery": ("battery", "The battery is too low", "Let it charge on the dock", "#settings/rules"),
     "Not already running": ("running", "A run is already going", "Wait for it to finish, or stop it", "#live"),
     "No write to the robot in progress": ("writing", "A change is being written to the robot",
@@ -67,6 +71,8 @@ def from_check(c: dict) -> dict:
             fix = "Wait for the robot to report its charge"
         elif code == "lawn":
             fix = "Check the weather station or the Home Assistant weather sensors"
+        elif code == "estop_on":
+            fix = "Wait for the robot to report its emergency stop; Robot → Health shows what it last said"
     return reason(code, title, fix, str(c.get("detail") or ""), link,
                   "block" if c.get("hard") else "warn", "check")
 

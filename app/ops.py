@@ -337,6 +337,9 @@ class Ops:
             "area_labels": area_labels,         # which heads each area is for (the plan's head check)
             "sidewalk_ids": control.sidewalk_ids(r.map_raw),   # which of them are sidewalks (their head is the plan's)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
+            # #236: the emergency stop and the age of the message that carried it, read together like the head
+            "stop_button": r.stop_button,
+            "stop_age_s": time.time() - r.stop_at if r.stop_at else None,
         }
 
     async def _plan_area_labels(self, args: dict) -> dict:

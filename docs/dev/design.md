@@ -394,6 +394,9 @@ interlocks for that command.
   connected.
 - **Start and resume:** no map, settings or Wi-Fi write to the robot is in progress (unknown blocks too), and none ran
   while the checks were being read (`context()` compares the write lock's hold count from before its first await; #269).
+  The emergency stop is off (`BodyMsg.body_stop_button_state` 0, from a report under 2 minutes old; #236): pressed or
+  locked refuses for everyone, with no override; not known counts as failed for an AI assistant, an API token and a
+  guard's resume, and is listed for a person and the scheduler. The panel never sends `emergency_unlock`.
 - **Start plan:** the plan exists; the plan is for the attached head (an unknown head or area labels that cannot be read
   refuse; a head with no label of its own, or a plan with no labelled area, is listed as not known and does not block);
   a start point, when one is asked for, is a whole number from 0 to 99, 0 = the beginning (nothing is rounded or clamped

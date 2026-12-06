@@ -33,7 +33,12 @@ Each one is checked, in order:
    A start part-way through the plan (**Start at** in the start confirmation) faces the same checks, plus one: the
    start point is a whole number from 0 to 99 (0 is the beginning), or the start is refused.
 5. For a start or a resume: no map, settings or Wi-Fi change is being written to the robot (a Wi-Fi join can take
-   a minute). Pause, stop and return to dock never wait.
+   a minute), and the robot's emergency stop is off. Pause, stop and return to dock never wait.
+
+**Emergency stop off** is hard: pressed (the button on the robot) or locked (a software lock) refuses, for everyone.
+The panel never unlocks it ([Live](#help/live) says how to clear it). When the robot has not reported it in the last
+2 minutes, or sent a value the panel does not know, the check is listed as not known: a person's start or resume and
+the scheduler go ahead, an assistant, an API token and a resume after a guard pause are refused.
 
 Hard checks can never be overridden. A wet lawn is a soft check you can override by hand; the scheduler cannot.
 **No firmware update in progress** is soft too: it fails while the robot has reported update progress between 0 and

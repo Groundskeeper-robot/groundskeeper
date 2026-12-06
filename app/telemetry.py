@@ -114,6 +114,13 @@ PAUSE_REASONS = {1: "paused", 2: "charging mid-plan", 3: "power restart", 4: "em
 CHARGING_STATUS = {3: ("Charging failed", "put Yarbo at the centre of the dock"),
                    4: ("No-charging period", "inside a scheduled period in which the robot does not charge"),
                    5: ("Charging delayed", "the battery is overheating")}
+# The emergency stop, BodyMsg.body_stop_button_state (app 3.20.2, a static read, docs/dev/robot-states.md): 0 off,
+# 1 the stop button on the robot is pressed, 3 a software lock, which the app unlocks when a person asks. Any other
+# value, or none, is not known: never "off". The panel only shows it; it has no way to send the unlock (#236).
+STOP_BUTTON_PATH = "BodyMsg.body_stop_button_state"
+STOP_BUTTON = {0: "off", 1: "pressed", 3: "locked"}
+STOP_BUTTON_FIX = {1: "pull the stop button on the robot back up",
+                   3: "check around the robot, then unlock it in the Yarbo app"}
 
 
 def whole_number(value) -> int | None:
@@ -130,6 +137,12 @@ def charging_status(code) -> tuple[str, str] | None:
     """(label, meaning) for charging_status 3, 4 or 5; None for any other value or none."""
     code = whole_number(code)
     return None if code is None else CHARGING_STATUS.get(code)
+
+
+def stop_button(code) -> str:
+    """"off", "pressed", "locked" or "unknown" for body_stop_button_state (None: no report)."""
+    code = whole_number(code)
+    return "unknown" if code is None else STOP_BUTTON.get(code, "unknown")
 
 
 def code_label(table: dict, code) -> str | None:

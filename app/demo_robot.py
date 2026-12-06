@@ -490,6 +490,7 @@ class DemoRobot:
                                  "rain_sensor_data": 3900 + r.randint(0, 60), "chute_angle": 0},
             "halow_status": {"strength": round(halow)},
             "HeadMsg": {"head_type": 5},
+            "BodyMsg": {"body_stop_button_state": 0},      # the emergency stop: off (robot-states.md)
             "mower_head_info03": {"left_blade_motor_rpm": 3100 + r.randint(-60, 60) if mowing else 0,
                                   "left_blade_motor_current": round(2.4 + 1.6 * r.random(), 2) if mowing else 0.0,
                                   "left_blade_motor_temp": round(38 + 12 * frac, 1)},
