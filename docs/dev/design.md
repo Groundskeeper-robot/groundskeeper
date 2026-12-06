@@ -418,7 +418,8 @@ exactly five run commands: `start_plan` (with the SDK's optional start point, `p
 point**: a whole number in range or the start is refused), `pause`, `resume`, `stop`, `cmd_recharge` (return to
 dock), plus
 `smart_vision_control {"state":1}` (cameras on) and `set_working_state {"state":1}` (keep-awake), both people only,
-cloud only and never off (§13). Everything else is refused, and **`cmd_vel` (manual drive) is hard-blocked for every
+cloud only and never off (§13), and `restart_container` (Restart the robot, #55): a person only, on the charger
+with no plan, confirmed by the robot's reply. `shutdown` is not in the catalogue. Everything else is refused, and **`cmd_vel` (manual drive) is hard-blocked for every
 actor**.
 
 The robot sends no reply to run commands on either broker, so a command is **confirmed by the robot's state
@@ -462,6 +463,11 @@ interlocks for that command.
   by the sensor's own clock, fails for them too). For a start or resume
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
+- **Restart the robot:** a person only; the robot on its charger (unknown blocks); no plan open, a paused one included
+  (unknown blocks); no write and no firmware update under way; no start this panel sent still waiting to show; not
+  already restarting. All hard ([ADR 0019](decisions/0019-restart-the-robot.md)). While a restart is under way
+  (`control.restarting`: until the robot is heard again after it was seen quiet for 30 s, at most 5 minutes) start and
+  resume list **Not restarting**, hard, and every write to the robot waits (`Controller.start_settling`).
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and
   **surfaces the robot's refusal** verbatim ([ADR 0006](decisions/0006-rtk-not-a-start-gate.md)).
 - **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update, a disconnected area) can be
