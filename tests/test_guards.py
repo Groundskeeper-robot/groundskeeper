@@ -303,6 +303,34 @@ def test_server_calls_go_through_send_json(p):
     assert n == allowed, f"{rel(p)} is down to {n} fetch() calls: lower FETCH_ALLOWED to match"
 
 
+# Parts built by hand that the toolkit has a helper for (ADR 0020, docs/dev/ui-design.md → Components). Each count is
+# what was left when this test was written; it may only go down. Lower it when you move one onto its helper. Password
+# inputs that are typed and never kept (signing in, changing the password, the robot's Wi-Fi) are not secrets: they
+# stay, and only kept keys and tokens move onto secretField. The date helpers themselves are in app.js's count.
+TOOLKIT = {
+    "fold": (re.compile(r"""\bh\(\s*["']details["']"""), "fold(summary, count, ...body)",
+             {"web/app.js": 4, "web/imagery.js": 1, "web/ops.js": 3, "web/settings.js": 1, "web/studio.js": 6}),
+    "secret": (re.compile(r"""\btype:\s*["']password["']"""), "secretField(name, state)",
+               {"web/app.js": 1, "web/imagery.js": 1, "web/settings.js": 4}),
+    "tab": (re.compile(r"""\brole:\s*["']tab["']"""), "tabs(items, current, onpick, label)",
+            {"web/settings.js": 1, "web/studio.js": 2}),
+    "date": (re.compile(r"""\.toLocale(?:Date|Time)?String\(\s*\[\]\s*,\s*\{"""), "clock, when, day or date",
+             {"web/app.js": 4, "web/imagery.js": 1, "web/ops.js": 1, "web/studio.js": 1}),
+    "tag": (re.compile(r"""\bclass:\s*[`"'][^`"']*\b(?:badge|tbadge|headtag|pendtag|resbadge)\b"""), "tag(text, kind)",
+            {"web/imagery.js": 2, "web/ops.js": 1, "web/studio.js": 8}),
+}
+
+
+@pytest.mark.parametrize("p", WEB_JS, ids=rel)
+@pytest.mark.parametrize("part", sorted(TOOLKIT))
+def test_parts_with_a_helper_are_not_built_by_hand(part, p):
+    pattern, helper, baseline = TOOLKIT[part]
+    n, allowed = len(pattern.findall(js_code(read(p)))), baseline.get(rel(p), 0)
+    assert n <= allowed, (f"{rel(p)} builds {n} {part} parts by hand (allowed {allowed}). Use {helper} from "
+                          "web/app.js (docs/dev/ui-design.md → Components)")
+    assert n == allowed, f"{rel(p)} is down to {n} hand-built {part} parts: lower its count in TOOLKIT to match"
+
+
 # Type, spacing and radius come from the brand scale: var(--fs-*), var(--space-*), var(--radius-*). What is left as
 # raw px: marks below the scale (1-3 px swatches and bars), the few larger titles (15-22 px), odd gaps. Lower the count
 # when you move one onto the scale.

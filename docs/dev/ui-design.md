@@ -120,9 +120,10 @@ One chart component draws everything on Health, Runs and Lawn conditions:
 ## Components
 
 Build from these; a one-off button, card, field or fold is a bug (ADR 0020). A part this table lacks is added here,
-with its helper in `web/app.js` and its class in `web/style.css`, in the PR that needs it. Sizes are the CSS's; on a phone (≤ 700 px) every
-target is at least 32 px tall. Type, spacing and radius come from the scale variables (`brand/GUIDELINES.md` →
-Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not `style:`.
+with its helper in `web/app.js` and its class in `web/style.css`, in the PR that needs it. Sizes are the CSS's; on a
+phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius come from the scale variables
+(`brand/GUIDELINES.md` → Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.md`), not
+`style:`.
 
 | Part | Class or helper | Use |
 |---|---|---|
@@ -163,7 +164,8 @@ Space, radius, borders); a small layout tweak uses a utility class (`web/AGENTS.
 
 - **Help** is the ⓘ, not a `title`. A `title` may only repeat what is already on screen (a shortened name, an icon's
   word): on a touch screen it never shows.
-- **Disabled** buttons and fields say why in a line next to them, not only in `title` (a disabled button gets no tap or hover).
+- **Disabled** buttons and fields say why in a line next to them, not only in `title` (a disabled button gets no tap
+  or hover).
 - **Selected or on** is shown by the class and by the matching ARIA state (`aria-pressed`, `aria-current` or
   `aria-selected`), never by colour alone.
 - **Icons** are outline SVG on the 24 grid (`brand/GUIDELINES.md` → Iconography). Text glyphs (▶ ■ ▾ ✓) are a
