@@ -1333,7 +1333,7 @@ function drawTree() {
   const el = $("#datatree");
   if (!el || state.dataCache === null) return;
   const f = (setUI.dataFilter || "").trim().toLowerCase();
-  fill(el, treeNode(state.dataCache, undefined, f) || h("p", { class: "muted" }, "No matches."));
+  fill(el, treeNode(state.dataCache, undefined, f) || stateLine("empty", "No matches."));
 }
 
 function downloadData() {

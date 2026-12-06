@@ -413,7 +413,8 @@ const note = (kind, ...body) =>
   h("div", { class: `note ${kind}`, role: kind === "bad" ? "alert" : null }, glyph(kind), h("div", null, ...body));
 
 /* Tabs: one look for page tabs, Map Studio's tabs and the head tabs. items are {id, label, count}; onpick(id) runs
-   when another is picked and usually redraws. Arrow keys, Home and End move along the row (roving tabindex), and
+   when another is picked and usually redraws. A count shows as a .count tag (countKind "bad" for errors; countLabel
+   is what a screen reader hears). Arrow keys, Home and End move along the row (roving tabindex), and
    focus follows to the new tab after the redraw. `wide` stretches them across the row. */
 function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null } = {}) {
   const ids = items.map((t) => t.id);
@@ -432,7 +433,9 @@ function tabs(items, current, onpick, label, { wide = false, key = "tab", contro
     items.map((t) => h("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === current),
                                     tabindex: t.id === current ? "0" : "-1", "aria-controls": controls,
                                     "data-key": `${key}-${t.id}`, onclick: () => go(t.id), onkeydown },
-      t.label, t.count ? tag(String(t.count), "count") : null)));
+      t.label, t.count !== null && t.count !== undefined
+        ? h("span", { class: `tag count${t.countKind ? ` ${t.countKind}` : ""}`, "aria-label": t.countLabel || null }, String(t.count))
+        : null)));
 }
 
 // A tag: a short label beside a name. Kinds: none (neutral), ok, warn, bad, info, count (a solid number).
@@ -1302,7 +1305,7 @@ function problemsCard() {
   if (!d) return card("Problem areas", stateLine("loading", "Loading…"));
   if (d.error) return card("Problem areas", stateLine("error", `Could not load the problem areas: ${d.error}`),
     h("button", { type: "button", class: "btn slim", onclick: loadProblems }, "Try again"));
-  if (!d.spots.length) return card("Problem areas", h("p", { class: "muted small" }, "Nothing stands out in the recorded runs."));
+  if (!d.spots.length) return card("Problem areas", stateLine("empty", "Nothing stands out in the recorded runs."));
   return h("div", { class: "card" },
     cardHead(d.runId !== null ? "Problems in this run" : "Problem areas",
       h("span", { class: "muted small" }, `${d.spots.length} spot${d.spots.length === 1 ? "" : "s"}`)),
@@ -2261,7 +2264,7 @@ function drawRunsOverview(panel, runs, d) {
     h("div", { class: "card", style: "margin:12px 12px 0" },
       h("p", { class: "label" }, "Every run"),
       runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
-      : !list.length ? h("p", { class: "muted" }, "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
+      : !list.length ? stateLine("empty", "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
       : h("div", { class: "tablewrap" }, h("table", { class: "tbl" },
           h("thead", null, h("tr", null, ["Date", "Head", "Time", "Distance", "Coverage", "Gaps", "Pace", "Battery", "RTK fixed", "Problems", "Ended"]
             .map((x) => h("th", { class: OPT_COLS.has(x) ? "opt" : x === "Problems" ? "narrowopt" : null }, x)))),
@@ -2293,7 +2296,7 @@ function drawRunsOverview(panel, runs, d) {
                                 { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0)])),
       h("div", { class: "card" },
         h("p", { class: "label" }, "Keeps coming back ",
-          h("span", { class: "tip", tabindex: "0", title: `Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).` }, "ⓘ")),
+          tip(`Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).`)),
         d.recurring.length
           ? h("ul", { class: "gaplist" }, d.recurring.map((p) => h("li", null,
               h("button", { type: "button", class: "btn slim", disabled: p.lon === null || null, onclick: () => showOnLiveMap(p) }, "Show"),
@@ -2492,7 +2495,7 @@ function drawPlanned() {
 function plannedSection() {
   const run = state.run, p = run.planned, w = headWords(run.info.head_type);
   const head = h("p", { class: "label mt-10" }, "Planned vs driven ",
-    h("span", { class: "tip", tabindex: "0", title: `The robot plans this run's areas (the app's route preview: it only computes) and the ${w.doing} part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out.` }, "ⓘ"));
+    tip(`The robot plans this run's areas (the app's route preview: it only computes) and the ${w.doing} part of the track is compared with that plan. Driving between areas and samples without an RTK fix are left out.`));
   const ask = btn(run.plannedBusy ? "Asking the robot to plan it…" : p ? "Compare again" : "Compare with the robot's plan",
                   comparePlanned, "btn slim", { disabled: run.plannedBusy || null, title: "About 10 s per area" });
   if (!p) return [head, h("div", { class: "row gap" }, ask)];
@@ -2520,10 +2523,10 @@ function plannedSection() {
 function runProblems() {
   const pr = state.run.problems;
   const head = h("p", { class: "label mt-10" }, "Problems in this run ",
-    h("span", { class: "tip", tabindex: "0", title: "Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them." }, "ⓘ"));
+    tip("Where the robot got stuck, hit an error, drove steep ground, had weak positioning or worked hard. The Problem areas map tool shows them."));
   if (!pr) return [head, stateLine("loading", "Loading…")];
   if (pr.error) return [head, stateLine("error", `Could not load the problem areas: ${pr.error}`)];
-  if (!pr.spots.length) return [head, h("p", { class: "muted small" }, "Nothing stood out.")];
+  if (!pr.spots.length) return [head, stateLine("empty", "Nothing stood out.")];
   const counts = {};
   pr.spots.forEach((p) => { counts[p.cause] = (counts[p.cause] || 0) + 1; });
   const unplaced = pr.events.filter((e) => e.kind === "error" && !e.place);
@@ -3044,14 +3047,14 @@ async function renderHealth() {
           : `${s.ota.progress === null ? "no progress yet" : `${num(s.ota.progress)}%`} · ${when(s.ota.at)}`),
           `Reported by the robot · state ${s.ota.state === null ? "not given" : s.ota.state} (meaning not known)`)
           : null,
-        fwHistory.length ? h("details", { class: "allchecks" }, h("summary", { class: "muted small" }, `History (${fwHistory.length})`), fwHistory) : null,
+        fwHistory.length ? fold({ summary: "History", count: fwHistory.length }, fwHistory) : null,
         restartRow(s)),
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
-                     : h("p", { class: "muted small" }, "No error codes recorded."),
-        h("details", null, h("summary", { class: "muted small" }, "Plan and recharge status dictionary"),
+                     : stateLine("empty", "No error codes recorded."),
+        fold({ summary: "Plan and recharge status dictionary" },
           hv ? Object.entries(hv.status_dictionary).map(([k, v]) => kv(k, `${v.meaning}: ${v.action}`)) : null))));
 }
 

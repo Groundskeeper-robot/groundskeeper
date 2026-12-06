@@ -384,8 +384,7 @@ function drawReadiness(el, c, full, planId) {
   const foot = h("p", { class: "muted tiny m-0 mt-2" }, `Checked at ${clock(c.at / 1000)} · `, again, " · ",
     h("a", { href: "#settings/rules" }, "the rules"));
   const why = (r.why || []).length && !r.would_send ? whyList(r.why) : null;
-  const checks = h("details", { class: "allchecks" },
-    h("summary", { class: "muted small", "data-key": "ready-checks" }, "Every check"), checkList(r.checks));
+  const checks = fold({ summary: "Every check", count: (r.checks || []).length, key: "ready-checks" }, checkList(r.checks));
   if (full) fill(el, h("p", { class: "m-0" }, head), why, why ? checks : checkList(r.checks), foot);
   else fill(el, h("details", { open: ready.open || null, ontoggle: (e) => { ready.open = e.target.open; } },
     h("summary", { "data-key": "ready-summary" }, head), why, why ? checks : checkList(r.checks), foot));
@@ -834,7 +833,7 @@ function checksBlock(c, p) {
 // would shut an open list, and here the choice is in view when Send is pressed.
 function startAtRow(c) {
   const s = c.startAt, left = s.leftOff, part = s.mode === "part";
-  const day = left ? new Date(left.ended * 1000).toLocaleDateString([], { month: "short", day: "numeric" }) : "";
+  const leftDay = left ? day(left.ended) : "";
   const typed = (text) => {
     if (c.sending) return;
     s.typed = text;
@@ -864,8 +863,8 @@ function startAtRow(c) {
         h("span", null, "% of the plan")),
       h("p", { class: "muted small m-0 mt-4" },
         s.invalid ? "A whole number from 1 to 99."
-        : left && s.pct === left.pct ? `Filled in from the last run: it stopped at ${left.pct}% (${day}).`
-        : left ? `The last run stopped at ${left.pct}% (${day}).` : "A whole number from 1 to 99.")] : null);
+        : left && s.pct === left.pct ? `Filled in from the last run: it stopped at ${left.pct}% (${leftDay}).`
+        : left ? `The last run stopped at ${left.pct}% (${leftDay}).` : "A whole number from 1 to 99.")] : null);
 }
 
 function refreshLive() {
@@ -921,12 +920,12 @@ async function renderSchedule() {
       h("div", { class: "card" },
         h("p", { class: "label" }, checkPlan === null ? "Right now" : `Right now · ${planName(checkPlan)}`),
         readinessView(checkPlan, true)),
-      upcoming.length ? upcoming : h("div", { class: "card" }, h("p", { class: "muted" }, "No windows yet."))),
+      upcoming.length ? upcoming : h("div", { class: "card" }, stateLine("empty", "No windows yet."))),
     h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "History"),
       d.log.length ? d.log.map((l) => h("div", null,
         kv(`${when(l.ts)} · ${l.outcome}`, `${planName((d.windows.find((w) => w.id === l.window_id) || {}).plan_id)}${(l.detail.why || []).length ? "" : ` ${l.detail.reason || l.detail.result || ""}`}`),
         (l.detail.why || []).length ? whyList(l.detail.why) : null))
-                   : h("p", { class: "muted small" }, "Nothing yet.")));
+                   : stateLine("empty", "Nothing yet.")));
 }
 
 // Schedules saved in the Yarbo app live on the robot and start runs without any of the panel's run rules (#64). The
@@ -1061,7 +1060,7 @@ async function renderMaintenance() {
     renderMaintenance();
   };
   const raw = d.items.map(({ id, key, name, unit, interval, note, head }) => ({ id, key, name, unit, interval, note, head }));
-  const color = (due) => (due === "overdue" || due === "due" ? CORAL : due === "due soon" ? AMBER : due === "ok" ? GREEN : MUTED);
+  const DUE_KIND = { overdue: "bad", due: "bad", "due soon": "warn", ok: "ok" };   // tag and bar kinds
   const UNIT = { blade_hours: "h", distance_km: "km", mows: "runs", runs: "runs", snow_runs: "runs", charge_cycles: "charges", days: "days", head_change: "" };
   const count = (it, v) => `${num(v, ["mows", "runs", "snow_runs", "charge_cycles", "head_change"].includes(it.unit) ? 0 : 1)}${UNIT[it.unit] ? ` ${UNIT[it.unit]}` : ""}`;
   // Units with no number to set: once per head change, when the item's head goes on or comes off, or as needed.
@@ -1075,8 +1074,8 @@ async function renderMaintenance() {
   };
   const card = (it) => h("div", { class: "card" },
     cardHead(it.name, h("span", { class: "row gap items-center" },      // one group, so the two wrap together
-      it.head !== "any" ? h("span", { class: "badge" }, it.head_label) : null,
-      h("span", { class: "small", style: `color:${color(it.due)}` }, it.due))),
+      it.head !== "any" ? tag(it.head_label) : null,
+      tag(it.due, DUE_KIND[it.due] || ""))),
     h("p", { class: "muted small" }, it.unit_label),
     it.paused ? h("p", { class: "muted small m-0 mb-6" }, it.paused_why) : null,
     it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
@@ -1085,7 +1084,7 @@ async function renderMaintenance() {
         ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
             onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit } : x))) },
             `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
-    it.pct !== null ? h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${Math.min(100, it.pct)}%;background:${color(it.due)}` })) : null,
+    it.pct !== null ? bar(Math.min(100, it.pct), 100, { kind: DUE_KIND[it.due] || "" }) : null,
     NO_COUNT.includes(it.unit) ? kv("Last done", when(it.done_at))
       : kv("Since last done",
         `${count(it, it.used)}${it.interval ? ` of ${count(it, it.interval)}` : ""} · ${when(it.done_at)}`),

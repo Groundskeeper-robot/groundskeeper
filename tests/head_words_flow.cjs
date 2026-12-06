@@ -27,6 +27,8 @@ const box = {
   $: (sel) => ({ id: sel, value: null }),
   num: (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d)),
   dur: (s) => `${Math.round(s / 60)} min`, clock: () => "9:00", when: () => "today 9:00", day: () => "Today",
+  tip: (t) => h("span", { class: "tip", title: t }),
+  fold: ({ summary, count }, ...body) => h("details", { class: "fold" }, h("summary", null, summary, count ?? null), ...body),
   kv: (k, v) => h("div", { class: "kv" }, k, v), card: (title, ...kids) => h("div", { class: "card" }, title, ...kids),
   cardHead: (title, ...aside) => h("div", null, title, ...aside),
   stateLine: (kind, words) => h("p", { class: `stateline ${kind}` }, words),

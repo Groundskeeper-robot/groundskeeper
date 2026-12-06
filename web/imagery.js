@@ -57,7 +57,8 @@ function licenceBadge(c) {
   return [l.credit ? "Free · credit" : "Free", "free"];
 }
 const season = (c) => { const v = (c.vintage || "").toLowerCase(); return v.includes("leaf-off") ? "Leaf-off" : v.includes("leaf-on") ? "Leaf-on" : null; };
-const badge = (text, kind) => h("span", { class: `badge${kind ? ` ${kind}` : ""}` }, text);
+const BADGE_KIND = { free: "ok", key: "warn", nc: "bad", sharp: "ok", coarse: "warn" };
+const badge = (text, kind) => tag(text, BADGE_KIND[kind] || "");
 const lockIcon = () => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: "lockico" },
   svg("rect", { x: 5, y: 11, width: 14, height: 9, rx: 2 }), svg("path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }));
 
@@ -205,7 +206,7 @@ function drawPicker(el, d) {
   fill(el,
     h("div", { class: "imghead" },
       cur ? h("p", null, "Showing ", h("b", null, cur.name), h("span", { class: "muted", title: resTitle(cur.m_per_px) }, ` · ${fmtRes(cur.m_per_px)} per pixel (${sharpness(cur.m_per_px)[1].toLowerCase()}) · fetched ${ago(cur.fetched)}`))
-          : h("p", { class: "muted" }, "No imagery yet: it is fetched once the robot's map has been read."),
+          : stateLine("empty", "No imagery yet: it is fetched once the robot's map has been read."),
       h("span", { class: "row gap" },
         h("button", { type: "button", class: "btn slim pri", onclick: () => openBrowse(d) }, "Browse the catalog"),
         h("button", { type: "button", class: "btn slim pri", onclick: (e) => act(e.target, "Fetching…", () => postJSON("/api/imagery/refresh"), "Imagery fetched again.") }, "Fetch again"))),
@@ -223,7 +224,7 @@ function drawPicker(el, d) {
           pick.checking = false; await loadImagery(); await refreshPicker();
         } }, "Check again"))),
     free.length ? h("div", { class: "imgcards" }, free.map((c) => sourceCard(c, d)))
-      : h("p", { class: "muted small" }, "No free source in the catalog covers your yard. Add a key below, or a source of your own."),
+      : stateLine("empty", "No free source in the catalog covers your yard. Add a key below, or a source of your own."),
     keyed.length ? [
       h("div", { class: "imgsection" }, h("h3", null, "With your own key"),
         h("p", { class: "muted small" }, "Worldwide services. Nothing goes to them until you add a key, and then only your yard. Keys stay on the server.")),
