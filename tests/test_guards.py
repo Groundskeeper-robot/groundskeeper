@@ -266,7 +266,7 @@ def test_no_new_hard_coded_colours_in_css():
 # Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
-STYLE_BASELINE = {"web/app.js": 28, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 17,
+STYLE_BASELINE = {"web/app.js": 26, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 17,
                   "web/settings.js": 10, "web/studio.js": 19}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
 DIALOG_BASELINE: dict[str, int] = {}   # none left: every question is confirmDialog (app.js)

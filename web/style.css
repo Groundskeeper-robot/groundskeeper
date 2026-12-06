@@ -256,6 +256,7 @@ a { color: var(--link); }
 .evlist { list-style: none; margin: 0; padding: 0 16px 16px; }
 .evlist li.ev { display: grid; grid-template-columns: 58px minmax(150px, 230px) minmax(0, 1fr); gap: var(--space-2) var(--space-14); align-items: baseline; padding: 7px 4px; border-top: 1px solid var(--rule); font-size: var(--fs-control); }
 .evlist li.evday + li.ev { border-top: 0; }
+.evlist .evnote { padding: 12px 4px; }   /* the empty line and Show more */
 .evlist .evday { position: sticky; top: 0; z-index: 1; padding: 14px 4px 6px; background: var(--bg); font-size: var(--fs-label); letter-spacing: .6px; text-transform: uppercase; color: var(--label); font-weight: 600; }
 .evlist .t { color: var(--muted); font: var(--fs-data-strong) var(--mono); white-space: nowrap; }
 .evlist .k { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

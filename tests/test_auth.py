@@ -171,7 +171,8 @@ def test_deck_width_is_fixed_per_head_not_a_setting(client):
 
 def test_settings_say_a_webhook_is_set_but_never_send_its_address(client):
     signed_in(client)
-    assert client.c.put("/api/settings/webhook_url", json="https://hooks.example.com/abc?token=s3cret").status_code == 200
+    r = client.c.put("/api/settings/webhook_url", json="https://hooks.example.com/abc?token=s3cret")
+    assert r.status_code == 200 and r.json() == {"webhook_set": True}
     out = main.public_settings(client.store)              # what GET /api/settings starts from
     assert out["webhook_set"] is True and "webhook_url" not in out and "s3cret" not in repr(out)
     client.store.set_setting("webhook_url", None)

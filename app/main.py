@@ -1984,7 +1984,7 @@ async def put_setting(request: Request, key: str, value: Any = Body(None)):
         if value and key == "ha_notify_service" and not re.fullmatch(r"notify\.[a-z0-9_]+", value):
             raise HTTPException(400, "expected a notify service like notify.mobile_app_phone")
         r.store.set_setting(key, value)
-        return {key: value}
+        return {"webhook_set": bool(value)} if key == "webhook_url" else {key: value}     # never the address
     raise HTTPException(404, f"unknown setting {key!r}")
 
 

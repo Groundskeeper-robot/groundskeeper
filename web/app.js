@@ -365,6 +365,7 @@ function secretField(name, { set = false, source = "Saved on this server. Never 
     if (!error) focusKey(`${key}-edit`);
   };
   const save = () => {
+    if (busy) return;                      // Enter while a save is on its way
     const value = input.value.trim();
     if (!value) { error = `Paste the ${name} first.`; draw(); input.focus(); return; }
     run(() => onsave(value), () => { set = true; input = null; });
@@ -3357,8 +3358,8 @@ function drawEventList() {
       h("span", { class: "k" }, dot(GROUP_COLOR[r.group]), r.kind),
       h("span", { class: "d" }, r.detail)));
   }
-  fill(el, items.length ? items : h("li", { class: "muted", style: "padding:14px 4px" }, q ? "Nothing matches." : "Nothing logged yet."),
-    rows.length > (state.eventsShown || 300) ? h("li", { style: "padding:12px 4px" },
+  fill(el, items.length ? items : h("li", { class: "evnote" }, stateLine("empty", q ? "Nothing matches." : "Nothing logged yet.")),
+    rows.length > (state.eventsShown || 300) ? h("li", { class: "evnote" },
       h("button", { type: "button", class: "btn slim", onclick: () => { state.eventsShown += 300; drawEventList(); } },
         `Show more (${rows.length - state.eventsShown} older)`)) : null);
 }

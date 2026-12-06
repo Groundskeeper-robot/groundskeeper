@@ -18,9 +18,9 @@ def test_copy_buttons_go_through_the_fallback():
 
 def test_a_shown_token_wraps_on_a_phone():
     settings = (WEB / "settings.js").read_text(encoding="utf-8")
-    assert 'h("span", { class: "mono secret" }, apiTokenShown.token)' in settings
+    assert 'h("span", { class: "mono shownonce" }, apiTokenShown.token)' in settings
     css = (WEB / "style.css").read_text(encoding="utf-8")
-    assert re.search(r"\.secret \{[^}]*overflow-wrap: anywhere", css)
+    assert re.search(r"\.shownonce \{[^}]*overflow-wrap: anywhere", css)
 
 
 # -- wording by head (#134). What each page says for each head is tested in tests/test_head_words.py; these keep the

@@ -932,10 +932,16 @@ function secHA(d) {
       field("Long-lived access token", secretField("Home Assistant token", {
         set: !!tok.set, source: whenceText("home_assistant", "token", tok), key: "ha_token", add: "Add token…",
         placeholder: "From your HA profile, Security tab",
-        onsave: (v) => saveSecret("/api/integrations/home_assistant", { token: v }, "Token saved; Home Assistant is used right away."),
+        // An Address typed but not saved yet goes with the token, so the redraw after saving does not lose it.
+        onsave: (v) => {
+          const values = { token: v }, urlNow = form.url.value.trim();
+          if (urlNow && urlNow !== String(ival(ig.url))) values.url = urlNow;
+          return saveSecret("/api/integrations/home_assistant", values, "Token saved; Home Assistant is used right away.");
+        },
         // A token from the environment is switched off here (false); one set here goes back to the environment's (null).
-        ondelete: () => saveSecret("/api/integrations/home_assistant", { token: tok.source === "setting" && !tok.env_set ? null : false },
-                                   "Token deleted.") }), { tip: "Made in your Home Assistant profile, Security tab, under Long-lived access tokens." })),
+        ondelete: () => (tok.source === "setting" && !tok.env_set
+          ? saveSecret("/api/integrations/home_assistant", { token: null }, "Token deleted.")
+          : saveSecret("/api/integrations/home_assistant", { token: false }, "Token switched off here; the environment's is not used.")) }), { tip: "Made in your Home Assistant profile, Security tab, under Long-lived access tokens." })),
     h("div", { class: "row gap wrap" },
       h("button", { type: "submit", class: "btn pri" }, "Save"),
       sbtn("Test", (e) => testIntegration("home_assistant", { url: form.url.value.trim() || undefined }, result, e.target), "btn"),
