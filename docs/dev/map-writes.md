@@ -135,7 +135,15 @@ pathway), 15 s reply, a non-zero `state` an error; no role gate. After an area's
 to refresh the area and closes the page; the settings are read again when it reopens **[static read]** (app 3.20.2).
 The panel offers it for an area: gated and backed up like a save, then read back, done when the read is the robot's
 defaults (id 0, as for an area never saved). If the robot kept the area's own settings nothing changed; anything else
-puts the area's own back. **Undo restore** saves the whole earlier record. Not yet replayed on a robot.
+puts the area's own back. **Undo restore** saves the whole earlier record.
+
+**Replayed on a robot** (a mower area on the robot's defaults, docked with the snow blower on, through the panel's
+`PUT /api/areas/{id}/settings` and `POST .../settings/defaults`): one save changed obstacle avoidance, mowing height
+and turn type together; it read back as sent with the area's own id, both sensor words' bits 2-3 moved with the
+avoidance level and their other bits kept, and every other field as before. The save putting them back read back
+as sent. Restore defaults then read back as id 0 with the robot's defaults, Undo restore gave the area its own
+record again, and a second restore left it on the defaults as found. The panel's robot backup and the every-area
+copy were made before each send. Not replayed: pathway settings, and Target height (`current_index`) on.
 
 **Every area's settings before a write** (#235): the robot's one read of all areas (`read_all_area_params`) is a
 debug command in app 3.20.2, so before any area settings save or restore the panel reads each area with
@@ -433,7 +441,11 @@ reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. 
 distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
 read, left out when empty), reads it back and compares every key, and on a mismatch sends the earlier record back.
 The two switches are shown, not changed. It does not send the per-area `save_area_params` (the open risk below).
-Gated like the settings saves (map writing on, docked, no plan). Not yet replayed on a robot.
+Gated like the settings saves (map writing on, docked, no plan).
+
+**Replayed on a robot** (docked, through `PUT /api/low-cfd`): the drawing distance raised by one metre, then put
+back. Each save read back as sent, with the other distances, both switches and the non-empty per-area table as
+before. The per-area `save_area_params` was not sent, so the open risk below stands.
 
 - **Where the app sets them.** A "PPVS (Beta)" screen under Yarbo Lab in the device settings (PPVS is the app's
   Precise Positioning Vision System), and a per-area page reached from it. That is why #51 found no setting next to
