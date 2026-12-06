@@ -159,6 +159,29 @@ def place_robot_path(path: list[dict], area: dict, gps_ref) -> list[list[float]]
     """The robot's own path for an area (get_plan_feedback cleanPathProgress) as [lon, lat], or None when it cannot be
     placed. Its frame is not documented, so the area's own reference point and then the map's are tried, and a frame
     counts only when at least ROBOT_PATH_INSIDE of the points fall inside the area (with a 1 m margin)."""
+    found = _robot_path_frame(path, area, gps_ref)
+    return found[1] if found else None
+
+
+def _robot_path_frame(path: list[dict], area: dict, gps_ref) -> tuple[tuple, list[list[float]]] | None:
+    """place_robot_path's check: (the origin that places the path inside the area, the path as [lon, lat])."""
+    for origin in _origins(area, gps_ref):
+        lonlat = _placed_inside(path, area, origin)
+        if lonlat is not None:
+            return origin, lonlat
+    return None
+
+
+def _origins(area: dict, gps_ref) -> list[tuple]:
+    """The frames a robot path for `area` may be in: the area's own reference point, then the map's."""
+    ref = area.get("ref") or {}
+    found = [(float(ref["latitude"]), float(ref["longitude"]))] if "latitude" in ref else []
+    return found + ([tuple(gps_ref)] if gps_ref else [])
+
+
+def _placed_inside(path: list[dict], area: dict, origin) -> list[list[float]] | None:
+    """`path` placed with `origin` as [lon, lat], or None unless at least ROBOT_PATH_INSIDE of its points fall inside
+    the area (with a 1 m margin)."""
     from . import geo, mapstudio
     ref = area.get("ref") or {}
     if not path or "latitude" not in ref:
@@ -167,15 +190,10 @@ def place_robot_path(path: list[dict], area: dict, gps_ref) -> list[list[float]]
     ring = [(p["x"], p["y"]) for p in area.get("range") or [] if "x" in p and "y" in p]
     if len(ring) < 3:
         return None
-    for origin in (a_ref, tuple(gps_ref) if gps_ref else None):
-        if origin is None:
-            continue
-        lonlat = [geo.to_lonlat(origin, p["x"], p["y"]) for p in path]
-        local = [geo.to_local(a_ref, lon, lat) for lon, lat in lonlat]          # back into the area's own frame
-        inside = sum(mapstudio.point_in(q, ring) or _near_ring(q, ring, 1.0) for q in local)
-        if inside >= ROBOT_PATH_INSIDE * len(local):
-            return lonlat
-    return None
+    lonlat = [geo.to_lonlat(origin, p["x"], p["y"]) for p in path]
+    local = [geo.to_local(a_ref, lon, lat) for lon, lat in lonlat]          # back into the area's own frame
+    inside = sum(mapstudio.point_in(q, ring) or _near_ring(q, ring, 1.0) for q in local)
+    return lonlat if inside >= ROBOT_PATH_INSIDE * len(local) else None
 
 
 ROBOT_PATH_INSIDE = 0.9
@@ -187,6 +205,59 @@ def _near_ring(q, ring, m: float) -> bool:
 
 
 PASS_KINDS = {0: "fill", 1: "edge"}
+# Every cleanPathProgress type, as the app reads them in a plan preview [static read] (app 3.20.2; protocol.md → Plan
+# preview).
+SEGMENT_KINDS = {**PASS_KINDS, 2: "pathway", 3: "transit", 4: "dead end", 5: "sidewalk"}
+TRANSIT = 3                      # MOVE2AREA: driving from one area to the next
+
+
+def place_plan_preview(data: dict, map_raw: dict | None, gps_ref) -> dict | None:
+    """A plan preview (preview_plan_path's reply: cleanPathProgress, in the robot's order) as GeoJSON lines, one per
+    entry with its kind and length, or None when it cannot be placed on the map.
+
+    The app reads every entry in the same local map frame as the areas [static read] (app 3.20.2); which reference
+    point that is, is not documented. **Inferred:** the whole reply is drawn in one frame (the driving between areas
+    has no area of its own to place it by): of the frames that put the first area entry (a fill or an edge lap of an
+    area on the map) inside its area (place_robot_path's check: the area's own reference, then the map's), the first
+    that puts every area entry inside its own area. If none does, the first that fits the first entry is used and the
+    areas whose entries fall outside are named ("unfit") with "checked": False, rather than drawing each area in a
+    frame of its own. A first area entry that fits no frame means nothing is drawn rather than a route in the wrong
+    place. A reply with no area entry (a sidewalk-only snow plan, say) is placed with the map's reference, unchecked."""
+    from . import geo
+    areas = {a.get("id"): a for a in (map_raw or {}).get("areas") or [] if isinstance(a, dict)}
+    entries = []
+    for item in data.get("cleanPathProgress") or []:
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type") if isinstance(item.get("type"), int) else 0     # the app's default is an area
+        entries.append((item.get("id"), kind, _points(item.get("path"))))
+    origin, unfit = None, []
+    passes = [(fid, pts) for fid, kind, pts in entries if kind in PASS_KINDS and fid in areas and len(pts) >= 2]
+    if passes:
+        first_id, first_pts = passes[0]
+        fits = [o for o in _origins(areas[first_id], gps_ref)
+                if _placed_inside(first_pts, areas[first_id], o) is not None]
+        if not fits:
+            return None
+        tried = [(o, list(dict.fromkeys(fid for fid, pts in passes if _placed_inside(pts, areas[fid], o) is None)))
+                 for o in fits]
+        origin, unfit = next((t for t in tried if not t[1]), tried[0])
+    elif gps_ref:
+        origin = tuple(gps_ref)
+    if origin is None:
+        return None
+    checked = bool(passes) and not unfit
+    features = []
+    for n, (fid, kind, pts) in enumerate(entries):
+        if len(pts) < 2:
+            continue
+        length = sum(math.dist((a["x"], a["y"]), (b["x"], b["y"])) for a, b in zip(pts, pts[1:]))
+        features.append({"type": "Feature",
+                         "properties": {"order": n, "id": fid, "type": kind, "kind": SEGMENT_KINDS.get(kind, "other"),
+                                        "transit": kind == TRANSIT, "length_m": round(length, 1)},
+                         "geometry": {"type": "LineString", "coordinates": [
+                             [round(v, 7) for v in geo.to_lonlat(origin, p["x"], p["y"])] for p in pts]}})
+    return {"features": features, "checked": checked, "unfit": unfit}
 
 
 def reply_session(data: dict) -> str | None:

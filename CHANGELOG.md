@@ -29,6 +29,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   shows the blade motors for a mower, and for the snow blower, another head or none says that nothing is read from
   it (the snow blower's auger and chute values are not known yet) in place of a mower's chart. It redraws when the
   head changes.
+- **A plan's preview shows the driving between areas** (#13). Map Studio → Plans → Preview now asks the robot for
+  the plan's whole route in one request, as the app's Preview does, in place of one request per area (about 10 s
+  each), and draws the driving between areas dashed. The route is kept until the map, the plan or the head changes
+  or the panel or another app sends the robot anything but a read (a settings change, say); **Preview again** asks
+  anew, and a kept route says when it was asked. It is not asked for while a plan is running.
 ### Added
 
 - **A robot backup before every map write** (#230). Before a Map Studio send or an area, pathway or dead-end
