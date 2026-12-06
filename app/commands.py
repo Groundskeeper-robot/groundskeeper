@@ -31,8 +31,10 @@ READ_ONLY_COMMANDS = frozenset({
 }
 # Requests that are not named get_/read_ but only make the robot compute and answer (nothing on it changes). Each one is
 # listed here by name, so the read-only test still catches anything else.
-# preview_plan_path: the app sends nothing after it and changes nothing for it [static read]; a docked robot stayed
-# docked and idle (protocol.md → Plan preview). The panel still holds it back while a plan runs (main.plan_preview).
+# preview_plan_path: the app sends no follow-up command for it [static read] (app 3.20.2). That the robot only
+# computes is **inferred**: a docked robot stayed docked and idle once, and the command is in Yarbo's own read-only set
+# (which also holds commands that are not reads, so that supports it without proving it). Whether it leaves state on the
+# robot is open (protocol.md → Plan preview); the panel holds it back while a plan runs (main.plan_preview).
 COMPUTE_ONLY = frozenset({"preview_snowbot_area_path", "preview_plan_path"})
 
 

@@ -1,6 +1,7 @@
 """A plan's whole route from the robot (preview_plan_path {id, percent}, #13): every entry placed in one frame with its
-kind and the driving between areas marked, asked once and kept until the map or the plan changes, never while a plan
-runs, and the demo robot answering it. Synthetic yards and replies only."""
+kind and the driving between areas marked, asked once and kept until the map, the plan or the head changes or a command
+that is not a read is sent, never while a plan runs, and the demo robot answering it. Synthetic yards and replies
+only."""
 import asyncio
 import time
 from types import SimpleNamespace
@@ -107,6 +108,54 @@ def test_an_entry_without_a_type_is_an_area_and_short_or_odd_entries_are_skipped
     assert [f["properties"]["kind"] for f in out["features"]] == ["fill"]
 
 
+def _ref_at(x, y):
+    """An area reference point `y` m north (and `x` m west) of the map's."""
+    lon, lat = geo.to_lonlat(GPS, x, y)
+    return {"latitude": lat, "longitude": lon}
+
+
+def _up(path, dy):
+    return [{**p, "y": p["y"] + dy} for p in path]
+
+
+# Two areas whose own references are 25 m apart: the map's (A) and one 25 m north of it (B). Both are 20 x 10 m in
+# their own frames, so in the map's frame B is 25 m north of A.
+TWO = {"areas": [{"id": 1, "name": "A", "ref": _ref_at(0, 0), "range": _rect(0, 0, 20, 10)},
+                 {"id": 2, "name": "B", "ref": _ref_at(0, 25), "range": _rect(0, 0, 20, 10)}]}
+
+
+def _two(b_dy):
+    """A's stripes, the drive north and B's stripes, B's moved by `b_dy` from its own frame."""
+    entries = [_entry(1, 0, _stripes(0, 20)), _entry(2, 3, _path((10, 9), (10, 26))),
+               _entry(2, 0, _up(_stripes(0, 20), b_dy))]
+    return {"planId": 1, "cleanPathProgress": entries}
+
+
+def test_every_area_entry_is_checked_in_its_own_area_when_the_refs_differ():
+    """The robot's paths in the map's frame: B's entries, 25 m north, land inside B, so the preview is checked."""
+    out = planned.place_plan_preview(_two(25), TWO, GPS)
+    assert out["checked"] is True and out["unfit"] == []
+    b = out["features"][2]["geometry"]["coordinates"]
+    assert geo.to_local(GPS, *b[0])[1] == pytest.approx(26, abs=0.01)
+
+
+def test_an_area_whose_entries_fall_outside_it_is_named_and_the_preview_is_not_checked():
+    """B's entries in B's own frame (y 1..9) fall on A when drawn in the one frame A fits: drawn, but flagged."""
+    out = planned.place_plan_preview(_two(0), TWO, GPS)
+    assert out["checked"] is False and out["unfit"] == [2] and len(out["features"]) == 3
+
+
+def test_the_frame_that_fits_every_area_is_chosen_over_the_first_that_fits_one():
+    """A large area with its reference 3 m south of the map's fits both frames; only the map's also fits B."""
+    big = {"areas": [{"id": 1, "name": "A", "ref": _ref_at(0, -3), "range": _rect(0, 0, 60, 60)},
+                     {"id": 2, "name": "B", "ref": _ref_at(0, 70), "range": _rect(0, 0, 10, 10)}]}
+    a = _path(*[(x, y) for y in range(5, 51, 5) for x in (5, 55)])
+    data = {"planId": 1, "cleanPathProgress": [_entry(1, 0, a), _entry(2, 0, _up(_stripes(0, 10), 70))]}
+    out = planned.place_plan_preview(data, big, GPS)
+    assert out["checked"] is True and out["unfit"] == []
+    assert geo.to_local(GPS, *out["features"][0]["geometry"]["coordinates"][0]) == pytest.approx((5, 5), abs=0.01)
+
+
 # -- asking the robot ----------------------------------------------------------------------------------------------
 def _asking(tmp_path, replies):
     """A recorder whose robot answers preview_plan_path with `replies` in turn; `sent` records each request."""
@@ -171,6 +220,76 @@ def test_a_check_that_says_no_sends_nothing_but_a_kept_preview_is_still_shown(tm
     assert asyncio.run(r.preview_plan_path(1, 0, check=lambda: "a plan is running"))[2] is True
 
 
+@pytest.mark.parametrize("cmd, forgets", [("save_mower_area_params", True), ("start_plan", True), ("cmd_vel", True),
+                                           ("read_mower_area_params", False), ("get_device_msg", False),
+                                           ("preview_plan_path", False), ("set_working_state", False)])
+def test_a_command_of_the_panels_that_is_not_a_read_forgets_the_kept_previews(tmp_path, cmd, forgets):
+    """An area's settings (edge laps, angle) are not in the map, so a write of any kind makes the kept route stale."""
+    r, sent = _asking(tmp_path, [_reply(), _reply()])
+    asyncio.run(r.preview_plan_path(1, 0))
+    r.mark_sent(cmd)
+    assert asyncio.run(r.preview_plan_path(1, 0))[2] is (not forgets) and len(sent) == (2 if forgets else 1)
+
+
+@pytest.mark.parametrize("cmd, forgets", [("save_mower_area_params", True), ("del_nogozone", True),
+                                           ("read_mower_area_params", False), ("heart_beat", False),
+                                           ("set_working_state", False)])
+def test_another_clients_command_that_is_not_a_read_forgets_the_kept_previews(tmp_path, cmd, forgets):
+    r, sent = _asking(tmp_path, [_reply(), _reply()])
+    asyncio.run(r.preview_plan_path(1, 0))
+    r._handle(f"snowbot/YB0000DEMO0001/app/{cmd}", {"id": 11}, time.time(), ours=False)
+    assert asyncio.run(r.preview_plan_path(1, 0))[2] is (not forgets)
+
+
+def test_the_panels_own_echo_forgets_nothing_more(tmp_path):
+    r, sent = _asking(tmp_path, [_reply()])
+    asyncio.run(r.preview_plan_path(1, 0))
+    r._handle("snowbot/YB0000DEMO0001/app/read_mower_area_params", {"id": 11}, time.time(), ours=True)
+    assert asyncio.run(r.preview_plan_path(1, 0))[2] is True
+
+
+def test_a_head_change_asks_again(tmp_path):
+    r, sent = _asking(tmp_path, [_reply(), _reply()])
+    r.head_type = 1
+    asyncio.run(r.preview_plan_path(1, 0))
+    r.head_type = 5
+    assert asyncio.run(r.preview_plan_path(1, 0))[2] is False and len(sent) == 2
+
+
+def test_fresh_asks_the_robot_whatever_is_kept_and_keeps_the_new_answer(tmp_path):
+    r, sent = _asking(tmp_path, [_reply(), _reply(totalTime=900)])
+    asyncio.run(r.preview_plan_path(1, 0))
+    data, _, kept = asyncio.run(r.preview_plan_path(1, 0, fresh=True))
+    assert kept is False and data["totalTime"] == 900 and len(sent) == 2
+    assert asyncio.run(r.preview_plan_path(1, 0))[0]["totalTime"] == 900
+
+
+@pytest.mark.parametrize("meanwhile", ["write", "foreign preview"])
+def test_a_reply_is_shown_but_not_kept_when_something_happened_during_the_wait(tmp_path, meanwhile):
+    r, sent = _asking(tmp_path, [_reply(), _reply()])
+    plain = r.request
+
+    async def request(cmd, timeout=15, payload=None, replies_=()):
+        if meanwhile == "write":
+            r.mark_sent("save_mower_area_params")
+        else:              # the official app asks for the same plan's preview: its reply comes on the same topic
+            r._handle("snowbot/YB0000DEMO0001/app/preview_plan_path", {"id": 1, "percent": 50}, time.time(),
+                      ours=False)
+        return await plain(cmd, timeout, payload, replies_)
+    r.request = request
+    data, _, kept = asyncio.run(r.preview_plan_path(1, 0))
+    assert data["planId"] == 1 and kept is False and not r._plan_previews
+    r.request = plain
+    assert asyncio.run(r.preview_plan_path(1, 0))[2] is False and len(sent) == 2
+
+
+def test_preview_replies_are_shown_live_but_not_versioned(tmp_path):
+    r = _recorder(tmp_path)
+    for topic in ("preview_plan_path", "preview_snowbot_area_path"):
+        r._handle("snowbot/YB0000DEMO0001/device/data_feedback", {**_reply(), "topic": topic}, time.time())
+        assert topic in r.replies and r.store.latest_version(f"reply:{topic}") is None
+
+
 # -- the route -----------------------------------------------------------------------------------------------------
 def _route(tmp_path, replies, active=False, run_id=None):
     r, sent = _asking(tmp_path, replies)
@@ -196,10 +315,56 @@ def test_the_route_returns_the_whole_route_with_its_transit(tmp_path):
 
 def test_the_route_names_an_area_the_robot_left_out(tmp_path):
     reply = _reply()
-    reply["data"]["cleanPathProgress"] = [e for e in reply["data"]["cleanPathProgress"] if e["id"] != 12]
+    entries = [e for e in reply["data"]["cleanPathProgress"] if e["id"] != 12]
+    entries.append(_entry(12, 4, _path((40, 5), (41, 5))))           # not one of the area's own passes
+    reply["data"]["cleanPathProgress"] = entries
+    req, _ = _route(tmp_path, [reply])
+    out = asyncio.run(main.plan_preview(req, 1, None))
+    assert [m["name"] for m in out["missing"]] == ["South lawn"] and [a["id"] for a in out["areas"]] == [11]
+
+
+def test_from_a_later_start_point_the_areas_left_out_are_not_missing(tmp_path):
+    reply = _reply()
+    reply["data"]["cleanPathProgress"] = [e for e in reply["data"]["cleanPathProgress"] if e["id"] != 11]
     req, _ = _route(tmp_path, [reply])
     out = asyncio.run(main.plan_preview(req, 1, {"percent": 40}))
-    assert out["percent"] == 40 and [m["name"] for m in out["missing"]] == ["South lawn"]
+    assert out["percent"] == 40 and out["missing"] == [] and [a["id"] for a in out["areas"]] == [12]
+
+
+def test_an_areas_length_counts_only_its_edge_laps_and_stripes(tmp_path):
+    req, _ = _route(tmp_path, [_reply()])
+    out = asyncio.run(main.plan_preview(req, 1, None))
+    feats = [f["properties"] for f in out["route"]["features"]]
+    own = sum(p["length_m"] for p in feats if p["id"] == 11 and p["type"] in (0, 1))
+    assert out["areas"][0]["length_m"] == pytest.approx(own, abs=0.1)
+
+
+def test_an_unexpected_failure_is_a_502_naming_it(tmp_path):
+    req, _ = _route(tmp_path, [])
+
+    async def broken(*a, **k):
+        raise KeyError("x")
+    req.app.state.rec.preview_plan_path = broken
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main.plan_preview(req, 1, None))
+    assert exc.value.status_code == 502 and "KeyError" in exc.value.detail
+
+
+@pytest.mark.parametrize("fresh", [1, "yes", None])
+def test_the_route_refuses_a_fresh_that_is_not_true_or_false(tmp_path, fresh):
+    req, sent = _route(tmp_path, [_reply()])
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main.plan_preview(req, 1, {"fresh": fresh}))
+    assert exc.value.status_code == 400 and not sent
+
+
+def test_preview_again_asks_the_robot_and_a_kept_one_says_when_it_was_asked(tmp_path):
+    req, sent = _route(tmp_path, [_reply(), _reply()])
+    first = asyncio.run(main.plan_preview(req, 1, None))
+    kept = asyncio.run(main.plan_preview(req, 1, None))
+    again = asyncio.run(main.plan_preview(req, 1, {"fresh": True}))
+    assert (first["kept"], kept["kept"], again["kept"]) == (False, True, False) and len(sent) == 2
+    assert kept["asked_at"] == first["asked_at"] and again["asked_at"] >= first["asked_at"]
 
 
 @pytest.mark.parametrize("active, run_id, why", [(True, None, "running"), (False, 7, "running"),

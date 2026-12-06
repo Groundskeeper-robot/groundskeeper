@@ -679,12 +679,16 @@ async def check_plan(request: Request, body: dict = Body(...)):
 @app.post("/api/plans/{pid}/preview")
 async def plan_preview(request: Request, pid: int, body: dict | None = Body(None)):
     """The robot's own route for the whole plan, in its order, driving between areas included: preview_plan_path
-    {id, percent}, as the app's Preview sends it (the robot only computes; protocol.md → Plan preview). {percent?}
-    is the start point, 0 (the beginning) to control.START_PERCENT_MAX. Kept until the map or the plan changes
-    (Recorder.preview_plan_path); not asked for while a plan runs or while that is unknown."""
+    {id, percent}, as the app's Preview sends it (protocol.md → Plan preview). {percent?} is the start point, 0 (the
+    beginning) to control.START_PERCENT_MAX; {fresh: true} asks the robot again whatever the panel kept. Kept until
+    the map, the plan or the head changes or any command that is not a read is sent (Recorder.preview_plan_path);
+    not asked for while a plan runs or while that is unknown."""
     percent = (body or {}).get("percent", 0)
     if type(percent) is not int or not 0 <= percent <= control.START_PERCENT_MAX:
         raise HTTPException(400, f"percent is a whole number from 0 to {control.START_PERCENT_MAX}")
+    fresh = (body or {}).get("fresh", False)
+    if type(fresh) is not bool:
+        raise HTTPException(400, "fresh is true or false")
     r = rec(request)
     try:
         plans = await r.reload_plans()
@@ -700,7 +704,7 @@ async def plan_preview(request: Request, pid: int, body: dict | None = Body(None
             return "a plan is running; preview a plan while the robot is idle"
         return "the robot's plan state is unknown" if active is None else None
     try:
-        data, at, kept = await r.preview_plan_path(pid, percent, check=busy)
+        data, at, kept = await r.preview_plan_path(pid, percent, check=busy, fresh=fresh)
     except PlanPreviewRefused as exc:
         raise HTTPException(409, str(exc))
     except asyncio.TimeoutError:
@@ -709,6 +713,9 @@ async def plan_preview(request: Request, pid: int, body: dict | None = Body(None
         raise HTTPException(503, str(exc) or "the robot is not reachable")
     except ValueError as exc:
         raise HTTPException(502, str(exc))
+    except Exception as exc:
+        log.exception("plan preview failed")
+        raise HTTPException(502, f"the plan preview failed ({type(exc).__name__})")
     placed = planned_mod.place_plan_preview(data, r.map_raw, r.gps_ref)
     if placed is None:
         raise HTTPException(502, "the robot's route does not fit the map the panel has; refresh the map and try again")
@@ -718,20 +725,22 @@ async def plan_preview(request: Request, pid: int, body: dict | None = Body(None
              if isinstance(f, dict)}
     ids = [a for a in plan.get("areaIds") or [] if isinstance(a, int)]
     lengths: dict = {}
-    for f in placed["features"]:
-        if not f["properties"]["transit"] and f["properties"]["id"] in ids:
+    for f in placed["features"]:                 # an area's own passes only: its edge laps (1) and stripes (0)
+        if f["properties"]["type"] in planned_mod.PASS_KINDS and f["properties"]["id"] in ids:
             lengths[f["properties"]["id"]] = lengths.get(f["properties"]["id"], 0) + f["properties"]["length_m"]
     total = data.get("totalTime")
     return {"id": pid, "name": plan.get("name"), "percent": percent, "asked_at": at, "kept": kept,
             "checked": placed["checked"],
+            "unfit": [{"id": a, "name": names.get(a)} for a in placed["unfit"]],
             "areas": [{"id": a, "name": names.get(a), "length_m": round(lengths[a], 1)} for a in ids if a in lengths],
+            # from a later start point the areas already done are left out on purpose
             "missing": [{"id": a, "name": names.get(a), "why": "not in the robot's route"}
-                        for a in ids if a not in lengths],
+                        for a in ids if a not in lengths] if percent == 0 else [],
             "route": {"type": "FeatureCollection", "features": placed["features"]},
             "length_m": round(sum(f["properties"]["length_m"] for f in placed["features"]), 1),
             "transit_m": round(sum(f["properties"]["length_m"] for f in placed["features"]
                                    if f["properties"]["transit"]), 1),
-            # seconds, as the app shows it [static read]
+            # seconds, as the app shows it [static read] (app 3.20.2)
             "total_time_s": total if isinstance(total, (int, float)) and total > 0 else None}
 
 

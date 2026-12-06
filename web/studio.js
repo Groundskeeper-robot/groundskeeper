@@ -1366,12 +1366,13 @@ function hideRoute() {
   renderStudioPanel();
 }
 
-async function previewPlan(p) {
+// fresh: ask the robot again, whatever the panel kept (Preview again).
+async function previewPlan(p, fresh = false) {
   const pl = studio.plans;
   pl.routeBusy = p.id;
   renderStudioPanel();
   try {
-    const r = await sendJSON("POST", `/api/plans/${p.id}/preview`);
+    const r = await sendJSON("POST", `/api/plans/${p.id}/preview`, fresh ? { fresh: true } : undefined);
     studio.route = null;
     pl.route = r;
     showRoute(r.route.features, true);
@@ -1388,12 +1389,17 @@ function planRouteLine(pl, p) {
     h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km`,
     r.transit_m ? `, ${num(r.transit_m)} m of it between areas ` : " ",
     tip("The robot's own route for the whole plan, as the app's Preview shows it. Dashed is driving between areas. "
-        + "Kept until the map or the plan changes."),
+        + "Kept until the map, the plan or the head changes or anything but a read is sent to the robot."),
     h("span", { class: "muted tiny block" },
       r.areas.map((a) => `${a.name || `area ${a.id}`} ${num(a.length_m / 1000, 1)} km`).join(" → "),
       " · sky blue is the start, amber the end",
-      r.checked ? "" : " · not checked against the map"),
-    btn("Hide", hideRoute, "btn slim", { class: "mt-4" }));
+      r.kept ? ` · kept, asked ${when(r.asked_at)}` : "",
+      r.unfit?.length ? ` · doesn't fit the map: ${r.unfit.map((a) => a.name || `area ${a.id}`).join(", ")}`
+        : r.checked ? "" : " · not checked against the map"),
+    h("span", { class: "row gap mt-4" },
+      btn("Hide", hideRoute, "btn slim"),
+      btn("Preview again", () => previewPlan(p, true), "btn slim",
+          { disabled: pl.routeBusy != null || null, title: "Ask the robot for this route again, not the kept copy" })));
 }
 
 function routeSection(row, edited) {

@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from . import corrections, coverage, demo_robot, geo, planned as planned_mod, problems, scheduler, telemetry
+from .commands import READ_ONLY_COMMANDS
 from .edges import EdgeIndex
 from .codec import decode_map, decode_any, locate_map, redact
 from .conditions import ConditionsConfig, evaluate
@@ -43,8 +44,10 @@ SKIP_REPLIES = {"get_device_msg", "get_map"}
 # A backup's map can come back under any of these reply topics (seen in the wild); it is stored as backup:{id}.
 BACKUP_REPLIES = ("get_map_buckup_from_id", "get_map_backup_from_id", "get_map_backup", "map_backup")
 SKIP_REPLIES |= set(BACKUP_REPLIES)
-# Replies that change on every poll (signal strengths) are shown live but never versioned in the database.
-VOLATILE_REPLIES = {"get_wifi_list", "get_connect_wifi_name", "get_plan_feedback"}
+# Replies that change on every poll (signal strengths) are shown live but never versioned in the database. The route
+# previews are computed answers, thousands of points each, so they are not versioned either.
+VOLATILE_REPLIES = {"get_wifi_list", "get_connect_wifi_name", "get_plan_feedback", "preview_plan_path",
+                    "preview_snowbot_area_path"}
 # The app's own wait for a plan preview (protocol.md → Plan preview), and how many previews are kept.
 PLAN_PREVIEW_WAIT_S = 90
 PLAN_PREVIEWS_KEPT = 20
@@ -74,6 +77,10 @@ OWN_TRUST_LATENCY_S = 0.3   # only a match this quick can be ours; a slower one 
 OWN_TRUST_WINDOW = 10
 OWN_FRESH_S = 15          # no send of these for this long: the next one starts afresh (trust is earned again)
 OWN_LOG_EVERY = 50        # log what the matching has seen every this many credits (for measuring the above)
+# Sends that leave the kept plan previews alone: the keep-alive beats and camera-on, {"state": 1} every few seconds
+# while an app is open. Any other command that is not a read (a map or settings write, a run command, driving) may
+# change the route the robot would plan, so the kept previews go (Recorder._forget_plan_previews).
+PREVIEW_KEEPING = COUNTED_OWN | {"heart_beat"}
 # Commands that mean a person (phone app, another client) is steering the robot: a guard gives up its pause.
 PEOPLE_COMMANDS = {"start_plan", "pause", "resume", "stop", "cmd_recharge", "cmd_vel"}
 # While doing one of these the robot should be getting somewhere; standing still for minutes means it is stuck
@@ -145,9 +152,12 @@ def _ota_text(v, limit: int) -> str | None:
 class PlanPreviewRefused(Exception):
     """A plan preview that was not asked for now (a plan runs) or that the robot could not plan."""
 
+
 class Recorder:
     sn: str | None = None            # the robot followed (set in __init__; a bare object made in a test has none)
     received, last_message_at = 0, 0.0
+    # Bumped each time the kept plan previews go, and when another client last asked for one (preview_plan_path).
+    _plan_preview_gen, _foreign_preview_at = 0, 0.0
 
     def __init__(self, cfg: Config, store: Store, imagery: Imagery, sn: str):
         self.cfg, self.store, self.imagery, self.sn = cfg, store, imagery, sn
@@ -348,6 +358,7 @@ class Recorder:
         now = time.time()
         before = self._sent.get(cmd)
         self._sent[cmd] = now
+        self._forget_plan_previews(cmd)  # a write or run command of ours may change the route (not undone with it)
         was = after = None
         if cmd in COUNTED_OWN:
             with self.__dict__.setdefault("_own_lock", threading.Lock()):
@@ -552,29 +563,42 @@ class Recorder:
         return data if reply.get("state") == 0 and isinstance(data, dict) else None
 
     def _plan_preview_basis(self, pid: int) -> str:
-        """What a plan's preview depends on: the map, its reference and the plan's own record (its areas)."""
+        """What a plan's preview depends on that the panel holds: the map, its reference, the plan's own record (its
+        areas) and the head on. The area settings (edge laps, angle, speed) are not here: they are per area
+        (read_mower_area_params), so any write clears the kept previews instead (_forget_plan_previews)."""
         plan = next((p for p in self.plans or [] if isinstance(p, dict) and p.get("id") == pid), None)
-        blob = json.dumps([self.map_raw, self.gps_ref, plan], sort_keys=True, default=str)
+        blob = json.dumps([self.map_raw, self.gps_ref, plan, self.head_type], sort_keys=True, default=str)
         return hashlib.sha1(blob.encode()).hexdigest()
 
-    async def preview_plan_path(self, pid: int, percent: int = 0,
-                                check: Callable[[], str | None] | None = None) -> tuple[dict, float, bool]:
+    def _forget_plan_previews(self, cmd: str) -> None:
+        """`cmd` was sent (by the panel or another client): unless it is a read or a keep-alive beat
+        (PREVIEW_KEEPING), it may change what the robot would plan (a setting, the map, the robot's position), so the
+        kept plan previews go, and a preview being asked now is not kept either."""
+        if cmd in READ_ONLY_COMMANDS or cmd in PREVIEW_KEEPING or cmd.startswith(("get_", "read_")):
+            return
+        self._plan_previews = {}
+        self._plan_preview_gen += 1
+
+    async def preview_plan_path(self, pid: int, percent: int = 0, check: Callable[[], str | None] | None = None,
+                                fresh: bool = False) -> tuple[dict, float, bool]:
         """The robot's own route for a whole plan, driving between areas included, as the app's Preview asks for it
-        (preview_plan_path {id, percent}; the robot only computes: protocol.md → Plan preview). Returns the reply's
-        data, when it was asked, and whether it came from the panel's copy: a preview is kept per plan, start point,
-        plan record and map, and asked again only when one of those changed. One request at a time, never repeated;
-        `check` (why it may not be sent now, or None) is asked only when the robot would be. Raises PlanPreviewRefused
-        for `check`'s reason or a planning error, ValueError for any other answer, TimeoutError after the app's wait."""
+        (preview_plan_path {id, percent}; protocol.md → Plan preview). Returns the reply's data, when it was asked,
+        and whether it came from the panel's copy: a preview is kept per plan, start point, plan record, map and head,
+        and all of them go when a command that is not a read is sent, by the panel or another client. `fresh` asks the
+        robot again whatever is kept. One request at a time, never repeated; `check` (why it may not be sent now, or
+        None) is asked only when the robot would be. A reply is not kept when the kept previews went during the wait or
+        another client asked for a preview then (its reply comes on the same topic). Raises PlanPreviewRefused for
+        `check`'s reason or a planning error, ValueError for any other answer, TimeoutError after the app's wait."""
         async with self._plan_preview_lock:
             basis = self._plan_preview_basis(pid)
             key = (int(pid), int(percent), basis)
-            kept = self._plan_previews.get(key)
+            kept = None if fresh else self._plan_previews.get(key)
             if kept is not None:
                 return kept[0], kept[1], True
             why = check() if check else None
             if why:
                 raise PlanPreviewRefused(why)
-            at = time.time()
+            at, gen = time.time(), self._plan_preview_gen
             reply = await self.request("preview_plan_path", timeout=PLAN_PREVIEW_WAIT_S,
                                        payload={"id": int(pid), "percent": int(percent)})
             data = decode_any(reply.get("data")) if isinstance(reply.get("data"), str) else reply.get("data")
@@ -587,6 +611,8 @@ class Recorder:
                 raise ValueError(f"no route (state {state}: {reply.get('msg') or 'no message'})")
             if data.get("planId") != pid:      # the official app's preview of another plan answers on the same topic
                 raise ValueError(f"the answer was for plan {data.get('planId')}, not this one; try again")
+            if gen != self._plan_preview_gen or self._foreign_preview_at >= at:
+                return data, at, False         # shown, but something changed meanwhile or the reply may be theirs
             # This plan's previews for an older map or plan record go: they can never be asked for again.
             self._plan_previews = {k: v for k, v in self._plan_previews.items() if k[2] == basis or k[0] != pid}
             if len(self._plan_previews) >= PLAN_PREVIEWS_KEPT:
@@ -727,6 +753,10 @@ class Recorder:
                 self.foreign_cmds[name] = ts     # by command: a late echo of the panel's own is told apart
             if not ours and name == "get_wifi_list":
                 self._wifi_foreign_at = ts
+            if not ours:
+                if name == "preview_plan_path":
+                    self._foreign_preview_at = ts       # its reply comes on the same topic as ours
+                self._forget_plan_previews(name)        # another client's write or run command
             safe = json.dumps(redact(data))                 # never keep another client's secrets
             if not ours and self.store.command_seen(name, ts, safe[:300]):
                 self.store.event("new_command_seen", f"another client sent {name} {safe[:200]}")

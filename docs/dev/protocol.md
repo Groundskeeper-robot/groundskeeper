@@ -171,7 +171,7 @@ Compute-only requests (the robot calculates and answers; nothing on it changes):
 | Command | Returns |
 |---|---|
 | `preview_snowbot_area_path {range, id, ref, algorithm_type, push_snow_dir, snowPiles, leaf_piles, slope_degrees}` | `{path: [{x, y, phi}], total_time (s)}` in the area's `ref` frame, using the area's saved settings. Works locally; takes about ten seconds and a thousand-odd points for a large area |
-| `preview_plan_path {id, percent}` | The app sends it right before `start_plan`. Docked capture (the app's Preview button, backed out of without starting): answered in under a second, state 0, `data` = `{planId, areaIds, cleanAreaId, cleanPathProgress: [{id, type, clean_index, clean_times, path: [{x, y}], path_slope}], totalCleanArea, actualCleanArea, finishCleanArea, finishIds, totalTime, leftTime, duration, startTime, state}`: the route per area, about 400 points for one small area. Nothing visible changed: the robot stayed docked and idle. How the app reads the reply, and how the panel uses it: [Plan preview](#plan-preview-preview_plan_path) below |
+| `preview_plan_path {id, percent}` | The app sends it right before `start_plan`. Docked capture (the app's Preview button, backed out of without starting): answered in under a second, state 0, `data` = `{planId, areaIds, cleanAreaId, cleanPathProgress: [{id, type, clean_index, clean_times, path: [{x, y}], path_slope}], totalCleanArea, actualCleanArea, finishCleanArea, finishIds, totalTime, leftTime, duration, startTime, state}`: the route per area, about 400 points for one small area. Nothing visible changed: the robot stayed docked and idle. That it only computes is **inferred**, and whether it leaves any state on the robot is open; how the app reads the reply, and how the panel uses it: [Plan preview](#plan-preview-preview_plan_path) below |
 | `check_map_connectivity {ids}` | In Yarbo's own read-only set **[static read]** (app 3.19.10, above); community projects describe it as a check after a map write. Not used by the panel yet (#229). Not sent by the app in the docked capture's Preview |
 
 ### Plan preview (`preview_plan_path`)
@@ -187,18 +187,32 @@ How the app asks for and reads a whole plan's route **[static read]** (app 3.20.
   missing), a `path` of `{x, y, phi}` in metres in the same local map frame as the areas, `clean_index` and
   `path_slope`. So the driving between areas comes as its own entries, type 3.
 - `totalTime` and `leftTime` are shown as seconds.
-- The preview sends no follow-up command and the app changes no robot state for it. The only other request it can
-  cause is a read (`read_mower_area_params`, with a mower on).
+- The app sends no follow-up command for the preview. The only other request it can cause is a read
+  (`read_mower_area_params`, with a mower on).
 
-The capture above (one area) had only types 0 and 1; no reply with a type 3 entry has been seen yet.
+That is what the app sends, not what the robot does. The capture above (one area) had only types 0 and 1; no reply
+with a type 3 entry has been seen yet. Whether the robot drives or cuts on a type 2 (pathway) entry is not known.
+
+**Inferred**, not read: that the robot only computes for it and changes nothing. What supports it: the one docked
+capture above (nothing visible changed) and the command being in Yarbo's own read-only set (above), which also holds
+`set_working_state`, so it supports this without proving it. **Open:** whether it leaves any state on the robot. The
+reply has plan-progress fields, and the panel's `parse_plan_feedback` would read a state-0 reply of that shape to
+`get_plan_feedback` as a plan in progress. Check at the first real use, docked: `get_plan_feedback` and the planning
+flags (`planning`, `planning_paused`) before and after one preview from the panel.
 
 How the panel uses it (`app/recorder.py` `preview_plan_path`, `app/planned.py` `place_plan_preview`): Map Studio's
 Plans → Preview sends it with percent 0 and draws the entries in the robot's order, type 3 dashed. One request at a
-time (replies match by topic), checked against the plan id in the reply, and kept per plan, start point, plan and
-map, so it is asked again only when one of those changes. It is not sent while a plan runs or while the plan state is
-unknown: the app only sends it before a start, and the reply has plan-progress fields. **Inferred:** every entry of
-a reply is in one frame, found by placing the area entries inside their areas (as for `get_plan_feedback`'s paths,
-`place_robot_path`); a reply with no area entry is placed with the map's reference unchecked.
+time (replies match by topic), checked against the plan id in the reply. It is kept per plan, start point, plan
+record, map and head, and every kept preview goes when the panel or another client sends any command that is not a
+read (a settings or map write, a run command, driving; not the keep-awake and camera beats), since the area settings
+it depends on are not in the map. A reply is not kept when that happened during the wait or another client asked for
+a preview then. **Preview again** asks the robot whatever is kept. It is not sent while a plan runs or while the plan
+state is unknown: the app only sends it before a start, and the reply has plan-progress fields. **Inferred:** every
+entry of a reply is drawn in one frame: of the area's own reference and the map's, the first that puts the first
+area entry inside its area and every area entry inside its own area (as for `get_plan_feedback`'s paths,
+`place_robot_path`). When no frame fits them all, the first that fits the first entry is used, the preview is marked
+not checked and the areas that do not fit are named; when the first entry fits neither, nothing is drawn. A reply
+with no area entry is placed with the map's reference, unchecked.
 
 **Privacy:** `get_map`, `read_gps_ref` and `get_device_msg` contain the home's GPS position, and the device
 snapshot also carries the LTE SIM ICCID. `get_wifi_list` names nearby networks. Keep raw dumps out of anything
