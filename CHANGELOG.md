@@ -7,6 +7,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Map Studio's Snow tab reads its numbers for your robot's body.** The panel works the robot's body (model) out
+  from its serial number, as the Yarbo app does, and names the auger speed mode from that body's table and shows
+  one deflector formula where it can tie the body to one ("42 · 8°" rather than "42 · 29° (8° on Snow24)"). The
+  serial stays on the panel's server; the tab gets only the body's name. When the serial doesn't say, the rows still
+  give the numbers both ways, now as "on some robots" instead of the app's internal name "Snow24".
+
 - **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
   drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
   the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
