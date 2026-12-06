@@ -25,6 +25,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **A robot backup before every map write** (#230). Before a Map Studio send or an area, pathway or dead-end
+  settings save, the panel saves a robot backup named "Groundskeeper before …". It keeps one slot of the robot's ten
+  for these, replacing its last one each time, and never touches your own backups; rename one in History to keep it.
+  When it can't make one (all ten slots hold your backups, the robot doesn't answer or refuses) the write still goes
+  ahead, and the result says why.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

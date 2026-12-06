@@ -88,6 +88,7 @@ class Ops:
                                lambda cmd, payload: (rec.request_area_params(payload["id"]) if cmd == "read_mower_area_params"
                                                      else rec.request(cmd, payload=payload)),
                                rec.reload_map, rec.read_area_records)
+        self.map_writer.before_write = self.backups.before_write          # one robot backup before each write (#230)
         self.network = Network(self.store, rec, self.map_writer)
         # A start and a write never overlap (#57, #69): each side asks the other right before it sends.
         self.controller.writing = self.map_writer.lock.locked

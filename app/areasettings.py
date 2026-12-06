@@ -277,10 +277,11 @@ async def write(writer, aid: int, changes: dict, read, gps_ref, check=None) -> d
             raise WriteRefused(why)
         what =", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changes)
         writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": before})   # kept before any send
+        bk = await writer.backup_first(f"area {aid}", SAVE)
         sent = await writer._send(SAVE, new)
         if not sent["sent"]:
             writer.store.event("area_settings_failed", f"area {aid}: not sent ({sent.get('error')})")
-            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before}
+            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, "robot_backup": bk}
         area = await writer._send(AREA_SAVE, area_record(record))          # as the app does after a settings save
         after, err = await read_settings(read, aid)
         if after is not None and not differs(after, before) and differs(after, new):
@@ -294,7 +295,7 @@ async def write(writer, aid: int, changes: dict, read, gps_ref, check=None) -> d
         note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
         if after is None:
             writer.store.event("area_settings_unverified", f"area {aid}: {what}; sent, but the read-back failed ({err})")
-            return {"ok": False, "unverified": True, "before": before, "problems": problems,
+            return {"ok": False, "unverified": True, "before": before, "problems": problems, "robot_backup": bk,
                     "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
         wrong = differs(after, new)
         if not wrong:
@@ -306,7 +307,7 @@ async def write(writer, aid: int, changes: dict, read, gps_ref, check=None) -> d
                 await writer._send("upload_cloud_map_backup", {"email": writer.account() or ""})
             except Exception:
                 pass
-            return {"ok": True, "before": before, "after": after, "problems": problems}
+            return {"ok": True, "before": before, "after": after, "problems": problems, "robot_backup": bk}
         old = params_payload(before, aid)
         back = await writer._send(SAVE, old, rollback=True)
         await writer._send(AREA_SAVE, area_record(record), rollback=True)
@@ -315,7 +316,7 @@ async def write(writer, aid: int, changes: dict, read, gps_ref, check=None) -> d
         writer.store.event("area_settings_failed", f"area {aid}: read back differs ({', '.join(wrong)}); previous "
                                                    f"settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
         return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "problems": problems}
+                "after": after, "rollback_ok": rollback_ok, "problems": problems, "robot_backup": bk}
 
 
 # -- the route preview (preview_snowbot_area_path) -------------------------------------------------------------------

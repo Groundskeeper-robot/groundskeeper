@@ -996,6 +996,12 @@ async function restoreBackup(b) {
   await refreshStudio();
 }
 
+/* The robot backup a write made first (#230), as a sentence starting with a space: "" when it had none to make. */
+function robotBackupText(rb) {
+  if (!rb || !rb.note) return "";
+  return ` ${rb.note[0].toUpperCase()}${rb.note.slice(1)}.`;
+}
+
 function restoreSummary(r) {
   if (!r.ok) return `Not restored: ${r.error}`;
   const plans = ((r.plans_made || []).length ? ` Plans made again: ${r.plans_made.map((p) => p.name).join(", ")}.` : "") +
@@ -1248,7 +1254,7 @@ function selectedCard() {
     canEdit && row.points > max ? h("div", { class: "mt-8" },
       btn(`Simplify to ${max} points`, () => draftEdit({ op: "simplify", kind: row.kind, id: row.id, target: max }), "btn slim pri")) : null,
     row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small m-0 mt-8" }, "Reshaping and renaming are sent in place ",
-      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), without using the robot's backup slots; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
+      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), and the robot gets one backup of the panel's own; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
     row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small m-0 mt-8" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
@@ -1307,17 +1313,19 @@ async function saveSettings(kind, id, changes, label = "Saved") {
     if (r.ok && !r.unchanged) {
       studio.pwUndo[key] = label === "Undone" ? null : Object.fromEntries(Object.keys(changes).map((k) => [k, getPath(r.before, k)]));
       const links = (r.problems || []).length ? ` But: ${r.problems.join("; ")}.` : "";
-      toast(`${label}: the robot has the new settings (read back and checked).${links}`);
+      const bk = robotBackupText(r.robot_backup);
+      toast(`${label}: the robot has the new settings (read back and checked).${links}${bk}`);
     } else if (r.ok) {
       studio.pwUndo[key] = null;
       toast("Nothing to change: the robot already has these settings.");
     } else {
       failed = !r.unverified;
-      toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous settings could NOT be put back; check in the app." : ""}`);
+      toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous settings could NOT be put back; check in the app." : ""}` +
+            robotBackupText(r.robot_backup));
     }
   } catch (e) {
     failed = true;
-    toast(`Not saved: ${e.message}`);
+    toast(`Not saved: ${e.message}${robotBackupText(e.data?.robot_backup)}`);
   }
   pw.saving = false;
   if (studio.pw === pw) await loadSettings(kind, id, failed ? pw.edits : null);   // keep the edits after a failure
@@ -1966,10 +1974,12 @@ async function sendDraft() {
   try {
     const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base, allow_big: big.length > 0 });
     toast(`Written and verified: ${r.steps.length} command${r.steps.length === 1 ? "" : "s"}.` +
-          (r.kept_in_draft?.length ? ` Kept in the draft (can't be sent yet): ${r.kept_in_draft.join(", ")}.` : ""));
+          (r.kept_in_draft?.length ? ` Kept in the draft (can't be sent yet): ${r.kept_in_draft.join(", ")}.` : "") +
+          robotBackupText(r.robot_backup));
   } catch (e) {
     const r = e.data || {};
-    if (e.status === 502) toast(`Not written: ${r.error || (r.problems || []).join("; ")}. ${r.rollback_ok ? "Everything was undone." : "Undo did not fully succeed: check the map."}`);
+    if (e.status === 502) toast(`Not written: ${r.error || (r.problems || []).join("; ")}. ${r.rollback_ok ? "Everything was undone." : "Undo did not fully succeed: check the map."}` +
+                                robotBackupText(r.robot_backup));
     else await onConflict(e);
   }
   studio.busy = false;
@@ -1985,6 +1995,7 @@ function lastWriteCard() {
     h("p", { class: "small", style: `color:${good ? GREEN : CORAL}` },
       good ? `Written and verified ${when(w.at)}: ${w.steps.length} command${w.steps.length === 1 ? "" : "s"}${w.cloud_backup ? "; cloud backup queued" : ""}.`
            : `${when(w.at)}: ${w.error || (w.problems || []).join("; ")}`),
+    w.robot_backup ? h("p", { class: "small muted" }, robotBackupText(w.robot_backup).trim()) : null,
     w.steps.length ? h("ol", { class: "small log" }, w.steps.map((st) => h("li", null, st.label, st.new_id != null ? h("span", { class: "muted tiny" }, ` · new id ${st.new_id}`) : null))) : null,
     !good ? h("p", { class: "small", style: `color:${w.rollback_ok ? GREEN : CORAL}` },
       w.rollback_ok ? "Everything that was sent has been undone; the robot's map is as it was." : "The undo did not fully succeed. Check the map, and restore from History if needed.") : null,
