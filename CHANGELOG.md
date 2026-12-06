@@ -25,6 +25,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **The robot's no-charging periods** (#246). The panel reads the periods set in the Yarbo app
+  (`read_no_charge_period`, a read only). Health → Power lists them; Live and Health say when the period the robot
+  is in ends ("No-charging period until 06:00"); and a schedule window says **It won't charge in time** when the
+  robot sits on its charger below the battery minimum inside a period that lasts past the window's start.
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

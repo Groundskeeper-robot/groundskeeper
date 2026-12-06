@@ -24,6 +24,7 @@ from .notify import Notifier
 from .runs import PROGRESSING
 from .runs import on_charger
 from .runs import parse_plan_feedback
+from . import scheduler as scheduler_mod
 from .scheduler import Scheduler
 
 log = logging.getLogger(__name__)
@@ -401,6 +402,24 @@ class Ops:
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)
         return ok, checks, reason
+
+    def wont_charge(self, start_ts: float | None, now: float | None = None) -> dict | None:
+        """Why a window starting at `start_ts` will find the battery short (#246): the robot is on its charger below
+        the start minimum, inside a no-charging period that lasts past that start, so it can't charge before then.
+        None when that is not so, or not known (no period read, no battery reported, not on the charger). A period
+        that only begins later is not judged: how fast it charges until then is not known."""
+        if start_ts is None:
+            return None
+        now = time.time() if now is None else now
+        t, minimum = self.rec.t, control.gates(self.store)["min_battery_pct"]
+        battery = t.get("battery")
+        known = isinstance(battery, (int, float)) and not isinstance(battery, bool)
+        if not known or not battery < minimum or not on_charger(t):     # `not <`: NaN is not low either
+            return None
+        until = scheduler_mod.no_charge_until(self.rec.no_charge_periods, now)
+        if until is None or until <= start_ts:
+            return None
+        return reasons.wont_charge(battery, minimum, until)
 
     def plan_name(self, plan_id) -> str:
         return next((p.get("name") for p in self.rec.plans if p.get("id") == plan_id), f"plan {plan_id}")

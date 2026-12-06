@@ -29,8 +29,11 @@ to read the value at that time.
 - **Power:** charge, voltage, cell temperatures. A charging problem the robot reports shows here, on Live's status
   card and in the top bar: **Charging failed** in red (put Yarbo at the centre of the dock) and **Charging delayed**
   in amber (the battery is overheating). A **No-charging period** you scheduled (the robot does not charge then)
-  is plain text here and on the status card, with no chip. Each is an event (*charging*) when the robot enters it;
-  Charging failed is also a notification.
+  is plain text here and on the status card, with no chip, and says when the period ends ("No-charging period until
+  06:00"). Each is an event (*charging*) when the robot enters it; Charging failed is also a notification.
+  **No-charging periods** lists the periods set in the Yarbo app (Work Preference, shown there only with a mower or
+  plow head on), each with its times, "next day" when it runs past midnight, and on or off. They run every day, at
+  the time zone of the phone that saved them (in the tooltip). The panel only reads them: change them in the app.
 - **Head and compute:** the head on the robot and its own readings, then the CPU temperature. A mower shows its blade
   motors' temperatures. Nothing is read from the snow blower yet (its auger and chute values are not known to the
   panel), and the card says so, as it does for any other head or none. Another head's readings are never shown.

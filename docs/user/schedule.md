@@ -20,5 +20,9 @@ in the app to let the panel decide.
   says why and what would fix it, and sends a notification. A window set for another head than the one attached
   waits quietly: it is marked skipped at its end, with no notification (a mower window through the snow season).
 - The "Ready to start" check is unfolded here so you can see every gate.
+- **It won't charge in time** shows on a window when the robot sits on its charger below the battery minimum
+  ([Settings → Run rules](#settings/rules)) inside a no-charging period set in the Yarbo app that lasts past the
+  window's start, with the time the period ends. Change the period in the app, or move the window. A period that
+  only begins later is not counted, since the panel can't tell how much the robot charges before it.
 
 Starting needs control switched on ([Safety](#help/safety)).

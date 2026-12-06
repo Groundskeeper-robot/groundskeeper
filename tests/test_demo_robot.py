@@ -90,6 +90,8 @@ def test_replies_parse_through_the_recorder(tmp_path):
     assert kinds.count("areas") == 3 and kinds.count("nogozones") == 2 and "charging" in kinds and "pathways" in kinds
     assert [p["name"] for p in r.plans] == ["Mow All", "Front lawn"]
     assert set(r.cfd["area_low_cfd_configs"]) == {"11", "12", "13"}
+    assert [(p["start"], p["end"], p["enabled"], p["next_day"], p["judged"]) for p in r.no_charge_periods] == \
+        [("23:00", "06:00", True, True, True), ("13:00", "15:00", False, False, True)]
     assert set(records) == {11, 12, 13} and params["id"] == 12 and pathway["id"] == 41
     assert {b["name"] for b in backups} == {"Auto Saved", "Manually Saved 1"}
     assert len(backup["areas"]) == 3 and len(preview["path"]) > 50

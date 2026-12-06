@@ -133,9 +133,9 @@ an owner's app sending `set_plan_roller {"state": 99}` in the docked capture). T
 `check_map_connectivity`, `get_connected_wifi_info`, `get_connect_wifi_name`, `get_wifi_list`,
 `get_saved_wifi_list`, `bag_record`, `get_plan_feedback`, `get_recharge_path`, `mower_head_sensor_switch`.
 Not all of them are reads: `set_working_state`, `set_plan_roller`, `bag_record` and `mower_head_sensor_switch` are on
-it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
-`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params` and
-`read_sidewalk_params`.
+it. Eight of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
+`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params`,
+`read_sidewalk_params` and `read_no_charge_period`.
 
 ## Read commands
 
@@ -157,7 +157,7 @@ it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `read_tow_params` | `{enable, move_speed}` |
 | `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time`, and the app's two snow schedule switches `enable_weather_schedule` and `enable_no_notice` (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after |
 | `read_schedules` | `{"data": [record, ...]}`; `[]` when the robot has no schedules |
-| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app |
+| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app. **[static read]** (app 3.20.2): the app reads a missing `enable` as on, and `timezone` is the phone's UTC offset when the period was saved, unpadded hours ("-5:00", "+5:30"); a period whose end is before its start is labelled "next day". **Inferred**: the times are wall-clock times at that offset, and `charging_status` 4 is the robot inside an enabled one. Whether the robot still keeps a period after the head is swapped to the snow blower is not known (the app only hides the row). The panel reads it at each map refresh and when `charging_status` turns 4 (#246); a period with an unreadable time or offset, or equal start and end, is listed but not judged |
 | `read_recharge_point` | The active charging point: `chargingPoint`/`startPoint` `{x, y, phi}`, `straightPhi`, flags |
 | `get_plan_feedback` | The running plan's progress, or "no plan working" |
 | `get_all_map_backup` | `data` is a JSON string: a list of `{id, name, timestamp (s), is_auto_backup}` |
