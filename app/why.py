@@ -48,6 +48,9 @@ CHECKS = {
     "Lawn dry": ("lawn", "The lawn is not dry", "Wait for it to dry; the expected time is on Live", "#settings/lawn"),
     "Someone home (Alarmo)": ("presence", "Nobody is home, or Home Assistant cannot tell",
                               "Starts need someone home; check Home Assistant if it is down", "#settings/ha"),
+    "Warm enough for snow": ("cold", "It is too cold for a snow run, or the panel cannot tell",
+                             "Wait for it to warm up. With no reading, check the weather station or the Home "
+                             "Assistant temperature sensor", "#settings/rules"),
 }
 # "Areas connected" when the robot calls an area invalid (control.connectivity_check's detail starts with
 # MAP_INVALID): a pathway doesn't fix that, and nobody can start anyway.
@@ -75,7 +78,7 @@ def from_check(c: dict) -> dict:
         title = f"Cannot tell: {c['name'].lower()}"
         if code == "battery":
             fix = "Wait for the robot to report its charge"
-        elif code == "lawn":
+        elif code in ("lawn", "cold"):
             fix = "Check the weather station or the Home Assistant weather sensors"
         elif code == "connectivity":
             fix = "Check again in a minute: the robot gave no clear answer to the connectivity check"

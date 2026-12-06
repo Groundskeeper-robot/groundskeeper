@@ -348,7 +348,7 @@ answer, or any other failed check, fails the window for the day as before.
 | Source | Signals | Notes |
 |---|---|---|
 | Tempest weather station | rain rate/accumulation, temperature, humidity, dew point | Read from the hub's local UDP broadcast (port 50222); no cloud |
-| Home Assistant sensors | rain (rate, total or on/off), temperature, humidity, soil moisture | Picked from lists matched by device class |
+| Home Assistant sensors | rain (rate, total or on/off), temperature, humidity, soil moisture, snow depth, snowfall | Picked from lists matched by device class |
 | Robot | `RunningStatusMSG.rain_sensor_data`, mower-head rain sensor | Lower = wetter |
 | Forecast | `weather.*` entities | Rain probability, temperature, wind |
 
@@ -358,6 +358,23 @@ answer, or any other failed check, fails the window for the day as before.
 3. **Dew:** (temperature − dew point) under about 2 °C overnight → Damp until sunrise + X (default 2 h).
 4. **Robot rain sensor** reading wet → veto.
 5. **Soil moisture** above the set level holds Damp or Wet, however long ago it rained.
+
+**Snow (#154, [ADR 0016](decisions/0016-snow-starts-wait-for-measured-snow.md)):** two more Home Assistant inputs,
+stored in the weather table and summed up in `conditions["snow"]` (`weather.snow_now`); none of them changes
+Dry / Damp / Wet.
+- **Snow depth** (`snow_depth_mm`): a depth sensor at the yard (mm, cm, m, in or ft), or a range sensor with its
+  height above bare ground set (`snow_sensor_height_mm`; depth = height − range). Stored only while HA has heard
+  from it in the last 15 minutes; a depth over 1 m, or a range beyond the set height, is refused as not a depth.
+  It is the one measured snow reading: `measured_mm` is a depth row under 15 minutes old (so a reading under 30
+  minutes old) and None otherwise, the only kind ADR 0016 lets meet a condition for an auto-start window.
+  `last_depth_mm` is drawn for up to 2 hours but is not a measurement.
+- **Snowfall** (`snow_mm` per read, `snowing`): a running total or a rate, taken as snow and not its water, or an
+  on/off sensor or a weather entity's `snowy` / `snowy-rainy`. Always an estimate, whatever entity it is mapped to;
+  the panel never decides that from a name. A total's first read is its baseline, not snow, and it keeps its last
+  value through a stale spell; it says snowing until it has not risen for 30 minutes. The estimate is summed from
+  its oldest row in the last 12 hours (`estimate_since`); hours with no rows are not counted as no snow.
+- **Default depth** (`snow_default_mm`, 3 in): drawn when no depth is under 2 hours old. For drawing only.
+- Unknown stays unknown (`None`), never 0.
 
 Output: Dry / Damp / Wet plus "estimated dry by", with the contributing inputs listed. Conditions is a schedule
 gate and a Live card. A wet lawn is a soft check a person can override by hand; the scheduler cannot.
@@ -406,7 +423,11 @@ interlocks for that command.
   an area it calls invalid refuses; one it calls disconnected is soft for a person, as the app lets them continue, and
   hard for everyone else; an answer it can't give or that can't be trusted is listed for a person and refuses
   everyone else, so a firmware that never answers the check refuses every scheduled, assistant and token start);
-  yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
+  yard clear; phone app not active (§5.5); Conditions gate; presence rule; unless a fresh report
+  names no head or a head other than the Snow Blower or Plower, warm enough for snow
+  ([ADR 0016](decisions/0016-snow-starts-wait-for-measured-snow.md): never below −25 °C; below the owner's warmer
+  `snow_min_temp_c` hard for every actor but a person, who may override; no reading taken in the last 30 minutes,
+  by the sensor's own clock, fails for them too). For a start or resume
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and

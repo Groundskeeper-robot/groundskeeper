@@ -31,9 +31,16 @@ def test_the_header_and_the_loading_line_are_the_shared_parts(r):
 
 def test_the_rows_come_in_the_apps_sections_with_a_dash_for_no_value(r):
     assert r["sections"] == ["First pass", "Area"]
-    assert r["rows"] == [["Auger speed mode", "1700 · Balanced"], ["Deflector angle: upper", "42 · 29° (8° on Snow24)"],
-                         ["Moving speed", "—"], ["Overlap", "30 cm"]]
+    assert r["rows"] == [["Auger speed mode", "1700 · Balanced"],
+                         ["Deflector angle: upper", "42 · 29° (8° on some robots)"], ["Moving speed", "—"],
+                         ["Overlap", "30 cm"]]
     assert r["defaults"] is True and r["calls"] == 1
+
+
+def test_the_header_says_whether_the_numbers_are_for_this_robots_body(r):
+    assert "can't tell it from the serial number, both are given" in r["unknownBodyTip"]
+    assert "body from its serial number as EssentialCore" in r["knownBody"]["tip"]
+    assert r["knownBody"]["rows"] == ["42 · 8°"]
 
 
 def test_fine_control_adds_the_robots_other_values(r):

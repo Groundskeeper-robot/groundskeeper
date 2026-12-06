@@ -7,7 +7,7 @@ makes them; when the robot has one, this page shows it under **On the robot itse
 in the app to let the panel decide.
 
 - A **window** is days, a start and end time, a plan, and a head (mower: the lawn mower, Mower Pro or Lawn Mini;
-  snow; or any). Times are in the panel's
+  snow: the snow blower or the Plower; or any). Times are in the panel's
   time zone: `TZ` if it is set, otherwise the local time of the machine or container that runs the panel (UTC in
   the Docker image).
 - Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
@@ -17,6 +17,8 @@ in the app to let the panel decide.
   takes two taps (the first arms it for 4 seconds, the second starts the robot), like Pause and Stop.
 - **Auto-start** skips your confirmation but not the checks. If the robot gives no clear answer to **Areas
   connected** right at the start, the window tries again the next minute rather than failing for the day.
+- A **snow** window needs a temperature: it waits while it is colder than **Coldest snow start** or no reading
+  is known ([Safety](#help/safety)). With the Plower it also waits for a dry lawn when **Lawn must be dry** is on.
 - Each window's outcome for the day is kept: pending, started, dismissed, expired, skipped, failed. A skipped window
   says why and what would fix it, and sends a notification. A window set for another head than the one attached
   waits quietly: it is marked skipped at its end, with no notification (a mower window through the snow season).

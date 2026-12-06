@@ -51,6 +51,14 @@ window whose start got no clear answer tries again the next minute, until the wi
 With the snow blower attached the lawn is not checked at all, for anyone: the list shows **Lawn dry** as "not for
 the snow blower". That holds only while the robot has named the snow blower as its head within the last 2 minutes
 (see Guards during a run). Every other check applies to every head.
+With the snow blower or the Plower attached, or while the panel cannot tell which head is on, there is one more:
+**Warm enough for snow**. Nothing starts below −25 °C, the lowest temperature Yarbo gives for the robot with the
+Snow Blower, whoever asks. **Coldest snow start**
+([Settings → Run rules](#settings/rules)) can set a warmer limit, never a colder one; below it the scheduler, an
+assistant and an API token are refused and a person can override it. The temperature is Lawn conditions' newest
+reading; with none taken in the last 30 minutes (a Home Assistant sensor that has stopped reporting counts as
+none) those starts are refused too, and a person's start shows it as not known. A resume by a guard, an assistant
+or a token checks it the same way; a person's resume does not.
 **Plan is for the attached head** is hard. Each area carries labels saying which heads it is for, set in the Yarbo app
 or in [Map Studio](#help/studio); a plan with an area labelled only for other heads than the one on the robot is
 refused (a mow plan with the snow blower on, or a plan mixing lawn and snow areas with either head: split it in the
