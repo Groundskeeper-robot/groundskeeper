@@ -913,6 +913,7 @@ async function sync3d(animate = true) {
       state.ground3d = false;
       writePref("ground3d", false);
       syncGround3dTools();
+      applyLayerVisibility();                  // the snow hidden for 3D comes back (and is redrawn)
       return;
     }
     if (map.getSource("ground3d") || !want3d()) return sync3d(animate);     // a second call got there first, or it was switched off
