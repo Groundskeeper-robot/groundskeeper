@@ -1,8 +1,8 @@
 """The scheduler (spec §8). The panel owns scheduling; the robot keeps schedules only if the Yarbo app saves one, and
 then they start without the run rules, so the panel reads them (robot_schedules) and warns, but never writes them.
 
-A window is "plan P may run on these days between HH:MM and HH:MM". A window whose end is earlier than its start
-crosses midnight and ends the next morning (#241); such a night belongs to the day it starts on: its day in the list,
+A window is "plan P may run on these days between HH:MM and HH:MM". A window whose end is earlier than its
+start crosses midnight and ends the next morning (#241); such a night belongs to the day it starts on: its day in the list,
 its one outcome, its skip and its notification all name the evening it began. Inside a window the gates are evaluated every
 minute; when they all pass the scheduler raises a pending start (notify-to-confirm by default). A window that ends
 without passing is logged as skipped with the reasons. If the panel is down, nothing runs (the stated trade-off).
@@ -254,6 +254,14 @@ class Scheduler:
         # Both in memory: a restart waits again.
         self._met_since: dict[str, float] = {}
         self._met_seen: set[str] = set()
+        # window id -> the date key of the occurrence the last tick found it in. raise_pending and auto_start log their
+        # outcome under it (occurrence), not under a date worked out again after the checks' awaits: an overnight
+        # window whose end passed meanwhile would otherwise log under the next night's date and lose it.
+        self.acting: dict[str, str] = {}
+
+    def occurrence(self, w: dict, now: datetime) -> str:
+        """The date key a start or confirmation for `w` belongs to: the occurrence its tick was acting in."""
+        return self.acting.get(w["id"]) or occurrence_date(w, now)
 
     def _conditions(self, w: dict, conditions) -> dict:
         """A window's conditions now; reading them failing is unmet (it waits), never an error for every window."""
@@ -308,6 +316,7 @@ class Scheduler:
                         await on_skip(w, ev.get("why") or [], ev.get("reason") or "")
                 continue
             key = f"{w['id']}:{date}"
+            self.acting[w["id"]] = date
             last = self.store.schedule_last(w["id"], date)
             done = last["outcome"] if last else None
             again = done in ("started", "confirmed") and bool(w.get("repeat") and w.get("conditions"))

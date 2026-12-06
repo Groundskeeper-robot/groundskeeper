@@ -2599,9 +2599,10 @@ async function renderHealth() {
         s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
           "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here can " +
           "mean Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
-        s && s.ops && s.ops.cloud && s.ops.cloud.app_moved ? stateLine("error", "The Yarbo app says this robot has " +
-          "moved to a cloud broker the panel doesn't use yet, so the panel may stop hearing it. It keeps its own " +
-          "connection; see Help → Not capable of yet.") : null,
+        s && s.ops && s.ops.cloud && s.ops.cloud.app_moved
+          ? titled(stateLine("error", "Moved to another broker: the panel may stop hearing it"),
+                   "The Yarbo app says this robot now uses a cloud broker the panel doesn't use yet. The panel keeps " +
+                   "its own connection. Help → Not capable of yet.") : null,
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       card("Power",

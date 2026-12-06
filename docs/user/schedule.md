@@ -12,7 +12,7 @@ in the app to let the panel decide.
   the Docker image).
 - A window may **cross midnight**: an end earlier than its start, such as 22:00 to 05:00, ends the next morning. The
   night belongs to the day it starts on, so tick Monday for Monday evening into Tuesday morning; it starts at most
-  once a night, and its outcome, skip and notification name that evening. On the night the clocks change the window
+  once a night, and its outcome is kept under that evening; a skip notification says "last night". On the night the clocks change the window
   still ends at its time, so it is an hour longer or shorter. A start and end at the same time is refused.
 - Plans are listed with the heads their areas are labelled for (in the Yarbo app or [Map Studio](#help/studio)).
   A plan for another head than the one on the robot is refused at the start check like any start.

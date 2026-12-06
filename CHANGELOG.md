@@ -43,8 +43,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **A schedule window can cross midnight** (#241). Set its end earlier than its start, say 22:00 to 05:00, and it
   ends the next morning: handy for snow clearing overnight. The night belongs to the day it starts on: tick Monday
-  for a window from Monday evening into Tuesday morning. It starts at most once a night, and its outcome, a skip and
-  its notification name that evening. The window card says "next day" after the end time.
+  for a window from Monday evening into Tuesday morning. It starts at most once a night, its outcome is kept under
+  that evening, and a skip notification says "last night". The window card says "next day" after the end time.
 
 - **Start conditions on snow schedule windows** (#156, ADR 0016, now accepted). A snow window can wait for new snow
   since the last finished clear, snow on the ground, an estimated amount, snow that has stopped for a while, or snow

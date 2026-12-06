@@ -39,7 +39,7 @@ APP_MIGRATION_QUERY_URL = "https://26akbclmo9.execute-api.us-east-1.amazonaws.co
 
 
 def app_migrated(body) -> bool | None:
-    """The app's migration answer: True (moved to the broker the panel doesn't use), False, or None (no clear answer)."""
+    """The app's migration answer: True (moved to a broker the panel doesn't use), False, or None (not clear)."""
     if not isinstance(body, dict) or body.get("success") is False:
         return None
     data = body.get("data")
@@ -445,8 +445,8 @@ class CloudTransport:
                           headers={"Authorization": f"Bearer {token}"} if token else None)
             if r.status_code == 200:
                 moved = app_migrated(r.json())
-        except (httpx.HTTPError, ValueError) as exc:
-            log.debug("the Yarbo app's broker query failed: %s", exc)
+        except Exception as exc:            # advisory only: nothing here may end the connection just made
+            log.debug("the Yarbo app's broker query failed: %s", type(exc).__name__)
         if moved and not self.app_moved:
             log.warning("The Yarbo app says this robot has moved to a cloud broker the panel doesn't use; the panel "
                         "may stop hearing it")

@@ -42,7 +42,9 @@ new-broker credentials, otherwise its `mqtt_host` with the legacy ones; `cloud.s
 
 The panel also asks the app's own query, once per connection, and only reads it (#233): **[static read]** (Yarbo app
 3.19.10, unchanged in 3.20.2) `GET …/Stage/yarbo/mqtt-migration/query?sn=<SN>` on the app's migration host
-(`APP_MIGRATION_QUERY_URL` in `app/cloud.py`), with the JWT as a bearer as the SDK's query sends it; the answer's
+(`APP_MIGRATION_QUERY_URL` in `app/cloud.py`), a second Yarbo host the SDK doesn't use, with the JWT as a bearer
+(**inferred**: the app's request goes through its HTTP client, whose headers were not read; the SDK's query sends
+one); the answer's
 `data.migrated` is a bool. `true` means the app now uses the TDMQ broker, so Health warns that the panel may stop
 hearing the robot (`cloud.status()["app_moved"]`). A failed or unclear answer says nothing. The panel never switches
 brokers on this answer: no robot has been seen on TDMQ, and the panel has no credentials scheme tested for it.
