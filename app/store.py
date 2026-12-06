@@ -649,8 +649,8 @@ class Store:
 
     def schedule_last(self, window_id: str, date: str) -> dict | None:
         """The newest outcome logged for a window on a date, with when it was logged ({outcome, ts})."""
-        r = self.db.execute("SELECT outcome, ts FROM schedule_log WHERE window_id=? AND date=? ORDER BY ts DESC LIMIT 1",
-                            (window_id, date)).fetchone()
+        r = self.db.execute("SELECT outcome, ts FROM schedule_log WHERE window_id=? AND date=? "
+                            "ORDER BY ts DESC LIMIT 1", (window_id, date)).fetchone()
         return dict(r) if r else None
 
     def schedule_log(self, limit: int = 100) -> list[dict]:

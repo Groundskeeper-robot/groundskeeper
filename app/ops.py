@@ -505,8 +505,15 @@ class Ops:
         rows = self.store.weather_since(now - startconds.LOOKBACK_S)
         return {"values": startconds.readings(rows, now, clear_end), "clear_end": clear_end}
 
-    def _window_conditions(self, w: dict) -> dict:
-        return startconds.evaluate(w["conditions"], self.snow_readings()["values"])
+    def _conditions_for_tick(self):
+        """conditions(window) for one scheduler tick: the weather is read once, at the first window that needs it."""
+        values: list = []
+
+        def conditions(w: dict) -> dict:
+            if not values:
+                values.append(self.snow_readings()["values"])
+            return startconds.evaluate(w["conditions"], values[0])
+        return conditions
 
     def _window_head(self):
         """The head a schedule window is matched against: the last message that itself named a head (Recorder.head_type,
@@ -519,7 +526,7 @@ class Ops:
             try:
                 await self.scheduler.tick(datetime.now(), self._window_head(), self._evaluate_window,
                                           self._raise_pending, self._auto_start, self._skipped,
-                                          self._window_conditions)
+                                          self._conditions_for_tick())
             except Exception:
                 log.exception("scheduler tick failed")
             await asyncio.sleep(60)

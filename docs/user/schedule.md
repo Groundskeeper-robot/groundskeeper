@@ -27,13 +27,18 @@ in the app to let the panel decide.
   - **New snow since the last clear (estimate)**: the Snowfall input's amount or rate, added up.
   - **Stopped snowing for at least** some minutes, and **Still snowing**: from the Snowfall input.
 
-  Only a depth sensor reading from the last 15 minutes is measured ([Integrations](#help/integrations)); a reading
-  the panel does not have counts as not met. An auto-start window starts by itself only when what it met is
-  measured; one met on an estimate, or on whether it is snowing, asks you first like any other window. Each window
-  shows its conditions as they stand now.
+  Only a snow depth sensor in the yard counts as measured ([Integrations](#help/integrations)): the panel takes a
+  reading for as long as Home Assistant's value is under 15 minutes old, and keeps it for 15 minutes more, so a
+  measured depth can be up to about 30 minutes old. Each depth is the middle one of the last three readings, so one
+  bad reading, too high or too low, is never used. A reading the panel does not have counts as not met. An
+  auto-start window starts by itself only when what it met is measured, and only once that has held for 10 minutes
+  without a break; one met on an estimate, or on whether it is snowing, asks you first like any other window. Each
+  window shows its conditions as they stand now.
 - **Start again the same day after each clear** lets a snow window with conditions start more than once. After a
-  start it waits until its conditions are not met (a finished clear sets new snow back to nothing), then met again,
-  and at least an hour after the last start. A restart of the panel makes it wait to see them unmet again.
+  start it waits for a snow run that finishes its plan, then for its conditions to be not met (that clear sets new
+  snow back to nothing) and met again, at least an hour after the last start. A clear that was stopped part way
+  doesn't count. A restart of the panel makes it wait to see them unmet again. A start you dismiss, or that expires
+  or fails, ends the window's repeats for that day.
 - The Yarbo app can schedule snow runs by itself: with the snow blower attached, its Schedule page has **Snowfall
   Notification** and, under it, **Automatically Schedules**. Those runs start with none of the panel's checks, so
   switch Automatically Schedules off in the app while the panel schedules snow. The panel reads both switches each

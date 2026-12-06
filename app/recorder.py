@@ -43,6 +43,7 @@ SKIP_REPLIES = {"get_device_msg", "get_map"}
 BACKUP_REPLIES = ("get_map_buckup_from_id", "get_map_backup_from_id", "get_map_backup", "map_backup")
 SKIP_REPLIES |= set(BACKUP_REPLIES)
 # Replies that change on every poll (signal strengths) are shown live but never versioned in the database.
+SWITCHES_STALE_S = 24 * 3600    # the app's Auto Schedule switches read longer ago than this are unknown
 VOLATILE_REPLIES = {"get_wifi_list", "get_connect_wifi_name", "get_plan_feedback"}
 # How often to ask for the running plan's progress while a plan is in progress (and soon after any state change).
 PLAN_POLL_S = 60
@@ -1121,6 +1122,9 @@ class Recorder:
         self._pose_rt, self._pose_at = None, 0.0
         self.gps_ref, self.map_raw, self.map_geojson, self.map_fetched = None, None, None, 0.0
         self.plans, self.cfd, self.robot_schedules, self.snow_switches = [], None, None, None
+        if self._switches_task is not None:          # a read in flight is the old robot's answer
+            self._switches_task.cancel()
+            self._switches_task = None
         self.activity, self.activity_at = "idle", 0.0
         self.plan, self.plan_at, self.run_plan = None, 0.0, None
         self.detector = RunDetector(self.cfg.run_idle_end_s)
@@ -1511,18 +1515,27 @@ class Recorder:
     async def _read_snow_switches(self) -> None:
         """The app's Auto Schedule switches (ADR 0016), read after each map refresh as the app reads them:
         read_global_params {"id": 1}, waiting up to 60 s ([static read] app 3.19.10 and 3.20.2). Only read: the app
-        saves them in a whole save_global_params, which the panel never sends."""
+        saves them in a whole save_global_params, which the panel never sends. The reply's id is not checked: the
+        app reads {"id": 1} and a robot whose settings were never saved answers 0 (protocol.md)."""
         try:
             found = scheduler.snow_switches(await self.request("read_global_params", timeout=60, payload={"id": 1}))
-        except (asyncio.TimeoutError, ConnectionError) as exc:
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:                     # a side task: nothing else may stop on it
             log.info("read_global_params: no reply (%s)", type(exc).__name__)
             return
         if found is None:
             return
+        found["at"] = time.time()
         before, self.snow_switches = self.snow_switches, found
         if found["creates_schedules"] and not (before or {}).get("creates_schedules"):
             self.store.event("robot_auto_schedule_on", "Automatically Schedules is on in the Yarbo app: the robot "
                              "may start snow runs with none of the panel's checks")
+
+    def snow_switches_now(self) -> dict | None:
+        """The app's Auto Schedule switches as last read, or None once that is SWITCHES_STALE_S old (unknown)."""
+        sw = self.snow_switches
+        return sw if sw and 0 <= time.time() - sw.get("at", 0) <= SWITCHES_STALE_S else None
 
     def yard_bounds(self) -> tuple[list[float] | None, list[dict]]:
         """The yard's [west, south, east, north] and the map shapes left out of it as too far away (geo.yard_bounds):

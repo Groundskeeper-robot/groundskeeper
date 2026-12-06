@@ -1991,7 +1991,7 @@ async def schedule(request: Request):
     return {"windows": o.scheduler.windows(), "upcoming": upcoming,
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
             "plans": _with_heads(rec(request).plans, rec(request).map_raw),
-            "robot_schedules": rec(request).robot_schedules, "snow_switches": rec(request).snow_switches,
+            "robot_schedules": rec(request).robot_schedules, "snow_switches": rec(request).snow_switches_now(),
             "snow": {**snow, "units": weather_mod.config(rec(request).store.setting("weather_sources"))["units"],
                      "readings": {k: {"label": v[0], "unit": v[1], "measured": v[2], "range": v[3]}
                                   for k, v in startconds.READINGS.items()}}}

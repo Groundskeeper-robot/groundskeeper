@@ -720,7 +720,8 @@ function secLawn(d) {
         haRow("rain", "Rain", "A rain rate (best), a running total, an on/off rain sensor, or a weather entity's rainy / not.", "sensor.backyard_rain_rate"),
         haRow("temp", "Temperature", "°C, °F or K; read from the sensor's unit.", "sensor.outdoor_temperature"),
         haRow("humidity", "Humidity", "Relative humidity, %.", "sensor.outdoor_humidity"),
-        haSnow("snow_depth", "Snow depth", ["A depth or range sensor at the yard: the one measured snow reading (",
+        haSnow("snow_depth", "Snow depth", ["A depth or range sensor in the yard, never a weather service's depth: ",
+          "only it counts as measured (",
           slink("#help/integrations", "Help"), ")."], "sensor.yard_snow_depth"),
         ws.ha.snow_depth ? ssub(srow("Sensor height",
           "Blank if it gives the depth; for a range, its height above bare ground.",
@@ -798,7 +799,8 @@ function entityCtl({ key, input, value, placeholder, onsave, exclude = [], none 
   const d = setUI.haSensors && setUI.haSensors.data;
   if (!d) return textCtl({ key, value, placeholder, onsave });
   const opt = (c) => h("option", { value: c.entity, selected: c.entity === value || null, title: `${c.entity}${c.why ? ` · ${c.why}` : ""}` },
-    `${c.name} · ${c.value}${c.why && c.why.startsWith("weather") ? " (weather entity)" : ""}`);
+    `${c.name} · ${c.value}${c.why && c.why.startsWith("weather") ? " (weather entity)" : ""}`
+    + `${c.modelled ? " (a weather service's model)" : ""}`);
   const fits = (d[input] || []).filter((c) => !exclude.includes(c.entity));
   const known = new Set(fits.map((c) => c.entity));
   const rest = setUI.haAll && input !== "presence" ? (d.all || []).filter((c) => !known.has(c.entity) && !exclude.includes(c.entity)) : [];

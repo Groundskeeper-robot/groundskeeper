@@ -310,9 +310,12 @@ only (`app/startconds.py`). They come before the checks: while unmet the window 
 Snowfall input, "still snowing" and "stopped snowing for": unknown is None and meets nothing, and new snow counts
 from `Store.last_clear_end` (the end of the last Snow Blower or Plower run that finished its plan) or 7 days back.
 `startconds.evaluate` says whether they are met and whether that rests on measured readings only; an auto-start
-window starts by itself only then, and otherwise raises the usual confirmation. A window with `repeat` may start
-again the same day after a start or a confirmed one, once the scheduler has seen its conditions unmet since that
-start (in memory, so a restart waits to see that again) and at least `REPEAT_GAP_S` after it. The app's own Auto
+window starts by itself only then, once they have held without a break for `AUTO_HOLD_S`, and otherwise raises the
+usual confirmation. Every depth is the median of three rows (`startconds._median3`), so one glitch never shows. A
+window with `repeat` may start again the same day after a start or a confirmed one, once a clear has finished its
+plan since then, the scheduler has seen its conditions unmet after that clear (in memory, so a restart waits to see
+that again), and at least `REPEAT_GAP_S` after the start. The weather is read once per tick, and a failure to read
+it leaves the snow windows waiting and the others unaffected. The app's own Auto
 Schedule switches are read (`read_global_params`, `scheduler.snow_switches`) and flagged on the Schedule page when
 both are on; the panel never writes them.
 

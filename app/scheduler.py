@@ -6,16 +6,20 @@ minute; when they all pass the scheduler raises a pending start (notify-to-confi
 without passing is logged as skipped with the reasons. If the panel is down, nothing runs (the stated trade-off).
 
 A snow window may also have start conditions (app/startconds.py, #156): until they are met it waits quietly, and
-only conditions met on measured readings let an auto-start window start by itself (otherwise it asks). A snow window
-set to repeat may start again the same day, once its conditions have been unmet since its last start and at least
-REPEAT_GAP_S after it: so a clear that never finishes, or snow that never stops counting, never starts it again.
+only conditions met on measured readings, without a break for AUTO_HOLD_S, let an auto-start window start by itself
+(otherwise it asks). A snow window set to repeat may start again the same day only after a clear that finished its
+plan since its last start, its conditions seen unmet after that clear and met again, and at least REPEAT_GAP_S after
+the last start: readings that flap around a threshold, or a clear that never finishes, never start it again.
 """
 import json
+import logging
 import time
 import uuid
 from datetime import datetime, timedelta
 
 from . import startconds, why
+
+log = logging.getLogger(__name__)
 
 PENDING_TTL_S = 30 * 60
 REPEAT_GAP_S = startconds.REPEAT_GAP_S
@@ -133,6 +137,20 @@ class Scheduler:
         # window id -> the ts of the start after which its conditions were seen unmet (a repeat needs it). In memory:
         # after a restart a repeating window waits to see them unmet again, the quiet direction.
         self._unmet_after: dict[str, float] = {}
+        # window id -> since when its conditions have been met on measured readings without a break (an auto-start
+        # waits startconds.AUTO_HOLD_S of it); and the window occurrences whose conditions were met at some point.
+        # Both in memory: a restart waits again.
+        self._met_since: dict[str, float] = {}
+        self._met_seen: set[str] = set()
+
+    def _conditions(self, w: dict, conditions) -> dict:
+        """A window's conditions now; reading them failing is unmet (it waits), never an error for every window."""
+        if conditions is not None:
+            try:
+                return conditions(w)
+            except Exception:
+                log.exception("reading the start conditions of window %s failed", w.get("id"))
+        return startconds.evaluate(w["conditions"], {})
 
     def windows(self) -> list[dict]:
         return self.store.setting("schedule_windows", []) or []
@@ -167,6 +185,8 @@ class Scheduler:
                 # Window just ended without a decision today: log a skip with the last reasons we saw.
                 ev = self.last_eval.pop(key, None)
                 self._unmet_after.pop(w["id"], None)
+                self._met_since.pop(w["id"], None)
+                self._met_seen.discard(key)
                 if ev and not done and w.get("enabled") and now.weekday() in w["days"] and now.strftime("%H:%M") >= w["end"]:
                     self.store.log_schedule(w["id"], now.strftime("%Y-%m-%d"), "skipped",
                                             {"reason": ev["reason"], "why": ev.get("why") or []})
@@ -185,15 +205,34 @@ class Scheduler:
                 continue
             cond = None
             if w.get("conditions"):
-                cond = conditions(w) if conditions else startconds.evaluate(w["conditions"], {})
-                if again and not cond["met"]:
-                    self._unmet_after[w["id"]] = last["ts"]
-                if again and (not cond["met"] or self._unmet_after.get(w["id"]) != last["ts"]
-                              or time.time() - last["ts"] < REPEAT_GAP_S):
-                    continue                     # already started today: waits for its conditions to come round again
+                cond = self._conditions(w, conditions)
+                t = time.time()
+                if cond["met"] and cond["measured_only"]:
+                    self._met_since.setdefault(w["id"], t)
+                else:
+                    self._met_since.pop(w["id"], None)
+                if again:
+                    # A repeat needs a clear that finished its plan since the last start, and the conditions seen
+                    # unmet after it: readings that flap around a threshold never start the robot again.
+                    clear = self.store.last_clear_end()
+                    if not cond["met"] and clear is not None and clear > last["ts"]:
+                        self._unmet_after[w["id"]] = last["ts"]
+                    if not cond["met"] or self._unmet_after.get(w["id"]) != last["ts"] or t - last["ts"] < REPEAT_GAP_S:
+                        self.last_eval[key] = {"at": t, "checks": [], "ok": False, "conditions": cond,
+                                               "reason": startconds.REPEAT_WAIT, "why": [why.repeat_waiting()]}
+                        continue
                 if not cond["met"]:
-                    self.last_eval[key] = {"at": time.time(), "checks": [], "ok": False, "conditions": cond,
-                                           "reason": startconds.UNMET, "why": [why.conditions_unmet(cond)]}
+                    # Once they were met in this window, the reason it didn't start then (a failed check) stays the
+                    # window's reason, so a skip at its end still says so and notifies.
+                    if key not in self._met_seen:
+                        self.last_eval[key] = {"at": t, "checks": [], "ok": False, "conditions": cond,
+                                               "reason": startconds.UNMET, "why": [why.conditions_unmet(cond)]}
+                    continue
+                self._met_seen.add(key)
+                held = t - self._met_since.get(w["id"], t)
+                if w.get("auto_start") and cond["measured_only"] and held < startconds.AUTO_HOLD_S:
+                    self.last_eval[key] = {"at": t, "checks": [], "ok": False, "conditions": cond,
+                                           "reason": startconds.HOLDING, "why": [why.conditions_holding(held)]}
                     continue
             ok, checks, reason = await evaluate(w)
             self.last_eval[key] = {"at": time.time(), "checks": checks, "ok": ok, "reason": reason, "conditions": cond,

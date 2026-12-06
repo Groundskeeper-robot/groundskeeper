@@ -43,10 +43,14 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   rest on the head number alone (static read, app 3.19.10). ADR 0009's two relaxations stay the Snow Blower's.
 - **The battery minimum is the mower's setting for now.** Cold cells hold less, so the snow blower gets a value of its
   own (#126 asks for one) once recorded snow runs show how much.
-- **Repeats are bounded.** A window set to repeat may start again the same day only after its conditions have been
-  seen unmet since its last start and are met again, at least an hour after that start, and never while a run is
-  open (Not already running). New snow resets only when a clear finishes its plan, so a clear that keeps being
-  stopped never starts the window over and over.
+- **Repeats are bounded.** A window set to repeat may start again the same day only after a clear (a Snow Blower or
+  Plower run) has finished its plan since its last start, its conditions have been seen unmet after that clear and
+  are met again, at least an hour after that start, and never while a run is open (Not already running). Readings
+  that flap around a threshold, or clears that keep being stopped, never start it again. A dismissed, expired or
+  failed start ends the window's repeats for that day.
+- **One glitch never starts the robot.** Every depth is the median of three readings (the depth now and the lowest
+  since the clear that new snow counts from), and an auto-start wants its conditions met on measured readings
+  without a break for 10 minutes; conditions met more briefly can still ask a person (a window that asks first).
 - **The app's Auto Schedule is read and flagged, not fought.** The app's two snow schedule switches are global
   settings, not schedule records: **Snowfall Notification** is `enable_weather_schedule` and **Automatically
   Schedules** is `enable_no_notice`, shown only while the first is on and described by the app as creating a schedule
@@ -55,10 +59,11 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   {"id": 1}`, as the app does and waiting as long (60 s; **[static read]**, app 3.19.10 and 3.20.2), a read in
   Yarbo's own read-only set (**[static read]**, app 3.19.10). When both switches are on, the Schedule page says the
   robot may start snow runs with none of the panel's checks and that Automatically Schedules should be switched off
-  in the app while the panel schedules snow. The panel never writes them: the app saves the whole global record (less 12 keys) to
-  change one, which is not a write the panel makes. It also keeps flagging every schedule on the robot as skipping
-  the run rules (ADR 0003), a record with `is_weather_schedule` 1 among them (**inferred** to be one made from the
-  weather; app 3.20.2 lists such records in an Auto tab but never makes one itself).
+  in the app while the panel schedules snow; a reading more than a day old counts as unknown. The panel never writes
+  them: the app saves the whole global record (less 12 keys) to change one, which is not a write the panel makes. It
+  also keeps flagging every schedule on the robot as skipping the run rules (ADR 0003), a record with
+  `is_weather_schedule` 1 among them (**inferred** to be one made from the weather; **[static read]**, app 3.20.2:
+  the app lists such records in an Auto tab but never makes one itself).
 
 ## Still to confirm
 - The panel's first `read_global_params` on the robot: the docked capture has the app's read and its reply, not the
@@ -71,8 +76,10 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
 ## Consequences
 - Owners without a depth sensor get confirm-to-start windows, not automatic ones. That is the cost of not trusting an
   area forecast to move the robot.
-- The panel cannot tell a sensor at the yard from a service's modelled depth, so the depth input is the one that can
-  start the robot by itself, and the setting has to say it is for a sensor at the yard.
+- The panel cannot tell a sensor at the yard from a service's modelled depth for certain, so the depth input is the
+  one that can start the robot by itself, and the setting says that only a sensor in the yard counts as measured.
+  The entity picker does not offer as likely, and marks, an entity that carries an `attribution` (as weather and
+  forecast integrations set) or that is named after a weather entity, as a weather service's model.
 - A snow window will match the Plower, which today runs only "any" windows (ADR 0015). It keeps the mower's Lawn dry
   and rain guard (ADR 0009), so with the dry-lawn rule on, its start in falling snow is refused; changing that takes
   an ADR that supersedes 0009.
@@ -93,10 +100,12 @@ also create snow schedules by itself from a forecast (Auto Schedule), with none 
   (`scheduler.WINDOW_HEADS`). Tests in `tests/test_head_rules.py` and `tests/test_cold_floor.py`.
 - The snow readings (#154): only a depth row under `weather.MEASURED_FRESH_S` is measured (`weather.snow_now`); the
   default depth is never a reading. Tests in `tests/test_snowfall.py`.
-- The start conditions (#156): `startconds.validate` (snow windows only, through `scheduler.validate`),
-  `startconds.readings` (unknown is None; new snow from `Store.last_clear_end`, a snow run that finished its plan)
-  and `startconds.evaluate` (`measured_only`); `Scheduler.tick` waits quietly while they are unmet, auto-starts only
-  on `measured_only` and otherwise asks, and repeats only as above; an assistant cannot make or change an auto-start
+- The start conditions (#156): `startconds.validate` (snow windows only, through `scheduler.validate`; lengths from
+  `MIN_MM`), `startconds.readings` (unknown is None; every depth through `_median3`; new snow from
+  `Store.last_clear_end`, a snow run that finished its plan) and `startconds.evaluate` (`measured_only`);
+  `Scheduler.tick` waits quietly while they are unmet, auto-starts only on `measured_only` held for `AUTO_HOLD_S`
+  and otherwise asks, and repeats only after a finished clear as above; `weather.candidates` marks a weather
+  service's depth (`_modelled`); an assistant cannot make or change an auto-start
   window's conditions (`mcp_server.set_schedule_windows`). Tests in `tests/test_start_conditions.py`.
 - The Auto Schedule switches: `read_global_params` is in `commands.READ_ONLY_COMMANDS` (never `save_global_params`),
   read by `Recorder._read_snow_switches`, parsed by `scheduler.snow_switches` (only a bool counts), and shown on

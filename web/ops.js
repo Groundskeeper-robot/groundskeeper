@@ -939,9 +939,9 @@ function robotSchedulesCard(list, planName, switches) {
     auto ? h("p", { class: "small m-0 mb-6" },
       "Automatically Schedules is on in the Yarbo app: the robot may start snow runs by itself, with none of the "
       + "panel's checks. Switch it off on the app's Schedule page (shown with the snow blower attached) while the "
-      + "panel schedules snow.") : null,
-    list.length ? h("p", { class: "small m-0 mb-6" },
-      `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`) : null,
+      + `panel schedules snow. (As of ${when(switches.at)}.)`) : null,
+    list.length === 0 ? null : h("p", { class: "small m-0 mb-6" },
+      `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
     list.map((s) => kv(s.name || `Schedule ${s.id}`,
       `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)));
 }
@@ -989,14 +989,14 @@ const COND_TIP = "Only a measured snow depth lets an automatic window start by i
 
 function conditionsView(c, snow, w) {
   const units = snow && snow.units;
-  const now = (i) => (i.now == null ? "unknown" : i.unit ? `${num(condShow(i.unit, units, i.now), 1)} ${condUnit(i.unit, units)}`
-    : i.now ? "yes" : "no");
+  const len = (unit, v) => `${num(condShow(unit, units, v), 1)} ${condUnit(unit, units)}`;
+  const now = (i) => (i.now == null ? "unknown" : i.unit ? len(i.unit, i.now) : i.now ? "yes" : "no");
   return h("div", null,
     kv(titled(h("span", null, "Starts when"), COND_TIP), `${c.mode === "all" ? "all of these" : "any of these"} are met`
       + `${w.repeat ? ", again after each clear" : ""}`),
     c.items.map((i) => kv(i.label,
       colored(i.met ? GREEN : MUTED, i.met ? "met" : "not yet"),
-      ` · now ${now(i)}${i.value != null ? ` · needs ${num(condShow(i.unit, units, i.value), 1)} ${condUnit(i.unit, units)}` : ""}`)),
+      ` · now ${now(i)}${i.value != null ? ` · needs ${len(i.unit, i.value)}` : ""}`)),
     c.met && w.auto_start && !c.measured_only ? h("p", { class: "muted small m-0" },
       "Met on an estimate, so it will ask you first.") : null);
 }
@@ -1004,17 +1004,24 @@ function conditionsView(c, snow, w) {
 function conditionsEditor(w, snow) {
   const units = snow && snow.units, readings = (snow && snow.readings) || {};
   const conds = w.conditions || { mode: "all", items: [] };
-  const set = (next) => { w.conditions = next.items.length ? next : null; if (!w.conditions) w.repeat = false; renderSchedule(); };
+  const set = (next) => {
+    w.conditions = next.items.length ? next : null;
+    if (!w.conditions) w.repeat = false;
+    renderSchedule();
+  };
   const row = (it, idx) => {
     const r = readings[it.reading] || {};
     return h("div", { class: "row gap items-center wrap" },
       h("select", { class: "field", "aria-label": "Reading", onchange: (e) => {
         const nr = readings[e.target.value] || {};
-        set({ ...conds, items: conds.items.map((x, j) => (j === idx ? { reading: e.target.value, value: nr.range ? COND_START[nr.unit] : null } : x)) });
+        const fresh = { reading: e.target.value, value: nr.range ? COND_START[nr.unit] : null };
+        set({ ...conds, items: conds.items.map((x, j) => (j === idx ? fresh : x)) });
       } }, Object.entries(readings).map(([k, v]) => h("option", { value: k, selected: k === it.reading }, v.label))),
       r.range ? h("input", { class: "field condnum", type: "number", step: "any", "aria-label": `${r.label} at least`,
         value: it.value == null ? "" : condShow(r.unit, units, it.value),
-        onchange: (e) => { it.value = e.target.value === "" ? null : condStore(r.unit, units, Number(e.target.value)); } }) : null,
+        onchange: (e) => {
+          it.value = e.target.value === "" ? null : condStore(r.unit, units, Number(e.target.value));
+        } }) : null,
       r.range ? h("span", { class: "muted small" }, condUnit(r.unit, units)) : null,
       btn("Remove", () => set({ ...conds, items: conds.items.filter((_, j) => j !== idx) }), "btn slim"));
   };
