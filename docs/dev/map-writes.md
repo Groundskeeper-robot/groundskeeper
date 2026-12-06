@@ -224,6 +224,12 @@ described under the patrol line's `head_type` (Not yet known, below).
   - The sidewalk save sends `id`, `clean_times`, the patrol keys, `turning_mode` and both passes, adds `gap: 0.0`
     (the read has no `gap`) and `heavy_snow_mode: null` in each pass, and leaves out `tow_length`, `tow_width` and
     `rotate_push_pod_place`.
+- **The pathway page.** A screenshot of the app's Pathway Settings with the snow blower attached (app version
+  not noted) shows Moving Speed, Auger Speed Mode, Auger Minimum Height, Deflector Angle and an **Obstacle
+  Avoidance (Beta)** switch, to detect obstacles on the path as it works: **inferred** to be the record's `obs_avoid`
+  (no toggle was captured). It has no Cleaning Mode, Overlap or Work Twice. A static read of app 3.20.2
+  had said the switch was gone and Moving Speed hidden; the page calls its controls through the dispatch table, which
+  the decompile does not resolve, so a static read can't say which controls a page shows.
 
 Per pass (the Work Twice box repeats the same controls for `double_clean_params`):
 

@@ -67,7 +67,7 @@ real robot only a few times, so a value the panel can't place shows as the bare 
 "On the robot's defaults" means nobody has opened those settings in the Yarbo app yet: the app saves them when they
 are only opened, even with nothing changed.
 
-- **First pass** (and **Second pass** when Work twice is on, with its **Offset**, the second pass shifted by half
+- **First pass** (and **Second pass** when Work twice is on, with an area's **Offset**, the second pass shifted by half
   the line spacing):
   - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body,
     which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
@@ -80,10 +80,14 @@ are only opened, even with nothing changed.
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
   - **Cleaning mode**: Thin snow (under 2 in) or Heavy snow (over 2 in).
-- **Area** (or **Pathway**, **Sidewalk**): **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and
-  **Work twice**.
-- **Not in the app**, with **Fine control** on: the chute angles, the obstacle switch and every other value in the
-  robot's record, as stored.
+- **Area**: **Overlap** (0, 15 or 30 cm; the robot stores 0.6 m less the overlap) and **Work twice**.
+- A **Pathway** has one set of these settings, not a first and second pass, so its rows are listed under Pathway,
+  with **Obstacle avoidance (Beta)**, a switch the Yarbo app's pathway page also has. The app's pathway page has no
+  Cleaning mode, Overlap or Work twice, and the robot keeps none of them for a pathway.
+- For a pathway or a **Sidewalk**, Cleaning mode, Overlap, Work twice and Offset show only when the robot keeps a
+  value for them: for a sidewalk it keeps only Work twice.
+- **Not in the app**, with **Fine control** on: the chute angles, an area's or a sidewalk's obstacle switch and every
+  other value in the robot's record, as stored.
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.

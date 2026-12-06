@@ -1,5 +1,6 @@
 """The snow blower's settings, read only (app/snowsettings.py, GET /api/snow-settings/{kind}/{id}): the reads come
-from a static read of the app (docs/dev/map-writes.md), no answer is captured yet, so every reply here is synthetic."""
+from a static read of the app (docs/dev/map-writes.md); the answers' shapes from #131 and a docked capture
+(docs/dev/protocol.md). Every value here is made up."""
 import asyncio
 import json
 import re
@@ -133,6 +134,125 @@ def test_an_answer_shaped_like_the_capture_is_shown_as_the_defaults():
     assert r["double_clean_params.heavy_snow_mode"]["shown"] == "—"          # null in a pathway's capture
     assert r["first_clean_params.rotate_push_pod_place"]["section"] == "Not in the app"
     assert r["contract_dis"]["section"] == "Not in the app" and r["route_offset_enable"]["shown"] == "on"
+
+
+# The docked capture's shapes (docs/dev/protocol.md), with made-up values: a pathway's record is flat, a sidewalk's
+# has passes without heavy_snow_mode and no gap.
+PATHWAY_SHAPE = {"id": 20, "roller_speed": 1600, "chute_0_angle": 0, "chute_180_angle": 175, "pitch_0_angle": 42,
+                 "pitch_45_angle": 10, "land_push_pod_place": 60, "rotate_push_pod_place": 20, "plan_speed": 0.4,
+                 "obs_avoid": True, "sensor_switch": 1}
+SIDEWALK_PASS = {k: v for k, v in PATHWAY_SHAPE.items() if k not in ("id", "obs_avoid", "sensor_switch")}
+SIDEWALK_SHAPE = {"id": 30, "clean_times": 1, "first_clean_params": SIDEWALK_PASS,
+                  "double_clean_params": {**SIDEWALK_PASS, "roller_speed": 1300}, "turning_mode": 0,
+                  "tow_length": 0.6, "tow_width": 0.6, "patrol_level": 0, "custom_app_title": ""}
+
+
+def test_a_flat_pathway_record_shows_its_values_in_the_pathway_section():
+    got = call(SnowRec(ok(PATHWAY_SHAPE)), "pathways", 20)
+    r = {f["key"]: f for f in got["fields"]}
+    shown = [(f["section"], f["label"], f["shown"]) for f in got["fields"] if f["section"] != "Not in the app"]
+    assert shown == [("Pathway", "Auger speed mode", "1600"),    # Quiet on one body, Power on the other
+                     ("Pathway", "Deflector angle: upper", "42 · 29° (8° on Snow24)"),
+                     ("Pathway", "Deflector angle: lower", "10 · 61° (40° on Snow24)"),
+                     ("Pathway", "Auger minimum height", "60 (about 0.35 cm)"),
+                     ("Pathway", "Moving speed", "0.4 m/s · Slow"),
+                     ("Pathway", "Obstacle avoidance (Beta)", "on")]   # no Cleaning mode, Overlap, Work twice
+    assert r["obs_avoid"]["help"] == ss.PATHWAY_AVOID[1]
+    assert r["chute_180_angle"]["label"] == "Chute angle 180"
+    assert {"rotate_push_pod_place", "sensor_switch"} <= set(r) and "id" not in r
+    assert got["defaults"] is False and got["twice"] is False
+
+
+def test_a_sidewalk_record_shows_no_cleaning_mode_or_overlap_it_does_not_have():
+    got = call(SnowRec(ok(SIDEWALK_SHAPE)), "sidewalks", 30)
+    r = {f["key"]: f for f in got["fields"]}
+    assert r["first_clean_params.roller_speed"]["shown"] == "1600"
+    assert "first_clean_params.heavy_snow_mode" not in r and "gap" not in r
+    assert r["clean_times"]["section"] == "Sidewalk" and r["clean_times"]["shown"] == "off"
+    assert r["tow_length"]["label"] == "Tow length" and r["tow_length"]["section"] == "Not in the app"
+    assert r["patrol_level"]["section"] == "Not in the app"
+
+
+def test_a_sidewalk_with_cleaning_mode_shows_it():
+    rec = {**SIDEWALK_SHAPE, "first_clean_params": {**SIDEWALK_PASS, "heavy_snow_mode": True}}
+    r = {f["key"]: f for f in ss.fields(rec, "sidewalks")}
+    assert r["first_clean_params.heavy_snow_mode"]["shown"] == "Heavy snow (over 2 in)"
+
+
+def test_an_area_still_shows_a_missing_cleaning_mode_and_overlap_as_a_dash():
+    r = {f["key"]: f for f in ss.fields({"id": 7, "first_clean_params": SIDEWALK_PASS}, "areas")}
+    assert r["first_clean_params.heavy_snow_mode"]["shown"] == "—" and r["gap"]["shown"] == "—"
+
+
+def test_a_sidewalk_with_work_twice_shows_no_offset_it_does_not_have():
+    r = {f["key"]: f for f in ss.fields({**SIDEWALK_SHAPE, "clean_times": 2}, "sidewalks")}
+    assert r["double_clean_params.roller_speed"]["section"] == "Second pass"
+    assert "route_offset_enable" not in r and "double_clean_params.heavy_snow_mode" not in r
+
+
+def test_a_value_sent_as_null_counts_as_not_kept():
+    walk = {**SIDEWALK_SHAPE, "gap": None, "first_clean_params": {**SIDEWALK_PASS, "heavy_snow_mode": None}}
+    r = {f["key"]: f for f in ss.fields(walk, "sidewalks")}
+    assert "gap" not in r and "first_clean_params.heavy_snow_mode" not in r
+    path = {f["label"]: f for f in ss.fields({**PATHWAY_SHAPE, "heavy_snow_mode": None}, "pathways")
+            if f["section"] == "Pathway"}
+    assert "Cleaning mode" not in path
+
+
+def test_a_pathway_that_keeps_a_cleaning_mode_shows_it():
+    r = {f["label"]: f for f in ss.fields({**PATHWAY_SHAPE, "heavy_snow_mode": True}, "pathways")}
+    assert r["Cleaning mode"]["section"] == "Pathway" and r["Cleaning mode"]["shown"] == "Heavy snow (over 2 in)"
+
+
+def test_a_pathway_missing_a_setting_the_app_shows_still_lists_it():
+    rec = {k: v for k, v in PATHWAY_SHAPE.items() if k != "plan_speed"}
+    r = {f["label"]: f for f in ss.fields(rec, "pathways")}
+    assert r["Moving speed"]["section"] == "Pathway" and r["Moving speed"]["shown"] == "—"
+    only = [(f["section"], f["shown"]) for f in ss.fields({"id": 0, "obs_avoid": True}, "pathways")]
+    assert ("Pathway", "—") in only and all(s != "First pass" for s, _ in only)
+
+
+def test_a_pathway_with_no_settings_at_all_has_no_first_pass():
+    out = ss.fields({"id": 0}, "pathways")
+    assert {f["section"] for f in out} == {"Pathway"} and len(out) == 5
+
+
+def test_a_pathway_without_obstacle_avoidance_shows_no_row_for_it():
+    rec = {k: v for k, v in PATHWAY_SHAPE.items() if k != "obs_avoid"}
+    assert "obs_avoid" not in {f["key"] for f in ss.fields(rec, "pathways")}
+    nulls = {**PATHWAY_SHAPE, "obs_avoid": None, "heavy_snow_mode": None}      # null is not kept: no row anywhere
+    keys = {f["key"] for f in ss.fields(nulls, "pathways")}
+    assert "obs_avoid" not in keys and "heavy_snow_mode" not in keys
+
+
+def test_obstacle_avoidance_stays_out_of_the_app_rows_for_an_area_and_a_sidewalk():
+    area = {f["key"]: f for f in ss.fields(PATHWAY_SHAPE, "areas")}
+    assert area["obs_avoid"]["section"] == "Not in the app" and area["obs_avoid"]["label"] == "Obstacle avoidance"
+    walk = {**SIDEWALK_SHAPE, "first_clean_params": {**SIDEWALK_PASS, "obs_avoid": False}}
+    r = {f["key"]: f for f in ss.fields(walk, "sidewalks")}
+    assert r["first_clean_params.obs_avoid"]["section"] == "Not in the app"
+    flat = {f["key"]: f for f in ss.fields({"id": 2, "roller_speed": 1600, "obs_avoid": True}, "sidewalks")}
+    assert flat["obs_avoid"]["section"] == "Not in the app" and flat["obs_avoid"]["label"] == "Obstacle avoidance"
+
+
+def test_a_flat_record_for_an_area_still_shows_every_area_row():
+    r = {f["label"]: f for f in ss.fields(PATHWAY_SHAPE, "areas")}
+    assert r["Cleaning mode"]["shown"] == "—" and r["Overlap"]["shown"] == "—" and r["Work twice"]["section"] == "Area"
+
+
+def test_the_demo_robot_answers_each_kind_in_its_captured_shape():
+    from app import demo_robot
+    path, walk, area = (demo_robot.snow_params(c) for c in
+                        ("read_pathway_params", "read_sidewalk_params", "read_area_params"))
+    assert "first_clean_params" not in path and "roller_speed" in path and "heavy_snow_mode" not in path
+    assert "gap" not in walk and "heavy_snow_mode" not in walk["first_clean_params"]
+    assert area["first_clean_params"]["heavy_snow_mode"] is False and "gap" in area
+    assert {r["id"] for r in (path, walk, area)} == {0}
+    for kind, rec in (("pathways", path), ("sidewalks", walk), ("areas", area)):
+        for twice in (1, 2):                                   # what an owner sees: no setting the robot keeps is blank
+            main = [f for f in ss.fields({**rec, "clean_times": twice} if kind != "pathways" else rec, kind)
+                    if f["section"] != "Not in the app"]
+            assert main and all(f["shown"] != "—" for f in main), (kind, twice)
 
 
 def test_an_answer_without_an_id_is_refused():

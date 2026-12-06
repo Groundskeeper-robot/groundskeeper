@@ -1690,8 +1690,10 @@ function snowSettings(row) {
       h("span", { class: /^[\d−-]/.test(f.shown || "") ? "muted small mono" : "muted small" }, f.shown ?? "—")));
   }
   return box(
-    sn.data.defaults ? h("p", { class: "muted small m-0" },
-      `On the robot's defaults: these were never set for this ${SNOW_NOUN[kind]}.`) : null,
+    sn.data.defaults ? h("p", { class: "muted small m-0",
+                                title: "The Yarbo app saves these when its settings page is opened, even with nothing "
+                                       + "changed." },
+      `On the robot's defaults: nothing is saved for this ${SNOW_NOUN[kind]} yet.`) : null,
     sections.map((sec) => [h("p", { class: "muted tiny pwgroup" }, sec.name), sec.rows]));
 }
 

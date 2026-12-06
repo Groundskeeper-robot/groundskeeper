@@ -220,14 +220,22 @@ def pathway_params(pid: int) -> dict:
             "turn_type": 0}
 
 
-def snow_params() -> dict:
+def snow_params(cmd: str = "read_area_params") -> dict:
     """read_area_params / read_pathway_params / read_sidewalk_params: the demo's snow settings were never saved, so it
-    answers id 0 (the robot's defaults) for every feature, the record itself as `data` like the answer captured in #131.
-    The values are made up within the app's ranges."""
-    first = {"roller_speed": 1700, "pitch_0_angle": 42, "pitch_45_angle": 10, "land_push_pod_place": 10,
-             "plan_speed": 0.4, "heavy_snow_mode": False}
-    return {"id": 0, "gap": 0.45, "clean_times": 1, "route_offset_enable": False, "first_clean_params": first,
-            "double_clean_params": {**first, "roller_speed": 1300}}
+    answers id 0 (the robot's defaults) for every feature, the record itself as `data`, each in the shape the docked
+    capture shows (docs/dev/protocol.md): an area's with two passes, a pathway's flat, a sidewalk's with passes but no
+    `heavy_snow_mode` or `gap`. The values are made up within the app's ranges."""
+    first = {"roller_speed": 1700, "chute_0_angle": 0, "chute_180_angle": 175, "pitch_0_angle": 42,
+             "pitch_45_angle": 10, "land_push_pod_place": 10, "rotate_push_pod_place": 20, "plan_speed": 0.4}
+    if cmd == "read_pathway_params":
+        return {"id": 0, **first, "obs_avoid": True, "sensor_switch": 1}
+    if cmd == "read_sidewalk_params":
+        return {"id": 0, "clean_times": 1, "first_clean_params": first,
+                "double_clean_params": {**first, "roller_speed": 1300}, "turning_mode": 0, "tow_length": 0.6,
+                "tow_width": 0.6}
+    snow = {**first, "heavy_snow_mode": False}
+    return {"id": 0, "gap": 0.45, "clean_times": 1, "route_offset_enable": False, "first_clean_params": snow,
+            "double_clean_params": {**snow, "roller_speed": 1300}}
 
 
 def low_cfd_config() -> dict:
@@ -654,7 +662,7 @@ class DemoTransport:
         if cmd == "read_deadend_params":
             return -1, "dead end not found", None
         if cmd in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
-            return 0, "", snow_params()
+            return 0, "", snow_params(cmd)
         if cmd == "read_tow_params":
             return 0, "", {"enable": False, "move_speed": 0.3}
         if cmd == "get_all_map_backup":
