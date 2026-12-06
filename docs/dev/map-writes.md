@@ -426,10 +426,12 @@ because a robot-side schedule starts without the panel's gates.
 - Constant in the captures, meaning not yet known: `schedule_type 3`, `return_method 1`, `enable_last_progress
   false`, `last_progress 0` (presumably "continue from last progress"). Only weekly windows with one plan were seen;
   one-off, interval and weather-aware schedules (`is_weather_schedule`, `interval_time`, `times`) were not exercised.
-- **The app's Auto Schedule switch is not a schedule record.** In the docked capture (`protocol.md`, app 3.20.2) it
-  went out as `save_global_params` with `enable_weather_schedule: true` (Global settings, below), and
-  `read_schedules` stayed `[]`. Whether the robot makes a record of its own when snow comes, and whether such a
-  record carries `is_weather_schedule`, is not shown.
+- **Snow schedule switches are global settings, not schedule records** (Global settings, below). In the docked
+  capture (`protocol.md`, app 3.20.2) switching one on sent `save_global_params` with `enable_weather_schedule:
+  true`, and `read_schedules` stayed `[]`.
+- **Auto schedules** **[static read]** (app 3.20.2): the app's Schedule page splits schedules into Manual and Auto
+  tabs; a schedule with `is_weather_schedule` 1 is listed under Auto (with a weather icon). The app never sets
+  `is_weather_schedule` to 1 itself, so such schedules are made by the robot or Yarbo's cloud; none has been seen.
 
 ## Global settings
 
@@ -444,9 +446,17 @@ From the docked capture (app 3.20.2):
   record had never been saved (`id` 0), so this does not tell a merge from a replace that falls back to defaults.
 - `id` was 0 before the app's two saves and 1 after; which of them set it is not shown. The app reads with
   `{"id": 1}` (Not yet known, below), like the area read that answers id 0 to a request for id 1.
-- **Auto Schedule** is `enable_weather_schedule` (bool). **Inferred** from the app's name for it and ADR 0016: it
-  lets a run start without anyone pressing start, and so without the panel's checks; who starts that run (the
-  robot or the app) is not shown. The panel neither reads nor writes global settings yet.
+- **The snow schedule switches** **[static read]** (app 3.20.2), on the Schedule page and shown only while the snow
+  blower is attached:
+  - **Snowfall Notification** is `enable_weather_schedule` (bool). The docked capture switched this one on.
+  - **Automatically Schedules** is `enable_no_notice` (bool), shown only while Snowfall Notification is on. The app
+    describes it as creating a schedule directly to automate snow blowing, so a run could start without anyone
+    pressing start, and without the panel's checks. What the robot or cloud does with it is not shown.
+  - Both default to false and are sent in a whole `save_global_params`. The app refuses both on robot firmware
+    below 3.4.0.
+- **`enable_charging_retry`** (bool or null) is the one global key new in app 3.20.2; the app has no control for it
+  and sends back what it read.
+- The panel neither reads nor writes global settings yet.
 
 ## Map backups
 

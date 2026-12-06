@@ -121,10 +121,11 @@ Bluetooth is open to contributors under ADR 0011.
 
 **Yarbo's own read-only set** **[static read]**, 3.19.10: for a session whose sign-in token carries the after-sale
 role (which the app also gives to `view` sessions), the app refuses before sending any command whose topic is not one
-of these 28. It is a gate in the app, not on the robot or broker. Other roles are not limited to this list, but two
-of its commands are after-sale only: the app refuses `set_plan_roller`, and `mower_head_sensor_switch` with a state
-of 0 or more, for any other role (but app 3.20.2 was seen sending `set_plan_roller {"state": 99}` from an owner's
-account; see the table of commands that are not writes). The 28:
+of these 28. It is a gate in the app, not on the robot or broker. Other roles are not limited to this list. Two of
+its commands have a second gate, which an earlier version of this page read the wrong way round: the app refuses
+`set_plan_roller`, and `mower_head_sensor_switch` with a state of 0 or more, **for the after-sale (and `view`) role
+only** and sends them for every other role (**[static read]**, app 3.20.2, where the gate is unchanged; it agrees with
+an owner's app sending `set_plan_roller {"state": 99}` in the docked capture). The 28:
 `get_device_msg`, `set_working_state`, `get_map`, `read_gps_ref`, `read_all_plan`, `read_schedules`,
 `get_all_map_backup`, `get_plan_history`, `set_plan_roller`, `read_global_params`, `read_all_area_params`,
 `read_area_params`, `read_blower_area_params`, `read_blower_pathway_params`, `read_deadend_params`,
@@ -154,9 +155,9 @@ it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `read_novisionzone {id}` | `{area_id: -1, by_pass_level, enable, id, name, range, ref}` |
 | `read_low_cfd_config` | Per-area low-confidence (dead-reckoning) limits, each area's size in m², `enable_advanced_fusion` |
 | `read_tow_params` | `{enable, move_speed}` |
-| `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time` and `enable_weather_schedule` (bool), which is the app's **Auto Schedule** switch (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after |
+| `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time`, and the app's two snow schedule switches `enable_weather_schedule` and `enable_no_notice` (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after |
 | `read_schedules` | `{"data": [record, ...]}`; `[]` when the robot has no schedules |
-| `read_no_charge_period` | `[]` when none |
+| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app |
 | `read_recharge_point` | The active charging point: `chargingPoint`/`startPoint` `{x, y, phi}`, `straightPhi`, flags |
 | `get_plan_feedback` | The running plan's progress, or "no plan working" |
 | `get_all_map_backup` | `data` is a JSON string: a list of `{id, name, timestamp (s), is_auto_backup}` |
@@ -272,7 +273,7 @@ size. The metrics endpoint turns these into `yarbo_cpu_usage_ratio`, `yarbo_memo
 | `cmd_recharge` | `{"cmd": 2}` | Return to dock |
 | `cmd_motor_protect` | `{"state": 15}` | Seen once after a boundary recording |
 | `correct_map` | `{}` | The app's map-drift correction. Refused with state −5 "yarbo rtk status is not 4" without a fixed RTK; never sent by the panel |
-| `set_plan_roller` | `{"state": 99}` | Docked capture: app 3.20.2 sent it from an owner's account, where 3.19.10's code refuses it for any role but after-sale (above); whether the gate changed or depends on the payload is not known. Reply state 0, "set roller cb", `data {"state": <bool>}`. What it sets or reports is not known; never sent by the panel |
+| `set_plan_roller` | `{"state": 99}` | Docked capture: sent by an owner's app 3.20.2, reply state 0, "set roller cb", `data {"state": <bool>}`. **[static read]** (app 3.20.2): 99 reads the plan roller's state (the bool); 0 and 1 set it, from the app's admin page and its plow settings, with no reply awaited. Refused by the app for the after-sale role only (above). Never sent by the panel |
 | `bag_record` | `{"data": -99}` | Docked capture: reply state 0 with empty `data`. What it does is not known; never sent by the panel |
 | `device_control` | `{"type": "uplink_mode", "mode": "pb", "id", "ttl_s", "app_ver"}` | Docked capture, app 3.20.2. **Inferred** from its keys: a request to change how the robot sends its data (`pb` perhaps protobuf). The robot refused it: state −1, a message in Chinese meaning "unsupported command type: uplink_mode". Never sent by the panel |
 
