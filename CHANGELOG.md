@@ -52,7 +52,6 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   tells you if it isn't charging again afterwards. Shut down stays out: nothing could switch the robot back on.
 - **Rejoin a saved Wi-Fi network without typing its password** (#56). Robot → Health → Network offers **Rejoin**
   for a network the robot has saved; the robot uses the password it keeps, as the Yarbo app does.
-
 - **Sidewalks can be sent from Map Studio** (#16). **+ Sidewalk** draws a new one for the snow blower. Reshaping or
   renaming one changes it in place on the robot, so it keeps its place in your plans and its snow settings. Deleting
   one asks first and is refused while a plan uses it. Every change is read back and undone on a mismatch, except
