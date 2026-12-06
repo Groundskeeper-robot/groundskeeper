@@ -16,9 +16,9 @@
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
   --obstacle: #22E0F0;   /* obstacles the robot detected: cyan, a hue no other shape, track or status uses */
   /* an area's head (its labels): line and fill. Lawn mower magenta (never green: that is ok and the RTK-fixed track),
-     snow blower ice blue, blower amber, Smart Cover violet */
-  --head-mower: #E062E6; --head-mower-fill: #C03FD0; --head-snow: #85B7EB; --head-snow-fill: #378ADD;
-  --head-blower: #EF9F27; --head-blower-fill: #BA7517; --head-cover: #AFA9EC; --head-cover-fill: #7F77DD;
+     snow blower blue, blower ochre, Smart Cover mauve; never a status, robot or other map colour (ADR 0020) */
+  --head-mower: #E062E6; --head-mower-fill: #C03FD0; --head-snow: #4C7DF7; --head-snow-fill: #3360D7;
+  --head-blower: #B37903; --head-blower-fill: #965E00; --head-cover: #9D73B0; --head-cover-fill: #815893;
   --trk-fixed: #8BD49A; --trk-float: #F0B955; --trk-single: #F2784B; --gap: #FF5FA2; --offplan: #FF5FA2; --edge: #B79CF0;
   --robot: #79B8F0; --robot-held: #F0B955; --robot-error: #F08A6E;
   /* the 3D map's robot model: shell, frame, tracks, Yarbo yellow, the stop button, headlights */
@@ -202,7 +202,7 @@ a { color: var(--link); }
 .legend { position: absolute; left: 10px; bottom: 28px; display: flex; flex-wrap: wrap; gap: var(--space-12); max-width: calc(100% - 20px); padding: 8px 12px; border-radius: var(--radius-10); background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); font-size: var(--fs-small); color: var(--text3); }
 .legend span { display: inline-flex; align-items: center; gap: var(--space-6); }
 .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
-/* Areas take their head's colour on the map (web/app.js HEAD_COLOURS): lawn mower magenta, snow blower ice blue. */
+/* Areas take their head's colour on the map (web/app.js HEAD_COLOURS): lawn mower magenta, snow blower blue. */
 .sw.area { background: color-mix(in srgb, var(--head-mower-fill) 25%, transparent); border: 2px solid var(--head-mower); }
 .sw.area.snow { background: color-mix(in srgb, var(--head-snow-fill) 25%, transparent); border-color: var(--head-snow); }
 .sw.nogo { background: repeating-linear-gradient(135deg, var(--nogo) 0 2px, transparent 2px 5px); border: 2px solid var(--nogo); }
@@ -1175,7 +1175,7 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
   body.ecpinned:has(.shell[data-view="live"]) .toast { bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
 
-/* Map Studio: an area's head labels (studio.js areaHeads). Lawn mower green, snow blower ice blue, as on the map. */
+/* Map Studio: an area's head buttons (studio.js areaHeads), in the heads' colours as on the map. */
 .headtag { font-size: var(--fs-small); padding: 3px 10px; border-radius: var(--radius-8); border: 1px solid var(--line2); color: var(--muted); }
 .headtags { gap: var(--space-6); }   /* four heads fit one row in the 360 px panel */
 .btn.slim.headtag { padding: 0 var(--space-8); }
