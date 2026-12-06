@@ -15,6 +15,7 @@ import asyncio
 import contextvars
 import json
 import logging
+import math
 import random
 import time
 
@@ -70,12 +71,18 @@ GATE_DEFAULTS = {
     "guard_after_dark": "dock",     # a plan that charged mid-run and heads back out after sunset is sent home
     "guard_resume": False,          # after a guard PAUSE, resume by itself once the cause is gone (opt-in)
     "guard_resume_after_min": 5,    # ...and has stayed gone this long
+    "snow_min_temp_c": -25,         # snow heads: no start colder than this; never below COLD_FLOOR_C (ADR 0016)
 }
 GUARD_ACTIONS = ("pause", "dock", "notify", "ignore")
 STRICT_ACTORS = ("mcp", "token")    # an AI assistant, or a program with an API token: nobody here is watching
 ONLINE_S = 120                      # a report older than this no longer says what the robot is doing ("Robot online")
 SNOW_BLOWER = 1                     # HeadMsg.head_type of the only head that relaxes a mowing rule (ADR 0009)
 NOT_FOR_SNOW = "not for the snow blower"
+# ADR 0016: the snow heads, the Snow Blower and the Plower (head 11, by its head number alone: none seen on a robot).
+# They get the cold floor; only the Snow Blower relaxes anything (ADR 0009).
+SNOW_RULE_HEADS = (1, 11)
+COLD_FLOOR_C = -25.0                # Yarbo's lowest operating temperature for the robot with the Snow Blower (ADR 0016)
+TEMP_MAX_AGE_S = 30 * 60            # a temperature older than this is no reading (conditions.evaluate's own limit)
 START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 would be a start with nothing left
 
 
@@ -185,6 +192,41 @@ def snow_blower(head_type, snapshot_age_s) -> bool:
     return 0 <= snapshot_age_s < ONLINE_S
 
 
+def cold_floor_applies(head_type, head_age_s) -> bool:
+    """ADR 0016: does the cold floor hold for this start or resume? A stricter rule needs no fresh evidence, only a
+    relaxation does (ADR 0009's asymmetry): it holds whenever the last head named is a snow head (Snow Blower or
+    Plower), however old the report, and whenever the head is not known by a fresh report. Only a fresh report of no
+    head or of another head leaves it out."""
+    if type(head_type) is int and head_type in SNOW_RULE_HEADS:
+        return True
+    fresh = (not isinstance(head_age_s, bool) and isinstance(head_age_s, (int, float))
+             and 0 <= head_age_s < ONLINE_S)
+    return not (fresh and (head_type is None or type(head_type) is int))
+
+
+def cold_check(ctx: dict, cfg: dict, actor: str) -> dict:
+    """The "Warm enough for snow" check (ADR 0016), for a start or resume with a snow head attached. Colder than
+    COLD_FLOOR_C is hard for everyone: the robot isn't made to work there. Colder than the owner's setting (which can
+    only be warmer) is hard for the scheduler, a guard, an assistant and a token, and a soft check a person may
+    override. No fresh reading fails for those same actors and is shown, not blocking, for a person."""
+    t = ctx.get("air_temp_c")
+    s = cfg.get("snow_min_temp_c", COLD_FLOOR_C)
+    ok_s = isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s)
+    own = max(COLD_FLOOR_C, float(s)) if ok_s else COLD_FLOOR_C
+    unattended = actor != "user"
+    name = "Warm enough for snow"
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t):     # NaN compares as warm
+        return {"name": name, "ok": False if unattended else None, "hard": unattended,
+                "detail": "no temperature reading in the last 30 min"}
+    if t < COLD_FLOOR_C:
+        return {"name": name, "ok": False, "hard": True,
+                "detail": f"{t:.1f} °C, below the robot's limit of {COLD_FLOOR_C:g} °C"}
+    if t < own:
+        return {"name": name, "ok": False, "hard": unattended,
+                "detail": f"{t:.1f} °C, below the coldest start set ({own:g} °C)"}
+    return {"name": name, "ok": True, "hard": True, "detail": f"{t:.1f} °C (coldest start {own:g} °C)"}
+
+
 def _i(t: dict, k: str) -> int:
     v = t.get(k)
     return int(v) if isinstance(v, (int, float)) else 0
@@ -265,6 +307,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if cfg["presence_required"]:
             add("Someone home (Alarmo)", ctx["presence"] is True,
                 {True: "yes", False: "Alarmo armed away", None: "unknown"}[ctx["presence"]])
+        if cold_floor_applies(ctx.get("head_type"), ctx.get("head_age_s")):
+            out.append(cold_check(ctx, cfg, actor))
         return out
     if cmd == "smart_vision_control":
         # Allowed idle or running, like pause, stop and dock: it only starts the robot's video, so the route and
@@ -354,6 +398,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             hard=cfg["presence_required"] and actor == "scheduler")
     else:
         add("Someone home (Alarmo)", pres, "yes" if pres else "Alarmo armed away", hard=actor == "scheduler")
+    if cold_floor_applies(ctx.get("head_type"), ctx.get("head_age_s")):
+        out.append(cold_check(ctx, cfg, actor))
     return out
 
 

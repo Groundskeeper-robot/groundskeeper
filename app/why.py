@@ -45,6 +45,9 @@ CHECKS = {
     "Lawn dry": ("lawn", "The lawn is not dry", "Wait for it to dry; the expected time is on Live", "#settings/lawn"),
     "Someone home (Alarmo)": ("presence", "Nobody is home, or Home Assistant cannot tell",
                               "Starts need someone home; check Home Assistant if it is down", "#settings/ha"),
+    "Warm enough for snow": ("cold", "It is too cold for a snow run, or the panel cannot tell",
+                             "Wait for it to warm up. With no reading, check the weather station or the Home "
+                             "Assistant temperature sensor", "#settings/rules"),
 }
 
 # The robot's own pause reasons (telemetry.PAUSE_REASONS), when it paused itself mid-plan.
@@ -65,7 +68,7 @@ def from_check(c: dict) -> dict:
         title = f"Cannot tell: {c['name'].lower()}"
         if code == "battery":
             fix = "Wait for the robot to report its charge"
-        elif code == "lawn":
+        elif code in ("lawn", "cold"):
             fix = "Check the weather station or the Home Assistant weather sensors"
     return reason(code, title, fix, str(c.get("detail") or ""), link,
                   "block" if c.get("hard") else "warn", "check")

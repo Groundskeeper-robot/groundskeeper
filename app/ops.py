@@ -4,6 +4,7 @@ import asyncio
 import concurrent.futures
 import contextvars
 import logging
+import math
 import threading
 import time
 from datetime import datetime
@@ -306,6 +307,20 @@ class Ops:
         return {"snapshot_age_s": round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None,
                 "route_state": self.link.state}
 
+    def air_temp_c(self) -> float | None:
+        """The air temperature for the cold floor (ADR 0016): Lawn conditions' newest reading, None unless it was
+        taken within control.TEMP_MAX_AGE_S: by the Tempest, or by a Home Assistant sensor's own last report (not
+        when the panel polled it)."""
+        i = (self.rec.conditions or {}).get("inputs") or {}
+        t, at = i.get("temp_c"), i.get("temp_at")
+        if isinstance(t, bool) or not isinstance(t, (int, float)):
+            return None
+        if isinstance(at, bool) or not isinstance(at, (int, float)):
+            return None
+        if not math.isfinite(t):
+            return None
+        return float(t) if 0 <= time.time() - at <= control.TEMP_MAX_AGE_S else None
+
     async def context(self, args: dict) -> dict:
         r = self.rec
         writer = getattr(self, "map_writer", None)
@@ -330,6 +345,7 @@ class Ops:
             "yard": await self.yard_status(self.yard_window(g), g["yard_labels"]),    # never from args
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
+            "air_temp_c": self.air_temp_c(),        # ADR 0016's cold floor for a snow head
             "presence": await self.presence(),
             "writing": (wrote or writer.lock.locked() or writer.lock.holds != holds) if writer else None,
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
