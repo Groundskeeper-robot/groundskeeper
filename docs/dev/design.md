@@ -303,6 +303,10 @@ all pass, the panel raises one confirmation (valid 30 minutes) and notifies with
 Gates: Conditions (§9), battery, presence (an alarm panel, `zone.home` or person entities), yard clear (§11), and
 "phone app not active" (§5.5). **Auto-start** is opt-in per window and skips the confirmation, never the checks.
 A skipped window records why and what would fix it.
+An auto-start refused only because its own Areas connected ask got no clear answer (§10, #229) is not the window's
+outcome: the look may have reused a recent answer, and the next minute looks and asks again. A disconnected or invalid
+answer, or any other failed check, fails the window for the day as before.
+
 The robot's no-charging periods (`read_no_charge_period`, made in the Yarbo app, read at each map refresh and when
 `charging_status` turns 4) are listed on Health, and Live gives the end of the one it is in. A window is marked "won't
 charge in time" when the robot reports `charging_status` 4 below the battery minimum inside a period that lasts to the
@@ -430,7 +434,11 @@ interlocks for that command.
   a start point, when one is asked for, is a whole number from 0 to 99, 0 = the beginning (nothing is rounded or clamped
   into one; [ADR 0012](decisions/0012-start-part-way-through-a-plan.md)); no active error; battery ≥ the start
   threshold; not already running; no firmware update in progress (a progress report between 0 and 100 % in the last 10
-  minutes; soft); yard clear; phone app not active (§5.5); Conditions gate; presence rule; unless a fresh report
+  minutes; soft); the plan's areas connected (the robot's own `check_map_connectivity`, asked for every start, #229:
+  an area it calls invalid refuses; one it calls disconnected is soft for a person, as the app lets them continue, and
+  hard for everyone else; an answer it can't give or that can't be trusted is listed for a person and refuses
+  everyone else, so a firmware that never answers the check refuses every scheduled, assistant and token start);
+  yard clear; phone app not active (§5.5); Conditions gate; presence rule; unless a fresh report
   names no head or a head other than the Snow Blower or Plower, warm enough for snow
   ([ADR 0016](decisions/0016-snow-starts-wait-for-measured-snow.md): never below −25 °C; below the owner's warmer
   `snow_min_temp_c` hard for every actor but a person, who may override; no reading taken in the last 30 minutes,
@@ -439,8 +447,8 @@ interlocks for that command.
   as failed.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and
   **surfaces the robot's refusal** verbatim ([ADR 0006](decisions/0006-rtk-not-a-start-gate.md)).
-- **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update) can be overridden by a person,
-  never by the scheduler, an assistant or an API token.
+- **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update, a disconnected area) can be
+  overridden by a person, never by the scheduler, an assistant or an API token.
 - **During a run (guards, every 5 s):** a person or pet on a yard camera, rain starting, or everyone leaving → pause,
   dock or notify, per setting. With control off they only notify. **Resuming after a guard pause is off unless the
   owner turns it on** (`guard_resume`; [ADR 0005](decisions/0005-guard-resume-opt-in.md)).
