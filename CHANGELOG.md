@@ -39,6 +39,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   no scheduled, assistant or API token start goes). Live's start checks show it too. An auto-start window whose start
   got no clear answer tries again the next minute.
 
+- **The robot's no-charging periods** (#246). The panel reads the periods set in the Yarbo app
+  (`read_no_charge_period`, a read only). Health → Power lists them; Live and Health say when the period the robot
+  is in ends ("No-charging period until 06:00"); and a schedule window says **It won't charge in time** when the
+  robot sits on its charger below the battery minimum, not charging, inside a period that lasts to the window's end
+  (**It may start late** when the period ends inside the window).
 - **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
   at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
   not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;
