@@ -29,10 +29,13 @@ READ_ONLY_COMMANDS = frozenset({
     "get_grid_map_mirror",       # the obstacles the robot detected (polygons), read when someone presses Refresh
 }) | {
     "preview_snowbot_area_path", # COMPUTE_ONLY: the planned mowing route for an area outline (the app's preview)
+    "check_map_connectivity",    # COMPUTE_ONLY: which of a plan's areas the robot can't reach, before a start (#229)
 }
 # Requests that are not named get_/read_ but only make the robot compute and answer (nothing on it changes). Each one is
 # listed here by name, so the read-only test still catches anything else.
-COMPUTE_ONLY = frozenset({"preview_snowbot_area_path"})
+# check_map_connectivity only answers which of the ids it is given are disconnected or invalid: the app sends it before
+# every start, and it is on Yarbo's own read-only set ([static read], docs/dev/protocol.md).
+COMPUTE_ONLY = frozenset({"preview_snowbot_area_path", "check_map_connectivity"})
 
 
 class ReadOnlyViolation(Exception):
