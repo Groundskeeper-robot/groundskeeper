@@ -95,6 +95,25 @@ def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+def obstacles_to_geojson(items: list[dict], raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
+    """The robot's detected obstacles (recorder.parse_obstacles) as polygons. Each is in the frame of the area its
+    `area_id` names, as the app reads it when it makes one a no-go zone; with no such area, the map origin (inferred,
+    docs/dev/protocol.md → Detected obstacles)."""
+    areas = {a.get("id"): a for a in (raw_map or {}).get("areas") or [] if isinstance(a, dict)}
+    features = []
+    for o in items:
+        area = areas.get(o["area_id"])
+        ref = ref_of(area, gps_ref) if area else gps_ref
+        if ref is None:
+            continue
+        ring = _ring(ref, o["range"])
+        features.append({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]},
+                         "properties": {"kind": "obstacle", "id": o["id"], "state": o["state"], "on": o["on"],
+                                        "area_id": o["area_id"], "area": (area or {}).get("name") or "",
+                                        "points": len(o["range"]), "area_m2": round(ring_area_m2(ring), 1)}})
+    return {"type": "FeatureCollection", "features": features}
+
+
 def bounds(fc: dict) -> list[float] | None:
     """[west, south, east, north] of every coordinate in the collection."""
     xs, ys = [], []

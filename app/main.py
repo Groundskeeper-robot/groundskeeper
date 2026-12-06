@@ -873,6 +873,30 @@ async def problem_areas(request: Request, days: float = 60, run_id: int | None =
     return await rec(request).problem_map(days, run_id)
 
 
+@app.get("/api/obstacles")
+async def obstacles(request: Request):
+    """The obstacles the robot detected: the last good get_grid_map_mirror list the panel saw, and the newest
+    answer's error when that one was refused (asks nothing)."""
+    return rec(request).obstacles()
+
+
+@app.post("/api/obstacles/refresh")
+async def obstacles_refresh(request: Request):
+    """Ask the robot for its detected obstacles now (get_grid_map_mirror, a read). Read only: the panel never switches
+    an obstacle on or off."""
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    if r.obstacles_reading():
+        raise HTTPException(409, "the obstacles are already being read")
+    try:
+        return await r.read_obstacles()
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "the robot did not answer in 15 s")
+    except ConnectionError as exc:
+        raise HTTPException(409, str(exc) or "no route to the robot")
+
+
 @app.get("/api/insights")
 async def insights_view(request: Request, days: float = 365):
     """One row per mow (coverage, pace, energy, problems), totals, cadence and problems that keep coming back."""

@@ -45,6 +45,10 @@ picks; Pick all corners nudges the whole shape.
 **Tidy** (Clean up, Straighten, Round, Smooth, Square) previews each change as a dashed outline first. A no-go zone
 only grows and an area only shrinks.
 
+**Obstacles** (map tools) shows the obstacles the robot detected, as on Live ([Live → Obstacles](#help/live)), but
+a tap selects or draws as usual rather than opening the obstacle's details. A real one that keeps stopping a run is
+a candidate for a no-go zone drawn here. The panel never changes the robot's obstacle list.
+
 ## Sending
 
 Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. No-go zones, pathways and dead ends can be
