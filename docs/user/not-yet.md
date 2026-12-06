@@ -17,3 +17,4 @@ What the panel cannot do today, and what would unlock it. A line goes when the f
 | Restart or shut down the robot | The commands are known (`restart_container`, `shutdown`, from a static read of the app); a replay with the robot docked (#55) |
 | Map writes, backups and the safety switches from an AI assistant | Not planned: those stay in the panel, with you |
 | Drive the robot by hand | Never: manual driving is blocked on purpose |
+| Unlock the emergency stop | Never: that is for a person at the robot or in the Yarbo app; Live says how |
