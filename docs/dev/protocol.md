@@ -292,34 +292,40 @@ weak link the answer can take 30–60 s, and a request sent after a timeout can 
 (two answers about 0.1 s apart), so a client should use long timeouts, drop repeats and not place late answers on a
 map.
 
-The `get_connect_wifi_name` answer has not been captured. **[static read]** (3.19.10): the app reads it as
-`{"ip": "<robot's LAN address>", "name": "<SSID>", "signal": "<signal>"}`, with `signal` `"-1"` when it is missing;
-the unit of `signal` is not known (the scan's is 0–100). The panel takes the name from `name` (or `wifi_name`,
+The `get_connect_wifi_name` answer, seen on a robot (firmware V3.14.41, #56): `data` is
+`{"ip": "<robot's LAN address>", "name": "<SSID>", "saved": true, "security": "WPA2", "signal": "64"}`. About 25 s
+after the robot came back from a restart every field was an empty string and `saved` false, until its Wi-Fi was back.
+**[static read]** (3.19.10): the app reads `ip`, `name` and `signal`, with `signal` `"-1"` when it is missing. The panel takes the name from `name` (or `wifi_name`,
 `ssid`, or a plain string), shows the signal from the latest scan only, does not show the address, and reads no
 answer as "no network".
 
 ### Wi-Fi writes
 
 Both seen from the phone app on the robot's `app/` topics (`forget_wifi` 2026-10-05, `change_to_wifi` 2026-10-10,
-the latter mid-plan); their `data_feedback` replies were not recorded.
+the latter mid-plan). Their `data_feedback` replies, seen on a robot (firmware V3.14.41, #56): `change_to_wifi`
+`{"data": {}, "msg": "change to wifi succ", "state": 0}`, `forget_wifi` `{"data": null, "msg": "forget wifi succ",
+"state": 0}`.
 
 | Command | Payload | Notes |
 |---|---|---|
 | `change_to_wifi` | `{"wifi_name": "<SSID>", "password": "<password>"}` | Join a network. The robot kept mowing when the app sent it mid-plan |
+| `change_to_wifi` | `{"wifi_name": "<SSID>"}` | Rejoin a **saved** network with the password the robot keeps (#56) |
 | `forget_wifi` | `{"wifi_name": "<SSID>"}` | Forget a saved network |
 
 **[static read]** (3.19.10): the app adds `password` to `change_to_wifi` only when it has one. To rejoin a saved
 network it sends `{"wifi_name": "<SSID>"}` alone. It waits up to 60 s for the reply to `change_to_wifi` and 30 s for
-`forget_wifi`.
+`forget_wifi`. The rejoin was seen from the app on a robot (app 3.20.2, firmware V3.14.41, #56): the name alone, no
+`password` key, and the robot rejoined with its stored password and answered `change to wifi succ`.
 
-Because the replies are unknown, the panel (`app/network.py`) confirms a join by `get_connect_wifi_name` naming the
+The panel (`app/network.py`) confirms a join by `get_connect_wifi_name` naming the
 network and a forget by a fresh `get_wifi_list` no longer marking it `saved`. It sends both as captured writes
 (through the map writer and the cloud route), only while the robot is docked with no plan. The password is a secret:
 `codec.redact` masks it in stored captures and events, and the control log stores neither it nor the network's name.
 
-**Capture needed:** what the robot does with the app's rejoin of a *saved* network without a password (above; an
-empty password could replace the working one), what the app sends to join an *open* one, and what `security` an open
-network reports. Until then the panel always sends a password and does not join open networks.
+The panel rejoins a saved network with the name alone and never sends an empty password (it might replace the saved
+one); any other join carries a password. **Capture needed:** what the app sends to join an *open* network. An open
+network reports an empty `security` in `get_wifi_list`, and the robot joined one without a password and answered
+`change to wifi succ`, but the app's own message was not recorded. Until then the panel does not join open networks.
 
 ### Link strengths in the device message
 
@@ -367,12 +373,21 @@ lock (`BodyMsg.body_stop_button_state` 3, `robot-states.md`), sent only when a p
 reply. Not captured. **The panel never sends it** (#236) and has no way to: it is in none of the lists of what may be
 sent, and `tests/test_estop.py` keeps it out. Clearing a stop is for a person at the robot or in the Yarbo app.
 
-Restart and shut down, from the app's shutdown screen; the panel sends neither:
+Restart and shut down, from the app's Settings (**Restart Yarbo System**, **Shutdown Yarbo**). The panel sends the
+restart (#55) and never the shut down: once off, nothing can switch the robot back on remotely.
 
 | Command | Payload | Notes |
 |---|---|---|
-| `restart_container` | `{}` | Restart the robot's system. Seen from the app; **[static read]** it waits 15 s for a reply |
+| `restart_container` | `{}` | Restart the robot's system. Seen from the app; **[static read]** it waits 15 s for a reply. Reply: `{"data": "", "msg": "Container restarted successfully.", "state": 0}` (a third-party tool's record, firmware 3.14.11). Then the robot is silent for about 100–120 s and comes back by itself, awake and idle; seen on firmware V3.14.41 over the cloud, the panel heard it again with nothing done |
 | `shutdown` | `{}` | **[static read]**: shut the robot down; waits 15 s for a reply |
+
+The panel's Restart (Robot → Health → Firmware, `control.CATALOGUE`): a person only, the robot on its charger, no plan
+open (a paused one included), no write or firmware update under way. It is confirmed by its reply. For up to 5 minutes
+after it, or until the robot is heard 20 s or more after it was sent, starts and resumes are refused ("Not restarting")
+and Live shows **Restarting**. Two minutes after the robot is back the panel looks at `charging_status`: one record
+(the third-party tool's, on a local broker) has the robot coming back with its charging off, so a robot that was on
+its charger and now reports none is notified ("switch wireless charging on in the Yarbo app"). The panel sends nothing
+to switch it back on.
 
 `set_working_state {"state":1}` [observed]: the app sends it about every 4 s while it is open. The robot streams its
 cameras only while someone sends it: with `smart_vision_control` on and no keep-awake it publishes nothing. The app
