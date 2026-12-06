@@ -1,0 +1,25 @@
+{
+ "v": 3,
+ "createdOnFiles": {"v": 1, "at": "2026-12-06T21:22:00Z"},
+ "title": "Groundskeeper UI toolkit mockups",
+ "launch": {"view": "canvas"},
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 760, "title": "Overview"},
+  "Heads.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 820, "title": "Head colours"},
+  "Forms.dc.html": {"x": 0, "y": 940, "w": 1440, "h": 1240, "title": "Forms"},
+  "Secret.dc.html": {"x": 1520, "y": 940, "w": 1440, "h": 1640, "title": "Secret field and key audit"},
+  "Structure.dc.html": {"x": 0, "y": 2700, "w": 1440, "h": 1240, "title": "Structure"},
+  "Parts.dc.html": {"x": 1520, "y": 2700, "w": 1440, "h": 1400, "title": "Small parts, states, dates"},
+  "Phone.dc.html": {"x": 0, "y": 4220, "w": 1440, "h": 1060, "title": "Phone, winter"},
+  "Integrations.dc.html": {"x": 1520, "y": 4220, "w": 1440, "h": 1100, "title": "Settings → Home Assistant"},
+  "Studio.dc.html": {"x": 0, "y": 5440, "w": 1440, "h": 840, "title": "Map Studio panel"}
+ },
+ "order": ["Main.dc.html", "Heads.dc.html", "Forms.dc.html", "Secret.dc.html", "Structure.dc.html", "Parts.dc.html",
+           "Phone.dc.html", "Integrations.dc.html", "Studio.dc.html"],
+ "notes": {},
+ "designSystems": [
+  {"title": "Groundskeeper", "namespace": "groundskeeper", "artifact": "https://claude.ai/artifact/HibjEgroURi7tEBCsVBQjD",
+   "version": null, "copiedAt": "2026-12-06T21:21:25Z"}
+ ]
+}

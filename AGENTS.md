@@ -142,8 +142,9 @@ decision is made. Titles say what is wrong; `fix` says what the user can do.
 **Add an imagery source.** Follow `catalog/README.md` and `catalog/AGENTS.md`: one JSON file, its coverage outline, then
 `python -m app.imagery schema --write` and `table --write`.
 
-**Change the UI.** Follow `web/AGENTS.md` and `docs/dev/ui-design.md`: tokens for colour, `h()` for DOM, short
-labels with tooltips, works at phone width. Regenerate the screenshots.
+**Change the UI.** Follow `web/AGENTS.md` and `docs/dev/ui-design.md`: tokens for colour, `h()` for DOM, the
+components and their helpers (a one-off is a bug; a missing part is added to the table first), short labels with help
+behind ⓘ, works at phone width. Regenerate the screenshots.
 
 ## Rules
 
@@ -210,7 +211,8 @@ labels with tooltips, works at phone width. Regenerate the screenshots.
 - Colours only through the tokens in `web/style.css` (JS `tok()`, `MAP`, `SERIES`); never a new hard-coded hex. Map
   colours stay the same in both themes.
 - Reasons the robot can't run go through `app/why.py`.
-- UI copy: short labels; explanations go in tooltips or the Help pages, not paragraphs on screen.
+- UI copy: short labels; explanations go behind ⓘ (`tip()`) or in the Help pages, not in paragraphs on screen or in
+  `title` tooltips (a phone never shows them).
 
 `tests/test_guards.py` checks the rules a test can check: who may publish to the robot, `cmd_vel`, read-only
 requests, defaults, documented commands, open paths, HTML injection, CDN loads, new hard-coded colours, and that

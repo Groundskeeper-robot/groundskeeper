@@ -91,9 +91,12 @@ reviews:
         location to it). Imagery URLs carry coordinates: flag any that reach a log.
     - path: "web/**"
       instructions: |
-        Follow web/AGENTS.md and docs/dev/ui-design.md. Flag: innerHTML or HTML strings (build DOM with h());
-        a hard-coded hex colour instead of the tokens (tok(), MAP, SERIES, var(--…)); a framework or build step;
-        full sentences on screen where a short label with a tooltip belongs; layouts that break at phone width.
+        Follow web/AGENTS.md and docs/dev/ui-design.md (ADR 0020). Flag: innerHTML or HTML strings (build DOM with
+        h()); a hard-coded hex colour instead of the tokens (tok(), MAP, SERIES, var(--…)); a framework or build step;
+        a hand-built version of a part in ui-design.md → Components (a field, key input, fold, note, tab, tag or bar
+        made without its helper), or a new kind of part not added to that table; dates formatted outside the app.js
+        helpers; an explanation only in a title tooltip (it belongs behind ⓘ, tip()); full sentences on screen where a
+        short label belongs; a card without its loading, empty and error states; layouts that break at phone width.
     - path: "tests/**"
       instructions: |
         Follow tests/AGENTS.md: offline and synthetic, reuse the fakes, one test per behaviour named for it.

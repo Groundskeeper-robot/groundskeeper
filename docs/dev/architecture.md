@@ -367,8 +367,7 @@ own resolution (at most 4096 px a side), and keeps it.
   Studio check, and the README screenshots (`screenshots.py`, from the demo).
 - `deploy/` — the Unraid template and Compose file, and the Helm chart.
 - `tools/` — standalone protocol tools from before the panel: `yarbo_cloud.py` and `yarbo_capture.py` (the cloud
-  broker; need `tools/requirements.txt`), and `design/gen.py` (the design-canvas artboards, into the ignored
-  `tools/design/project/`). Their cloud session and captures live in `~/.yarbo/`, outside the repo, because they
+  broker; need `tools/requirements.txt`). Their cloud session and captures live in `~/.yarbo/`, outside the repo, because they
   contain the yard's GPS position.
 
 ## Configuration
