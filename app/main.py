@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
-from . import snowsettings
+from . import robotbody, snowsettings
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -1210,7 +1210,8 @@ async def snow_settings(request: Request, kind: str, fid: int):
         record = snowsettings.record_of(reply, fid)
     except snowsettings.SnowReadError as exc:
         raise HTTPException(503, str(exc))
-    return snowsettings.view(kind, fid, f.get("name") or "", record)
+    # the body names the auger mode and the deflector's degrees; only its name leaves, never the serial
+    return snowsettings.view(kind, fid, f.get("name") or "", record, robotbody.body_of(getattr(r, "sn", None)))
 
 
 @app.put("/api/deadends/{did}/settings")

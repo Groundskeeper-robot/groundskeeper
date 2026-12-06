@@ -7,6 +7,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Map Studio's Snow tab reads its numbers for your robot's body.** The panel works the robot's body (model) out
+  from its serial number, as the Yarbo app does, and names the auger speed mode from that body's table and shows
+  one deflector formula where it can tie the body to one ("42 · 8°" rather than "42 · 29° (8° on Snow24)"). The
+  serial stays on the panel's server; the tab gets only the body's name. When the serial doesn't say, the rows still
+  give the numbers both ways, now as "on some robots" instead of the app's internal name "Snow24".
+
 - **Mow areas are magenta on the map, no longer green.** Green already means ok and the RTK-fixed track, which is
   drawn inside a mowing area, so a mown area's outline disappeared into its own track. The outline, the faint fill,
   the legend's Mow area and Map Studio's Lawn mower tag all take the new colour; snow blower, blower and Smart Cover
@@ -36,6 +42,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   they stand now; an assistant cannot make or change an auto-start window's conditions. The panel also reads the
   Yarbo app's **Automatically Schedules** switch and says on Schedule when it is on, since the robot may then start
   snow runs with none of the panel's checks.
+- **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
+  at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
+  not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;
+  snowfall is always an estimate. A depth sensor that gives the distance down to the surface takes its height above
+  bare ground. Live's Lawn conditions card shows them, and a depth to draw when nothing is measured (3 in) is set
+  beside them. Nothing starts or stops on them yet: start conditions follow in #156.
 - **A cold floor for snow runs** (#126, ADR 0016). With the snow blower or the Plower attached, a start checks
   **Warm enough for snow**: nothing starts below −25 °C, the lowest temperature Yarbo gives for the robot with the
   Snow Blower, and **Coldest snow start** in Settings → Run rules can set a warmer limit. Below that limit the
