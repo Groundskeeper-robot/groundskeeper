@@ -1078,6 +1078,14 @@ def _same_heights(body: dict, head, height: bool) -> None:
         raise HTTPException(409, "the mower head the heights are for has changed since the page read them; reload")
 
 
+def _head_still(r, head, height: bool) -> str | None:
+    """Asked again under the writer's lock, right before the send: a head swapped while the write waited would put a
+    lift position from the old head's table on the new head."""
+    if height and _mower_head(r)[0] != head:
+        return "the mower head changed while the save waited; reload"
+    return None
+
+
 @app.get("/api/areas/{aid}/settings")
 async def area_settings(request: Request, aid: int):
     """An area's mowing settings as the robot has them, the fields the editor knows, and why saving is off (if it is).
@@ -1131,8 +1139,9 @@ async def area_preview(request: Request, aid: int, body: dict = Body(None)):
 @app.put("/api/areas/{aid}/settings")
 async def put_area_settings(request: Request, aid: int, body: dict = Body(...)):
     """{changes: {"edge_circles": 3, "first_clean_params.plan_speed": 0.5}} (stored units: metres, m/s, degrees), with
-    mower_head: the head whose heights the page showed; or {put_back: id}: Undo restore, from the copy the panel kept
-    before Restore defaults (the browser never sends a record)."""
+    mower_head: the head whose heights the page showed, and for Undo `undo`: the id the save being undone returned;
+    or {put_back: id}: Undo restore, from the copy the panel kept before Restore defaults (the browser never sends a
+    record)."""
     r = rec(request)
     a = _robot_area(r, aid)
     why = (await _head_block(r, a))[1] or _pathway_write_block(request)
@@ -1142,12 +1151,14 @@ async def put_area_settings(request: Request, aid: int, body: dict = Body(...)):
     if put_back is None and (not isinstance(changes, dict) or not changes):
         raise HTTPException(400, "send {changes: {field: value}} or {put_back: id}")
     head = _mower_head(r)[0]
+    height = put_back is None and "first_clean_params.blade_height" in changes
     if put_back is None:
-        _same_heights(body, head, "first_clean_params.blade_height" in changes)
+        _same_heights(body, head, height)
     try:
         return await areasettings.write(ops(request).map_writer, aid, None if put_back is not None else changes,
                                         r.read_area_params, _gps_ref(request),
-                                        check=lambda: _pathway_write_block(request), put_back=put_back, head=head)
+                                        check=lambda: _pathway_write_block(request) or _head_still(r, head, height),
+                                        put_back=put_back, head=head, undo=body.get("undo"))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
@@ -1365,11 +1376,14 @@ async def put_pathway_settings(request: Request, pid: int, body: dict = Body(...
     if not isinstance(changes, dict) or not changes:
         raise HTTPException(400, "send {changes: {field: value}}")
     try:
-        head = _mower_head(rec(request))[0]
-        _same_heights(body, head, "blade_height" in changes)
+        r = rec(request)
+        head, height, undo = _mower_head(r)[0], "blade_height" in changes, body.get("undo")
+        _same_heights(body, head, height)
         fields = areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", head)
+        keep_from = (lambda: areasettings.kept_values(r.store, f"pathway_params:{pid}", undo)) if undo is not None else None
         return await mapwrite.write_pathway_params(ops(request).map_writer, pid, changes,
-                                                   check=lambda: _pathway_write_block(request), fields=fields)
+                                                   check=lambda: _pathway_write_block(request) or _head_still(r, head, height),
+                                                   fields=fields, keep_from=keep_from)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
@@ -2597,18 +2611,21 @@ async def low_cfd(request: Request):
 
 @app.put("/api/low-cfd")
 async def put_low_cfd(request: Request, body: dict = Body(...)):
-    """{changes: {"area_max_low_cfd_dis": 30}} (metres): saved whole as the app saves it, read back, put back on a
-    mismatch. Gated as the settings saves are: docked, idle, map writing on."""
+    """{changes: {"area_max_low_cfd_dis": 30}, expect: {"area_max_low_cfd_dis": 50}} (metres; expect: what the page
+    showed, refused if the robot's differ now): saved whole as the app saves it, read back, put back on a mismatch.
+    Gated as the settings saves are: docked, idle, map writing on."""
     r = rec(request)
     why = _pathway_write_block(request)
     if why:
         raise HTTPException(409, why)
-    changes = body.get("changes")
+    changes, expect = body.get("changes"), body.get("expect")
     if not isinstance(changes, dict) or not changes:
         raise HTTPException(400, "send {changes: {field: metres}}")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {field: metres}")
     try:
         return await lowcfd.write(ops(request).map_writer, changes, lambda: _read_cfd(r),
-                                  check=lambda: _pathway_write_block(request))
+                                  check=lambda: _pathway_write_block(request), expect=expect)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:

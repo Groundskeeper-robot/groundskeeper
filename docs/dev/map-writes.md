@@ -134,8 +134,13 @@ plan_speed 0.7}`, second pass `{blade_height 0, turn_type 1, route_angle 90, pla
 pathway), 15 s reply, a non-zero `state` an error; no role gate. After an area's the app sends `read_clean_area {id}`
 to refresh the area and closes the page; the settings are read again when it reopens **[static read]** (app 3.20.2).
 The panel offers it for an area: gated and backed up like a save, then read back, done when the read is the robot's
-defaults (id 0, as for an area never saved). If the robot kept the area's own settings nothing changed; anything else
-puts the area's own back. **Undo restore** saves the whole earlier record.
+defaults (id 0, as for an area never saved) on two reads in a row; a second read that shows other changes is put
+back like any mismatch. A restore the robot answers with an error is not reported as done, even when the area reads as
+its defaults. If the robot kept the area's own settings nothing changed; anything else puts the area's own back.
+**Undo restore** saves the whole earlier record, and is done only when the area reads back under its own id again (its
+values can equal the defaults). A failed save of an area that was on the defaults goes back with the restore, so the
+area doesn't get a record of its own. **Undo of a save** names the copy the panel kept before that save, so a value
+off today's height table (set under another mower head) can go back; no other off-table value is taken.
 
 **Replayed on a robot** (a mower area on the robot's defaults, docked with the snow blower on, through the panel's
 `PUT /api/areas/{id}/settings` and `POST .../settings/defaults`): one save changed obstacle avoidance, mowing height
@@ -439,7 +444,9 @@ reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. 
 
 **What the panel does** (Robot → Health → Driving without RTK): it reads the record fresh, changes only the three
 distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
-read, left out when empty), reads it back and compares every key, and on a mismatch sends the earlier record back.
+read, left out when empty), reads it back and compares every key and the per-area table (an empty table and none
+count as the same), and on a mismatch sends the earlier record back. The page sends the values it showed for the
+distances it changes; if the robot's differ by then (set in the app meanwhile), the save is refused.
 The two switches are shown, not changed. It does not send the per-area `save_area_params` (the open risk below).
 Gated like the settings saves (map writing on, docked, no plan).
 

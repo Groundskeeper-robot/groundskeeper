@@ -47,3 +47,9 @@ def test_restore_asks_posts_and_leaves_an_undo_of_the_whole_record(r):
 def test_undo_restore_sends_the_record_and_is_then_spent(r):
     assert r["undo"]["put"] == ["PUT", "/api/areas/7/settings", {"put_back": 41}]
     assert r["undo"]["cleared"] is None
+
+
+def test_undo_of_a_height_save_names_the_servers_copy_from_before_it(r):
+    assert r["heightUndo"]["kept"] == {"first_clean_params.blade_height": 24, "_undo": 55}
+    assert r["heightUndo"]["put"] == ["PUT", "/api/areas/7/settings",
+                                      {"changes": {"first_clean_params.blade_height": 24}, "mower_head": 5, "undo": 55}]

@@ -74,5 +74,19 @@ function heightRow(v) {
   calls.length = 0;
   await box.saveSettings("areas", 7, box.studio.pwUndo["areas:7"], "Undone");
   out.undo = { put: calls.find((c) => c[0] === "PUT"), cleared: box.studio.pwUndo["areas:7"] };
+
+  // A height save, then its Undo: the Undo names the server's copy from before the save (its value is off the Pro's
+  // table) and never sends that id as a setting
+  calls.length = 0;
+  answer = (method) => (method === "PUT" ? { ok: true, before: { id: 7, first_clean_params: { blade_height: 24 } },
+    after: { id: 7, first_clean_params: { blade_height: 25 } }, changed: ["first_clean_params.blade_height"], undo: 55 }
+    : { settings: before, fields: [{ key: "first_clean_params.blade_height", editable: true }], mower_head: 5 });
+  box.studio.pw = { kind: "areas", id: 7, edits: {}, data: { settings: before, mower_head: 5,
+    fields: [{ key: "first_clean_params.blade_height", editable: true }] } };
+  await box.saveSettings("areas", 7, { "first_clean_params.blade_height": 25 });
+  const kept = { ...box.studio.pwUndo["areas:7"] };
+  calls.length = 0;
+  await box.saveSettings("areas", 7, box.studio.pwUndo["areas:7"], "Undone");
+  out.heightUndo = { kept, put: calls.find((c) => c[0] === "PUT") };
   process.stdout.write(JSON.stringify(out));
 })();

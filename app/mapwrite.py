@@ -212,10 +212,12 @@ def offset_problem(settings: dict) -> str | None:
     return None
 
 
-def pathway_params_payload(current: dict, changes: dict, pid: int, fields: list | None = None) -> dict:
+def pathway_params_payload(current: dict, changes: dict, pid: int, fields: list | None = None,
+                           keep: dict | None = None) -> dict:
     """The save payload for a settings change: everything as the robot has it now, plus the checked changes.
     Raises ValueError for an unknown or read-only field, or a value out of range. fields: PATHWAY_FIELDS with the
-    blade height filled in for the mower head (areasettings.with_heights)."""
+    blade height filled in for the mower head (areasettings.with_heights). keep: {field: value} kept from before the
+    panel's own last save (Undo); a choice field takes those back even when off today's choices."""
     why = read_problem(current)
     if why:
         raise ValueError(why)
@@ -231,6 +233,9 @@ def pathway_params_payload(current: dict, changes: dict, pid: int, fields: list 
             raise ValueError(f"{k} cannot be changed here")
         if f.get("strict"):                      # only the app's own choices
             allowed = [o[0] for o in f["options"]]
+            if keep and k in keep and not isinstance(v, bool) and _same(keep[k], v):
+                _set_path(out, k, keep[k])
+                continue
             if isinstance(v, bool) or v not in allowed:
                 raise ValueError(f"{f['label']}: one of {', '.join(o[1] for o in f['options'])}")
             _set_path(out, k, int(v))
@@ -1262,10 +1267,13 @@ def _differs(a: dict, b: dict) -> list[str]:
     return [k for k in COMPARE_KEYS if not _same(a.get(k), b.get(k))]
 
 
-async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, check=None, fields: list | None = None) -> dict:
+async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, check=None, fields: list | None = None,
+                               keep_from=None) -> dict:
     """Change a pathway's mowing settings: read them fresh, save the full set with the changes, read back and
     compare EVERY field; if the robot ended up with something else, put the previous settings back. A save whose
-    reply is lost is still read back (it may have been applied). Every outcome is logged as an event."""
+    reply is lost is still read back (it may have been applied). Every outcome is logged as an event. keep_from: async
+    () -> {field: value} kept before the save being undone (Undo), read under the lock; a done save returns `undo`, the
+    id of its own kept copy."""
     async with writer.lock:
         why = check() if check else None      # the gate again, now that no other write can run
         if why:
@@ -1273,7 +1281,8 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
         before, err = await _read(writer, pid)
         if before is None:
             raise WriteRefused(f"could not read pathway {pid}'s settings first ({err})")
-        payload = pathway_params_payload(before, changes, pid, fields)   # ValueError on bad input or unsafe read
+        keep = keep_from() if keep_from else None
+        payload = pathway_params_payload(before, changes, pid, fields, keep)   # ValueError on bad input or unsafe read
         if not any(not _same(get_path(payload, k), get_path(before, k)) for k in changes):
             return {"ok": True, "unchanged": True, "before": before, "after": before}
         bk = await writer.backup_first(f"pathway {pid}", "save_mower_pathway_params")
@@ -1293,16 +1302,18 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
         note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
         if not wrong:
             writer.store.save_version(f"pathway_params:{pid}", before)
+            undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
             writer.store.save_version(f"pathway_params:{pid}", after)
             writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
+            return {"ok": True, "before": before, "after": after, "robot_backup": bk, "undo": undo_id}
         if not _differs(after, before):
             again, _ = await _read(writer, pid)       # a late reply can hand back the pre-save state: look once more
             if again is not None and not _differs(again, target):
                 writer.store.save_version(f"pathway_params:{pid}", before)
+                undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
                 writer.store.save_version(f"pathway_params:{pid}", again)
                 writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-                return {"ok": True, "before": before, "after": again, "robot_backup": bk}
+                return {"ok": True, "before": before, "after": again, "robot_backup": bk, "undo": undo_id}
             writer.store.event("pathway_settings_failed", f"pathway {pid}: not applied{note}")
             return {"ok": False, "error": f"the robot did not apply it{note}", "before": before, "after": after,
                     "robot_backup": bk}

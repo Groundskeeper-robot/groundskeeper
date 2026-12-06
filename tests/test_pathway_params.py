@@ -237,3 +237,17 @@ def test_turning_mode_and_module_gap_take_only_the_apps_values():
         mw.pathway_params_payload(P52, {"blade_height": 24}, 52, pro)                           # not on the Pro's table
     with pytest.raises(ValueError):
         mw.pathway_params_payload(P52, {"blade_height": 25}, 52)                                # no mower head known
+
+
+def test_undo_takes_back_a_height_off_todays_table_from_the_copy_kept_before_the_save(tmp_path):
+    from app import areasettings as aset
+    pro = aset.with_heights(mw.PATHWAY_FIELDS, "blade_height", aset.MOWER_PRO)
+    robot = ParamRobot({**P52, "blade_height": 24})                         # the legacy mower's 3.3 in
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"blade_height": 25}, fields=pro))
+    assert r["ok"] and isinstance(r["undo"], int)
+    keep = lambda: aset.kept_values(store, "pathway_params:52", r["undo"])
+    back = asyncio.run(mw.write_pathway_params(w, 52, {"blade_height": 24}, fields=pro, keep_from=keep))
+    assert back["ok"] and robot.params[52]["blade_height"] == 24, back
+    with pytest.raises(ValueError):
+        aset.kept_values(store, "pathway_params:53", r["undo"])                   # another pathway's copy

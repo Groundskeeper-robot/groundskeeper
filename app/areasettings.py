@@ -259,11 +259,12 @@ def read_problem(rec: dict) -> str | None:
     return None
 
 
-def payload(current: dict, changes: dict, aid: int, head=None) -> dict:
+def payload(current: dict, changes: dict, aid: int, head=None, keep: dict | None = None) -> dict:
     """The save: everything as the robot has it now, plus the checked changes. ValueError for an unknown or read-only
     field, a bad value, or a read that cannot be saved back whole. head: the mower head whose height table applies.
     Two changes carry another with them, as in the app: the avoidance mode sets the sensor bits, and a new mowing
-    height switches Target height off."""
+    height switches Target height off. keep: {field: value} the panel kept from before its own last save (Undo), whose
+    values a choice field takes back even when they are not one of the choices (a height from another head's table)."""
     why = read_problem(current)
     if why:
         raise ValueError(why)
@@ -284,6 +285,9 @@ def payload(current: dict, changes: dict, aid: int, head=None) -> dict:
             continue
         if f.get("strict"):                      # only the app's own choices
             allowed = [o[0] for o in f["options"] if o[0] is not None]
+            if keep and k in keep and not isinstance(v, bool) and _same(keep[k], v):
+                _put(out, k, keep[k])
+                continue
             if isinstance(v, bool) or not any(isinstance(v, (int, float)) and abs(v - a) < 1e-6 for a in allowed):
                 raise ValueError(f"{f['label']}: one of {', '.join(o[1] for o in f['options'] if o[0] is not None)}")
             _put(out, k, next(a for a in allowed if abs(v - a) < 1e-6))
@@ -376,6 +380,17 @@ async def _area_first(writer, aid: int) -> tuple[dict, dict, dict]:
     return record, records, map_before
 
 
+def kept_values(store, kind: str, vid) -> dict:
+    """{field: value} of the settings the panel kept just before one of its own saves (version vid of this kind), for
+    Undo: a choice field may go back to its earlier value even when that is not one of today's choices. ValueError
+    when there is no such copy."""
+    v = store.version(vid) if isinstance(vid, int) and not isinstance(vid, bool) else None
+    if not v or v["kind"] != kind or not isinstance(v["json"], dict):
+        raise ValueError("no settings kept from before that save")
+    j = v["json"]
+    return flat(j["settings"] if kind.startswith("area_params:") else j)
+
+
 def kept_before_restore(store, aid: int, vid) -> dict:
     """The settings the panel kept just before a Restore defaults of this area (version vid), for Undo restore. The
     record comes only from the panel's own copy of the robot's read, never from the browser. ValueError otherwise."""
@@ -386,10 +401,11 @@ def kept_before_restore(store, aid: int, vid) -> dict:
 
 
 async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=None, put_back=None,
-                head=None) -> dict:
+                head=None, undo=None) -> dict:
     """read: async (area id) -> settings dict (serialised by the recorder). changes: {field: value} for the editable
     fields; or put_back: the id of the copy the panel kept before a Restore defaults (Undo restore), saved whole, and
-    only while the area is still on the robot's defaults. Raises WriteRefused before anything is sent, ValueError for
+    only while the area is still on the robot's defaults. undo: the id of the copy kept before the save being undone
+    (its values may be off today's height table). Raises WriteRefused before anything is sent, ValueError for
     bad input; after the first send it returns what happened."""
     async with writer.lock:
         why = check() if check else None
@@ -409,7 +425,8 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
             if not changes:
                 return {"ok": True, "unchanged": True, "before": before, "after": before}
         else:
-            new = payload(before, changes, aid, head)
+            keep = kept_values(writer.store, f"area_params:{aid}", undo) if undo is not None else None
+            new = payload(before, changes, aid, head, keep)
             if not any(not _same(get(new, k), get(before, k)) for k in changes):
                 return {"ok": True, "unchanged": True, "before": before, "after": before}
         area_rec, records, map_before = await _area_first(writer, aid)
@@ -417,6 +434,7 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
         changed = differs(before, new)               # with what a change carries (sensor bits, Target height)
         what = ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changed) or f"id {before.get('id')} -> {aid}"
         writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": before})   # kept before any send
+        undo_id = writer.store.versions_like(f"area_params:{aid}")[0]["id"]          # Undo of this save sends it
         kept = await keep_every_area(writer, read, records, f"area {aid}: {what}")
         bk = await writer.backup_first(f"area {aid}", SAVE)
         sent = await writer._send(SAVE, new)
@@ -424,8 +442,12 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
             writer.store.event("area_settings_failed", f"area {aid}: not sent ({sent.get('error')})")
             return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, "robot_backup": bk}
         area = await writer._send(AREA_SAVE, area_record(record))          # as the app does after a settings save
+        def mismatch(rec: dict) -> list[str]:
+            # Undo restore must leave the defaults (id 0) even where the kept values equal them
+            return differs(rec, new) + (["id"] if put_back is not None and rec.get("id") != aid else [])
+
         after, err = await read_settings(read, aid)
-        if after is not None and not differs(after, before) and differs(after, new):
+        if after is not None and not differs(after, before) and mismatch(after):
             again, _ = await read_settings(read, aid)                       # a late reply can hand back the old state
             after = again or after
         problems = []
@@ -438,7 +460,7 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
             writer.store.event("area_settings_unverified", f"area {aid}: {what}; sent, but the read-back failed ({err})")
             return {"ok": False, "unverified": True, "before": before, "problems": problems, "robot_backup": bk,
                     "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        wrong = differs(after, new)
+        wrong = mismatch(after)
         if not wrong:
             writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": after})
             writer.store.event("area_settings_written", f"area {aid}: {what}{note}"
@@ -449,12 +471,8 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
             except Exception:
                 pass
             return {"ok": True, "before": before, "after": after, "problems": problems, "robot_backup": bk,
-                    "kept": kept, "changed": changed}
-        old = params_payload(before, aid)
-        back = await writer._send(SAVE, old, rollback=True)
-        await writer._send(AREA_SAVE, area_record(record), rollback=True)
-        restored, _ = await read_settings(read, aid)
-        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, old))
+                    "kept": kept, "changed": changed, "undo": undo_id}
+        rollback_ok = await _put_back_before(writer, aid, before, record, read)
         writer.store.event("area_settings_failed", f"area {aid}: read back differs ({', '.join(wrong)}); previous "
                                                    f"settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
         return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
@@ -462,6 +480,21 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
 
 
 RESTORE = "del_mower_area_params"       # {id}: the app's "restore defaults" for one area [static read, app 3.20.2]
+
+
+async def _put_back_before(writer, aid: int, before: dict, record: dict, read) -> bool:
+    """After a failed write: the area's settings as they were. An area that was on the robot's defaults (id 0) goes back
+    to them with the restore, so it doesn't get a record of its own; any other gets its record saved again. True when
+    the read-back shows it."""
+    if before.get("id") == 0:
+        back = await writer._send(RESTORE, {"id": aid}, rollback=True)
+        restored, _ = await read_settings(read, aid)
+        return bool(back["ok"] and restored is not None and restored.get("id") == 0 and not differs(restored, before))
+    old = params_payload(before, aid)
+    back = await writer._send(SAVE, old, rollback=True)
+    await writer._send(AREA_SAVE, area_record(record), rollback=True)
+    restored, _ = await read_settings(read, aid)
+    return bool(back["ok"] and restored is not None and not differs(restored, old))
 
 
 async def restore_defaults(writer, aid: int, read, gps_ref, check=None) -> dict:
@@ -506,12 +539,22 @@ async def restore_defaults(writer, aid: int, read, gps_ref, check=None) -> dict:
             problems.append(f"could not read the map back to check the pathway links ({exc})")
         if after.get("id") == 0:                   # one more read: a late reply for another area also says id 0
             again, _ = await read_settings(read, aid)
-            if again is None or again.get("id") != 0:
+            if again is not None and again.get("id") != 0 and differs(again, before):
+                after = again                      # changed, but not to the defaults: put back below
+            elif again is None or again.get("id") != 0:
                 writer.store.event("area_settings_unverified", f"area {aid}: restore defaults sent; the read-backs "
                                                                "disagree - check it in the app")
                 return {"ok": False, "unverified": True, "before": before, "robot_backup": bk, "put_back": put_back,
                         "error": "sent, but two read-backs disagreed; reload to see what the robot has"}
+        if after.get("id") == 0:
             writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": after})
+            if sent.get("state") not in (None, 0):  # the robot said no, yet the area reads as its defaults
+                err = f"the robot answered the restore with an error (state {sent['state']}{': ' + str(sent['msg']) if sent.get('msg') else ''})"
+                writer.store.event("area_settings_unverified", f"area {aid}: {err}, but it reads back as the robot's "
+                                                               "defaults - check it in the app")
+                return {"ok": False, "unverified": True, "before": before, "after": after, "problems": problems,
+                        "robot_backup": bk, "kept": kept, "put_back": put_back,
+                        "error": f"{err}, but it reads back as the robot's defaults; check it in the app"}
             writer.store.event("area_settings_restored", f"area {aid}: the robot's defaults{note}"
                                + (f"; {'; '.join(problems)}" if problems else ""))
             return {"ok": True, "before": before, "after": after, "problems": problems, "robot_backup": bk, "kept": kept,
@@ -520,11 +563,7 @@ async def restore_defaults(writer, aid: int, read, gps_ref, check=None) -> dict:
             writer.store.event("area_settings_failed", f"area {aid}: restore defaults not applied{note}")
             return {"ok": False, "error": f"the robot kept this area's settings{note}", "before": before,
                     "after": after, "robot_backup": bk}
-        old = params_payload(before, aid)          # changed, but not to the defaults: put the area's own back
-        back = await writer._send(SAVE, old, rollback=True)
-        await writer._send(AREA_SAVE, area_record(record), rollback=True)
-        restored, _ = await read_settings(read, aid)
-        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, old))
+        rollback_ok = await _put_back_before(writer, aid, before, record, read)   # changed, but not to the defaults
         wrong = differs(after, before)
         writer.store.event("area_settings_failed", f"area {aid}: restore defaults read back as neither ({', '.join(wrong)}); "
                                                    f"previous settings {'restored' if rollback_ok else 'NOT restored - check the app'}")

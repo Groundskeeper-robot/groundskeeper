@@ -150,3 +150,44 @@ def test_a_save_off_the_charger_is_refused_before_anything_is_read(tmp_path):
     with pytest.raises(HTTPException) as e:
         asyncio.run(main.put_low_cfd(_request(rec), {"changes": {"area_max_low_cfd_dis": 30}}))
     assert e.value.status_code == 409 and "charger" in e.value.detail
+
+
+# -- review fixes ----------------------------------------------------------------------------------------------------
+class TableDropRobot(CfdRobot):
+    """Keeps the distances of its first save but empties its per-area table."""
+    def publish(self, cmd, payload):
+        first = not any(c == cmd for c, _ in self.sent)
+        super().publish(cmd, payload)
+        if first:
+            self.rec["area_low_cfd_configs"] = {}
+
+
+def test_a_per_area_table_the_robot_did_not_keep_puts_the_old_record_back(tmp_path):
+    robot = TableDropRobot(CFD)
+    store, r = run(robot, tmp_path, {"draw_path_max_low_cfd_dis": 6})
+    assert not r["ok"] and "area_low_cfd_configs" in r["error"] and r["rollback_ok"], r
+    assert robot.rec["area_low_cfd_configs"] == CFD["area_low_cfd_configs"] and robot.rec["draw_path_max_low_cfd_dis"] == 5.0
+
+
+def test_the_table_compares_by_value_and_an_empty_one_matches_none():
+    assert lowcfd.differs(CFD, copy.deepcopy(CFD)) == []
+    assert lowcfd.differs({**CFD, "area_low_cfd_configs": {}}, {k: v for k, v in CFD.items() if k != "area_low_cfd_configs"}) == []
+    odd = copy.deepcopy(CFD)
+    odd["area_low_cfd_configs"]["1"]["path_max_low_cfd_dis"] = 12.0
+    assert lowcfd.differs(odd, CFD) == ["area_low_cfd_configs"]
+
+
+def test_after_a_good_rollback_the_result_is_the_restored_record(tmp_path):
+    robot = CfdRobot(CFD, ignore={"area_max_low_cfd_dis"})
+    _, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
+    assert r["rollback_ok"] and r["after"]["path_max_low_cfd_dis"] == 10.0          # what the card shows now
+    assert r["rejected"]["path_max_low_cfd_dis"] == 20.0
+
+
+def test_a_save_is_refused_when_the_robot_changed_since_the_page_read(tmp_path):
+    robot = CfdRobot({**CFD, "area_max_low_cfd_dis": 10.0})                        # set to 10 in the app meanwhile
+    with pytest.raises(mw.WriteRefused, match="changed since"):
+        run(robot, tmp_path, {"area_max_low_cfd_dis": 20}, expect={"area_max_low_cfd_dis": 30})
+    assert robot.sent == []
+    _, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 20}, expect={"area_max_low_cfd_dis": 10})
+    assert r["ok"]

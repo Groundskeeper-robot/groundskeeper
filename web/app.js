@@ -2895,7 +2895,7 @@ async function restartRobot() {
 // How far the robot may drive without an RTK fix before it stops (#51, app/lowcfd.py): the app's PPVS (Beta) page
 // under Yarbo Lab. Read from the robot when the card opens; the three distances save whole, read back, and go back on
 // a mismatch. The card draws into its own box, as the network card does.
-const cfd = { box: null, d: null, edits: {}, busy: false };
+const cfd = { box: null, d: null, edits: {}, busy: false, saveBtn: null, resetBtn: null };
 
 function cfdCard() {
   cfd.box = h("div", { class: "card", "data-key": "cfd-card" }, h("p", { class: "label" }, "Driving without RTK"),
@@ -2920,17 +2920,30 @@ function drawCfd() {
       h("span", { class: "row gap items-center" },
         h("input", { class: "field pwnum", type: "number", min: f.min, max: f.max, step: f.step, value: v,
           "aria-label": `${f.label} in metres`, "data-key": `cfd:${f.key}`, disabled: block || cfd.busy || null,
+          // no redraw here: change fires on blur, often in the mousedown on Save, and a new Save button would lose
+          // that click; the buttons are updated in place (cfdSync). Typing a valid value counts at once, so Save is
+          // already on when the first tap after typing lands on it; change checks the value and says what's wrong.
+          oninput: (e) => {
+            const x = Number(e.target.value);
+            if (e.target.value.trim() === "" || !Number.isFinite(x) || x < f.min || x > f.max) return;
+            if (Math.abs(x - cur[f.key]) < 1e-6) delete cfd.edits[f.key];
+            else cfd.edits[f.key] = x;
+            cfdSync();
+          },
           onchange: (e) => {
             const x = Number(e.target.value);
             if (e.target.value.trim() === "" || !Number.isFinite(x) || x < f.min || x > f.max) {
               toast(`${f.label}: ${f.min} to ${f.max} m`);
+              e.target.value = f.key in cfd.edits ? cfd.edits[f.key] : cur[f.key];
             } else if (Math.abs(x - cur[f.key]) < 1e-6) delete cfd.edits[f.key];
             else cfd.edits[f.key] = x;
-            drawCfd();
+            cfdSync();
           } }),
         h("span", { class: "muted small" }, "m")));
   });
   const save = async () => {
+    const n = Object.keys(cfd.edits).length;
+    if (!n) return;
     const longer = Object.entries(cfd.edits).filter(([k, x]) => x > cur[k]).length;
     const go = await confirmDialog({
       title: `Save ${n} limit${n === 1 ? "" : "s"} to the robot?`,
@@ -2942,7 +2955,9 @@ function drawCfd() {
     cfd.busy = true;
     drawCfd();
     try {
-      const r = await putJSON("/api/low-cfd", { changes: { ...cfd.edits } });
+      // expect: the values the warning above compared with; the server refuses if the robot's differ by now
+      const expect = Object.fromEntries(Object.keys(cfd.edits).map((k) => [k, cur[k]]));
+      const r = await putJSON("/api/low-cfd", { changes: { ...cfd.edits }, expect });
       if (r.ok && !r.unchanged) { toast("Saved: the robot has the new limits (read back and checked)."); cfd.edits = {}; }
       else if (r.ok) { toast("Nothing to change: the robot already has these limits."); cfd.edits = {}; }
       else toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous limits could NOT be put back; check in the app." : ""}`);
@@ -2960,9 +2975,19 @@ function drawCfd() {
       "(Map Studio shows them); those are set in the Yarbo app, and whether they win over these is not known yet.") : null,
     block ? h("p", { class: "small m-0 warntext" }, `Read-only now: ${block}.`) : null,
     h("div", { class: "row gap mt-8" },
-      btn(cfd.busy ? "Saving…" : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot", save, "btn slim pri",
-          { disabled: !n || block || cfd.busy || null, "data-key": "cfd:save" }),
-      n ? btn("Reset", () => { cfd.edits = {}; drawCfd(); }, "btn slim", { disabled: cfd.busy || null }) : null));
+      cfd.saveBtn = btn("Save to the robot", save, "btn slim pri", { "data-key": "cfd:save" }),
+      cfd.resetBtn = btn("Reset", () => { cfd.edits = {}; drawCfd(); }, "btn slim", { "data-key": "cfd:reset" })));
+  cfdSync();
+}
+
+// The Save and Reset buttons follow the edits without being replaced (see the inputs' onchange).
+function cfdSync() {
+  const n = Object.keys(cfd.edits).length, block = cfd.d && cfd.d.blocked;
+  if (!cfd.saveBtn || !cfd.resetBtn) return;
+  cfd.saveBtn.textContent = cfd.busy ? "Saving…" : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot";
+  cfd.saveBtn.disabled = !n || !!block || !!cfd.busy;
+  cfd.resetBtn.hidden = !n;
+  cfd.resetBtn.disabled = !!cfd.busy;
 }
 
 /* ------------------------------------------------------- health: network */

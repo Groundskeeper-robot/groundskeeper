@@ -1316,6 +1316,10 @@ async function saveSettings(kind, id, changes, label = "Saved") {
   const what = { areas: "area", pathways: "pathway", deadends: "dead end" }[kind] || "shape";
   // {put_back}: Undo restore, from the copy the server kept before Restore defaults, not a set of changes
   const whole = changes.put_back !== undefined && Object.keys(changes).length === 1;
+  // Undo of a save carries `_undo`: the id of the copy the server kept before that save, so a value off today's
+  // height table (another head's) can still go back
+  const { _undo, ...edits } = changes;
+  changes = edits;
   const n = Object.keys(changes).length, undo = label === "Undone";
   const yes = await confirmDialog({
     title: undo ? `Put back this ${what}'s settings from before your last ${whole ? "restore" : "save"}?`
@@ -1328,12 +1332,14 @@ async function saveSettings(kind, id, changes, label = "Saved") {
   let failed = false;
   try {
     const head = pw && pw.data && "mower_head" in pw.data ? { mower_head: pw.data.mower_head } : {};
-    const r = await sendJSON("PUT", SETTINGS_URL[kind](id), whole ? { put_back: changes.put_back } : { changes, ...head });
+    const r = await sendJSON("PUT", SETTINGS_URL[kind](id), whole ? { put_back: changes.put_back }
+      : { changes, ...head, ...(_undo !== undefined ? { undo: _undo } : {}) });
     if (r.ok && !r.unchanged) {
       // Undo carries what the save changed with it too (Target height after a new mowing height), where editable
       const editable = new Set(((pw && pw.data && pw.data.fields) || []).filter((f) => f.editable).map((f) => f.key));
       const keys = [...new Set([...Object.keys(changes), ...(r.changed || []).filter((k) => editable.has(k))])];
-      studio.pwUndo[key] = label === "Undone" || whole ? null : Object.fromEntries(keys.map((k) => [k, getPath(r.before, k)]));
+      studio.pwUndo[key] = label === "Undone" || whole ? null
+        : { ...Object.fromEntries(keys.map((k) => [k, getPath(r.before, k)])), ...(r.undo != null ? { _undo: r.undo } : {}) };
       const links = (r.problems || []).length ? ` But: ${r.problems.join("; ")}.` : "";
       const bk = robotBackupText(r.robot_backup);
       toast(`${label}: the robot has the new settings (read back and checked).${links}${bk}`);

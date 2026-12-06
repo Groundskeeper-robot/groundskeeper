@@ -239,6 +239,7 @@ a { color: var(--link); }
 .spark { display: block; width: 100%; height: 56px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: var(--radius-9); border: 1px solid var(--line2); background: var(--raised); color: var(--text); font-weight: 600; cursor: pointer; }
+.btn[hidden] { display: none; }
 .btn:hover { background: var(--raised-hover); }
 .field { width: 100%; min-height: 40px; margin: 4px 0 10px; padding: 0 10px; border-radius: var(--radius-9); background: var(--card2); color: var(--text); border: 1px solid var(--line2); }
 
@@ -651,6 +652,7 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .pwsection summary { cursor: pointer; margin: 8px 0 2px; }
 .pendtag { padding: 0 6px; border-radius: var(--radius-6); background: var(--raised); color: var(--label); font-size: var(--fs-tiny); white-space: nowrap; }
 .stepbtn { width: 28px; height: 28px; border: 1px solid var(--line2); font-size: var(--fs-stat); }
+@media (pointer: coarse) { .stepbtn { width: 40px; height: 40px; } }      /* a fingertip-sized target on touch */
 .stepval { min-width: 64px; text-align: center; }
 .sliderctl { display: flex; align-items: center; gap: var(--space-8); }
 .sliderctl input[type=range] { width: 140px; accent-color: var(--ok); }

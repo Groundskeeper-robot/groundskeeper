@@ -74,7 +74,27 @@ def payload(current: dict, changes: dict) -> dict:
 
 
 def differs(read: dict, want: dict) -> list[str]:
-    return [k for k in sorted(KEYS) if not _same(read.get(k), want.get(k))]
+    """The keys of a read that don't match: every key of the record, and the per-area table (an empty or missing table
+    counts as the same)."""
+    out = [k for k in sorted(KEYS) if not _same(read.get(k), want.get(k))]
+    if not _same_table(read.get(TABLE), want.get(TABLE)):
+        out.append(TABLE)
+    return out
+
+
+def _same_table(a, b) -> bool:
+    a, b = a or {}, b or {}
+    if not isinstance(a, dict) or not isinstance(b, dict) or set(map(str, a)) != set(map(str, b)):
+        return False
+    a, b = {str(k): v for k, v in a.items()}, {str(k): v for k, v in b.items()}
+    for k in a:
+        x, y = a[k], b[k]
+        if isinstance(x, dict) and isinstance(y, dict):
+            if set(x) != set(y) or not all(_same(x[j], y[j]) for j in x):
+                return False
+        elif not _same(x, y):
+            return False
+    return True
 
 
 async def _read(read) -> tuple[dict | None, str | None]:
@@ -85,9 +105,10 @@ async def _read(read) -> tuple[dict | None, str | None]:
     return (rec, None) if isinstance(rec, dict) else (None, "the robot returned no limits")
 
 
-async def write(writer, changes: dict, read, check=None) -> dict:
-    """read: async () -> the record (read_low_cfd_config's data). Raises WriteRefused before anything is sent,
-    ValueError for bad input; after the send it returns what happened."""
+async def write(writer, changes: dict, read, check=None, expect: dict | None = None) -> dict:
+    """read: async () -> the record (read_low_cfd_config's data). expect: {distance: metres} the page showed for the
+    keys it changes (what its "longer limit" warning compared with); a fresh read that differs refuses the write.
+    Raises WriteRefused before anything is sent, ValueError for bad input; after the send it returns what happened."""
     async with writer.lock:
         why = check() if check else None
         if why:
@@ -95,6 +116,9 @@ async def write(writer, changes: dict, read, check=None) -> dict:
         before, err = await _read(read)
         if before is None:
             raise WriteRefused(f"could not read the limits first ({err})")
+        moved = [k for k, v in (expect or {}).items() if k in DISTANCES and not _same(before.get(k), v)]
+        if moved:
+            raise WriteRefused("the robot's limits changed since the page read them; reload and check them")
         new = payload(before, changes)
         if not differs(before, new):
             return {"ok": True, "unchanged": True, "before": before, "after": before}
@@ -123,5 +147,6 @@ async def write(writer, changes: dict, read, check=None) -> dict:
         rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, before))
         writer.store.event("low_cfd_failed", f"read back differs ({', '.join(wrong)}); previous limits "
                                              f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
+        # the card shows `after` as the robot's limits: after a good rollback that is the restored record
         return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok}
+                "after": restored if rollback_ok else after, "rejected": after, "rollback_ok": rollback_ok}
