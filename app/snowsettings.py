@@ -20,8 +20,8 @@ saves"): save_payload(). Only the controls the app's pages have and the static r
 each within the app's own range or choices, for the robot's body when app.robotbody knows it. write() follows the
 other settings writers: under the writer's lock it asks the gate again, checks the feature is still the snow blower's
 on a fresh map, reads the record fresh, refuses a record the robot has never saved (id 0), makes the robot backup,
-sends, reads back and compares every field, and puts the previous record back on a mismatch. Not yet replayed on a
-robot: the first send needs the owner's go (ADR 0014)."""
+sends, reads back and compares every field, and puts the previous record back on a mismatch. Replayed on a robot
+for an area, a pathway and a sidewalk (docs/dev/map-writes.md)."""
 import copy
 import time
 
