@@ -1159,8 +1159,6 @@ const ICONS = {
 const icon = (name) => svg("svg", { viewBox: "0 0 24 24", class: "sico", "aria-hidden": "true" }, svg("path", { d: ICONS[name] }));
 const ibtn = (name, title, onclick, extra = {}) =>
   h("button", { type: "button", class: "ibtn", title, "aria-label": title, onclick, ...extra }, icon(name));
-// An explanation, kept out of the way: hover (or focus) the ⓘ to read it.
-const tip = (text, name = "info") => h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, icon(name));
 const swatch = (kind) => h("span", { class: "swatch", style: `background:${KIND_COLOR[kind] || MUTED}` });
 
 /* ----------------------------------------------------- renaming in place */

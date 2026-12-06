@@ -105,8 +105,8 @@ a { color: var(--link); }
 .dim, .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .mono { font-family: var(--mono); }
-/* a token wraps on a phone; one tap selects it */
-.secret { min-width: 0; overflow-wrap: anywhere; user-select: all; }
+/* a token shown once: it wraps on a phone and one tap selects it */
+.shownonce { min-width: 0; overflow-wrap: anywhere; user-select: all; }
 .pad { padding: 14px 16px; }
 .row { display: flex; align-items: center; }
 .gap { gap: var(--space-8); }
@@ -430,7 +430,6 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .resscale { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-12); margin: 6px 0 0; font-size: var(--fs-control); }
 .resscale dt { font: 500 var(--fs-data) var(--mono); color: var(--text); white-space: nowrap; }
 .resscale dd { margin: 0; color: var(--muted); }
-.tag { margin-left: 6px; font-size: var(--fs-tiny); font-weight: 500; color: var(--info); }
 .imgactions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: auto; padding-top: 4px; min-height: 36px; }
 .inuse { font-size: var(--fs-control); font-weight: 600; color: var(--ok); }
 .linkbtn { padding: 0; min-height: 32px; border: 0; background: none; color: var(--link); cursor: pointer; font-size: var(--fs-control); }
@@ -440,6 +439,100 @@ input[type=checkbox] { accent-color: var(--ok); width: 16px; height: 16px; }
 .stateline { margin: 0; font-size: var(--fs-small); color: var(--muted); }
 .stateline.error { color: var(--bad); }
 .stateline .linkbtn { font-size: inherit; }
+
+/* ======================== toolkit parts (ADR 0020; docs/dev/ui-design.md → Components) ======================== */
+/* ---- Field (field(label, control, {help, error, tip, unit})): a label, the control, one help line or an error ---- */
+.fld { display: flex; flex-direction: column; gap: var(--space-4); margin: 0 0 var(--space-12); min-width: 0; }
+.fld > .fld-label { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--fs-small); color: var(--text2); font-weight: 500; }
+.fld > .field, .fld > select.field, .fld > .unitfield, .fld > .stepper, .fld > .sliderctl, .fld > .secret { margin: 0; }
+.fld > .shelp { margin: 0; }
+.fld > .fld-err { margin: 0; font-size: var(--fs-small); color: var(--bad); }
+.field:hover:not(:disabled) { border-color: var(--line3); }
+.field[aria-invalid="true"] { border-color: var(--bad); }
+.field:disabled { opacity: .55; cursor: not-allowed; }
+.fld > .fld-why { margin: 0; font-size: var(--fs-small); color: var(--muted); }   /* a disabled control says why */
+select.field { padding-right: 28px; }
+.fldgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 var(--space-16); }
+
+/* ---- Stepper (stepper(value, {min, max, step, unit})): 32 px targets, the value in mono ---- */
+.stepper { display: inline-flex; align-items: center; gap: var(--space-4); }
+.stepper .btn { width: 32px; min-height: 32px; padding: 0; font-size: var(--fs-stat); }
+.stepper output { min-width: 64px; text-align: center; font-family: var(--mono); font-size: var(--fs-data); }
+.sliderctl output { min-width: 56px; font-family: var(--mono); font-size: var(--fs-data); color: var(--text2); }
+
+/* ---- Secret field (secretField(name, state)): a key or token kept on the server and never shown again.
+   States: not set · set (masked, where it comes from) · replacing · deleted. Delete asks first. ---- */
+.secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.secret .mask { display: inline-flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 12px; border-radius: var(--radius-9);
+  background: var(--card2); border: 1px solid var(--line2); font-family: var(--mono); font-size: var(--fs-data); color: var(--text2); letter-spacing: 2px; }
+.secret .mask.unset { font-family: var(--sans); letter-spacing: 0; color: var(--muted); border-style: dashed; }
+.secret .field { flex: 1 1 220px; width: auto; margin: 0; font-family: var(--mono); }
+.secret .src { flex-basis: 100%; margin: 0; font-size: var(--fs-small); color: var(--label); }
+
+/* ---- Fold (fold({summary, count, open, ontoggle}, ...body)): a <details> with a chevron and a count; no text glyphs ---- */
+.fold { border-top: 1px solid var(--rule); }
+.fold > summary { display: flex; align-items: center; gap: var(--space-8); min-height: 36px; cursor: pointer; list-style: none;
+  font-size: var(--fs-small); color: var(--text2); font-weight: 500; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border: solid var(--label);
+  border-width: 0 1.75px 1.75px 0; transform: rotate(-45deg); }
+.fold[open] > summary::before { transform: rotate(45deg); margin-top: -3px; }
+.fold > summary .n { color: var(--muted); font-weight: 400; }
+.fold > summary:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; border-radius: var(--radius-4); }
+.fold > .foldbody { padding: 0 0 var(--space-10) var(--space-16); }
+
+/* ---- Note (note(kind, ...text)): a short block that explains or warns. Kinds: info, warn, bad. A full border in the
+   kind's colour and an icon: never a left stripe alone, never colour alone (the icon and the first word say it). ---- */
+.note { display: flex; gap: var(--space-10); align-items: flex-start; margin: var(--space-10) 0; padding: 10px 12px; border-radius: var(--radius-10);
+  background: color-mix(in srgb, var(--c, var(--info)) 8%, var(--card2)); border: 1px solid color-mix(in srgb, var(--c, var(--info)) 40%, var(--line)); }
+.note.warn { --c: var(--warn); } .note.bad { --c: var(--bad); } .note.info { --c: var(--info); }
+.note > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; stroke: var(--c, var(--info)); fill: none; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; }
+.note > div { flex: 1; min-width: 0; font-size: var(--fs-control); color: var(--text3); }
+.note > div > b:first-child { color: var(--text); }
+.note .row { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+
+/* ---- Tabs (tabs(items, current, onpick)): one look for page tabs, Map Studio's tabs and the head tabs.
+   role=tablist, aria-selected, arrow keys, Home and End; a count is a .tag.count ---- */
+.tabs { display: flex; gap: var(--space-2); padding: 3px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
+.tabs.fill > .tab { flex: 1; justify-content: center; }
+.tab { display: inline-flex; align-items: center; gap: var(--space-6); min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-7);
+  background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-control); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.tab:hover { background: var(--hover); color: var(--text); }
+.tab[aria-selected="true"] { background: var(--sel); color: var(--text); }
+.tab:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+
+/* ---- Tag (tag(text, kind)): replaces .badge, .tbadge, .headtag, .pendtag and .resbadge.
+   Kinds: neutral (default), ok, warn, bad, info; .count is a solid number; a head tag carries its head colour. ---- */
+.tag { display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px 8px; border-radius: var(--radius-6); font-size: var(--fs-small);
+  line-height: 18px; white-space: nowrap; background: var(--raised); color: var(--muted); }
+.tag.ok, .tag.warn, .tag.bad, .tag.info { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); font-weight: 600; }
+.tag.ok { --c: var(--ok); } .tag.warn { --c: var(--warn); } .tag.bad { --c: var(--bad); } .tag.info { --c: var(--info); }
+.tag.count { min-width: 18px; justify-content: center; padding: 0 5px; border-radius: var(--radius-9); background: var(--warn); color: var(--on-accent);
+  font-size: var(--fs-tiny); font-weight: 600; }
+.tag.count.bad { background: var(--bad); }
+.tag.head { background: var(--raised); color: var(--text2); }
+.tag.head > i { width: 10px; height: 10px; border-radius: var(--radius-4); background: var(--hc, var(--line3)); }
+.tag.head.h3, .tag.head.h5, .tag.head.h10 { --hc: var(--head-mower-fill); } .tag.head.h1 { --hc: var(--head-snow-fill); }
+.tag.head.h2 { --hc: var(--head-blower-fill); } .tag.head.h4 { --hc: var(--head-cover-fill); }
+
+/* ---- Bar (bar(value, max, {kind, label})): a level or progress; neutral unless the value itself is good or bad ---- */
+.level { display: flex; flex-direction: column; gap: var(--space-4); }
+.level > .level-top { display: flex; justify-content: space-between; gap: var(--space-8); font-size: var(--fs-small); color: var(--text2); }
+.level > .level-top b { font-family: var(--mono); font-weight: 500; font-size: var(--fs-data); color: var(--text); }
+.level > .bar > i { display: block; height: 100%; border-radius: var(--radius-4); background: var(--c, var(--series-1)); }
+.level.ok { --c: var(--ok); } .level.warn { --c: var(--warn); } .level.bad { --c: var(--bad); }
+
+/* ---- Popover (popover(...body)): map popups and the desktop ⓘ; on touch the ⓘ shows in the toast ---- */
+.pop { position: relative; max-width: 280px; padding: 10px 12px; border-radius: var(--radius-8); background: var(--card); border: 1px solid var(--line2);
+  color: var(--text4); font-size: var(--fs-control); }
+.pop::after { content: ""; position: absolute; left: 18px; bottom: -6px; width: 10px; height: 10px; background: var(--card);
+  border: solid var(--line2); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.pop .kv { font-size: var(--fs-small); }
+
+/* ---- States: a Stale line (stateLine("stale", "12 min ago")) ---- */
+.stateline.stale { display: inline-flex; align-items: center; gap: var(--space-6); }
+.stateline.stale svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
 .keyedit { display: flex; flex-direction: column; gap: var(--space-6); margin-top: 4px; }
 .imgnote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
 .imgnote p { flex: 1 1 360px; margin: 0; font-size: var(--fs-control); color: var(--muted); }
@@ -712,7 +805,10 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .problempop .maplibregl-popup-close-button { color: var(--muted); }
 
 /* insights table */
-.tablewrap { overflow-x: auto; max-width: 100%; }
+/* Table (.tbl) in a scroll box (Layout rule: a wide table scrolls inside its card, never the page) */
+.tablewrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius-10); }
+.tablewrap .tbl th { background: var(--card2); }
+.tablewrap .tbl tr:last-child td { border-bottom: 0; }
 #p-runs, #p-runs .card, .shell.wide .panel { min-width: 0; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-control); }
 .tbl th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }

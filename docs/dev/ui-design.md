@@ -135,7 +135,7 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Text action | `.linkbtn` | an action inside a sentence ("check again") |
 | Choice of a few | `.seg` (buttons with `.on` and `aria-pressed`) | one-of-n views and ranges |
 | Map tool | `.tool` in `.maptools` | map overlays; less used ones go behind More on a phone |
-| Tabs | `tabs(items, current, onpick, label)`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs; `role="tab"`, `aria-selected`, arrow keys, Home and End; `.fill` to share a panel's width |
+| Tabs | `tabs(items, current, onpick, label, {wide})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs; `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
 | Icon button | `.ibtn` + `aria-label` | an action with an outline icon and no word |
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
@@ -155,11 +155,11 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Slider | `slider(attrs, show)`, `.sliderctl` | a value along a range; its value shown beside it in an `<output>` |
 | Stepper | `stepper(value, {min, max, step, show, onchange})`, `.stepper` | a small whole number; 32 px buttons, the value in an `<output>` |
 | Secret field | `secretField(name, {set, source, onsave, ondelete})`, `.secret` | every key, token or secret address the panel keeps: masked when set, says where it comes from, Replace…, Delete… (asks first); never shown again |
-| Fold | `fold(summary, count, ...body)`, `.fold` | a long or rarely needed part (a history, every check, an edit log); the summary gives the count |
+| Fold | `fold({summary, count, open, ontoggle}, ...body)`, `.fold` | a long or rarely needed part (a history, every check, an edit log); the summary gives the count |
 | Note | `note(kind, ...text)`, `.note` | a short explanation or warning in a card; kinds `info`, `warn`, `bad`; an icon and a bold first sentence, never colour alone |
 | Bar | `bar(value, max, {label, kind})`, `.level` | a level or progress; neutral unless the value itself is good or bad |
 | Table | `.tbl` in `.tablewrap` | rows of the same kind of thing; the wrap scrolls sideways on a phone |
-| Popover | `popover(...body)`, `.pop` | a map feature's details; the desktop ⓘ |
+| Popover | `popover(...body)`, `.pop` | a map feature's details, a small floating panel (the ⓘ is `tip`) |
 | Legend | `.legend`, `.sw` swatches | the key to every map; Live and Map Studio share it |
 
 - **Help** is the ⓘ, not a `title`. A `title` may only repeat what is already on screen (a shortened name, an icon's

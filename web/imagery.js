@@ -33,7 +33,6 @@ const ago = (ts) => {
   const s = Date.now() / 1000 - ts;
   return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 };
-const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
 const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const regionName = (cc) => {
   if (cc === "XX") return "Worldwide, with your own key";
@@ -139,7 +138,7 @@ function sourceCard(c, d) {
     thumb(c),
     h("div", { class: "imgbody" },
       h("div", { class: "imgname" }, c.name,
-        c.origin !== "bundled" ? h("span", { class: "tag" }, c.origin === "override" ? "replaces a bundled one" : "added by you") : null),
+        c.origin !== "bundled" ? tag(c.origin === "override" ? "replaces a bundled one" : "added by you") : null),
       h("div", { class: "muted small clamp" }, [c.region, c.vintage].filter(Boolean).join(" · ")),
       h("div", { class: "badges", title: resTitle(c.native_m) }, badge(lic, licKind), c.auth ? badge(`up to ${fmtRes(c.native_m)}`) : null,
         badge(`${sharpness(c.native_m)[1]} · ${fmtRes(c.native_m)}/px`, sharpness(c.native_m)[2]), sea ? badge(sea) : null),
@@ -176,7 +175,7 @@ function modeBox(d) {
   } else if (auto && choice && choice !== d.current) {
     text = ["Automatic is moving to ", h("b", null, name(choice)), ", the sharpest free source with imagery at your yard. Showing ", h("b", null, showing), " until then."];
   } else if (auto && choice) {
-    text = ["Automatic picked ", h("b", null, showing), d.auto.at ? ` on ${day(d.auto.at)}` : "",
+    text = ["Automatic picked ", h("b", null, showing), d.auto.at ? ` (${day(d.auto.at)})` : "",
       ": the sharpest free source with real imagery at your yard. It looks again when an update adds sources for your area, and notes any switch in Events."];
   } else if (auto) {
     text = ["Automatic has not found a free source with imagery at your yard yet. Add a key below, or a source of your own."];

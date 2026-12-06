@@ -26,7 +26,7 @@ const box = {
   fill: (el, ...kids) => { drawn[el.id] = kids.flat(Infinity); fills.push(text(drawn[el.id])); },
   $: (sel) => ({ id: sel, value: null }),
   num: (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d)),
-  dur: (s) => `${Math.round(s / 60)} min`, clock: () => "9:00", when: () => "today 9:00",
+  dur: (s) => `${Math.round(s / 60)} min`, clock: () => "9:00", when: () => "today 9:00", day: () => "Today",
   kv: (k, v) => h("div", { class: "kv" }, k, v), card: (title, ...kids) => h("div", { class: "card" }, title, ...kids),
   cardHead: (title, ...aside) => h("div", null, title, ...aside),
   stateLine: (kind, words) => h("p", { class: `stateline ${kind}` }, words),

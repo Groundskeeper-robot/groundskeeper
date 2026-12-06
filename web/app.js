@@ -127,6 +127,19 @@ function keepFocus(root, redraw, to) {
 const num = (v, digits = 0) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(digits));
 const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const clock = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
+// A day: Today, Yesterday, else "Tue, Nov 27" (with the year when it is not this one). For a list's day headings.
+const day = (ts) => {
+  if (!ts) return "—";
+  const d = new Date(ts * 1000), now = new Date();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric",
+                                    year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+// A full stamp, year included (an export, a record kept for years).
+const date = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { year: "numeric", month: "short", day: "numeric",
+                                                                    hour: "2-digit", minute: "2-digit" }) : "—");
 const dur = (s) => {
   if (s === null || s === undefined) return "—";
   s = Math.round(s);
@@ -248,8 +261,196 @@ function cardHead(title, ...aside) {
    is given. `cls` adds a class ("pad" for a whole panel). */
 function stateLine(kind, text, retry = null, cls = "") {
   return h("p", { class: `stateline ${kind}${cls ? ` ${cls}` : ""}`, role: kind === "error" ? "alert" : null },
-    text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
+    kind === "stale" ? glyph("clock") : null, text, retry ? [" ", btn("Try again", retry, "linkbtn")] : null);
 }
+
+/* ------------------------------------------------- toolkit parts (ADR 0020) */
+/* docs/dev/ui-design.md → Components lists each part below with its class in style.css. A page builds from these;
+   one built by hand is a bug, and tests/test_guards.py counts the ones left. */
+const GLYPH = {
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.01",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01",
+  warn: "M12 3.5l9 16H3zM12 10v4.5M12 17.5v.01",
+  bad: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+};
+const glyph = (name) => svg("svg", { viewBox: "0 0 24 24", class: "sico", "aria-hidden": "true" },
+                            svg("path", { d: GLYPH[name] }));
+let uidN = 0;
+const uid = (prefix) => `${prefix}-${++uidN}`;
+
+// Help: the one-sentence explanation behind an ⓘ. Hover or focus shows it; on a touch screen a tap shows it in the
+// toast (the click handler at the end of this file).
+const tip = (text, name = "info") =>
+  h("span", { class: "tip", title: text, tabindex: "0", role: "note", "aria-label": text }, glyph(name));
+
+/* A form field: the label, the control, then one help line or an error (never both: the error says what to fix).
+   `tip` puts the longer explanation behind an ⓘ; `why` says why a disabled control is disabled. The label names the
+   control: with for= when it is one input (or holds one), as a group label otherwise (a stepper, a secret field). */
+function field(label, control, { help = null, error = null, tip: more = null, why = null } = {}) {
+  const inputs = /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName) ? [control]
+    : [...control.querySelectorAll("input, select, textarea")];
+  const input = inputs.length === 1 ? inputs[0] : null;
+  const labelId = uid("fld");
+  const note = error ? h("p", { class: "fld-err", id: uid("fld"), role: "alert" }, error)
+    : help || why ? h("p", { class: why ? "fld-why" : "shelp", id: uid("fld") }, why || help) : null;
+  const target = input || control;
+  if (input) {
+    if (!input.id) input.id = uid("fld");
+    if (error) input.setAttribute("aria-invalid", "true");
+  } else {
+    control.setAttribute("role", "group");
+    control.setAttribute("aria-labelledby", labelId);
+  }
+  if (note) target.setAttribute("aria-describedby", note.id);
+  return h("div", { class: "fld" },
+    h("div", { class: "fld-label" }, h(input ? "label" : "span", { id: labelId, for: input ? input.id : null }, label),
+      more ? tip(more) : null),
+    control, note);
+}
+
+// A number with its unit after it ("m", "%", "min"). attrs go on the input (value, min, max, step, data-key, oninput).
+const unitField = (attrs, unit) => h("span", { class: "unitfield" },
+  h("input", { class: "field", type: "number", inputmode: "decimal", ...attrs }), h("span", { class: "muted small" }, unit));
+
+// A slider with its value shown beside it, in words when `show` gives them (show(30) → "30 cm").
+function slider(attrs, show = String) {
+  const out = h("output", { "aria-hidden": "true" }, show(Number(attrs.value)));
+  const own = attrs.oninput;
+  const input = h("input", { type: "range", ...attrs, "aria-valuetext": show(Number(attrs.value)), oninput: (e) => {
+    const text = show(Number(e.target.value));
+    out.textContent = text;
+    e.target.setAttribute("aria-valuetext", text);
+    if (own) own(e);
+  } });
+  return h("span", { class: "sliderctl" }, input, out);
+}
+
+/* − value +, for small whole steps (a count, a height in steps). 32 px buttons; at min or max that button is
+   disabled. onchange(value) runs on every press with the new value. */
+function stepper(value, { min = -Infinity, max = Infinity, step = 1, show = String, onchange = null, label = "",
+                          disabled = false, key = null } = {}) {
+  let v = value;
+  const out = h("output", { "aria-live": "polite" }, show(v));
+  const set = (n) => {
+    const next = Math.min(max, Math.max(min, Number((Math.round(n / step) * step).toFixed(6))));
+    if (next === v) return;
+    v = next;
+    out.textContent = show(v);
+    down.disabled = disabled || v <= min;
+    up.disabled = disabled || v >= max;
+    if (onchange) onchange(v);
+  };
+  const down = btn("−", () => set(v - step), "btn", { "aria-label": `Less ${label}`.trim(), disabled: disabled || v <= min,
+                                                     "data-key": key && `${key}-down` });
+  const up = btn("+", () => set(v + step), "btn", { "aria-label": `More ${label}`.trim(), disabled: disabled || v >= max,
+                                                   "data-key": key && `${key}-up` });
+  return h("span", { class: "stepper" }, down, out, up);
+}
+
+/* A key or token kept on the server: never shown again, so it reads masked (or Not set), with where it comes from.
+   Add… or Replace… opens a password box (the old value stays until the new one is saved); Delete asks first.
+   onsave(value) and ondelete() return promises; a rejection's message is shown under the field. No ondelete: no
+   Delete (a key that comes from the environment is changed there). */
+function secretField(name, { set = false, source = "Saved on this server. Never shown again, even here.", onsave,
+                             ondelete = null, placeholder = "Paste the new one", add = "Add…", key = name } = {}) {
+  const box = h("div", { class: "secret" });
+  let input = null, busy = false, error = null;
+  const focusKey = (k) => [...box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === k)?.focus();
+  const run = async (work, after) => {
+    busy = true; error = null; draw();
+    try { await work(); after(); } catch (e) { error = e.message || String(e); } finally { busy = false; draw(); }
+  };
+  const save = () => {
+    const value = input.value.trim();
+    if (!value) { error = `Paste the ${name} first.`; draw(); input.focus(); return; }
+    run(() => onsave(value), () => { set = true; input = null; });
+  };
+  const edit = () => {
+    input = h("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false", placeholder,
+                         "aria-label": name, "data-key": `${key}-input`,
+                         onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } } });
+    draw();
+    input.focus();
+  };
+  const cancel = () => { input = null; error = null; draw(); focusKey(`${key}-edit`); };
+  const del = async () => {
+    const yes = await confirmDialog({ title: `Delete the ${name}?`, text: "You can add one again later.",
+                                      action: "Delete", danger: true });
+    if (yes) run(() => ondelete(), () => { set = false; });
+  };
+  const draw = () => fill(box, input
+    ? [input,
+       btn("Save", save, "btn slim pri", { "data-key": `${key}-save`, disabled: busy }),
+       btn("Cancel", cancel, "btn slim", { "data-key": `${key}-cancel`, disabled: busy }),
+       h("p", { class: "src" }, set ? "The old one stays until this one is saved." : source)]
+    : [h("span", { class: set ? "mask" : "mask unset", "aria-label": set ? `${name}: set, hidden` : `${name}: not set` },
+         set ? "••••••••••••" : "Not set"),
+       btn(set ? "Replace…" : add, edit, "btn slim", { "data-key": `${key}-edit`, disabled: busy }),
+       set && ondelete ? btn("Delete…", del, "linkbtn muted", { "data-key": `${key}-delete`, disabled: busy }) : null,
+       set && source ? h("p", { class: "src" }, source) : null],
+    error ? h("p", { class: "fld-err", role: "alert" }, error) : null);
+  draw();
+  return box;
+}
+
+/* A fold: a <details> with a chevron and an optional count. ontoggle(open) runs when the reader opens or closes it
+   (to remember it); `cls` adds a class for the page's own spacing. */
+function fold({ summary, count = null, open = false, ontoggle = null, key = null, cls = "" }, ...body) {
+  let was = !!open;
+  return h("details", { class: cls ? `fold ${cls}` : "fold", open: !!open,
+                        ontoggle: ontoggle && ((e) => { if (e.target.open !== was) { was = e.target.open; ontoggle(was); } }) },
+    h("summary", { "data-key": key }, summary, count !== null && count !== undefined ? h("span", { class: "n" }, String(count)) : null),
+    h("div", { class: "foldbody" }, ...body));
+}
+
+/* A note: a short block that explains (info) or warns (warn, bad), with the kind's icon so colour is never the only
+   sign. Start it with a <b> that says what happened; a bad note is announced. */
+const note = (kind, ...body) =>
+  h("div", { class: `note ${kind}`, role: kind === "bad" ? "alert" : null }, glyph(kind), h("div", null, ...body));
+
+/* Tabs: one look for page tabs, Map Studio's tabs and the head tabs. items are {id, label, count}; onpick(id) runs
+   when another is picked and usually redraws. Arrow keys, Home and End move along the row (roving tabindex), and
+   focus follows to the new tab after the redraw. `wide` stretches them across the row. */
+function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null } = {}) {
+  const ids = items.map((t) => t.id);
+  const go = (id) => {
+    if (id !== current) onpick(id);
+    [...document.querySelectorAll("[data-key]")].find((e) => e.dataset.key === `${key}-${id}`)?.focus();
+  };
+  const onkeydown = (e) => {
+    const i = ids.indexOf(e.currentTarget.dataset.key.slice(key.length + 1));
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    go(ids[(to + ids.length) % ids.length]);
+  };
+  return h("div", { class: wide ? "tabs fill" : "tabs", role: "tablist", "aria-label": label },
+    items.map((t) => h("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === current),
+                                    tabindex: t.id === current ? "0" : "-1", "aria-controls": controls,
+                                    "data-key": `${key}-${t.id}`, onclick: () => go(t.id), onkeydown },
+      t.label, t.count ? tag(String(t.count), "count") : null)));
+}
+
+// A tag: a short label beside a name. Kinds: none (neutral), ok, warn, bad, info, count (a solid number).
+const tag = (text, kind = "") => h("span", { class: kind ? `tag ${kind}` : "tag" }, text);
+// A head's tag, with the head's own colour as a swatch (Map Studio, runs, plans).
+const headTag = (type) => h("span", { class: `tag head h${type}` }, h("i", { "aria-hidden": "true" }), headName(type));
+
+/* A level or progress bar: neutral unless `kind` (ok, warn, bad) says the value itself is good or bad. With a label,
+   the label and the value sit above it. show(value, max) words the value (a percentage by default). */
+function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (Number(value) / max) * 100)) : 0;
+  const text = show ? show(value, max) : `${Math.round(pct)}%`;
+  return h("div", { class: kind ? `level ${kind}` : "level" },
+    label !== null ? h("div", { class: "level-top" }, h("span", null, label), h("b", null, text)) : null,
+    h("div", { class: "bar", role: "meter", "aria-valuemin": 0, "aria-valuemax": max, "aria-valuenow": Number(value),
+               "aria-valuetext": text, "aria-label": label },
+      h("i", { style: `width:${pct.toFixed(1)}%` })));
+}
+
+// A popover's box (map popups, small floating panels). The ⓘ is tip(), not this.
+const popover = (...body) => h("div", { class: "pop" }, ...body);
 
 /* ------------------------------------------------------------------ map */
 const EMPTY = { type: "FeatureCollection", features: [] };
@@ -2022,7 +2223,6 @@ async function renderRunsOverview() {
 }
 
 function drawRunsOverview(panel, runs, d) {
-  const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
   const cell = (v, suffix = "", digits = 0) => (v === null || v === undefined ? "—" : `${num(v, digits)}${suffix}`);
   const ready = d && !d.error;
   const mows = ready ? d.mows : [], t = ready ? d.totals : null, few = mows.length < 2;
@@ -3141,16 +3341,11 @@ function drawEventList() {
   const g = state.eventsGroup || "all", q = (state.eventsQuery || "").trim().toLowerCase();
   const rows = (state.eventsRows || []).filter((r) => (g === "all" || r.group === g)
     && (!q || r.kind.toLowerCase().includes(q) || r.detail.toLowerCase().includes(q)));
-  const dayOf = (ts) => {
-    const d = new Date(ts * 1000), today = new Date();
-    const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
-    return days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  };
   const items = [];
   let last = null;
   for (const r of rows.slice(0, state.eventsShown || 300)) {
-    const day = dayOf(r.ts);
-    if (day !== last) { items.push(h("li", { class: "evday" }, day)); last = day; }
+    const heading = day(r.ts);
+    if (heading !== last) { items.push(h("li", { class: "evday" }, heading)); last = heading; }
     items.push(h("li", { class: `ev ${r.cls || ""}` },
       h("span", { class: "t" }, clock(r.ts)),
       h("span", { class: "k" }, dot(GROUP_COLOR[r.group]), r.kind),
