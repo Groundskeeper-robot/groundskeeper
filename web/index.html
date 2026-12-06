@@ -60,6 +60,8 @@
           <button type="button" class="tool on" data-layer="labels" aria-pressed="true">Labels</button>
           <button type="button" class="tool on" data-layer="cameras" aria-pressed="true">Cameras</button>
           <button type="button" class="tool" data-layer="trouble" aria-pressed="false" data-studio-hide title="Where the robot gets stuck, errors, steep ground and weak positioning, from recorded runs">Problem areas</button>
+          <button type="button" class="tool" data-layer="obstacles" aria-pressed="false"
+                  title="Obstacles the robot detected, as last read from it">Obstacles</button>
           <button type="button" class="tool" data-layer="signal" aria-pressed="false" data-studio-hide title="Signal across the yard, from every recorded run">Signal</button>
           <button type="button" class="tool" id="ground3d" aria-pressed="false" data-studio-hide title="Tilt the map and raise the ground: the robot's own heights over its areas, public lidar (USGS 3DEP) around them. Right-drag (two fingers on a phone) turns and tilts.">3D</button>
           <label class="tool toolsel" id="ground3dx" data-studio-hide hidden title="How much taller the ground is drawn than it is">Height <select id="ground3dsel" aria-label="Draw the ground this much taller"><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
@@ -70,6 +72,8 @@
         </div>
         <div class="legend" aria-label="Legend">
           <div class="signalbox" id="problembox" hidden><span class="muted">Problems</span><span id="problemscale" class="signalscale"></span></div>
+          <div class="signalbox" id="obstaclebox" hidden><span class="muted">Obstacles</span>
+            <span id="obstaclescale" class="signalscale" aria-live="polite"></span></div>
           <div class="signalbox" id="signalbox" hidden>
           <label for="signalmetric" class="muted">Signal</label>
           <select id="signalmetric" class="field slim">

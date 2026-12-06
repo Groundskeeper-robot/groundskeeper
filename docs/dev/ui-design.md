@@ -47,6 +47,7 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--fence` | yellow `#E8D44D` | electric fence |
 | | `--road` | grey `#69736E` road | pathways |
 | | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
+| | `--obstacle` | cyan `#22E0F0` | obstacles the robot detected: solid when on in the app's list, dashed when off |
 | Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | magenta, ice blue, amber, violet | areas by head |
 | Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
 | On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |

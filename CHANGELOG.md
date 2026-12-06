@@ -39,6 +39,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   no scheduled, assistant or API token start goes). Live's start checks show it too. An auto-start window whose start
   got no clear answer tries again the next minute.
 
+- **An Obstacles map layer** (#234): the obstacles the robot detected and keeps on its map, the list the Yarbo app
+  shows on its obstacle page, in Live and Map Studio. Each is drawn in cyan, solid when on in the app's list and
+  dashed when off; tap one on Live for its area and size. The layer shows the last good list the panel saw (a
+  refused read is shown beside it and never replaces it); **Refresh** in its legend asks the robot once
+  (`get_grid_map_mirror`, a read, from a static read of the app and not yet seen on a robot). The panel never
+  switches an obstacle on or off. See Help → Live.
 - **The robot's no-charging periods** (#246). The panel reads the periods set in the Yarbo app
   (`read_no_charge_period`, a read only). Health → Power lists them; Live and Health say when the period the robot
   is in ends ("No-charging period until 06:00"); and a schedule window says **It won't charge in time** when the

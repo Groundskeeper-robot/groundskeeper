@@ -235,7 +235,8 @@ onto the target feature's `ref`, and round trips are unit-tested to under 1 cm.
 Layers for areas, no-go zones, no-vision zones, pathways, sidewalks, dead ends, charging points, snow-throw lines, leaf
 piles, humps, trimming edges and camera coverage (§11). Measure tools. **Version history** with a visual diff,
 including the robot's own backups. Import and export as GeoJSON, KML and raw JSON. Overlays of the per-area
-low-confidence config and the problem-area grid.
+low-confidence config and the problem-area grid. The obstacles the robot detected are a layer in Live and Map Studio,
+read from the robot only when asked (`get_grid_map_mirror`, `protocol.md` → Detected obstacles) and never changed.
 
 ### 7.4 Editing: safeguards, all mandatory
 1. Writes only while the robot is **docked and idle**, and only with the map-writing switch on. Plan and settings

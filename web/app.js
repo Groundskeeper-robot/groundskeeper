@@ -54,6 +54,7 @@ const MAP = {
   body3d: tok("--robot-body", "#2A2D30"), frame3d: tok("--robot-frame", "#4A5055"), track3d: tok("--robot-track", "#17191A"),
   trim3d: tok("--robot-trim", "#F2C01E"), stop3d: tok("--robot-stop", "#D8322B"), light3d: tok("--robot-light", "#F4F7FA"),
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
+  obstacle: tok("--obstacle", "#22E0F0"),
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -158,7 +159,9 @@ const state = {
   map: null,
   mapData: null,
   zoneMarkers: [],
-  layers: { imagery: true, zones: true, labels: true, track: true, trouble: false, cameras: true, signal: false },
+  layers: { imagery: true, zones: true, labels: true, track: true, trouble: false, cameras: true, signal: false,
+            obstacles: false },
+  obstacles: null,        // /api/obstacles: the robot's detected obstacles as last read
   ground3d: readPref("ground3d", false, (v) => typeof v === "boolean"),           // the map's 3D view, per browser
   ground3dX: readPref("ground3dX", 2, (v) => [1, 1.5, 2, 3].includes(v)),         // drawn this much taller
   ground3dMeta: null,     // /api/elevation/ground once read: version, bounds, relief, sources
@@ -360,6 +363,19 @@ async function initMap() {
     map.addLayer({ id: "trouble-events", type: "circle", source: "trouble-events",
                    paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 2.5,
                             "circle-stroke-color": ["match", ["get", "kind"], "error", PROBLEM.error.color, PROBLEM.stuck.color] } });
+    // The obstacles the robot detected: filled and outlined, solid when on in the app's list, dashed when off.
+    map.addSource("obstacles", { type: "geojson", data: (state.obstacles && state.obstacles.geojson) || EMPTY });
+    map.addLayer({ id: "obstacles-fill", type: "fill", source: "obstacles",
+                   paint: { "fill-color": MAP.obstacle, "fill-opacity": ["case", ["get", "on"], 0.35, 0.12] } });
+    map.addLayer({ id: "obstacles-line", type: "line", source: "obstacles", filter: ["==", ["get", "on"], true],
+                   paint: { "line-color": MAP.obstacle, "line-width": 2 } });
+    map.addLayer({ id: "obstacles-line-off", type: "line", source: "obstacles", filter: ["!=", ["get", "on"], true],
+                   paint: { "line-color": MAP.obstacle, "line-width": 2, "line-dasharray": [2, 1.5] } });
+    // Map Studio's clicks select and draw, and its tools own the cursor; so do drawing and aligning on Live.
+    const obstacleQuiet = () => state.view === "studio" || !!state.align || !!ops.drawing;
+    map.on("click", "obstacles-fill", (e) => { if (!obstacleQuiet()) obstaclePopup(e); });
+    map.on("mouseenter", "obstacles-fill", () => { if (!obstacleQuiet()) map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "obstacles-fill", () => { if (!obstacleQuiet()) map.getCanvas().style.cursor = ""; });
     // The signal grid sits over the areas and the track while it is switched on; the robot stays on top.
     map.addLayer({ id: "signal-fill", type: "fill", source: "signal",
                    paint: { "fill-color": ["interpolate", ["linear"], ["get", "t"], 0, CORAL, 0.5, AMBER, 1, GREEN], "fill-opacity": 0.7 } });
@@ -679,6 +695,9 @@ function applyLayerVisibility() {
   set("trouble-events", on("trouble"));
   const pbox = $("#problembox");
   if (pbox) pbox.hidden = !state.layers.trouble;
+  for (const id of ["obstacles-fill", "obstacles-line", "obstacles-line-off"]) set(id, state.layers.obstacles);
+  const obox = $("#obstaclebox");
+  if (obox) obox.hidden = !state.layers.obstacles;
   set("signal-fill", on("signal"));
   const box = $("#signalbox");
   if (box) box.hidden = !state.layers.signal;
@@ -739,6 +758,7 @@ function bindMapTools() {
       if (key === "trouble" && state.layers.trouble) loadProblems();
       if (key === "trouble" && state.view === "live" && state.status) renderLive(state.status);
       if (key === "signal" && state.layers.signal) loadSignal();
+      if (key === "obstacles" && state.layers.obstacles) loadObstacles();
       applyLayerVisibility();
     });
   }
@@ -979,6 +999,62 @@ function problemPopup(e) {
   if (!cell) return;
   new maplibregl.Popup({ closeButton: true, maxWidth: "320px", className: "problempop" })
     .setLngLat(e.lngLat).setDOMContent(h("div", { class: "small" }, ...problemLines(cell.evidence, cell.stats))).addTo(state.map);
+}
+
+/* The obstacles the robot detected (get_grid_map_mirror). Switching the layer on shows the last answer the panel saw;
+   only Refresh asks the robot, once (docs/user/live.md → Obstacles). The panel never switches one on or off. */
+async function loadObstacles() {
+  clearTimeout(loadObstacles.again);
+  try {
+    const d = await getJSON("/api/obstacles");
+    drawObstacles(d);
+    // Another read is under way (another browser's, or one this page was refused for): look again once it must be
+    // over (the server waits 15 s for an answer), so "Reading…" never stays on.
+    if (d.reading && state.layers.obstacles) loadObstacles.again = setTimeout(loadObstacles, 16000);
+  } catch (e) {
+    drawObstacles({ ...(state.obstacles || { geojson: EMPTY }), reading: false, error: e.message, error_at: null });
+  }
+}
+
+async function refreshObstacles() {
+  if (state.obstacles && state.obstacles.reading) return;     // one read at a time: a press while reading waits
+  drawObstacles({ ...(state.obstacles || { geojson: EMPTY }), reading: true });
+  try {
+    drawObstacles(await postJSON("/api/obstacles/refresh"));
+  } catch (e) {
+    toast(`Could not read the obstacles: ${e.message}`);
+    await loadObstacles();
+  }
+}
+
+function drawObstacles(d) {
+  state.obstacles = d;
+  setSource("obstacles", d.geojson || EMPTY);
+  const feats = (d.geojson || EMPTY).features, on = feats.filter((f) => f.properties.on).length;
+  const swatch = (n, off) => (n ? h("span", { title: `${off ? "Off" : "On"} in the Yarbo app's obstacle list` },
+    h("i", { class: off ? "sw obstacle off" : "sw obstacle" }), `${off ? "Off" : "On"} ${n}`) : null);
+  // The same button in both states (aria-disabled while reading, not disabled), so keyboard focus stays on it.
+  const refresh = btn(d.reading ? "Reading…" : "Refresh", refreshObstacles, "linkbtn",
+    { "data-key": "obstacles-refresh", "aria-disabled": d.reading ? "true" : null,
+      title: d.reading ? "Asking the robot…" : "Ask the robot for the obstacles it detected" });
+  // The last good list stays drawn after a failed read; the failure is said beside it, with its time.
+  const failed = d.error ? h("span", { class: "stateline error", role: "alert" },
+    `Could not read them${d.error_at ? ` at ${when(d.error_at)}` : ""}: ${d.error}`) : null;
+  fill($("#obstaclescale"),
+    !d.read_at ? (failed ? null : h("span", { class: "muted" }, "Not read yet"))
+      : !feats.length ? h("span", { class: "muted" }, "None found")
+      : [swatch(on, false), swatch(feats.length - on, true)],
+    d.read_at ? h("span", { class: "muted" }, `· ${when(d.read_at)}`) : null, failed, refresh);
+}
+
+function obstaclePopup(e) {
+  const p = e.features && e.features[0] && e.features[0].properties;
+  if (!p) return;
+  new maplibregl.Popup({ closeButton: true, maxWidth: "280px", className: "problempop" })
+    .setLngLat(e.lngLat).setDOMContent(h("div", { class: "small" },
+      h("div", null, h("b", null, `Obstacle ${p.id}`), p.area ? ` · ${p.area}` : ""),
+      h("div", null, p.on ? "On in the Yarbo app's obstacle list" : "Off in the Yarbo app's obstacle list"),
+      h("div", { class: "muted" }, mono(`${p.area_m2} m²`)))).addTo(state.map);
 }
 
 function problemsCard() {
