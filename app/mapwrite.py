@@ -691,9 +691,9 @@ def _audit_args(cmd: str, payload: dict) -> str:
                            "enable": payload.get("enable"), "by_pass_level": payload.get("by_pass_level")})
     if cmd in SAVE.values():
         return json.dumps({"name": payload.get("name"), "points": len(payload.get("range") or [])})
-    if cmd == NOVIS_SAVE:
+    if cmd == WALK_SAVE:                 # the id only on an edit (a create has none)
         return json.dumps({"id": payload.get("id"), "name": payload.get("name"), "points": len(payload.get("range") or []),
-                           "enable": payload.get("enable"), "by_pass_level": payload.get("by_pass_level")})
+                           "head_type": payload.get("head_type")})
     if cmd == "upload_cloud_map_backup":
         return "{}"
     if cmd in ("change_to_wifi", "forget_wifi"):  # neither the password nor the network's name reaches the log
@@ -808,6 +808,9 @@ class MapWriter:
         data = data if isinstance(data, dict) else {}
         if r["sent"] and not isinstance(data.get("id"), int) and kind in ("novisionzones", "sidewalks") and known is not None:
             data = {"id": await self._find_new(kind, payload, known)}     # the reply did not name it: look on the map
+        if not r["ok"] and isinstance(data.get("id"), int):
+            # found on the map although the reply failed: it is there, so the undo must know its id
+            return data["id"], r.get("error") or r.get("msg") or f"state {r.get('state')}"
         if not r["ok"] or not isinstance(data.get("id"), int):
             return None, r.get("error") or r.get("msg") or f"state {r.get('state')}"
         if kind == "pathways":

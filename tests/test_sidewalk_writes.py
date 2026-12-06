@@ -272,3 +272,30 @@ def test_a_pathway_end_left_unlinked_after_an_area_write_is_reported(to):
     p["start_id"] = to
     problems = mw.link_problems(before, after, before, REF)
     assert problems == [f"pathway “52” start link changed 1 → {to}"]      # unnamed: called by its id
+
+
+def test_the_control_log_gets_no_sidewalk_location(tmp_path):
+    base = with_walks(walk())
+    draft, _ = ms.apply_edit(base, {"op": "rename", "kind": "sidewalks", "id": 60, "name": "x"}, REF)
+    draft, _ = ms.apply_edit(draft, {"op": "add", "kind": "sidewalks", "coords": [lonlat(3, 20), lonlat(9, 20)]}, REF)
+    robot = WalkRobot(base)
+    store, w = writer(robot, tmp_path)
+    assert asyncio.run(w.write(base, draft, REF))["ok"]
+    logged = [row for row in store.db.execute("SELECT cmd, args FROM control_log").fetchall() if row[0] == "save_sidewalk"]
+    assert len(logged) == 2 and not any("ref" in a or "range" in a or "latitude" in a for _, a in logged)
+
+
+def test_a_sidewalk_made_without_a_reply_is_found_and_undone(tmp_path):
+    base = with_walks()
+    draft, _ = ms.apply_edit(base, {"op": "add", "kind": "sidewalks", "name": "late",
+                                    "coords": [lonlat(3, 20), lonlat(9, 20)]}, REF)
+    robot = WalkRobot(base)
+    orig = robot._apply
+
+    def apply(cmd, payload):            # it saves, but the reply says it failed
+        out = orig(cmd, payload)
+        return {"state": -1, "msg": "timeout"} if cmd == "save_sidewalk" else out
+    robot._apply = apply
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert not r["ok"] and ("del_sidewalk", {"id": 900}) in robot.sent and robot.map["sidewalks"] == []
