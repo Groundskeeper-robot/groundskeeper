@@ -133,9 +133,9 @@ an owner's app sending `set_plan_roller {"state": 99}` in the docked capture). T
 `check_map_connectivity`, `get_connected_wifi_info`, `get_connect_wifi_name`, `get_wifi_list`,
 `get_saved_wifi_list`, `bag_record`, `get_plan_feedback`, `get_recharge_path`, `mower_head_sensor_switch`.
 Not all of them are reads: `set_working_state`, `set_plan_roller`, `bag_record` and `mower_head_sensor_switch` are on
-it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
-`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params` and
-`read_sidewalk_params`.
+it. Eight of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `read_low_cfd_config`,
+`read_tow_params`, `get_map_buckup_from_id`, `read_mower_pathway_params`, `read_pathway_params`,
+`read_sidewalk_params` and `read_no_charge_period`.
 
 ## Read commands
 
@@ -157,7 +157,7 @@ it. Seven of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `r
 | `read_tow_params` | `{enable, move_speed}` |
 | `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time`, and the app's two snow schedule switches `enable_weather_schedule` and `enable_no_notice` (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after |
 | `read_schedules` | `{"data": [record, ...]}`; `[]` when the robot has no schedules |
-| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app |
+| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app. **[static read]** (app 3.20.2): the app reads a missing `enable` as on, and `timezone` is the phone's UTC offset when the period was saved, unpadded hours ("-5:00", "+5:30"); a period whose end is before its start is labelled "next day". **Inferred**: the times are wall-clock times at that offset, and `charging_status` 4 is the robot inside an enabled one. Whether the robot still keeps a period after the head is swapped to the snow blower is not known (the app only hides the row). The panel reads it at each map refresh and when `charging_status` turns 4 (#246); a period with an unreadable time or offset, equal start and end, or an `enable` that is neither a bool nor a whole number (shown "?"), is listed but not judged |
 | `read_recharge_point` | The active charging point: `chargingPoint`/`startPoint` `{x, y, phi}`, `straightPhi`, flags |
 | `get_plan_feedback` | The running plan's progress, or "no plan working" |
 | `get_all_map_backup` | `data` is a JSON string: a list of `{id, name, timestamp (s), is_auto_backup}` |
@@ -463,6 +463,30 @@ payload and the per-area `save_area_params` are in `map-writes.md` (Dead-reckoni
   points a few millimetres apart; the robot tolerates all of these.
 - `slope_degrees` and `push_snow_dir` of 9999 mean "not set". Some `slope_degrees` hold uninitialised doubles (e.g.
   2.7e-312): send them back as read.
+
+## The robot's body from its serial
+
+**[static read]** (Yarbo app 3.20.2, its device rules): the app works out the robot's body, which it calls its
+`DeviceVersion`, from the serial number alone; nothing is asked of the robot or the cloud. Counting the serial's
+characters from 1:
+
+- A serial shorter than 8 characters, or none, gives `UniversalBody` (the app notes whether it was missing or short).
+- Characters 5 to 8 are a model code, matched whole first: `1701` YarboMini, `1901` YarboMiniLadar (the app's
+  spelling), `0101` UniversalBody, `0103` Y40, `0104` Y40Series, `0105` Y40X.
+- Otherwise characters 7 and 8 alone, which the app calls the legacy segment: `02` or `03` EssentialCore; `04`, `05`
+  or `06` Y40Series.
+- Anything else gives `EssentialCore` (the app notes whether the code was all digits).
+- The app's robot-info object then turns YarboMini into YarboMiniLadar when the robot's list of Mini machine types
+  has an entry containing `LIDAR`. Its checks built on this: "is23" is UniversalBody, "is24" EssentialCore, "is26"
+  either Mini, "isY40Series" any of Y40, Y40Series and Y40X.
+
+For example the synthetic `YB000002DEMO01` has the code `0002`: no whole match, so `02` gives EssentialCore. The demo
+serial `YB0000DEMO0001` has `00DE`, which only the fall-back covers.
+
+The panel follows the two tables (`app/robotbody.py`) but takes both fall-backs (a short serial, a code in neither
+table) as **not known** rather than as the app's default body, and it doesn't read the Mini machine types. The serial
+is read on the server only: a page gets the body's name, never the serial. Map Studio's Snow tab uses it for the auger
+speed table and the deflector's degrees (`map-writes.md`, "Snow blower area settings").
 
 ## RTK at the dock
 

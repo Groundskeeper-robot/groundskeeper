@@ -4,6 +4,7 @@ import asyncio
 import concurrent.futures
 import contextvars
 import logging
+import math
 import threading
 import time
 from datetime import datetime
@@ -24,6 +25,7 @@ from .notify import Notifier
 from .runs import PROGRESSING
 from .runs import on_charger
 from .runs import parse_plan_feedback
+from . import scheduler as scheduler_mod
 from .scheduler import Scheduler
 
 log = logging.getLogger(__name__)
@@ -305,6 +307,20 @@ class Ops:
         return {"snapshot_age_s": round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None,
                 "route_state": self.link.state}
 
+    def air_temp_c(self) -> float | None:
+        """The air temperature for the cold floor (ADR 0016): Lawn conditions' newest reading, None unless it was
+        taken within control.TEMP_MAX_AGE_S: by the Tempest, or by a Home Assistant sensor's own last report (not
+        when the panel polled it)."""
+        i = (self.rec.conditions or {}).get("inputs") or {}
+        t, at = i.get("temp_c"), i.get("temp_at")
+        if isinstance(t, bool) or not isinstance(t, (int, float)):
+            return None
+        if isinstance(at, bool) or not isinstance(at, (int, float)):
+            return None
+        if not math.isfinite(t):
+            return None
+        return float(t) if 0 <= time.time() - at <= control.TEMP_MAX_AGE_S else None
+
     async def context(self, args: dict) -> dict:
         r = self.rec
         writer = getattr(self, "map_writer", None)
@@ -329,6 +345,7 @@ class Ops:
             "yard": await self.yard_status(self.yard_window(g), g["yard_labels"]),    # never from args
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
+            "air_temp_c": self.air_temp_c(),        # ADR 0016's cold floor for a snow head
             "presence": await self.presence(),
             "writing": (wrote or writer.lock.locked() or writer.lock.holds != holds) if writer else None,
             "firmware_update": r.ota_in_progress(),     # #232: None unless the robot reports one under way
@@ -401,6 +418,30 @@ class Ops:
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)
         return ok, checks, reason
+
+    def wont_charge(self, start_ts: float | None, end_ts: float | None = None,
+                    now: float | None = None) -> dict | None:
+        """Why a window from `start_ts` to `end_ts` will find the battery short (#246): the robot is on its charger
+        below the start minimum and reports charging_status 4 (not charging: a no-charging period), inside a period
+        that lasts past that start, so it can't charge before then. Lasting to the window's end too, the window can't
+        start at all; ending inside it, the window may start late (it keeps trying each minute until its end). None
+        when that is not so, or not known (no period read, no battery reported, charging started from the app). A
+        period that only begins later is not judged: how fast it charges until then is not known."""
+        if start_ts is None:
+            return None
+        now = time.time() if now is None else now
+        t, minimum = self.rec.t, control.gates(self.store)["min_battery_pct"]
+        battery = t.get("battery")
+        known = isinstance(battery, (int, float)) and not isinstance(battery, bool)
+        # Status 4 only: in a period the app offers Start Charging (robot-states.md), and then it reports charging.
+        if not known or not battery < minimum or telemetry.whole_number(t.get("charging")) != 4:   # NaN is not low
+            return None
+        until = scheduler_mod.no_charge_until(self.rec.no_charge_periods, now)
+        if until is None or until <= start_ts:
+            return None
+        if end_ts is not None and until < end_ts:
+            return reasons.charge_late(battery, minimum, until)
+        return reasons.wont_charge(battery, minimum, until)
 
     def plan_name(self, plan_id) -> str:
         return next((p.get("name") for p in self.rec.plans if p.get("id") == plan_id), f"plan {plan_id}")

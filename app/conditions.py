@@ -200,6 +200,7 @@ def evaluate(now: float, weather: list[dict], last_rain_start: float | None, rob
         "rules": rules,
         "inputs": {
             "temp_c": temp_now,
+            "temp_at": (t_row.get("temp_ts") or t_row["ts"]) if t_row else None,     # when it was read
             "rh": rh_now,
             "dew_c": dew_now,
             "solar": latest.get("solar") if latest else None,

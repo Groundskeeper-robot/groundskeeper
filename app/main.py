@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areasettings
-from . import snowsettings
+from . import robotbody, snowsettings
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
@@ -1233,7 +1233,8 @@ async def snow_settings(request: Request, kind: str, fid: int):
         record = snowsettings.record_of(reply, fid)
     except snowsettings.SnowReadError as exc:
         raise HTTPException(503, str(exc))
-    return snowsettings.view(kind, fid, f.get("name") or "", record)
+    # the body names the auger mode and the deflector's degrees; only its name leaves, never the serial
+    return snowsettings.view(kind, fid, f.get("name") or "", record, robotbody.body_of(getattr(r, "sn", None)))
 
 
 @app.put("/api/deadends/{did}/settings")
@@ -1431,7 +1432,7 @@ async def setup_status(request: Request):
     polys = store.setting("camera_polygons", {}) or {}
     ws = weather_mod.config(store.setting("weather_sources"))
     heard = bool(r.tempest and r.tempest.last_obs_at)
-    ha_feeds = [k for k in ("rain", "temp", "humidity") if ws["ha"].get(k)] + (["soil"] if ws["ha"].get("soil") else [])
+    ha_feeds = [k for k in ("rain", "temp", "humidity", "soil", *weather_mod.SNOW_INPUTS) if ws["ha"].get(k)]
     ch = o.notifier.channels()
     src = (r.yard or {}).get("source") if isinstance(r.yard, dict) else None
 
@@ -1816,6 +1817,8 @@ async def put_setting(request: Request, key: str, value: Any = Body(None)):
                 raise HTTPException(400, f"bad value for {k}")
             if k == "guard_resume_after_min" and not 1 <= v <= 45:
                 raise HTTPException(400, "resume after: 1 to 45 minutes")
+            if k == "snow_min_temp_c" and not control.COLD_FLOOR_C <= v <= 10:     # ADR 0016: only ever warmer
+                raise HTTPException(400, f"coldest snow start: {control.COLD_FLOOR_C:g} to 10 °C")
             merged[k] = v
         before = control.gates(r.store)
         r.store.set_setting(key, {k: merged[k] for k in control.GATE_DEFAULTS})
@@ -2004,7 +2007,10 @@ async def control_log(request: Request, limit: int = 100, beats: bool = False, c
 @app.get("/api/schedule")
 async def schedule(request: Request):
     o = ops(request)
-    return {"windows": o.scheduler.windows(), "upcoming": o.scheduler.upcoming(datetime.now()),
+    upcoming = o.scheduler.upcoming(datetime.now())
+    for u in upcoming:                     # #246: a no-charging period that leaves the battery short at the start
+        u["wont_charge"] = o.wont_charge(u["next"], u["next_end"])
+    return {"windows": o.scheduler.windows(), "upcoming": upcoming,
             "pending": o.scheduler.pending(), "log": rec(request).store.schedule_log(50),
             "plans": _with_heads(rec(request).plans, rec(request).map_raw),
             "robot_schedules": rec(request).robot_schedules}

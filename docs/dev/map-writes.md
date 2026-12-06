@@ -236,15 +236,22 @@ Per pass (the Work Twice box repeats the same controls for `double_clean_params`
 - `roller_speed` is the **Auger Speed Mode** (Quiet, Balanced, Power, Turbo). First pass on the body the app calls
   EssentialCore: 1600, 1700, 1800, 1900. First pass on other bodies: 1250, 1400, 1600, 1800. Second pass on any body:
   1300, 1600, 1800, 1900. On opening, the app highlights the option within 50 of the stored value. The app shows no
-  unit; **inferred** rpm.
+  unit; **inferred** rpm. **[static read]** (app 3.20.2): the first-pass table is picked by whether the robot's body,
+  worked out from its serial (`protocol.md`, "The robot's body from its serial"), is EssentialCore.
 - `land_push_pod_place` is the **Auger Minimum Height** slider (High and Low ends), 10 to 64, a push-rod position. A
   larger number is a lower auger: 10 shows 5.1 cm (about 2.0 in), 60 shows 0.35 cm, 64 shows 0. The height table runs
   6.1 cm at 0 down by about 0.1 cm per step to 0.0 cm at 64. Its keys are stored doubled in the app, and halved they
   are exactly 0 to 64 with no gaps, which supports the doubling rule.
 - `pitch_0_angle` and `pitch_45_angle` are the **Deflector Angle**, a two-handle slider. `pitch_0_angle` is the upper
   end (the app's max snow distance), `pitch_45_angle` the lower. Each runs 0 to 42, or 0 to 55 on a body the app calls
-  "Snow24" (which robot that is, is not shown). The title shows 71 minus the value (50 minus it for Snow24) in degrees:
-  the captured 42 / 10 reads 29° to 61°.
+  "Snow24". The title shows 71 minus the value (50 minus it for Snow24) in degrees: by the formulas the captured
+  42 / 10 would read 29° to 61°, or 8° to 40° on Snow24. Observed (app 3.20.2): a maintainer's robot, which the serial
+  rule reads as EssentialCore, shows that 8° to 40°, the 50-minus formula. Which body is Snow24 can't be read: the
+  code that sets the page's flag is not in the static read (**inferred**: compiled to the same code as another
+  function and listed under that one). **Inferred** EssentialCore: the app's general "is24" check is EssentialCore,
+  and the observation above fits it. Not UniversalBody (**inferred**: the app's "is23"). The leaf
+  blower page's own "24" check counts EssentialCore and the three Y40 bodies, so Snow24 may take in the Y40 bodies
+  too; that is not settled.
 - `chute_0_angle` and `chute_180_angle` have no control on this page and are sent back as read; **inferred** degrees.
 - `heavy_snow_mode` is the **Cleaning Mode**: Thin Snow (under 2 in) is false, Heavy Snow (over 2 in) true.
 - `plan_speed` is the **Moving Speed**, the five levels above (the capture's 0.4 is Slow). The Y40Series body shows a
@@ -280,13 +287,15 @@ three replies are in a later docked capture (`protocol.md`). So the panel also t
 once more, accepts the id asked for or 0, refuses another id, no id or a `state` other than 0, and shows a missing
 key as "—". As for
 dead ends, an id-0 answer can't say which feature it is for: while a read of the same command timed out in the last
-60 s, an answer for another id is dropped and the read asked again. The Auger speed mode is named when one mode, on
-any of the tables that apply, is within 50 of the stored value (the second pass has one table); the deflector shows
-the stored number and, since the body is not known, the app's degrees both ways, 71 − value and 50 − value "on
-Snow24", on the row itself (a tooltip can't be read on a touch screen); the auger height is the table above,
-interpolated between 0, 10, 60 and 64.
+60 s, an answer for another id is dropped and the read asked again. The robot's body comes from its serial
+(`app/robotbody.py`, `protocol.md`); only its name is in the answer. The Auger speed mode is named from the body's
+first-pass table, or, with the body not known, when one mode, on any of the tables that apply, is within 50 of the
+stored value (the second pass has one table). The deflector shows the stored number and the app's degrees on the row
+itself (a tooltip can't be read on a touch screen): 50 − value on EssentialCore, 71 − value on UniversalBody, and
+both ("on some robots") on any other body or one not known. The auger height is the table above, interpolated
+between 0, 10, 60 and 64.
 
-Still open for #131: the units of `roller_speed` and the angles; which bodies are EssentialCore, Y40Series and Snow24;
+Still open for #131: the units of `roller_speed` and the angles; whether Snow24 also takes in the Y40 bodies;
 what the robot does with a save that leaves out `rotate_push_pod_place` (the key was still there after one, but only
 on a record that had never been saved); and whether a partial save merges or replaces (next section). Under ADR 0014 the payload is documentable from this read plus the capture, but a write still needs
 the test-object replay on a real robot.

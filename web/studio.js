@@ -1689,10 +1689,18 @@ function snowSettings(row) {
                    renderStudioPanel();
                  } }),
     h("span", { class: "track", "aria-hidden": "true" }), h("span", { class: "muted small" }, "Fine control"));
+  // The robot's body (the server works it out from the serial, which never reaches the page) picks the app's auger
+  // table and, where the panel can tie it to one, the deflector's formula; the rows come worked out from the server.
+  const body = sn.data && sn.data.body;
   const head = cardHead(["Snow settings ",
       tip("Read from the robot and laid out as in the Yarbo app, where they are changed. Each value is the number the "
           + "robot stores, with the app's name for it where the panel can tell. Fine control adds the robot's values "
-          + "the app does not show.")],
+          + "the app does not show. "
+          + (!sn.data ? ""
+             : body ? `The panel reads this robot's body from its serial number as ${body}, the app's name for it, and `
+                      + "uses that body's numbers where it knows them."
+             : "Where the app's numbers depend on the robot's body and the panel can't tell it from the serial "
+               + "number, both are given."))],
     h("span", { class: "row gap items-center" }, sn.error ? null : fineSwitch,
       btn("Refresh", read, "btn slim", { "aria-disabled": sn.loading ? "true" : null, "data-key": "snow:refresh",
                                          title: "Read the settings from the robot again" })));

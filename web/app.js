@@ -1448,10 +1448,26 @@ function statusCard(s) {
 // "Firmware update to 3.15.0", or without a version when the robot did not name one (device/ota_feedback).
 const otaLabel = (o) => (o.version ? `Firmware update to ${o.version}` : "Firmware update");
 // charging_status 3 (charging failed) asks for a person; 5 (a hot battery) is a delay worth seeing. 4, a no-charging
-// period the user scheduled, is plain text where charging is shown: no chip, no tint.
+// period the user scheduled, is plain text where charging is shown: no chip, no tint. With the periods read it says
+// when the one it is in ends (#246).
 const chargingAlert = (r) => r.charging_status === 3 || r.charging_status === 5;
+const chargingText = (r) => (r.charging_status === 4 && r.no_charge_until
+  ? `${r.charging_label} until ${clock(r.no_charge_until)}` : r.charging_label);
 const chargingNote = (r) => titled(chargingAlert(r) ? colored(r.charging_status === 3 ? CORAL : AMBER, r.charging_label)
-                                                    : h("span", null, r.charging_label), r.charging_hint);
+                                                    : h("span", null, chargingText(r)), r.charging_hint);
+// The robot's no-charging periods as read (#246): set in the Yarbo app, daily, at the offset of the phone that saved
+// them. The panel only reads them. Times are shown as saved, so a period saved at another offset than this browser's
+// says which ("· UTC-5:00"); an `enabled` the panel can't read (null) is "?".
+const utcOffsetText = (m) => (m == null ? "UTC?"
+  : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:${String(Math.abs(m) % 60).padStart(2, "0")}`);
+const noChargeLine = (p, here = -new Date().getTimezoneOffset()) =>
+  `${p.start || "?"}–${p.end || "?"}${p.next_day ? " next day" : ""}` +
+  `${p.utc_offset_min !== here ? ` · ${utcOffsetText(p.utc_offset_min)}` : ""}` +
+  ` · ${p.enabled == null ? "?" : p.enabled ? "on" : "off"}`;
+const noChargeRows = (list) => (!list ? null : kv("No-charging periods", ...(!list.length ? ["none"]
+  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p)),      // one line each
+    `Every day, at UTC${p.timezone || " (offset not given)"}. Set in the Yarbo app (Work Preference); ` +
+    "the panel only reads it.")))));
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;
@@ -1647,6 +1663,21 @@ function lawnSummary(c) {
   return c.state === "Dry" && headKind(head) === "mower" ? "good to mow" : "";
 }
 
+// The snow readings (#154) in words, or null when there are none. Only a fresh depth is "measured"; an amount or rate
+// is always an estimate, and the default depth is for drawing only, so it is not shown here.
+function snowText(sn, units) {
+  if (!sn || (sn.last_depth_mm == null && sn.snowing == null && sn.estimate_mm == null)) return null;
+  const len = (mm, d = 1) => (units === "us" ? `${num(mm / 25.4, d)} in` : `${num(mm / 10, d)} cm`);
+  return [
+    sn.last_depth_mm != null
+      ? `${len(sn.last_depth_mm)} deep (${sn.measured_mm != null ? "measured" : "last measured"} `
+        + `${dur(sn.depth_age_s)} ago)`
+      : null,
+    sn.snowing != null ? (sn.snowing ? "snowing" : "not snowing") : null,
+    sn.estimate_mm != null ? `${len(sn.estimate_mm)} since ${clock(sn.estimate_since)} (estimate)` : null,
+  ].filter(Boolean).join(" · ");
+}
+
 async function conditionsCard() {
   if (Date.now() - conditionsCache.at > 30000) {
     try {
@@ -1677,7 +1708,8 @@ async function conditionsCard() {
     kv("Humidity · sun", `${num(i.rh)}% · ${num(i.solar)} W/m²`),
     kv(`Rain last hour · last ${num(c.config?.lookback_h ?? 6, 0)} h`, c.units === "us" ? `${num(i.rain_last_h_mm / 25.4, 2)} · ${num(i.rain_lookback_mm / 25.4, 2)} in`
                                                   : `${num(i.rain_last_h_mm, 2)} · ${num(i.rain_lookback_mm, 1)} mm`),
-    i.soil_pct != null ? kv("Soil moisture", `${num(i.soil_pct, 0)} %`) : null));
+    i.soil_pct != null ? kv("Soil moisture", `${num(i.soil_pct, 0)} %`) : null,
+    snowText(c.snow, c.units) ? kv("Snow", snowText(c.snow, c.units)) : null));
 }
 
 async function renderLive(s) {
@@ -2472,6 +2504,7 @@ async function renderHealth() {
       card("Power",
         r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
         r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
+        r ? noChargeRows(r.no_charge_periods) : null,
         r ? kv("Voltage · current", `${num(r.voltage_v, 1)} V · ${num(r.current_a, 2)} A`) : null,
         cells,
         chart("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),

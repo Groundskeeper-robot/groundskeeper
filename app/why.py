@@ -45,6 +45,9 @@ CHECKS = {
     "Lawn dry": ("lawn", "The lawn is not dry", "Wait for it to dry; the expected time is on Live", "#settings/lawn"),
     "Someone home (Alarmo)": ("presence", "Nobody is home, or Home Assistant cannot tell",
                               "Starts need someone home; check Home Assistant if it is down", "#settings/ha"),
+    "Warm enough for snow": ("cold", "It is too cold for a snow run, or the panel cannot tell",
+                             "Wait for it to warm up. With no reading, check the weather station or the Home "
+                             "Assistant temperature sensor", "#settings/rules"),
 }
 
 # The robot's own pause reasons (telemetry.PAUSE_REASONS), when it paused itself mid-plan.
@@ -65,7 +68,7 @@ def from_check(c: dict) -> dict:
         title = f"Cannot tell: {c['name'].lower()}"
         if code == "battery":
             fix = "Wait for the robot to report its charge"
-        elif code == "lawn":
+        elif code in ("lawn", "cold"):
             fix = "Check the weather station or the Home Assistant weather sensors"
     return reason(code, title, fix, str(c.get("detail") or ""), link,
                   "block" if c.get("hard") else "warn", "check")
@@ -105,6 +108,27 @@ def no_plan_chosen() -> dict:
 def wrong_head(wanted: str) -> dict:
     return reason("wrong_head", f"The attached head is not a {wanted} head",
                   f"Fit the {wanted} head, or set the window's head to any", "", "#schedule", source="schedule")
+
+
+def wont_charge(battery, minimum, until: float) -> dict:
+    """On the dock below the start minimum, inside a no-charging period that lasts to a window's end (#246).
+    `until` (epoch s) is when the period ends, for the page to show in the viewer's own clock."""
+    out = reason("wont_charge", "It won't charge in time",
+                 "A no-charging period set in the Yarbo app (Work Preference) runs past the window: change it there, "
+                 "or move the window",
+                 f"{battery}% (minimum {minimum}%)", "#health", "warn", "robot")
+    out["until"] = until
+    return out
+
+
+def charge_late(battery, minimum, until: float) -> dict:
+    """As wont_charge, but the period ends inside the window: it can start once charged, if before the end (#246)."""
+    out = reason("charge_late", "It may start late",
+                 "It can't charge until a no-charging period set in the Yarbo app (Work Preference) ends: change it "
+                 "there, or move the window",
+                 f"{battery}% (minimum {minimum}%)", "#health", "info", "robot")
+    out["until"] = until
+    return out
 
 
 def from_window(checks: list[dict], text: str) -> list[dict]:
