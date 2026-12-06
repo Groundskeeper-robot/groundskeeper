@@ -77,5 +77,9 @@ the Plower.)
 - Becomes Accepted in the PR that builds #156 with #154 and the rest of #126.
 
 ## Enforced by
-Nothing yet. To be added with #126, #154 and #156: `app/scheduler.py`, `app/control.py`, `app/weather.py` and guard
-tests in `tests/test_head_rules.py`.
+- The cold floor and the Plower as a snow head (#126): `control.cold_check` in every start, and in a resume by a
+  guard, an assistant or a token, unless `control.cold_floor_applies` has a fresh report of no head or another head
+  (a stricter rule needs no fresh evidence); the temperature's age is the sensor's own (`temp_ts`, `Ops.air_temp_c`);
+  `snow_min_temp_c` refused below −25 °C (`app/main.py`); a snow window matches heads 1 and 11
+  (`scheduler.WINDOW_HEADS`). Tests in `tests/test_head_rules.py` and `tests/test_cold_floor.py`.
+- To come with #154 and #156: the snow readings and the start conditions (`app/scheduler.py`, `app/weather.py`).

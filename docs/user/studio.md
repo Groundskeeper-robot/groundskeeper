@@ -67,15 +67,21 @@ real robot only a few times, so a value the panel can't place shows as the bare 
 "On the robot's defaults" means nobody has opened those settings in the Yarbo app yet: the app saves them when they
 are only opened, even with nothing changed.
 
+Some of the app's numbers depend on the robot's body (its model). The panel works the body out from the robot's
+serial number, as the app does, and the info mark by **Snow settings** names it; the serial itself never leaves the
+panel's server. When the serial doesn't say, the rows give the numbers for every body, as below.
+
 - **First pass** (and **Second pass** when Work twice is on, with an area's **Offset**, the second pass shifted by half
   the line spacing):
-  - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body,
-    which the panel doesn't know, so it names a mode when one mode, on any body's table, is within 50 of the stored
-    number (1700 is Balanced on the one body that has it; 1600 is Quiet on one body and Power on another, so it stays
-    a number).
-  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider. The app shows 71 minus the stored
-    number in degrees (50 minus it on the body it calls Snow24), and the panel doesn't know the body, so the row
-    gives the stored number and both: "42 · 29° (8° on Snow24)".
+  - **Auger speed mode**: Quiet, Balanced, Power or Turbo. The numbers behind the modes depend on the robot's body:
+    the app calls one body EssentialCore and gives it its own table. With the body known, the mode is named from its
+    table (1600 is Quiet on EssentialCore, Power on any other body). Without it, a mode is named when one mode, on
+    any body's table, is within 50 of the stored number (1700 is Balanced on the one body that has it; 1600 stays a
+    number).
+  - **Deflector angle: upper / lower**: the two ends of the app's deflector slider, with the degrees the app shows:
+    50 minus the stored number on EssentialCore ("42 · 8°"), 71 minus it on the body the app calls UniversalBody
+    ("42 · 29°"). Which bodies take which is partly worked out rather than read from the app, so on any other body,
+    or when the body isn't known, the row gives both: "42 · 29° (8° on some robots)".
   - **Auger minimum height**: a push-rod position, 10 to 64; a larger number is a lower auger (10 is about 5.1 cm,
     64 is 0).
   - **Moving speed**: Slowest 0.3 to Fastest 0.7 m/s.
