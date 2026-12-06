@@ -313,6 +313,11 @@ size. The metrics endpoint turns these into `yarbo_cpu_usage_ratio`, `yarbo_memo
 | `bag_record` | `{"data": -99}` | Docked capture: reply state 0 with empty `data`. What it does is not known; never sent by the panel |
 | `device_control` | `{"type": "uplink_mode", "mode": "pb", "id", "ttl_s", "app_ver"}` | Docked capture, app 3.20.2. **Inferred** from its keys: a request to change how the robot sends its data (`pb` perhaps protobuf). The robot refused it: state −1, a message in Chinese meaning "unsupported command type: uplink_mode". Never sent by the panel |
 
+`emergency_unlock {"confirm": 1}` **[static read]** (app 3.20.2): the app's unlock for the emergency stop's software
+lock (`BodyMsg.body_stop_button_state` 3, `robot-states.md`), sent only when a person taps Unlock; it waits 15 s for a
+reply. Not captured. **The panel never sends it** (#236) and has no way to: it is in none of the lists of what may be
+sent, and `tests/test_estop.py` keeps it out. Clearing a stop is for a person at the robot or in the Yarbo app.
+
 Restart and shut down, from the app's shutdown screen; the panel sends neither:
 
 | Command | Payload | Notes |
