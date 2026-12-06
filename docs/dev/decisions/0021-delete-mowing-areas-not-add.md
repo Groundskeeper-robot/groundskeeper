@@ -1,0 +1,51 @@
+# 0021. Map Studio may delete an area no plan uses; adding areas stays in the app
+
+- **Status:** Proposed
+- **Date:** 2026-12-06
+- **Links:** #18; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017
+
+## Context
+Both commands are known: `save_clean_area` without an id adds an area and `del_clean_area {id}` deletes one. What
+the app does around them (**[static read]**, Yarbo app 3.20.2, the same in 3.19.10):
+
+- **Every new area's outline comes from the robot**: driven by hand, followed along an edge by the robot, or one of
+  two areas from splitting an area along a driven route. The app has no way to draw an area on the map. It takes the
+  new id from the reply and sends no settings with it; the new area's settings page opens, and saves only if the user
+  presses Save.
+- **A delete asks once**, with the same sentence for every kind: "The plan and schedule containing this Area will be
+  deleted." It doesn't say which. The app sends no plan or schedule change itself and re-reads the plans afterwards,
+  so the robot drops them (**inferred**). The robot refuses the delete while a plan is paused (its error −3). The app
+  makes no backup first and has no undo.
+- **The robot reuses freed ids, across kinds** (`map-writes.md`), while the app keeps all kinds in one id table and
+  shows a plan's missing ids by leaving them out.
+
+The panel has tried adding an area by command once (ADR 0013): the robot stored it and previewed its stripes, but
+would not route to it (WP005), and that state stayed on the robot until it was switched off and on again.
+
+## Decision
+- **Delete, from Map Studio, by a person only** (no scheduler, guard, MCP tool, Home Assistant or API token), through
+  `MapWriter` with the gates every write has: map writing on, the robot on its charger (ADR 0017), no plan open
+  (a paused one included), the link allowing writes.
+- **Refused while any plan names the area**, in the plans Map Studio showed or in a fresh `read_all_plan` under the
+  writer's lock, as a sidewalk delete is. The panel never relies on the robot dropping plans; the user takes the area
+  out of its plans first (Map Studio's plan editor). Schedule windows follow their plans, so none can lose its plan
+  this way.
+- **Before the send**: the robot backup (#230), the local map version, and every area's settings kept as one version
+  (as a settings write does). **The confirm is the danger kind and names the area**; it says the area's mow
+  settings go with it and that the robot backup in History is the only way back.
+- **After it**: the areas are read back (that one gone, every other area and pathway link as before) and the plans
+  (unchanged). A difference is reported, not repaired: a delete can't be put back with the same id.
+- **Adding an area is not offered**, from a drawn outline or otherwise. The app has no such path and the robot has
+  refused to route an area made that way; outlines stay the robot's own, recorded in the app. Revisit only with a
+  static read or capture that shows what makes an area routable.
+
+## Consequences
+- An area some plan uses takes two steps to delete; that is the point.
+- Its settings, links and id are gone for good. The robot can give that id to the next feature of any kind, so the
+  panel must never show an old record by matching its area id against a later map; a run analysed before the delete
+  keeps its result, one analysed afterwards has no row for the deleted area.
+- #18 is done by this delete alone; adding areas is a separate issue if a static read ever settles it.
+
+## Enforced by
+Today `app/mapwrite.py` refuses both (`WHY_NOT`, `WHY_NOT_AREA_DELETE`) and `del_clean_area` is not in its
+`WRITE_COMMANDS`. The build replaces the delete refusal with the rules above and its tests; the add refusal stays.
