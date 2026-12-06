@@ -30,6 +30,7 @@ function whyList(reasons) {
   return h("ul", { class: "rules whylist" }, (reasons || []).map((r) => h("li", null,
     dot(WHY_COLOR[r.severity] || MUTED),
     h("span", null, h("b", null, r.title), r.detail ? h("span", { class: "muted" }, ` · ${r.detail}`) : null,
+      r.until ? h("span", { class: "muted" }, ` · no charging until ${clock(r.until)}`) : null,
       r.fix ? h("span", { class: "whyfix" }, r.fix, r.link ? [" ", h("a", { href: r.link }, "→")] : null) : null))));
 }
 const whyHead = (reasons) => `${reasons[0].title}${reasons.length > 1 ? ` (+${reasons.length - 1} more)` : ""}`;
@@ -896,6 +897,7 @@ async function renderSchedule() {
       kv("When", `${w.days.map((x) => DAYS[x]).join(", ") || "no days"} · ${w.start}–${w.end}`),
       kv("Head", w.head), kv("Start", w.auto_start ? "automatically (if control is on)" : "ask me first"),
       u.today ? kv("Today", u.today) : null,
+      u.wont_charge ? whyList([u.wont_charge]) : null,
       ev ? h("div", null,
         h("p", { class: "muted small" }, `Checked at ${clock(ev.at)}: ${ev.ok ? "every check passes" : (ev.why || []).length ? "it won't start yet, because" : ev.reason}`),
         ev.ok || !(ev.why || []).length ? checkList(ev.checks) : whyList(ev.why)) : null,
