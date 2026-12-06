@@ -15,8 +15,9 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
   on and the robot on its charger with no plan running); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
-  for the plan's route, area by area in order, and draws it on the map as a grey line (sky blue dot at the start,
-  amber at the end) with the time it expects; driving between areas is not included.
+  for the plan's whole route, as the app's Preview does, and draws it on the map as a grey line (sky blue dot at the
+  start, amber at the end) with the time it expects. The driving between areas is dashed. The robot only computes
+  it; the panel keeps it until the map or the plan changes, and asks only while no plan is running.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or
   start a draft from one. **Save now** makes a robot backup (it asks first: it takes one of the robot's backup slots);
   the pencil renames one.

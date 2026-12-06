@@ -50,7 +50,7 @@ from .imagery.discover import discover
 from . import mcp_server
 from .ops import Ops
 from .paths import ROOT, report as report_data_root
-from .recorder import Recorder
+from .recorder import PLAN_PREVIEW_WAIT_S, PlanPreviewRefused, Recorder
 from .runs import on_charger
 from .runtime import GROUPS, Runtime, found_sn
 from .store import Store
@@ -677,10 +677,14 @@ async def check_plan(request: Request, body: dict = Body(...)):
 
 
 @app.post("/api/plans/{pid}/preview")
-async def plan_preview(request: Request, pid: int):
-    """The robot's planned route for each of the plan's areas, in the plan's order, with their saved mow settings and
-    time estimates (the area preview, ~10 s per area; the robot only computes). Driving between areas is not in it:
-    the app's own plan preview (preview_plan_path {id, percent}) is captured but its reply not studied yet."""
+async def plan_preview(request: Request, pid: int, body: dict | None = Body(None)):
+    """The robot's own route for the whole plan, in its order, driving between areas included: preview_plan_path
+    {id, percent}, as the app's Preview sends it (the robot only computes; protocol.md → Plan preview). {percent?}
+    is the start point, 0 (the beginning) to control.START_PERCENT_MAX. Kept until the map or the plan changes
+    (Recorder.preview_plan_path); not asked for while a plan runs or while that is unknown."""
+    percent = (body or {}).get("percent", 0)
+    if type(percent) is not int or not 0 <= percent <= control.START_PERCENT_MAX:
+        raise HTTPException(400, f"percent is a whole number from 0 to {control.START_PERCENT_MAX}")
     r = rec(request)
     try:
         plans = await r.reload_plans()
@@ -689,35 +693,46 @@ async def plan_preview(request: Request, pid: int):
     plan = next((p for p in plans or [] if p.get("id") == pid), None)
     if plan is None:
         raise HTTPException(404, "no such plan on the robot")
+
+    def busy() -> str | None:
+        active = r.plan_active()
+        if r.run_id or active:
+            return "a plan is running; preview a plan while the robot is idle"
+        return "the robot's plan state is unknown" if active is None else None
     try:
-        records = await r.read_area_records()
-    except Exception as exc:
-        raise HTTPException(503, f"could not read the areas from the robot ({str(exc) or type(exc).__name__})")
-    areas, features, missing = [], [], []
-    for n, aid in enumerate(plan.get("areaIds") or []):
-        record = records.get(aid)
-        if record is None:
-            missing.append({"id": aid, "why": "not on the robot"})
-            continue
-        try:
-            data = await r.preview_area_path(areasettings.preview_payload(record))
-        except Exception as exc:
-            missing.append({"id": aid, "name": record.get("name"), "why": f"no answer ({str(exc) or type(exc).__name__})"})
-            continue
-        if not data or not data.get("path"):
-            missing.append({"id": aid, "name": record.get("name"), "why": "no route"})
-            continue
-        s = areasettings.route_summary(data, record["ref"])
-        s["route"]["properties"] = {"area_id": aid, "name": record.get("name"), "order": n}
-        features.append(s["route"])
-        areas.append({"id": aid, "name": record.get("name"), "length_m": s["length_m"], "total_time_s": s["total_time_s"]})
-    if not features:
-        raise HTTPException(502, "the robot returned no route for this plan's areas")
-    times = [a["total_time_s"] for a in areas]
-    return {"id": pid, "name": plan.get("name"), "areas": areas, "missing": missing,
-            "route": {"type": "FeatureCollection", "features": features},
-            "length_m": round(sum(a["length_m"] for a in areas), 1),
-            "total_time_s": round(sum(times), 1) if all(t is not None for t in times) else None}
+        data, at, kept = await r.preview_plan_path(pid, percent, check=busy)
+    except PlanPreviewRefused as exc:
+        raise HTTPException(409, str(exc))
+    except asyncio.TimeoutError:
+        raise HTTPException(504, f"the robot did not answer in {PLAN_PREVIEW_WAIT_S} s")
+    except ConnectionError as exc:
+        raise HTTPException(503, str(exc) or "the robot is not reachable")
+    except ValueError as exc:
+        raise HTTPException(502, str(exc))
+    placed = planned_mod.place_plan_preview(data, r.map_raw, r.gps_ref)
+    if placed is None:
+        raise HTTPException(502, "the robot's route does not fit the map the panel has; refresh the map and try again")
+    if not placed["features"]:
+        raise HTTPException(502, "the robot returned no route for this plan")
+    names = {f.get("id"): f.get("name") for k in ("areas", "sidewalks") for f in (r.map_raw or {}).get(k) or []
+             if isinstance(f, dict)}
+    ids = [a for a in plan.get("areaIds") or [] if isinstance(a, int)]
+    lengths: dict = {}
+    for f in placed["features"]:
+        if not f["properties"]["transit"] and f["properties"]["id"] in ids:
+            lengths[f["properties"]["id"]] = lengths.get(f["properties"]["id"], 0) + f["properties"]["length_m"]
+    total = data.get("totalTime")
+    return {"id": pid, "name": plan.get("name"), "percent": percent, "asked_at": at, "kept": kept,
+            "checked": placed["checked"],
+            "areas": [{"id": a, "name": names.get(a), "length_m": round(lengths[a], 1)} for a in ids if a in lengths],
+            "missing": [{"id": a, "name": names.get(a), "why": "not in the robot's route"}
+                        for a in ids if a not in lengths],
+            "route": {"type": "FeatureCollection", "features": placed["features"]},
+            "length_m": round(sum(f["properties"]["length_m"] for f in placed["features"]), 1),
+            "transit_m": round(sum(f["properties"]["length_m"] for f in placed["features"]
+                                   if f["properties"]["transit"]), 1),
+            # seconds, as the app shows it [static read]
+            "total_time_s": total if isinstance(total, (int, float)) and total > 0 else None}
 
 
 @app.post("/api/plans")

@@ -13,6 +13,7 @@ import asyncio
 from collections import deque
 from collections.abc import Callable
 import copy
+import hashlib
 import json
 import logging
 import math
@@ -44,6 +45,9 @@ BACKUP_REPLIES = ("get_map_buckup_from_id", "get_map_backup_from_id", "get_map_b
 SKIP_REPLIES |= set(BACKUP_REPLIES)
 # Replies that change on every poll (signal strengths) are shown live but never versioned in the database.
 VOLATILE_REPLIES = {"get_wifi_list", "get_connect_wifi_name", "get_plan_feedback"}
+# The app's own wait for a plan preview (protocol.md → Plan preview), and how many previews are kept.
+PLAN_PREVIEW_WAIT_S = 90
+PLAN_PREVIEWS_KEPT = 20
 # How often to ask for the running plan's progress while a plan is in progress (and soon after any state change).
 PLAN_POLL_S = 60
 PLAN_REPLIES_KEPT = 3     # full plan replies kept per run (see _keep_plan_reply)
@@ -137,6 +141,10 @@ def _ota_text(v, limit: int) -> str | None:
     v = "".join(ch for ch in v[:limit * 4] if ch.isprintable()).strip()[:limit]     # never scan a huge string whole
     return v or None
 
+
+class PlanPreviewRefused(Exception):
+    """A plan preview that was not asked for now (a plan runs) or that the robot could not plan."""
+
 class Recorder:
     sn: str | None = None            # the robot followed (set in __init__; a bare object made in a test has none)
     received, last_message_at = 0, 0.0
@@ -217,6 +225,8 @@ class Recorder:
         self._area_lock = asyncio.Lock()
         self._records_lock = asyncio.Lock()       # read_all_clean_area: replies match by topic, so one read at a time
         self._preview_lock = asyncio.Lock()
+        self._plan_preview_lock = asyncio.Lock()  # preview_plan_path: one at a time (replies match by topic)
+        self._plan_previews: dict[tuple, tuple[dict, float]] = {}   # (plan, percent, basis) -> (reply data, when)
         self._snow_lock = asyncio.Lock()
         self._snow_timeouts: dict[str, list[float]] = {}   # per snow read: when one timed out (a late answer may come)
         self._sent: dict[str, float] = {}
@@ -540,6 +550,49 @@ class Recorder:
             reply = await self.request("preview_snowbot_area_path", timeout=60, payload=payload)
         data = decode_any(reply.get("data")) if isinstance(reply.get("data"), str) else reply.get("data")
         return data if reply.get("state") == 0 and isinstance(data, dict) else None
+
+    def _plan_preview_basis(self, pid: int) -> str:
+        """What a plan's preview depends on: the map, its reference and the plan's own record (its areas)."""
+        plan = next((p for p in self.plans or [] if isinstance(p, dict) and p.get("id") == pid), None)
+        blob = json.dumps([self.map_raw, self.gps_ref, plan], sort_keys=True, default=str)
+        return hashlib.sha1(blob.encode()).hexdigest()
+
+    async def preview_plan_path(self, pid: int, percent: int = 0,
+                                check: Callable[[], str | None] | None = None) -> tuple[dict, float, bool]:
+        """The robot's own route for a whole plan, driving between areas included, as the app's Preview asks for it
+        (preview_plan_path {id, percent}; the robot only computes: protocol.md → Plan preview). Returns the reply's
+        data, when it was asked, and whether it came from the panel's copy: a preview is kept per plan, start point,
+        plan record and map, and asked again only when one of those changed. One request at a time, never repeated;
+        `check` (why it may not be sent now, or None) is asked only when the robot would be. Raises PlanPreviewRefused
+        for `check`'s reason or a planning error, ValueError for any other answer, TimeoutError after the app's wait."""
+        async with self._plan_preview_lock:
+            basis = self._plan_preview_basis(pid)
+            key = (int(pid), int(percent), basis)
+            kept = self._plan_previews.get(key)
+            if kept is not None:
+                return kept[0], kept[1], True
+            why = check() if check else None
+            if why:
+                raise PlanPreviewRefused(why)
+            at = time.time()
+            reply = await self.request("preview_plan_path", timeout=PLAN_PREVIEW_WAIT_S,
+                                       payload={"id": int(pid), "percent": int(percent)})
+            data = decode_any(reply.get("data")) if isinstance(reply.get("data"), str) else reply.get("data")
+            state = reply.get("state")
+            if state == -5:                    # data.state is the planning error's code (the app shows its text)
+                code = data.get("state") if isinstance(data, dict) else None
+                raise PlanPreviewRefused(f"the robot could not plan it (planning error {code}"
+                                         f"{': ' + str(reply['msg']) if reply.get('msg') else ''})")
+            if state != 0 or not isinstance(data, dict):
+                raise ValueError(f"no route (state {state}: {reply.get('msg') or 'no message'})")
+            if data.get("planId") != pid:      # the official app's preview of another plan answers on the same topic
+                raise ValueError(f"the answer was for plan {data.get('planId')}, not this one; try again")
+            # This plan's previews for an older map or plan record go: they can never be asked for again.
+            self._plan_previews = {k: v for k, v in self._plan_previews.items() if k[2] == basis or k[0] != pid}
+            if len(self._plan_previews) >= PLAN_PREVIEWS_KEPT:
+                self._plan_previews.pop(next(iter(self._plan_previews)))
+            self._plan_previews[key] = (data, at)
+            return data, at, False
 
     async def read_area_params(self, aid: int) -> dict | None:
         """One area's mowing settings; id 0 in them means never saved (the robot's defaults)."""
@@ -1119,6 +1172,7 @@ class Recorder:
         self._pose_rt, self._pose_at = None, 0.0
         self.gps_ref, self.map_raw, self.map_geojson, self.map_fetched = None, None, None, 0.0
         self.plans, self.cfd, self.robot_schedules = [], None, None
+        self._plan_previews = {}
         self.activity, self.activity_at = "idle", 0.0
         self.plan, self.plan_at, self.run_plan = None, 0.0, None
         self.detector = RunDetector(self.cfg.run_idle_end_s)

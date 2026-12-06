@@ -552,6 +552,35 @@ class DemoRobot:
         return {"state": 0, "msg": "", "data": {"path": path, "total_time": round(length / SPEED)}}
 
 
+def plan_preview(plan_id, percent, now: float) -> dict:
+    """preview_plan_path: a plan's whole route in the robot's order, as cleanPathProgress entries (protocol.md → Plan
+    preview): the drive to each area (type 3, named here by the area it goes to; what the robot names it is not
+    known), its edge lap (1) and its stripes (0). From `percent` of the plan's mowing on; the drive home is left out."""
+    plan = next((p for p in PLANS if p["id"] == plan_id), None)
+    if plan is None or type(percent) is not int or not 0 <= percent <= 99:
+        return {"state": -1, "msg": "plan not found", "data": None}
+    R = Route(plan)
+    s0 = R.s_for_progress(percent / 100) if percent else 0.0
+    kinds = {TRANSIT: 3, EDGE: 1, MOW: 0}
+    entries, key = [], None
+    for i in range(1, len(R.pts)):
+        mode = R.modes[i]
+        if mode not in kinds or R.cum[i] < s0:
+            continue
+        area = R.areas[i] if mode != TRANSIT else next((R.areas[j] for j in range(i, len(R.pts)) if R.areas[j]), None)
+        if (mode, area) != key:
+            key = (mode, area)
+            entries.append({"id": area, "type": kinds[mode], "clean_index": 0, "clean_times": 0, "path_slope": [0],
+                            "path": [{"x": R.pts[i - 1][0], "y": R.pts[i - 1][1], "phi": 0.0}]})
+        entries[-1]["path"].append({"x": R.pts[i][0], "y": R.pts[i][1], "phi": 0.0})
+    left = round(sum(math.dist((a["x"], a["y"]), (b["x"], b["y"])) for e in entries
+                     for a, b in zip(e["path"], e["path"][1:])) / SPEED)
+    return {"state": 0, "msg": "", "data": {
+        "planId": plan["id"], "areaIds": list(plan["areaIds"]), "cleanAreaId": -1, "cleanPathProgress": entries,
+        "totalCleanArea": 0.0, "actualCleanArea": 0.0, "finishCleanArea": 0.0, "finishIds": [],
+        "totalTime": left, "leftTime": left, "duration": 0, "startTime": int(now), "state": 0}}
+
+
 # -- the transport ------------------------------------------------------------------------------------------------
 class DemoTransport:
     """The made-up robot's side, for DemoCloud. A thread advances the robot, publishes heart_beat and DeviceMSG,
@@ -678,6 +707,9 @@ class DemoTransport:
             return 0, "", "DemoNet"
         if cmd == "preview_snowbot_area_path":
             p = r.preview(payload)
+            return p["state"], p["msg"], p["data"]
+        if cmd == "preview_plan_path":
+            p = plan_preview(payload.get("id"), payload.get("percent", 0), now)
             return p["state"], p["msg"], p["data"]
         return -1, f"{cmd} is not simulated", None
 

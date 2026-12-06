@@ -27,10 +27,13 @@ READ_ONLY_COMMANDS = frozenset({
     "read_sidewalk_params",      # a snow blower sidewalk's settings, by id
 }) | {
     "preview_snowbot_area_path", # COMPUTE_ONLY: the planned mowing route for an area outline (the app's preview)
+    "preview_plan_path",         # COMPUTE_ONLY: a whole plan's route, driving between areas included (the app's)
 }
 # Requests that are not named get_/read_ but only make the robot compute and answer (nothing on it changes). Each one is
 # listed here by name, so the read-only test still catches anything else.
-COMPUTE_ONLY = frozenset({"preview_snowbot_area_path"})
+# preview_plan_path: the app sends nothing after it and changes nothing for it [static read]; a docked robot stayed
+# docked and idle (protocol.md → Plan preview). The panel still holds it back while a plan runs (main.plan_preview).
+COMPUTE_ONLY = frozenset({"preview_snowbot_area_path", "preview_plan_path"})
 
 
 class ReadOnlyViolation(Exception):

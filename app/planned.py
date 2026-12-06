@@ -159,6 +159,12 @@ def place_robot_path(path: list[dict], area: dict, gps_ref) -> list[list[float]]
     """The robot's own path for an area (get_plan_feedback cleanPathProgress) as [lon, lat], or None when it cannot be
     placed. Its frame is not documented, so the area's own reference point and then the map's are tried, and a frame
     counts only when at least ROBOT_PATH_INSIDE of the points fall inside the area (with a 1 m margin)."""
+    found = _robot_path_frame(path, area, gps_ref)
+    return found[1] if found else None
+
+
+def _robot_path_frame(path: list[dict], area: dict, gps_ref) -> tuple[tuple, list[list[float]]] | None:
+    """place_robot_path's check: (the origin that places the path inside the area, the path as [lon, lat])."""
     from . import geo, mapstudio
     ref = area.get("ref") or {}
     if not path or "latitude" not in ref:
@@ -174,7 +180,7 @@ def place_robot_path(path: list[dict], area: dict, gps_ref) -> list[list[float]]
         local = [geo.to_local(a_ref, lon, lat) for lon, lat in lonlat]          # back into the area's own frame
         inside = sum(mapstudio.point_in(q, ring) or _near_ring(q, ring, 1.0) for q in local)
         if inside >= ROBOT_PATH_INSIDE * len(local):
-            return lonlat
+            return origin, lonlat
     return None
 
 
@@ -187,6 +193,51 @@ def _near_ring(q, ring, m: float) -> bool:
 
 
 PASS_KINDS = {0: "fill", 1: "edge"}
+# Every cleanPathProgress type, as the app reads them in a plan preview [static read] (protocol.md → Plan preview).
+SEGMENT_KINDS = {**PASS_KINDS, 2: "pathway", 3: "transit", 4: "dead end", 5: "sidewalk"}
+TRANSIT = 3                      # MOVE2AREA: driving from one area to the next
+
+
+def place_plan_preview(data: dict, map_raw: dict | None, gps_ref) -> dict | None:
+    """A plan preview (preview_plan_path's reply: cleanPathProgress, in the robot's order) as GeoJSON lines, one per
+    entry with its kind and length, or None when it cannot be placed on the map.
+
+    The app reads every entry in the same local map frame as the areas [static read]; which reference point that is
+    is not documented, so (inferred) the whole reply is placed in the one frame that puts its first area entry (a
+    fill or an edge lap of an area on the map) inside that area, place_robot_path's check. An area entry that fits no
+    frame means nothing is drawn rather than a route in the wrong place. A reply with no area entry (a sidewalk-only
+    snow plan, say) is placed with the map's reference, unchecked ("checked": False)."""
+    from . import geo
+    areas = {a.get("id"): a for a in (map_raw or {}).get("areas") or [] if isinstance(a, dict)}
+    entries = []
+    for item in data.get("cleanPathProgress") or []:
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type") if isinstance(item.get("type"), int) else 0     # the app's default is an area
+        entries.append((item.get("id"), kind, _points(item.get("path"))))
+    origin, checked = None, False
+    first = next(((fid, pts) for fid, kind, pts in entries if kind in PASS_KINDS and fid in areas and len(pts) >= 2),
+                 None)
+    if first is not None:
+        found = _robot_path_frame(first[1], areas[first[0]], gps_ref)
+        if found is None:
+            return None
+        origin, checked = found[0], True
+    elif gps_ref:
+        origin = tuple(gps_ref)
+    if origin is None:
+        return None
+    features = []
+    for n, (fid, kind, pts) in enumerate(entries):
+        if len(pts) < 2:
+            continue
+        length = sum(math.dist((a["x"], a["y"]), (b["x"], b["y"])) for a, b in zip(pts, pts[1:]))
+        features.append({"type": "Feature",
+                         "properties": {"order": n, "id": fid, "type": kind, "kind": SEGMENT_KINDS.get(kind, "other"),
+                                        "transit": kind == TRANSIT, "length_m": round(length, 1)},
+                         "geometry": {"type": "LineString", "coordinates": [
+                             [round(v, 7) for v in geo.to_lonlat(origin, p["x"], p["y"])] for p in pts]}})
+    return {"features": features, "checked": checked}
 
 
 def reply_session(data: dict) -> str | None:
