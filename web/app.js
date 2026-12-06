@@ -3248,14 +3248,14 @@ function drawNetwork() {
     return h("div", null,
       h("div", { class: "sharerow netrow" },
         h("span", { title: `${n.name} · ${n.security || "open"}${n.saved ? " · saved on the robot" : ""}` },
-          here ? h("b", null, n.name) : n.name, n.saved && !here ? h("span", { class: "muted" }, " · saved") : null),
+          here ? h("b", null, n.name) : n.name, open ? h("span", { class: "muted" }, " · open") : null,
+          n.saved && !here ? h("span", { class: "muted" }, " · saved") : null),
         h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${n.signal ?? 0}%;background:${here ? GREEN : SKY}` })),
         mono(n.signal === null ? "—" : `${num(n.signal)}%`),
         h("span", { class: "row gap" },
           here ? h("span", { class: "muted small" }, "connected") : h("button", { type: "button", class: "btn slim",
             disabled: block || net.busy || null,
-            title: block || (n.saved ? (open ? "Rejoin this open network" : "Rejoin it with the password the robot keeps")
-                             : open ? "Join this open network: it has no password" : "Join this network"),
+            title: block || `${n.saved ? "Rejoin" : "Join"} ${n.name}`,
             onclick: async () => {
               if (open && !n.saved) {
                 if (await confirmDialog({ title: `Join ${n.name}?`, action: "Join",
