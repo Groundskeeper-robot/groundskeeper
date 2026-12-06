@@ -134,7 +134,8 @@ def test_live_control_buttons_and_readiness_summaries_have_stable_keys():
     code = (ROOT / "web" / "ops.js").read_text(encoding="utf-8")
     for k in ("ctl-${cmd}", "ctl-start_plan", "ctl-plan", "pending-start", "pending-dismiss", "ready-summary",
               "ready-checks", "emerg-${cmd}"):
-        assert f'"data-key": "{k}"' in code or f'"data-key": `{k}`' in code, k
+        # a key set through a toolkit helper (fold({ key })) counts the same
+        assert f'"data-key": "{k}"' in code or f'"data-key": `{k}`' in code or f'key: "{k}"' in code, k
 
 
 def test_every_tile_control_has_a_stable_key():
