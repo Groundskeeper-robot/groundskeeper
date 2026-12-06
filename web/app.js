@@ -3254,7 +3254,7 @@ function drawNetwork() {
         h("span", { class: "row gap" },
           here ? h("span", { class: "muted small" }, "connected") : h("button", { type: "button", class: "btn slim",
             disabled: block || net.busy || null,
-            title: block || (n.saved ? "Rejoin it with the password the robot keeps"
+            title: block || (n.saved ? (open ? "Rejoin this open network" : "Rejoin it with the password the robot keeps")
                              : open ? "Join this open network: it has no password" : "Join this network"),
             onclick: async () => {
               if (open && !n.saved) {

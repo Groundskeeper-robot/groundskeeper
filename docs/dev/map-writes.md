@@ -18,7 +18,8 @@ point `{x, y, phi}` where `phi` is the direction of the segment.
   existing id changes that record in place.
 - **A delete whose reply is lost may still have landed** (#306). Before undoing a Map Studio send that stopped at a
   failed delete, the panel reads the map: a feature that is gone is put back with the rest, one still there is left
-  alone (no copy beside it), and a map it can't read is reported so you check it in the app.
+  alone (no copy beside it), and a map it can't read is reported so you check it in the app. That read is one
+  snapshot: a delete that lands after it is caught only by the read after the undo ("check the map").
 - **Ids are referenced elsewhere.** Plans hold `areaIds`; pathways hold `start_id`/`end_id`; area mow settings are
   keyed by area id. Deleting and re-adding an area breaks all three, so areas are only ever edited in place.
 - **Ids are global across kinds and the robot reuses freed ids.** A new area was given the id of a dead end deleted

@@ -216,9 +216,10 @@ def test_a_delete_whose_reply_is_lost_and_the_map_unreadable_says_so(tmp_path, m
     real, reads = robot.read_map, []
 
     async def flaky():
-        reads.append(1)
-        if any(c == "del_nogozone" for c, _ in robot.sent) and len(reads) <= 3:
-            raise TimeoutError()
+        if any(c == "del_nogozone" for c, _ in robot.sent):
+            reads.append("after")
+            if reads.count("after") <= 2:          # _gone's read and its retry; the read after the undo works
+                raise TimeoutError()
         return await real()
     w.read_map = flaky
 
@@ -227,3 +228,4 @@ def test_a_delete_whose_reply_is_lost_and_the_map_unreadable_says_so(tmp_path, m
     monkeypatch.setattr(mw.asyncio, "sleep", no_wait)
     r = asyncio.run(w.write(base, draft, REF))
     assert not r["ok"] and "could not be read to see whether it was deleted" in r["error"], r
+    assert r["rollback_ok"] is False, r            # it landed and was not put back: the user must check the map

@@ -326,8 +326,8 @@ The panel rejoins a saved network with the name alone and never sends an empty p
 one); any other join carries a password. **An open network** reports an empty `security` in `get_wifi_list`. The
 app joins one it hasn't saved with `{"wifi_name", "password": ""}`: its Wi-Fi page asks for no password when
 `security` is empty and passes the empty string on; a saved one is rejoined by name from the saved list
-(**[static read]** app 3.20.2, the same in 3.19.10). The robot joined an open network that way and answered
-`change to wifi succ` (#56). The panel does the same. `get_connect_wifi_name`'s answer is read as `data.name` (empty =
+(**[static read]** app 3.20.2, the same in 3.19.10). The robot has joined an open network without a password
+and answered `change to wifi succ` (#56), though that message was not recorded; that it was this one is **inferred**. The panel does the same. `get_connect_wifi_name`'s answer is read as `data.name` (empty =
 not connected), `data.ip` and `data.signal` (a string) **[static read]**.
 
 ### Link strengths in the device message
