@@ -675,6 +675,12 @@ function secLawn(d) {
       entityCtl({ key: `ha_${key}`, input: key, value: ws.ha[key], placeholder, onsave: (v) => saveWs({ ha: { ...ws.ha, [key]: v } }) }),
       selCtl({ key: `use_${key}`, value: ws.use[key], options: [["auto", "Either"], ["tempest", "Tempest only"], ["ha", "HA only"]],
                onsave: (v) => saveWs({ use: { ...ws.use, [key]: v } }) })));
+  const haSnow = (key, name, help, placeholder) => sstack(name, help,
+    entityCtl({ key: `ha_${key}`, input: key, value: ws.ha[key], placeholder,
+                onsave: (v) => saveWs({ ha: { ...ws.ha, [key]: v } }) }));
+  const us = ws.units === "us", snowUnit = us ? 25.4 : 10, snowNow = now && snowText(now.snow, ws.units);
+  const toSnow = (mm) => (mm == null ? null : Math.round(mm / snowUnit * 10) / 10);         // mm to cm or in
+  const fromSnow = (v) => (v == null ? null : Math.round(v * snowUnit * 10) / 10);
   const soil = ws.ha.soil || [];
   const saveSoil = (list) => saveWs({ ha: { ...ws.ha, soil: list } });
   const cond = (k, v) => saveSetting("conditions", { [k]: v });
@@ -687,7 +693,8 @@ function secLawn(d) {
           h("span", { class: "big", style: `color:${STATE_COLOR[now.state]}` }, now.state),
           h("span", { class: "muted" }, lawnSummary(now))),
         h("ul", { class: "rules", style: "margin-bottom:12px" }, (now.rules || []).map((r) => h("li", null, dot(STATE_COLOR[r.state]),
-          h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail)))))]
+          h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail))))),
+        snowNow ? srow("Snow", null, mono(snowNow)) : null]
         : snote("Waiting for the first observation from the weather station."),
       intRow("Weather station", "A Tempest hub broadcasts on your network over UDP; no account or cloud involved. 0 switches the listener off.",
         "weather", "tempest_port", wp,
@@ -707,11 +714,24 @@ function secLawn(d) {
         selCtl({ key: "units", value: ws.units, options: [["metric", "mm · °C"], ["us", "in · °F"]], onsave: (v) => saveWs({ units: v }) }))),
     scard("From Home Assistant",
       snote(haOn ? "Sensors in Home Assistant can stand in for the weather station, or add to it. Each input uses the source you pick; “Either” takes the Tempest while it reports, else Home Assistant."
-                 : ["Connect ", slink("#settings/ha", "Home Assistant"), " to use its sensors (rain, temperature, humidity, soil moisture)."]),
+                 : ["Connect ", slink("#settings/ha", "Home Assistant"),
+                    " to use its sensors (rain, temperature, humidity, soil moisture, snow)."]),
       haOn ? [
         haRow("rain", "Rain", "A rain rate (best), a running total, an on/off rain sensor, or a weather entity's rainy / not.", "sensor.backyard_rain_rate"),
         haRow("temp", "Temperature", "°C, °F or K; read from the sensor's unit.", "sensor.outdoor_temperature"),
         haRow("humidity", "Humidity", "Relative humidity, %.", "sensor.outdoor_humidity"),
+        haSnow("snow_depth", "Snow depth", ["A depth or range sensor at the yard: the one measured snow reading (",
+          slink("#help/integrations", "Help"), ")."], "sensor.yard_snow_depth"),
+        ws.ha.snow_depth ? ssub(srow("Sensor height",
+          "Blank if it gives the depth; for a range, its height above bare ground.",
+          numCtl({ key: "snow_height", value: toSnow(ws.snow_sensor_height_mm), min: us ? 4 : 10, max: us ? 196 : 500,
+                   step: 0.1, unit: us ? "in" : "cm", blank: "gives depth",
+                   onsave: (v) => saveWs({ snow_sensor_height_mm: fromSnow(v) }) }))) : null,
+        haSnow("snowfall", "Snowfall", "A snow amount, rate or on/off, or a weather entity: always an estimate.",
+          "sensor.snow_accumulation"),
+        srow("Snow depth when not measured", "Drawn on the map only; it never meets a rule.",
+          numCtl({ key: "snow_default", value: toSnow(ws.snow_default_mm), min: 0, max: us ? 39 : 100,
+                   step: 0.1, unit: us ? "in" : "cm", onsave: (v) => saveWs({ snow_default_mm: fromSnow(v) }) })),
         sstack("Soil moisture", "Zigbee2MQTT soil sensors appear in Home Assistant as entities. Pick up to 8; the wettest one counts.",
           soil.length ? h("span", { class: "row gap wrap" }, soil.map((e) => h("span", { class: "chip" }, mono(entityLabel("soil", e)),
             h("button", { type: "button", class: "linkbtn", "aria-label": `Remove ${e}`, onclick: () => saveSoil(soil.filter((x) => x !== e)) }, "×")))) : null,

@@ -25,6 +25,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   head changes.
 ### Added
 
+- **Snow readings from Home Assistant** (#154, ADR 0016). Settings → Lawn conditions takes a **Snow depth** sensor
+  at the yard and a **Snowfall** entity (a snow amount or rate, an on/off snow sensor, or a weather entity's snowy or
+  not), each picked from Home Assistant's entities like the other inputs. Only the depth sensor counts as measured;
+  snowfall is always an estimate. A depth sensor that gives the distance down to the surface takes its height above
+  bare ground. Live's Lawn conditions card shows them, and a depth to draw when nothing is measured (3 in) is set
+  beside them. Nothing starts or stops on them yet: start conditions follow in #156.
 - **A cold floor for snow runs** (#126, ADR 0016). With the snow blower or the Plower attached, a start checks
   **Warm enough for snow**: nothing starts below −25 °C, the lowest temperature Yarbo gives for the robot with the
   Snow Blower, and **Coldest snow start** in Settings → Run rules can set a warmer limit. Below that limit the
