@@ -96,7 +96,9 @@ reviews:
         a hand-built version of a part in ui-design.md → Components (a field, key input, fold, note, tab, tag or bar
         made without its helper), or a new kind of part not added to that table; dates formatted outside the app.js
         helpers; an explanation only in a title tooltip (it belongs behind ⓘ, tip()); full sentences on screen where a
-        short label belongs; a card without its loading, empty and error states; layouts that break at phone width.
+        short label belongs; a card without its loading, empty and error states; layouts that break at phone width;
+        a new UI library (a script or stylesheet in web/vendor/, index.html or the Dockerfile) without an accepted ADR
+        and a helper that wraps it, or a raised guard count without its reason (ui-design.md → Changing these rules).
     - path: "tests/**"
       instructions: |
         Follow tests/AGENTS.md: offline and synthetic, reuse the fakes, one test per behaviour named for it.

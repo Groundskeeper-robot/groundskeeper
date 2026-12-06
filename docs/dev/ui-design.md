@@ -266,3 +266,29 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 - Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
 - Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No
   smooth scrolling, nothing slides in.
+
+## Changing these rules
+
+This file is the authority for how the panel looks and behaves (ADR 0020). A UI change follows it, or changes it in
+the open, in one of four ways.
+
+1. **A new part** (a component the table lacks): add its row to Components, its helper to `web/app.js`, its class to
+   `web/style.css` and a test, in the PR that needs it. Check the pages for hand-built copies of it first, and if
+   there are any, add a guard to `tests/test_guards.py` → `TOOLKIT` with today's count.
+2. **A changed rule** (a different look for a part, a new state, a reworded Formats or Words rule): its own PR, or a
+   commit that says so. The rule here, the helper and its CSS, the guard and the pages change together, and the PR
+   says what changed and why. A guard count may go up only in such a PR, with the reason in the PR and next to the
+   count. Reversing a decision an ADR made takes a new ADR that supersedes it (`docs/dev/decisions/README.md`).
+3. **A new UI library** (a chart package, an icon set, a CSS kit, a date or form library): an ADR first. It says
+   what the panel's own part cannot do, and the library's size, licence and upkeep. It also says how it is vendored:
+   pinned in the `Dockerfile` with its checksum, listed in `THIRD_PARTY_NOTICES.md` and in `CONTRIBUTING.md` → Set
+   up, and never loaded from a CDN (`tests/test_guards.py` checks). It says how it takes the tokens in both themes
+   and the winter theme, and which helper wraps it: pages call the helper, never the library. Once the ADR is
+   accepted, the section here (Charts, Components) names the library as the one way, and the old way moves onto it
+   in the same PR or is listed with a guard. One library per job: a second chart package is not added beside the
+   first.
+4. **New tokens** (a colour, a size): in `web/style.css` (both themes) and `brand/tokens.json` together; the tests
+   keep them equal. A map colour also passes `tests/test_area_colours.py`.
+
+Any of these that changes what people see starts with mockups in `docs/design/mockups/` and a maintainer's review
+of them, then the PR. The PR template's UI line and `web/AGENTS.md` point back here.

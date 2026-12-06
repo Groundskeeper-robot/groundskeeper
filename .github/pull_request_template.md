@@ -11,6 +11,8 @@
 - [ ] New or changed UI is built from `docs/dev/ui-design.md` → Components (a new kind of part is added there with its
       helper), and checked at 375 px, in the light theme, by keyboard and touch, with its loading, empty and error
       states (`web/AGENTS.md`), if the UI changed
+- [ ] A changed UI rule, a raised guard count, new tokens or a new UI library (charts, icons, a CSS kit) follows
+      `docs/dev/ui-design.md` → Changing these rules (a library needs an accepted ADR first)
 - [ ] `docs/dev/` describes how it works now, and an ADR is added in `docs/dev/decisions/` if this changes a safety
       rule, how the panel reaches the robot, something hard to reverse, or overrides an ADR (or: not needed)
 

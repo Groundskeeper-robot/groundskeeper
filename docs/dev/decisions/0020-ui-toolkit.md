@@ -34,6 +34,9 @@ the held robot. The Smart Cover's violet sat on the edge-pass track.
   perceptual distance from every other map colour.
 - **Rules only tighten.** Each hand-built pattern the table replaces has a guard in `tests/test_guards.py` holding
   today's count per file; the count can go down, never up.
+- **Changing the toolkit is a change of its own.** A new part, a changed rule, a new UI library (such as a chart
+  package) and new tokens each have a set path, written in `docs/dev/ui-design.md` → Changing these rules. A new
+  library always starts with an ADR, is vendored with a checksum, and is wrapped by one helper.
 
 ## Consequences
 - A contributor builds from the table or adds to it; the guard tests name the helper to use when they fail.

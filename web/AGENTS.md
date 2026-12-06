@@ -5,7 +5,9 @@ confirming, states, saving, words, screen sizes, accessibility) are in `docs/dev
 the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tokens.json`, kept equal to `style.css`).
 
 - **Plain JS, no build step, no framework.** Files are served as they are. `web/vendor/` (MapLibre, three.js) is
-  git-ignored and vendored by the Dockerfile with checksums; never load from a CDN.
+  git-ignored and vendored by the Dockerfile with checksums; never load from a CDN. A new UI library (charts, icons,
+  a CSS kit), a changed rule or a new part follows `docs/dev/ui-design.md` → Changing these rules: a library needs
+  an ADR first.
   The Agora Web SDK is vendored there the same way.
 - **Shared helpers in `app.js`:** one per component in `docs/dev/ui-design.md` → Components: `btn()`, `cardHead()`,
   `stateLine()`, `confirmDialog()`, `field()`, `secretField()`, `fold()`, `note()`, `tabs()`, `tag()`, `bar()`,
