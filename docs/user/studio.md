@@ -20,6 +20,13 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or
   start a draft from one. **Save now** makes a robot backup (it asks first: it takes one of the robot's backup slots);
   the pencil renames one.
+- **A robot backup before every write.** Before the panel changes the robot's map (a Map Studio send, or an area's,
+  pathway's or dead end's settings) it saves a robot backup named for the write ("Groundskeeper before area 3"). The
+  panel keeps one slot for these: each new one replaces its last, and your own backups are never touched. Rename it
+  in History to keep it, and it is yours from then on. When it can't make one (all ten manual slots hold your
+  backups, the robot doesn't answer or refuses, or a backup saved in the app at the same moment makes it unclear
+  which is the panel's) the write still goes ahead, and the result says why there is no backup. A backup whose name
+  the panel could not set counts as yours. Plans are not part of the map and get none.
 - **More:** import and export (GeoJSON, KML, raw JSON), captured writes, and **Record an app edit**.
 
 ## Editing

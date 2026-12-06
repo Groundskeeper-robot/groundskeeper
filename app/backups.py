@@ -6,8 +6,8 @@ Commands, all captured from the Yarbo app on this robot (docs/dev/map-writes.md)
 * delete   del_map_backup {"ids": [id]}                            -> "Map backup has been successfully deleted."
 * restore  map_recovery {"id": id}                                 -> "The map has been successfully restored."
 * rename   rename_map_backup {"id": id, "name": "..."}             (captured from the app, 2026-10-10)
-Robot backups are made only when asked
-(the robot keeps 10); the panel's own copies are local and unlimited.
+Robot backups are made when asked, and one before each panel map write (#230, before_write: the panel keeps one
+of the robot's 10 manual slots for these); the panel's own copies are local and unlimited.
 
 A restore replaces the whole map AND deletes every plan and resets every area's mow settings (seen 2026-10-07; area
 ids come back as they were in the backup). So restore():
@@ -42,6 +42,12 @@ COMMANDS = frozenset({LIST, DELETE, RESTORE, PARAMS_SAVE, RENAME})
 PARAMS_DROP = ("clean_times_dis", "current_blade_height", "move2area_offset_count")
 SETTINGS_CHECK = ("edge_circles", "first_clean_params", "double_clean_params", "contract_dis", "ngz_expand_dis", "gap")
 POLL_S, POLL_TRIES = 5, 12            # wait up to a minute for the restored map to show
+# Before each map write the panel keeps one robot backup of its own (#230), named OWN_PREFIX + what was written. The
+# panel's are the ones it made (id and timestamp recorded under OWN_KEY) that still carry that name, so one the owner
+# renamed to keep is theirs from then on, and one whose name the panel could not set never counts as the panel's.
+OWN_PREFIX = "Groundskeeper before "
+OWN_KEY = "panel_backups"
+OWN_REMEMBER = 20
 
 
 def manual_count(listing: list) -> int:
@@ -132,6 +138,75 @@ class Backups:
             newest = max(new, key=lambda b: b.get("timestamp") or 0)
             self.store.event("backup_saved", f"robot backup “{newest.get('name')}” (id {newest.get('id')})")
             return {"ok": True, "backup": newest, "list": made}
+
+    def _made(self) -> list:
+        made = self.store.setting(OWN_KEY)
+        return [m for m in made if isinstance(m, dict)] if isinstance(made, list) else []
+
+    def own(self, listing: list) -> list:
+        """The panel's own backups in `listing`, newest first: manual ones it made (same id and timestamp) that still
+        carry its name."""
+        made = {(m.get("id"), m.get("timestamp")) for m in self._made()}
+        mine = [b for b in listing if not b.get("is_auto_backup") and (b.get("id"), b.get("timestamp")) in made
+                and str(b.get("name") or "").startswith(OWN_PREFIX)]
+        return sorted(mine, key=lambda b: b.get("timestamp") or 0, reverse=True)
+
+    async def before_write(self, what: str) -> dict:
+        """One robot backup of the map before a panel write (#230), with the write's lock already held. The panel
+        uses one manual slot of its own: a new backup replaces its last one, and the owner's backups are never
+        touched. When it cannot make one (all ten slots taken by backups that are not the panel's, a list or a save
+        that fails, a backup it cannot tell apart) the write goes ahead without, and says so.
+        Returns {"backup": {id, name} | None, "note"}."""
+        def skip(why: str) -> dict:
+            note = f"no robot backup: {why}"
+            self.store.event("backup_before_write_skipped", f"{what}: {note}")
+            return {"backup": None, "note": note}
+
+        try:
+            listing = await self.listing()
+        except WriteRefused as exc:
+            return skip(str(exc))
+        mine, manual = self.own(listing), manual_count(listing)
+        if manual - len(mine) >= MANUAL_BACKUPS:
+            return skip(f"all {MANUAL_BACKUPS} manual backup slots hold backups that are not the panel's")
+        room = ""
+        if manual >= MANUAL_BACKUPS:                     # no free slot: the panel's oldest one makes room
+            oldest = mine.pop()
+            gone = await self.writer._send(DELETE, {"ids": [oldest["id"]]})
+            if not gone["ok"]:
+                return skip(f"no free slot, and the panel's last backup could not be deleted to make one "
+                            f"({gone.get('error') or gone.get('msg')})")
+            room = "; the panel's last backup was deleted first to make room"
+        before_ids = {x.get("id") for x in listing}
+        r = await self.writer._send(BACKUP_CMD, {})
+        made = decode_any(r.get("data"))
+        made = [b for b in made if isinstance(b, dict)] if isinstance(made, list) else []
+        new = [b for b in made if not b.get("is_auto_backup") and b.get("id") not in before_ids]
+        if not r["ok"] or not new:
+            return skip(f"the robot did not make one ({r.get('error') or r.get('msg') or 'no new entry'}){room}")
+        if len(new) > 1:
+            return skip(f"another backup appeared at the same time, so the panel cannot tell which is its own{room}")
+        b = new[0]
+        self.store.set_setting(OWN_KEY, (self._made() + [{"id": b.get("id"), "timestamp": b.get("timestamp")}])
+                               [-OWN_REMEMBER:])
+        name = (OWN_PREFIX + what)[:NAME_MAX].rstrip()
+        await self.writer._send(RENAME, {"id": b["id"], "name": name})
+        try:
+            shown = next((x for x in await self.listing() if x.get("id") == b["id"]), None)
+        except WriteRefused:
+            shown = None
+        if shown is None or shown.get("name") != name or shown.get("timestamp") != b.get("timestamp"):
+            note = (f"robot backup made (id {b['id']}), but its name could not be set; until it shows "
+                    f"“{name}” it counts as one of yours{room}")
+            self.store.event("backup_before_write", f"{what}: {note}")
+            return {"backup": {"id": b["id"], "name": (shown or b).get("name") or ""}, "note": note}
+        note = f"robot backup “{name}” (id {b['id']}){room}"
+        if mine:
+            gone = await self.writer._send(DELETE, {"ids": [x["id"] for x in mine]})
+            if not gone["ok"]:
+                note += f"; the panel's previous backup could not be deleted ({gone.get('error') or gone.get('msg')})"
+        self.store.event("backup_before_write", f"{what}: {note}")
+        return {"backup": {"id": b["id"], "name": name}, "note": note}
 
     async def delete(self, bid: int) -> dict:
         async with self.writer.lock:
