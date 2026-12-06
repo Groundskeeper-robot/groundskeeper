@@ -360,6 +360,9 @@ class Ops:
             "area_labels": area_labels,         # which heads each area is for (the plan's head check)
             "sidewalk_ids": control.sidewalk_ids(r.map_raw),   # which of them are sidewalks (their head is the plan's)
             "head_age_s": time.time() - r.head_at if r.head_at else None,    # not rounded: -0.01 is not 0
+            # #236: the emergency stop and the age of the message that carried it, read together like the head
+            "stop_button": r.stop_button,
+            "stop_age_s": time.time() - r.stop_at if r.stop_at else None,
             "connectivity": connectivity,       # the robot's answer for the plan's areas (Areas connected, #229)
             "area_names": control.feature_names(r.map_raw),
         }
@@ -463,10 +466,11 @@ class Ops:
         # Raising a confirmation does not need a route to the robot or to know about the phone app or the areas'
         # connectivity (confirming does: it asks the robot again); keep those checks visible but soft.
         # Only for a window that asks first: an auto-start window sends at once, and the send keeps them hard.
+        # #236: an emergency stop not known is listed too, for the person who confirms; pressed or locked still refuses.
         if not w.get("auto_start"):
             for c in checks:
-                if c["name"] == "Route to the robot" or (c["name"] in ("Phone app not driving it", "Areas connected")
-                                                         and c["ok"] is None):
+                if c["name"] == "Route to the robot" or (c["ok"] is None and c["name"] in (
+                        "Phone app not driving it", "Areas connected", "Emergency stop off")):
                     c["hard"] = False
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)

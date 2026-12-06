@@ -45,6 +45,9 @@ to read the value at that time.
     starts wait for it (see [Safety](#help/safety)). Events note when a version is first reported, when its
     progress first appears and when it reaches 100 %. The panel only listens: it never starts, approves or
     configures an update.
+  - **Emergency stop** (Errors card): off, pressed (the button on the robot), locked (a software lock, unlocked in the
+    Yarbo app) or unknown (no report in the last 2 minutes, or a value the panel does not know). See
+    [Live](#help/live); the panel never unlocks it.
 
 The top bar's connections pill shows the same as **signal bars**: HaLow (4 bars from −60 dBm, none at the 4G
 level), Wi-Fi when the robot is on it (from the latest scan), and GPS (RTK fixed 4, or 3 with a high heading DOP;

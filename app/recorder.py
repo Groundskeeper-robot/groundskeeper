@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import corrections, coverage, demo_robot, geo, planned as planned_mod, problems, scheduler, telemetry
+from . import control, corrections, coverage, demo_robot, geo, planned as planned_mod, problems, scheduler, telemetry
 from .commands import READ_ONLY_COMMANDS
 from .edges import EdgeIndex
 from .codec import decode_map, decode_any, locate_map, redact
@@ -100,6 +100,7 @@ OTA_VERSIONS_NOTED = 8    # versions whose events are remembered (a flapping rep
 STALL_GAP_S = 60          # a longer gap in the data starts a fresh comparison (no stall measured across an outage)
 LOST_CONTACT_S = 120      # no data at all this long during a run = lost contact
 _NO_HEAD = object()       # telemetry.get default: this message names no head
+_NO_STOP = object()       # ...and this one carries no emergency stop state
 POSES_KEPT = 64           # position samples kept for /api/stream's pose events (~1 a second while it moves)
 POSE_RESET_S = 30         # nothing newer by the robot's clock this long: take the next sample anyway (its clock was set back)
 WIFI_POLL_S = 30          # Wi-Fi survey: one scan this often while a run is moving
@@ -248,6 +249,8 @@ class Recorder:
         # ADR 0009: the head as the last message that itself carried one named it, and when. The snapshot is merged,
         # so its head_type outlives the message it came in; the run rules read this pair instead.
         self.head_type, self.head_at = None, 0.0
+        # The emergency stop the same way (#236): its value as the last message that carried it said, and when.
+        self.stop_button, self.stop_at = None, 0.0
         self.update_at = 0.0            # last update of any kind
         self.heartbeat: dict = {}
         self.heartbeat_at = 0.0
@@ -975,6 +978,9 @@ class Recorder:
         head = telemetry.get(snap, "HeadMsg.head_type", _NO_HEAD)
         if head is not _NO_HEAD:         # anything but a whole number is no head type at all (ADR 0009: fail closed)
             self.head_type, self.head_at = (head if type(head) is int else None), ts
+        stop = telemetry.get(snap, telemetry.STOP_BUTTON_PATH, _NO_STOP)
+        if stop is not _NO_STOP:        # a value that is not a whole number is no value (unknown, never off)
+            self.stop_button, self.stop_at = telemetry.whole_number(stop), ts
         if full:
             self.snapshot_at = ts
         t = telemetry.extract(self.snapshot)
@@ -1404,6 +1410,7 @@ class Recorder:
         self._obstacles, self._obstacles_failed = None, None   # nor its obstacles (the stored list carries its serial)
         self.snapshot, self.snapshot_at, self.update_at, self.t = {}, 0.0, 0.0, {}
         self.head_type, self.head_at = None, 0.0
+        self.stop_button, self.stop_at = None, 0.0
         self.heartbeat, self.heartbeat_at = {}, 0.0
         self.poses.clear()
         self._pose_rt, self._pose_at = None, 0.0
@@ -2051,6 +2058,7 @@ class Recorder:
         plan_error = telemetry.code_label(telemetry.PLAN_ERRORS, t.get("planning"))
         recharge_error = telemetry.code_label(telemetry.RECHARGE_ERRORS, t.get("recharging"))
         charging = telemetry.charging_status(t.get("charging")) or (None, None)
+        stop = control.stop_known(self.stop_button, now - self.stop_at if self.stop_at else None)
         plan = self.plan if self.plan and now - self.plan_at < 10 * PLAN_POLL_S else None
         run = None
         if self.run_id and self.run_stats:
@@ -2083,6 +2091,9 @@ class Recorder:
                 "charging_status": t.get("charging"),
                 "charging_label": charging[0],      # charging_status 3, 4 and 5 only; else None
                 "charging_hint": charging[1],
+                # #236: off, pressed, locked or unknown (no recent report, or a value without a meaning here)
+                "stop_button": {"state": stop, "label": telemetry.stop_button(stop),
+                                "fix": telemetry.STOP_BUTTON_FIX.get(stop)},
                 # #246: when the no-charging period it is in now ends (epoch s), and the periods as read
                 "no_charge_until": scheduler.no_charge_until(self.no_charge_periods, now),
                 "no_charge_periods": self.no_charge_periods,

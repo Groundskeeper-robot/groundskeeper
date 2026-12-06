@@ -41,6 +41,7 @@ const box = {
   series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
   mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, brokerText: (b) => b,
   chargingNote: () => null, noChargeRows: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
+  stopText: () => null,
 };
 vm.createContext(box);
 vm.runInContext([

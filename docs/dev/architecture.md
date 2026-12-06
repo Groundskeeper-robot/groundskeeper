@@ -339,7 +339,9 @@ own resolution (at most 4096 px a side), and keeps it.
   2. **Master switch** `control_enabled`, **off by default**. Switching it on in Settings → Safety needs typing ENABLE and is
      logged as an event.
   3. **Interlocks.** Every command needs the robot online (snapshot under 2 min old) and the route to the robot (the
-     cloud) connected. `start_plan` and `resume` also need no map, settings or Wi-Fi write in progress. `start_plan`
+     cloud) connected. `start_plan` and `resume` also need no map, settings or Wi-Fi write in progress, and the
+     emergency stop off (`stop_check`: pressed or locked refuses; not known refuses for an assistant, an API token,
+     the scheduler and a guard's resume). `start_plan`
      also needs: the plan exists, the plan is for the attached head (`head_check`: an unknown head or unreadable area
      labels refuse; a head with no label of its own, or a plan with no labelled area, is "not known" and does not
      block), a valid start point when one is asked for (a whole number from 0 to 99, 0 = the beginning), no active
