@@ -1451,10 +1451,13 @@ function statusCard(s) {
 // "Firmware update to 3.15.0", or without a version when the robot did not name one (device/ota_feedback).
 const otaLabel = (o) => (o.version ? `Firmware update to ${o.version}` : "Firmware update");
 // charging_status 3 (charging failed) asks for a person; 5 (a hot battery) is a delay worth seeing. 4, a no-charging
-// period the user scheduled, is plain text where charging is shown: no chip, no tint.
+// period the user scheduled, is plain text where charging is shown: no chip, no tint. With the periods read it says
+// when the one it is in ends (#246).
 const chargingAlert = (r) => r.charging_status === 3 || r.charging_status === 5;
+const chargingText = (r) => (r.charging_status === 4 && r.no_charge_until
+  ? `${r.charging_label} until ${clock(r.no_charge_until)}` : r.charging_label);
 const chargingNote = (r) => titled(chargingAlert(r) ? colored(r.charging_status === 3 ? CORAL : AMBER, r.charging_label)
-                                                    : h("span", null, r.charging_label), r.charging_hint);
+                                                    : h("span", null, chargingText(r)), r.charging_hint);
 // The robot's emergency stop (#236), as the server reads it: off, pressed (the button on the robot), locked (a
 // software lock) or unknown. On is pressed or locked. The panel only shows it: clearing it is for a person at the
 // robot or in the Yarbo app, and the panel has no way to send the unlock.
@@ -1467,6 +1470,19 @@ function stopText(r) {
   if (sb.label === "off") return "off";
   return colored(MUTED, sb.state === null ? "unknown (not reported lately)" : `unknown (state ${sb.state})`);
 }
+// The robot's no-charging periods as read (#246): set in the Yarbo app, daily, at the offset of the phone that saved
+// them. The panel only reads them. Times are shown as saved, so a period saved at another offset than this browser's
+// says which ("· UTC-5:00"); an `enabled` the panel can't read (null) is "?".
+const utcOffsetText = (m) => (m == null ? "UTC?"
+  : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:${String(Math.abs(m) % 60).padStart(2, "0")}`);
+const noChargeLine = (p, here = -new Date().getTimezoneOffset()) =>
+  `${p.start || "?"}–${p.end || "?"}${p.next_day ? " next day" : ""}` +
+  `${p.utc_offset_min !== here ? ` · ${utcOffsetText(p.utc_offset_min)}` : ""}` +
+  ` · ${p.enabled == null ? "?" : p.enabled ? "on" : "off"}`;
+const noChargeRows = (list) => (!list ? null : kv("No-charging periods", ...(!list.length ? ["none"]
+  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p)),      // one line each
+    `Every day, at UTC${p.timezone || " (offset not given)"}. Set in the Yarbo app (Work Preference); ` +
+    "the panel only reads it.")))));
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;
@@ -2506,6 +2522,7 @@ async function renderHealth() {
       card("Power",
         r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
         r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
+        r ? noChargeRows(r.no_charge_periods) : null,
         r ? kv("Voltage · current", `${num(r.voltage_v, 1)} V · ${num(r.current_a, 2)} A`) : null,
         cells,
         chart("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),

@@ -25,6 +25,7 @@ from .notify import Notifier
 from .runs import PROGRESSING
 from .runs import on_charger
 from .runs import parse_plan_feedback
+from . import scheduler as scheduler_mod
 from .scheduler import Scheduler
 
 log = logging.getLogger(__name__)
@@ -422,6 +423,30 @@ class Ops:
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)
         return ok, checks, reason
+
+    def wont_charge(self, start_ts: float | None, end_ts: float | None = None,
+                    now: float | None = None) -> dict | None:
+        """Why a window from `start_ts` to `end_ts` will find the battery short (#246): the robot is on its charger
+        below the start minimum and reports charging_status 4 (not charging: a no-charging period), inside a period
+        that lasts past that start, so it can't charge before then. Lasting to the window's end too, the window can't
+        start at all; ending inside it, the window may start late (it keeps trying each minute until its end). None
+        when that is not so, or not known (no period read, no battery reported, charging started from the app). A
+        period that only begins later is not judged: how fast it charges until then is not known."""
+        if start_ts is None:
+            return None
+        now = time.time() if now is None else now
+        t, minimum = self.rec.t, control.gates(self.store)["min_battery_pct"]
+        battery = t.get("battery")
+        known = isinstance(battery, (int, float)) and not isinstance(battery, bool)
+        # Status 4 only: in a period the app offers Start Charging (robot-states.md), and then it reports charging.
+        if not known or not battery < minimum or telemetry.whole_number(t.get("charging")) != 4:   # NaN is not low
+            return None
+        until = scheduler_mod.no_charge_until(self.rec.no_charge_periods, now)
+        if until is None or until <= start_ts:
+            return None
+        if end_ts is not None and until < end_ts:
+            return reasons.charge_late(battery, minimum, until)
+        return reasons.wont_charge(battery, minimum, until)
 
     def plan_name(self, plan_id) -> str:
         return next((p.get("name") for p in self.rec.plans if p.get("id") == plan_id), f"plan {plan_id}")

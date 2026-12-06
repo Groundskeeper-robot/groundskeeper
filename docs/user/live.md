@@ -25,9 +25,9 @@ row (**Pause** or **Resume**, **Stop**, **Dock**), just above the page bar, so t
 have scrolled; the Control card then has nothing left to show and steps aside. Docked or
 idle there is no bar. At rest there is no status card either: the robot's state and battery are in the top bar and
 the Control card's header. It stays while charging has something to say (a charging problem or a no-charging
-period), a firmware update is under way or the emergency stop is on. **Lawn conditions** folds to one line on a
-phone (the state and what it means; "good to mow" is said only with a mower on the robot); tap it for the rules and
-readings.
+period, with the time it ends), a firmware update is under way or the emergency stop is on. **Lawn conditions**
+folds to one line on a phone (the state and what it means; "good to mow" is said only with a mower on the robot);
+tap it for the rules and readings.
 
 **Emergency stop:** when the robot reports its emergency stop on, the top bar shows **Emergency stop** in red
 (**E-stop** on a phone) and the status card says how it is on and how to clear it. *Pressed* is the stop button
