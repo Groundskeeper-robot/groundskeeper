@@ -1792,6 +1792,8 @@ async def put_setting(request: Request, key: str, value: Any = Body(None)):
                 raise HTTPException(400, f"bad value for {k}")
             if k == "guard_resume_after_min" and not 1 <= v <= 45:
                 raise HTTPException(400, "resume after: 1 to 45 minutes")
+            if k == "snow_min_temp_c" and not control.COLD_FLOOR_C <= v <= 10:     # ADR 0016: only ever warmer
+                raise HTTPException(400, f"coldest snow start: {control.COLD_FLOOR_C:g} to 10 °C")
             merged[k] = v
         before = control.gates(r.store)
         r.store.set_setting(key, {k: merged[k] for k in control.GATE_DEFAULTS})

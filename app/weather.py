@@ -290,7 +290,13 @@ class HAWeather:
         ha = cfg["ha"]
         row: dict = {"ts": round(now)}
         if ha.get("temp") and source_for(cfg, "temp", tempest_age_s) == "ha":
-            row["temp_c"] = temp_c(await self._state(ha["temp"]))
+            st = await self._state(ha["temp"])
+            row["temp_c"] = temp_c(st)
+            if row["temp_c"] is not None:
+                # When the sensor itself last reported (the row is stamped with the poll): a sensor that stopped
+                # (a flat battery in the cold) keeps its last state in HA, and the cold floor must see its real age.
+                age = age_s(st, now)
+                row["temp_ts"] = round(now - max(0.0, age)) if age is not None else round(now)
         if ha.get("humidity") and source_for(cfg, "humidity", tempest_age_s) == "ha":
             row["rh"] = humidity(await self._state(ha["humidity"]))
         if "temp_c" in row and "rh" in row:

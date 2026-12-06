@@ -416,7 +416,11 @@ interlocks for that command.
   a start point, when one is asked for, is a whole number from 0 to 99, 0 = the beginning (nothing is rounded or clamped
   into one; [ADR 0012](decisions/0012-start-part-way-through-a-plan.md)); no active error; battery ≥ the start
   threshold; not already running; no firmware update in progress (a progress report between 0 and 100 % in the last 10
-  minutes; soft); yard clear; phone app not active (§5.5); Conditions gate; presence rule. For a start or resume
+  minutes; soft); yard clear; phone app not active (§5.5); Conditions gate; presence rule; unless a fresh report
+  names no head or a head other than the Snow Blower or Plower, warm enough for snow
+  ([ADR 0016](decisions/0016-snow-starts-wait-for-measured-snow.md): never below −25 °C; below the owner's warmer
+  `snow_min_temp_c` hard for every actor but a person, who may override; no reading taken in the last 30 minutes,
+  by the sensor's own clock, fails for them too). For a start or resume
   requested by an AI assistant or an API token, a check that cannot tell (camera, weather or Home Assistant down) counts
   as failed.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and

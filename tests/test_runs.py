@@ -398,7 +398,8 @@ def test_a_rain_pause_does_not_resume_without_the_full_checks(tmp_path, monkeypa
     """Review finding: a rain-held resume used to skip the yard. Now the guard-resume interlocks (in control.check)
     gate every resume; here the controller refuses and nothing goes out."""
     ctx = {"snapshot_age_s": 1, "route_state": "connected", "error_code": 0, "phone_app_active": False,
-           "yard": {"ok": None, "detail": "Frigate unreachable", "events": []}, "conditions": "Dry", "presence": None, "writing": False}
+           "yard": {"ok": None, "detail": "Frigate unreachable", "events": []}, "conditions": "Dry", "presence": None, "writing": False,
+           "head_type": 3, "head_age_s": 1}       # a mower, freshly named: no cold floor (ADR 0016)
     checks = control.check("resume", {}, ctx, control.GATE_DEFAULTS, "guard")
     ok, reason = control.verdict(checks, override=True)
     assert not ok and "Yard clear" in reason and "Someone home" in reason

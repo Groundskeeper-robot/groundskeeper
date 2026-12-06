@@ -31,6 +31,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   snowfall is always an estimate. A depth sensor that gives the distance down to the surface takes its height above
   bare ground. Live's Lawn conditions card shows them, and a depth to draw when nothing is measured (3 in) is set
   beside them. Nothing starts or stops on them yet: start conditions follow in #156.
+- **A cold floor for snow runs** (#126, ADR 0016). With the snow blower or the Plower attached, a start checks
+  **Warm enough for snow**: nothing starts below −25 °C, the lowest temperature Yarbo gives for the robot with the
+  Snow Blower, and **Coldest snow start** in Settings → Run rules can set a warmer limit. Below that limit the
+  scheduler, an assistant and an API token are refused and a person can override it; with no temperature reading in
+  the last 30 minutes they are refused too and a person sees "cannot tell"; a Home Assistant temperature sensor
+  that has stopped reporting counts as no reading. It also holds while the panel cannot tell which head is on. A
+  snow schedule window now also runs with the Plower, which keeps the dry-lawn rule: with **Lawn must be dry** on,
+  its window waits for a dry lawn. A snow window needs a temperature source (Settings → Lawn conditions).
 - **Maintenance items for the snow blower, and items paused for the head that is off** (#130). Each maintenance item
   is now for the mower, the snow blower or any head. With the snow blower attached the mower's items (blades, deck
   cleaning) are paused: the count stands still, nothing is due and no reminder is sent; with a mower attached the

@@ -85,7 +85,8 @@ MAX_LIST = 32
 
 # Run rules an assistant may only make stricter. Booleans: the safe value. Numbers: up only. Guards: by rank.
 GATE_SAFE_BOOL = {"require_dry": True, "presence_required": True, "yard_clear_required": True, "allow_damp": False}
-GATE_UP_ONLY = ("min_battery_pct", "yard_clear_minutes", "phone_app_quiet_s", "guard_resume_after_min")
+GATE_UP_ONLY = ("min_battery_pct", "yard_clear_minutes", "phone_app_quiet_s", "guard_resume_after_min",
+                "snow_min_temp_c")      # a warmer coldest snow start is stricter
 GUARD_RANK = {"ignore": 0, "notify": 1, "pause": 2, "dock": 3}
 NEVER_GATES = ("guard_resume",)
 
