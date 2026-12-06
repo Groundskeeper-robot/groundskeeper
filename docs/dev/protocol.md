@@ -322,8 +322,8 @@ network and a forget by a fresh `get_wifi_list` no longer marking it `saved`. It
 (through the map writer and the cloud route), only while the robot is docked with no plan. The password is a secret:
 `codec.redact` masks it in stored captures and events, and the control log stores neither it nor the network's name.
 
-The panel rejoins a saved network with the name alone and never sends an empty password (it might replace the saved
-one); any other join carries a password. **An open network** reports an empty `security` in `get_wifi_list`. The
+The panel rejoins a saved network with the name alone and never sends it an empty password (it might replace the
+saved one); a secured network it hasn't saved is joined with a password, an open one with an empty password (below). **An open network** reports an empty `security` in `get_wifi_list`. The
 app joins one it hasn't saved with `{"wifi_name", "password": ""}`: its Wi-Fi page asks for no password when
 `security` is empty and passes the empty string on; a saved one is rejoined by name from the saved list
 (**[static read]** app 3.20.2, the same in 3.19.10). The robot has joined an open network without a password

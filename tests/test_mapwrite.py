@@ -42,7 +42,8 @@ class FakeRobot:
             self.silent.discard(cmd)
             return
         for fut in self.pending.pop(cmd, []):
-            fut.set_result(reply)
+            if not fut.done():                        # as the recorder does: a timed-out waiter is cancelled
+                fut.set_result(reply)
 
     def _apply(self, cmd, payload):
         if cmd in self.fail:
@@ -196,6 +197,7 @@ def test_a_delete_that_landed_without_a_reply_is_put_back(tmp_path, monkeypatch)
     assert not r["ok"] and "no reply" in r["error"], r
     assert r["rollback_ok"] and mw._same_shapes(base, robot.map, REF), r
     assert [f["name"] for f in robot.map["nogozones"]] == ["bed"]    # back once, the new zone removed
+    assert r["rollback"] and all(n.endswith(": ok") for n in r["rollback"]), r["rollback"]   # each undo confirmed
 
 
 def test_a_delete_that_did_not_land_is_not_put_back_twice(tmp_path, monkeypatch):
@@ -206,6 +208,7 @@ def test_a_delete_that_did_not_land_is_not_put_back_twice(tmp_path, monkeypatch)
     r = asyncio.run(w.write(base, draft, REF))
     assert not r["ok"] and r["rollback_ok"], r
     assert [f["name"] for f in robot.map["nogozones"]] == ["bed"]    # no duplicate beside the one still there
+    assert r["rollback"] and all(n.endswith(": ok") for n in r["rollback"]), r["rollback"]   # each undo confirmed
 
 
 def test_a_delete_whose_reply_is_lost_and_the_map_unreadable_says_so(tmp_path, monkeypatch):
