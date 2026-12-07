@@ -244,8 +244,10 @@ are tooltips: hover a button or an ⓘ.
 - The settings saves that change one record (the global settings for the snow preferences, Driving without RTK, the
   snow blower settings, a dead end's and a pathway's mow settings) share one sequence, `app/writeseq.py`: the gate
   again under the lock, a fresh read, a version kept before the send, the robot backup where the writer makes one,
-  the send, a read-back, and on a mismatch the previous record sent back, judged by its read-back alone
-  ([map-writes.md](map-writes.md) → One write sequence). Area settings, an area's delete and plans keep their own.
+  the send, a read-back (a save the robot did not take at all is reported as not applied), and on any other mismatch
+  the previous record sent back, judged by its read-back alone ([map-writes.md](map-writes.md) → One write
+  sequence). Area settings and an area's delete keep their own sequences; plan saves and deletes keep theirs, with the
+  same version before the send and the same put-back rules.
 - The recorder keeps the full payload of every write command other apps send (Map Studio → More → Captured writes); that
   is how the formats above were learned, with static reads of the app for the rest (ADR 0014).
 - `scripts/e2e_studio.py` drives the Studio in headless Edge with real mouse and keyboard events (23 checks: select,

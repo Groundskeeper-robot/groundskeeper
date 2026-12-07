@@ -50,19 +50,26 @@ settings (`app/snowsettings.py`), and a dead end's and a pathway's mow settings 
 3. a change that changes nothing sends nothing;
 4. the record as read kept in the panel's version history, **before anything is sent**;
 5. a robot backup, for the writers that make one first (snow settings, dead ends, pathways; not the global
-   settings or the limits);
+   settings or the limits). If the gate refuses the send after it (the robot left the charger meanwhile), the result
+   is a failure that names the refusal and carries `robot_backup`; a writer with no backup is refused with a 409, as
+   nothing has been sent;
 6. the save, then a read-back compared with what was sent. A read-back still showing the old record is read once
-   more (a late reply can hand back the old record); the global settings, snow settings and pathways then report it
-   as not applied and send nothing back;
-7. on a mismatch the previous record is sent back and read back. **Only that read-back decides** whether it was put
-   back, not the robot's reply to the put-back. The result's `after` is the **last read-back**: the restored record
-   when it could be read, otherwise the read that showed the mismatch, which is also in `rejected`.
+   more (a late reply can hand back the old record); if the robot still has the old record, the save is reported as
+   not applied and nothing is sent back. A good save keeps its read-back as a version too (the limits' is the
+   recorder's copy);
+7. on any other mismatch, a second look showing neither the old record nor the save included, the previous record
+   is sent back (`rollback=True`: by another route if the write's is gone) and read back. **Only that read-back
+   decides** whether it was put back, not the robot's reply to the put-back. The result's `after` is the **last
+   read-back**: the restored record when it could be read, otherwise the read that showed the mismatch, which is also
+   in `rejected`.
 
-Every outcome after the send is an event, `<x>_written`, `<x>_failed` or `<x>_unverified`. A good save of the
-limits, snow settings, dead ends and pathways also keeps its read-back as a version (the limits' is the recorder's
-copy); a pathway's returns `undo`, the id of the version kept before it. Area mow settings (`app/areasettings.py`)
-and an area's delete (`app/areadelete.py`) send more than one command and keep their own sequences, as do plans
-(`write_plan`, `delete_plan`), which save a list.
+Every outcome after the send is an event, `<x>_written`, `<x>_failed` or `<x>_unverified`. A pathway's good save
+returns `undo`, the id of the version kept before it. Area mow settings (`app/areasettings.py`) and an area's delete
+(`app/areadelete.py`) send more than one command and keep their own sequences. Plans (`write_plan`, `delete_plan`)
+save a list and keep theirs, under the same rules: the plans as read kept (`plan_writes`) before a save or a delete,
+an edit's put-back sent with `rollback=True` and judged by its read-back alone, and the result's `plans` the last
+read-back (`rejected` the one that showed the mismatch). A new plan that doesn't read back as sent is not taken
+back: it is only reported, with `plans` as the read-back and no `rollback_ok`.
 
 ## Areas
 
@@ -523,7 +530,8 @@ reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. 
 **What the panel does** (Robot → Settings → Driving without RTK): it reads the record fresh, changes only the three
 distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
 read, left out when empty), reads it back and compares every key and the per-area table (an empty table and none
-count as the same), and on a mismatch sends the earlier record back (the one write sequence above). The page sends
+count as the same), and on a mismatch sends the earlier record back (the one write sequence above: limits the robot
+did not take at all are reported as not applied, with nothing sent back). The page sends
 the values it showed for the distances it changes; if the robot's differ by then (set in the app meanwhile), the save
 is refused.
 The two switches are shown, not changed. It does not send the per-area `save_area_params` (the open risk below).

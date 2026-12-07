@@ -223,12 +223,15 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   maintenance change while they are there.
 ### Changed
 
-- **A settings save that had to put the old values back says so from the robot's read-back alone.** When Driving
-  without RTK, a snow blower setting or a dead end's or pathway's settings didn't read back as sent, the panel sends
-  the old values back; if the robot's reply to that was lost but it reads back with the old values, the save now
-  says the old values were put back instead of "could NOT be put back". After a put-back the card shows what the
-  robot read back last. A dead end's and a pathway's settings are now kept in the panel's history before every save,
-  not only after one that worked. All of these saves go through one shared sequence (`app/writeseq.py`).
+- **Settings and plan saves put things back the same way.** When Driving without RTK, the snow blower settings or
+  preferences, a dead end's or pathway's settings or a plan edit didn't read back as sent, the panel sends the old
+  values back; if the robot's reply to that was lost but it reads back with the old values, the save now says they
+  were put back instead of "could NOT be put back", and the page shows what the robot read back last. A save the
+  robot didn't take at all is reported as not applied, with nothing sent back (Driving without RTK and dead ends used
+  to send the old values again). A dead end or pathway save refused at the last moment, after its robot backup (the
+  robot left the charger), now says so and names the backup. Every one of these saves, plans and deletes of plans
+  included, keeps what it read in the panel's history before it sends. The single-record saves share one sequence
+  (`app/writeseq.py`).
 - **Plans and settings are saved only while the robot is on its charger.** The help said every write needs the robot
   docked and idle, but saving or deleting a plan and saving an area's, a pathway's or a dead end's settings only
   checked that no plan was running, so a robot standing idle out in the yard took them. They are now refused with
