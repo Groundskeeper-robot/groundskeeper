@@ -256,6 +256,35 @@ def stop_check(ctx: dict, strict: bool) -> tuple:
     return None, "unknown" if code is None else f"unknown (state {code})", strict
 
 
+# ADR 0024: while the panel reads Sentry Mode on it refuses runs itself. The Yarbo app only hides its own controls
+# while Sentry is on; whether the robot refuses anything is not known ([static read] app 3.20.2, protocol.md).
+SENTRY_ON = "Sentry Mode is on: turn it off in the Yarbo app"
+
+
+def sentry_known(value, age_s) -> bool | None:
+    """Sentry Mode (StateMSG.sentry_mode_status) from the last message that carried it, or None when that is not
+    known: none heard, not a bool, or a report past the Robot online limit or from the future, as for the emergency
+    stop. The robot may leave the key out when it is off (needs a capture), so a missing one is unknown, never off."""
+    if type(value) is not bool:
+        return None
+    if isinstance(age_s, bool) or not isinstance(age_s, (int, float)) or not 0 <= age_s < ONLINE_S:
+        return None
+    return value
+
+
+def sentry_check(ctx: dict, strict: bool) -> tuple:
+    """(ok, detail, hard) for "Sentry Mode off" (ADR 0024), on a start or a resume. On refuses it from anyone, with
+    no override: the owner locked the robot in the Yarbo app, and only the app switches it off (the panel can't, yet).
+    Not known fails closed for those nobody is watching (strict: the scheduler, a guard, an assistant, an API token);
+    a person sees it listed, as for the emergency stop. Pause, stop and dock never ask it."""
+    s = sentry_known(ctx.get("sentry"), ctx.get("sentry_age_s"))
+    if s is False:
+        return True, "off", True
+    if s is True:
+        return False, SENTRY_ON, True
+    return None, "unknown", strict
+
+
 def cold_floor_applies(head_type, head_age_s) -> bool:
     """ADR 0016: does the cold floor hold for this start or resume? A stricter rule needs no fresh evidence, only a
     relaxation does (ADR 0009's asymmetry): it holds whenever the last head named is a snow head (Snow Blower or
@@ -361,6 +390,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if ctx.get("restarting"):
             # #55: listed only while one is under way; the robot may answer for a few seconds after it was sent.
             add("Not restarting", False, "the robot is restarting; wait until it reports again")
+        # ADR 0024: Sentry Mode on holds every start and resume, whoever asks; unknown holds all but a person's.
+        add("Sentry Mode off", *sentry_check(ctx, strict=actor != "user"))
     if cmd == "resume" and (actor == "guard" or actor in STRICT_ACTORS):
         # Nobody pressed this here (a guard, an AI assistant, an API token): every check is hard and unknown counts as a fail
         # (blades start spinning).

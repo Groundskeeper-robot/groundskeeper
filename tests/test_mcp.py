@@ -78,7 +78,7 @@ def test_an_assistants_start_counts_every_unknown_as_a_fail():
     assert ok_user and not ok_mcp
     known = {**ctx, "yard": {"ok": True, "detail": "clear"}, "phone_app_active": False, "conditions": "Dry",
              "presence": True, "writing": False, "connectivity": {"disconnected": [], "invalid": []},
-             "stop_button": 0, "stop_age_s": 5.0}
+             "stop_button": 0, "stop_age_s": 5.0, "sentry": False, "sentry_age_s": 5.0}
     assert control.verdict(control.check("start_plan", {"plan_id": 1}, known, control.GATE_DEFAULTS, "mcp"), False)[0]
 
 

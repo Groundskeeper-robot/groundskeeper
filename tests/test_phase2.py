@@ -25,6 +25,7 @@ def good_ctx(**over):
            "head_type": 3, "head_age_s": 5.0,          # a fresh report of the lawn mower (Plan is for the attached head)
            "connectivity": {"disconnected": [], "invalid": []}}    # the robot's answer: every area connected (#229)
     ctx.update(stop_button=0, stop_age_s=5.0)         # ...and of the emergency stop, off (#236)
+    ctx.update(sentry=False, sentry_age_s=5.0)        # ...and of Sentry Mode, off (ADR 0024)
     ctx.update(over)
     return ctx
 

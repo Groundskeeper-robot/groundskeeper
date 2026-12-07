@@ -351,6 +351,7 @@ class Ops:
         t = r.t
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
         quiet = g["phone_app_quiet_s"]
+        sentry, sentry_age = r.device_setting("sentry")
         return {
             "snapshot_age_s": snap_age,
             "route_state": self.link.state,
@@ -377,6 +378,9 @@ class Ops:
             # #236: the emergency stop and the age of the message that carried it, read together like the head
             "stop_button": r.stop_button,
             "stop_age_s": time.time() - r.stop_at if r.stop_at else None,
+            # ADR 0024: Sentry Mode and the age of the message that carried it, the same way
+            "sentry": sentry,
+            "sentry_age_s": sentry_age,
             "connectivity": connectivity,       # the robot's answer for the plan's areas (Areas connected, #229)
             "area_names": control.feature_names(r.map_raw),
         }
@@ -481,10 +485,11 @@ class Ops:
         # connectivity (confirming does: it asks the robot again); keep those checks visible but soft.
         # Only for a window that asks first: an auto-start window sends at once, and the send keeps them hard.
         # #236: an emergency stop not known is listed too, for the person who confirms; pressed or locked still refuses.
+        # ADR 0024: so is Sentry Mode not known; on still refuses.
         if not w.get("auto_start"):
             for c in checks:
                 if c["name"] == "Route to the robot" or (c["ok"] is None and c["name"] in (
-                        "Phone app not driving it", "Areas connected", "Emergency stop off")):
+                        "Phone app not driving it", "Areas connected", "Emergency stop off", "Sentry Mode off")):
                     c["hard"] = False
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)

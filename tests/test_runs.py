@@ -491,7 +491,8 @@ def test_a_rain_pause_does_not_resume_without_the_full_checks(tmp_path, monkeypa
     assert not ok and "Yard clear" in reason and "Someone home" in reason
     assert control.verdict(control.check("resume", {}, ctx, control.GATE_DEFAULTS, "user"), False)[0]
     good = {**ctx, "yard": {"ok": True, "detail": "nothing", "events": []}, "presence": True,
-            "stop_button": 0, "stop_age_s": 1.0}              # and the emergency stop off (#236)
+            "stop_button": 0, "stop_age_s": 1.0,              # and the emergency stop off (#236)
+            "sentry": False, "sentry_age_s": 1.0}             # and Sentry Mode off (ADR 0024)
     assert control.verdict(control.check("resume", {}, good, control.GATE_DEFAULTS, "guard"), False)[0]
     assert not control.verdict(control.check("resume", {}, {**good, "conditions": "Wet"}, control.GATE_DEFAULTS,
                                               "guard"), False)[0]

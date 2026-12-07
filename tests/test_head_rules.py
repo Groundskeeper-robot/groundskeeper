@@ -12,7 +12,8 @@ WET = {"plans": [{"id": 1}], "error_code": 0, "battery": 90, "running": False, "
        "yard": {"ok": True, "detail": "clear", "events": []}, "phone_app_active": False, "conditions": "Wet",
        "presence": True, "writing": False, "air_temp_c": -3.0,
        "connectivity": {"disconnected": [], "invalid": []},
-       "stop_button": 0, "stop_age_s": 5.0}   # the emergency stop off (#236)
+       "stop_button": 0, "stop_age_s": 5.0,   # the emergency stop off (#236)
+       "sentry": False, "sentry_age_s": 5.0}  # Sentry Mode off (ADR 0024)
 STARTS = [("start_plan", {"plan_id": 1}, "user"), ("start_plan", {"plan_id": 1}, "scheduler"),
           ("start_plan", {"plan_id": 1}, "mcp"), ("start_plan", {"plan_id": 1}, "token"),
           ("resume", {}, "guard"), ("resume", {}, "mcp"), ("resume", {}, "token")]
