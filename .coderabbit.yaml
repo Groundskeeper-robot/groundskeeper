@@ -34,7 +34,8 @@ reviews:
       instructions: |
         AGENTS.md (and the AGENTS.md in each folder the PR touches) is mandatory repository policy, not style advice.
         Flag a change that breaks one of its rules even when the code works, and name the rule. In particular:
-        - One change per PR: flag unrelated refactors, renames, reformatting, or a second change bundled in.
+        - One theme per PR: related changes may share a PR; flag unrelated refactors, renames, reformatting or
+          tidying, or a change on a different theme bundled in.
         - Real data stays out: flag anything that looks like a real serial (the example is YB0000DEMO0001), a
           non-192.0.2.x IP address, coordinates other than the synthetic yards, an email other than
           user@example.com, or a dated observation from a real robot or deployment, in code, tests, docs or commits.

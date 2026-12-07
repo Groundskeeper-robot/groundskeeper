@@ -91,7 +91,8 @@ and Microsoft Edge (Playwright's `msedge` channel):
 
 ## Pull requests
 
-1. Fork the repo, branch from `main`, and keep each PR to one change.
+1. Fork the repo, branch from `main`, and keep each PR to one theme (related changes may
+   share a PR; unrelated tidying may not).
 2. Add tests. Fixtures are always synthetic: never paste a real map, capture, serial, address or coordinates.
 3. Add a line to `CHANGELOG.md` under **Unreleased** for anything a user would notice. If the change is visible,
    update the help page in `docs/user/` it belongs to, and remove its line from `docs/user/not-yet.md` if it adds

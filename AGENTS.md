@@ -43,8 +43,9 @@ These come on top of the rules below, which apply to everyone.
 
 - **Work from an issue.** If the issue is unclear or the change would break a rule, stop and ask in the issue. Don't
   guess what a maintainer wants.
-- **One change per PR.** No drive-by refactors, renames, reformatting or "tidying" of code you didn't need to touch.
-  A small diff is reviewed faster and is more likely to be merged.
+- **One theme per PR.** Related changes may share a PR (say, one feature with its docs, or several fixes to one
+  page). No unrelated refactors, renames, reformatting or "tidying" of code you didn't need to touch. A focused diff
+  is reviewed faster and is more likely to be merged.
 - **Never invent robot behaviour.** Commands, payloads, field meanings, units and state codes come from `docs/dev/`,
   which records each fact's source: a capture of the official app, or a **[static read]** of its code (ADR 0014).
   If what you need isn't there, the answer is a "capture needed" issue, or a static read documented in `docs/dev/`
