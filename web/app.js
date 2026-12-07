@@ -745,8 +745,8 @@ function settingsEditor(spec) {
     let reload = false, lost = false, fresh = false;
     try {
       const r = await spec.write(changes, expect, asked);
-      // After a put-back that failed, the rows that came back are the read from before it, not what the robot has
-      // now: read it again instead (the note below stays).
+      // After a put-back that failed, the rows that came back are its read-back, which may not be what the robot has
+      // by now: read it again instead (the note below stays).
       const after = spec.after && r.rollback_ok !== false ? spec.after(r) : null;
       if (after) { ed.d = { ...ed.d, rows: after }; ed.at = Date.now(); ed.error = null; fresh = true; }
       else reload = true;                         // no rows came back: read what the robot has now

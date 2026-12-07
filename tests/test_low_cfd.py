@@ -191,3 +191,44 @@ def test_a_save_is_refused_when_the_robot_changed_since_the_page_read(tmp_path):
     assert robot.sent == []
     _, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 20}, expect={"area_max_low_cfd_dis": 10})
     assert r["ok"]
+
+
+# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back --------------------------------------
+class PutBackRobot(CfdRobot):
+    """Mangles its first save (ignores `ignore`); the put-back is applied, then `then` is laid over it, and its reply
+    says state `back_state`."""
+    def __init__(self, rec, ignore=(), back_state=0, then=None):
+        super().__init__(rec, ignore)
+        self.back_state, self.then = back_state, then or {}
+
+    def publish(self, cmd, payload):
+        if not self.sent:
+            return super().publish(cmd, payload)
+        self.sent.append((cmd, copy.deepcopy(payload)))
+        self.rec.update(copy.deepcopy(payload))
+        self.rec.update(self.then)
+        for fut in self.pending.pop(cmd, []):
+            fut.set_result({"state": self.back_state, "msg": "" if self.back_state == 0 else "busy", "data": ""})
+
+
+def test_a_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackRobot(CFD, ignore={"area_max_low_cfd_dis"}, back_state=-1)
+    store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
+    assert [c for c, _ in robot.sent] == [lowcfd.SAVE, lowcfd.SAVE]
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+    assert any("previous limits restored" in (e["detail"] or "") for e in store.events(5))
+
+
+def test_after_a_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackRobot(CFD, ignore={"area_max_low_cfd_dis"}, then={"draw_path_max_low_cfd_dis": 7.0})
+    _, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["draw_path_max_low_cfd_dis"] == 7.0 and r["after"]["path_max_low_cfd_dis"] == 10.0  # last read
+    assert r["rejected"]["path_max_low_cfd_dis"] == 20.0                                 # the read that showed it
+
+
+def test_the_limits_are_kept_as_a_version_before_the_send(tmp_path):
+    robot = CfdRobot(CFD, refuse=True)
+    store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30})
+    assert not r["ok"]
+    assert store.latest_version("cfd") == CFD
