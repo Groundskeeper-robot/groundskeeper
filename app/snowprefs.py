@@ -39,29 +39,6 @@ LABELS = {
 }
 
 
-def record_of(reply) -> dict:
-    """The record in a read_global_params reply. ValueError when the robot gave none. The reply's id is not checked:
-    the app asks for id 1 and a robot whose settings were never saved answers 0 (docs/dev/protocol.md)."""
-    data = reply.get("data") if isinstance(reply, dict) else None
-    if not isinstance(reply, dict) or reply.get("state") not in (0, None) or not isinstance(data, dict) or not data:
-        raise ValueError("the robot returned no global settings")
-    return data
-
-
-def read_problem(rec) -> str | None:
-    """A read this panel can't save back as the app would: a key of the app's save is missing (the app would send a
-    default for it), or the robot reports a key neither list knows (a save could reset it)."""
-    if not isinstance(rec, dict):
-        return "the robot returned no global settings"
-    missing = [k for k in MODEL_KEYS if k not in rec]
-    extra = sorted(set(rec) - set(MODEL_KEYS) - LEFT_OUT - {ENABLE_NULLABLE})
-    if missing:
-        return f"the robot's global settings lack {', '.join(missing[:4])}{' and more' if len(missing) > 4 else ''}"
-    if extra:
-        return f"the robot reports settings this panel does not know ({', '.join(extra[:4])}); a save could reset them"
-    return None
-
-
 def throw_choices(rec: dict, body: str | None) -> tuple | None:
     """The three values Left / Front / Right store on this robot: by its body when app.robotbody knows it, else the
     list the stored value belongs to; None when neither says."""

@@ -11,6 +11,7 @@ anything is sent; every other key of the save goes back exactly as it was read. 
 the writer's lock, refuses a read it can't send back whole (a missing key, or one neither list knows), keeps the read
 in the panel's version history, saves, reads back and compares every key, the left-out ones too, and puts the
 previous record back on a mismatch. Every outcome is an event named after the caller."""
+import copy
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -51,13 +52,15 @@ class Caller:
         app's save (MODEL_KEYS, never `id`): a left-out key is never sent, so it can't be changed.
     label: a key's name for people, used in events.
     check: (record as read, changes) -> {key: value to send}; raises ValueError for a value the app would not send.
-        It sees only whitelisted keys and may answer only with them."""
+        It sees only whitelisted keys, gets copies of the record and the changes, and must answer with exactly the
+        keys it was given."""
     event: str
     keys: frozenset
     label: Callable[[str], str]
     check: Callable[[dict, dict], dict]
 
     def __post_init__(self):
+        object.__setattr__(self, "keys", frozenset(self.keys))     # a set handed in can't be widened later
         bad = sorted(set(self.keys) - (set(MODEL_KEYS) - {"id"}))
         if bad or not self.keys:
             raise ValueError(f"a caller may change keys of the app's save only, never id ({', '.join(bad)})")
@@ -105,10 +108,12 @@ def payload(rec: dict, changes: dict, caller: Caller) -> dict:
     for k in changes:
         if k not in caller.keys:
             raise ValueError(f"{k} cannot be changed here")
-    checked = caller.check(rec, dict(changes))
+    checked = caller.check(copy.deepcopy(rec), dict(changes))    # a check can't touch the record kept or put back
     stray = sorted(set(checked) - set(caller.keys))
     if stray:                                    # a check may not widen its own whitelist
         raise ValueError(f"{', '.join(stray)} cannot be changed here")
+    if set(checked) != set(changes):             # nor drop a change and report it as made
+        raise ValueError(f"the check answered for {', '.join(sorted(checked)) or 'nothing'}, not for every change")
     out.update(checked)
     return out
 
@@ -154,7 +159,7 @@ async def write(writer, caller: Caller, changes: dict, read, check=None, expect:
             raise WriteRefused("the robot's settings changed since the page read them; reload and check them")
         new = payload(before, changes, caller)      # ValueError on bad input or a read unsafe to save
         if vet:
-            vet(before, changes)
+            vet(copy.deepcopy(before), dict(changes))
         what = _what(caller, before, new, changes)
         if not what:
             return {"ok": True, "unchanged": True, "before": before, "after": before}

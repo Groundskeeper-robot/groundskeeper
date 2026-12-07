@@ -63,8 +63,8 @@ def test_every_other_key_goes_back_as_read_in_the_apps_order(tmp_path):
 def test_the_check_decides_the_value_sent(tmp_path):
     robot = Robot()
     halve = toy(check=lambda rec, changes: {k: v // 2 for k, v in changes.items()})
-    run(robot, tmp_path, halve, {"recharge_battery": 60})
-    assert robot.sent[0][1]["recharge_battery"] == 30
+    _, r = run(robot, tmp_path, halve, {"recharge_battery": 60})
+    assert r["ok"] and robot.sent[0][1]["recharge_battery"] == 30
 
 
 def test_a_check_that_refuses_sends_nothing(tmp_path):
@@ -110,11 +110,64 @@ def test_an_unchanged_value_sends_nothing(tmp_path):
     assert r["ok"] and r["unchanged"] and robot.sent == []
 
 
-def test_two_callers_keep_their_own_events_and_whitelists(tmp_path):
+def test_two_callers_keep_their_own_whitelists_and_events(tmp_path):
     robot = Robot()
     a, b = toy(("recharge_battery",), event="first"), toy(("enable_elec_fence",), event="second")
-    store, _ = run(robot, tmp_path, a, {"recharge_battery": 30})
     with pytest.raises(ValueError, match="cannot be changed here"):
         run(robot, tmp_path, b, {"recharge_battery": 31})
-    kinds = [e["kind"] for e in store.events(5)]
-    assert "first_written" in kinds and not any(k.startswith("second") for k in kinds)
+    store, _ = run(robot, tmp_path, a, {"recharge_battery": 30})
+    _, r = run(robot, tmp_path, b, {"enable_elec_fence": not REC["enable_elec_fence"]})
+    assert r["ok"] and robot.rec["recharge_battery"] == 30
+    kinds = [e["kind"] for e in store.events(10)]
+    assert "first_written" in kinds and "second_written" in kinds
+
+
+def test_a_whitelist_handed_in_as_a_set_cannot_be_widened_later(tmp_path):
+    keys = {"recharge_battery"}
+    c = globalrecord.Caller(event="toy", keys=keys, label=str, check=lambda rec, ch: dict(ch))
+    keys.add("enable_elec_fence")
+    assert c.keys == {"recharge_battery"} and isinstance(c.keys, frozenset)
+    with pytest.raises(ValueError, match="cannot be changed here"):
+        run(Robot(), tmp_path, c, {"enable_elec_fence": True})
+
+
+def test_a_check_that_changes_the_record_cannot_reach_the_put_back(tmp_path):
+    def meddle(rec, changes):
+        rec["enable_elec_fence"] = not REC["enable_elec_fence"]
+        return dict(changes)
+    robot = Robot(ignore={"recharge_battery"})                       # a mismatch: the old record goes back
+    _, r = run(robot, tmp_path, toy(("recharge_battery", "resume_battery"), check=meddle),
+               {"recharge_battery": 30, "resume_battery": 90}, vet=lambda before, ch: before.update(max_vel=99))
+    assert not r["ok"] and r["rollback_ok"], r
+    assert len(robot.sent) == 2 and all(sent["enable_elec_fence"] == REC["enable_elec_fence"] for _, sent in robot.sent)
+    assert robot.rec == REC
+
+
+def test_a_check_that_drops_a_change_is_refused(tmp_path):
+    robot = Robot()
+    with pytest.raises(ValueError, match="not for every change"):
+        run(robot, tmp_path, toy(("recharge_battery", "resume_battery"), check=lambda rec, ch: {}),
+            {"recharge_battery": 30, "resume_battery": 90})
+    assert robot.sent == []
+
+
+def test_each_outcome_is_an_event_named_after_the_caller(tmp_path):
+    store, r = run(Robot(refuse=True), tmp_path, toy(), {"recharge_battery": 30})
+    assert not r["ok"] and "refused" in r["error"]
+    assert any(e["kind"] == "toy_failed" and "nothing changed" in e["detail"] for e in store.events(5))
+
+    robot, reads = Robot(), []
+
+    async def read():
+        reads.append(1)
+        if len(reads) > 1:
+            raise TimeoutError("no reply")
+        return await robot.read()
+    store = Store(str(tmp_path / "b"))
+    w = mw.MapWriter(store, robot.publish, robot.expect, _none, lambda pid: None, lambda: "")
+    r = asyncio.run(globalrecord.write(w, toy(), {"recharge_battery": 30}, read))
+    assert r["unverified"] and any(e["kind"] == "toy_unverified" for e in store.events(5))
+
+    store, r = run(Robot(drop={"max_vel"}), tmp_path / "c", toy(), {"recharge_battery": 30})
+    assert r["rollback_ok"] is False
+    assert any(e["kind"] == "toy_failed" and "NOT restored" in e["detail"] for e in store.events(5))

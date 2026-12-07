@@ -741,14 +741,15 @@ Six keys of the global settings are the snow blower's settings on the app's Work
 - **Reverse auger** is the app's joystick, a motor command like `cmd_roller`; the panel does not send it.
 
 **The panel's save** (`PUT /api/snow-preferences` with `{"changes": {"<key>": value}}`, `app/snowprefs.py` `write`
-through the shared writer `app/globalrecord.py`; ADR 0022). Under the writer's lock it asks the gate again (map writing on, on the charger, no plan, the snow blower
-on the robot), reads the record fresh, and builds the save as the app's is: the 56 keys of the capture's save in
-that order (`MODEL_KEYS`), plus `enable_charging_retry` as read when the robot has it, with only the changed keys
-different. It refuses a read that lacks one of those keys or carries a key that is in neither the save nor the
-twelve left out. It sends, reads back and compares every key, the left-out twelve against what they held before,
-and on a mismatch sends the previous record again. Only the six keys above can change, each within the values
-above; the throw direction's values follow the robot's body (`app/robotbody.py`), or the list its stored value
-belongs to when the body is not known. Switching anti-freeze on needs `"confirm": true` in the request.
+through the shared writer `app/globalrecord.py`; ADR 0022). Under the writer's lock it asks the gate again (map
+writing on, on the charger, no plan, the snow blower on the robot), reads the record fresh, and builds the save as the
+app's is: the 56 keys of the capture's save in that order (`MODEL_KEYS`), plus `enable_charging_retry` as read when
+the robot has it, with only the changed keys different. It refuses a read that lacks one of those keys or carries a
+key that is in neither the save nor the twelve left out. It sends, reads back and compares every key, the left-out
+twelve against what they held before, and on a mismatch sends the previous record again. Only the six keys above can
+change, each within the values above; the throw direction's values follow the robot's body (`app/robotbody.py`), or
+the list its stored value belongs to when the body is not known. Switching anti-freeze on needs `"confirm": true` in
+the request.
 
 The read, the save built from it, the read-back and the put-back are one shared writer (`app/globalrecord.py`
 `write`). A feature that changes keys of this record passes it a `Caller`: the keys it may change (only keys of the
