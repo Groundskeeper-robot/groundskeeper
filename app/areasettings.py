@@ -380,6 +380,20 @@ async def _area_first(writer, aid: int) -> tuple[dict, dict, dict]:
     return record, records, map_before
 
 
+DELETED = "area_deleted:{}"          # a version stored when the panel deletes an area id (app/areadelete.py)
+
+
+def deleted_after(store, aid, ts: float) -> bool:
+    """True when area id `aid` was deleted by the panel after `ts`: a copy kept before that is for an area that is gone,
+    and the robot may have given its id to something else since (ADR 0021)."""
+    return any(v["fetched"] > ts for v in store.versions_like(DELETED.format(aid)))
+
+
+def _for_a_deleted_area(v: dict) -> bool:
+    _, _, tail = v["kind"].partition("area_params:")
+    return tail.isdigit() and deleted_after(v["store"], int(tail), v["fetched"])
+
+
 def kept_values(store, kind: str, vid) -> dict:
     """{field: value} of the settings the panel kept just before one of its own saves (version vid of this kind), for
     Undo: a choice field may go back to its earlier value even when that is not one of today's choices. ValueError
@@ -387,6 +401,8 @@ def kept_values(store, kind: str, vid) -> dict:
     v = store.version(vid) if isinstance(vid, int) and not isinstance(vid, bool) else None
     if not v or v["kind"] != kind or not isinstance(v["json"], dict):
         raise ValueError("no settings kept from before that save")
+    if _for_a_deleted_area({**v, "store": store}):
+        raise ValueError("that area was deleted since; its kept settings are not sent to whatever has its id now")
     j = v["json"]
     return flat(j["settings"] if kind.startswith("area_params:") else j)
 
@@ -397,6 +413,8 @@ def kept_before_restore(store, aid: int, vid) -> dict:
     v = store.version(vid) if isinstance(vid, int) and not isinstance(vid, bool) else None
     if not v or v["kind"] != f"area_params:{aid}" or not (v["json"] or {}).get("before_restore"):
         raise ValueError("no settings kept from before a restore of this area")
+    if deleted_after(store, aid, v["fetched"]):
+        raise ValueError("that area was deleted since; its kept settings are not sent to whatever has its id now")
     return v["json"]["settings"]
 
 

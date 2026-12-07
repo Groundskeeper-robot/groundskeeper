@@ -76,4 +76,4 @@ The code and tests that hold the decision in place.
 | [0018](0018-after-dark-guard-not-for-a-snow-run.md) | The after-dark guard is not for a snow run; every other run keeps it | Accepted |
 | [0019](0019-restart-the-robot.md) | The panel may restart the robot, and holds starts and writes until it is back | Proposed |
 | [0020](0020-ui-toolkit.md) | The panel's own UI toolkit: tokens, components with helpers, rules that only tighten | Accepted |
-| [0021](0021-delete-mowing-areas-not-add.md) | Map Studio may delete an area no plan uses; adding areas stays in the app | Proposed |
+| [0021](0021-delete-mowing-areas-not-add.md) | Map Studio may delete an area no plan uses; adding areas stays in the app | Accepted |

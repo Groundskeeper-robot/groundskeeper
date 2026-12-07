@@ -25,7 +25,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import areasettings
+from . import areadelete, areasettings
 from . import lowcfd, robotbody, snowsettings
 from . import startconds
 from . import auth as auth_mod
@@ -1179,6 +1179,67 @@ async def restore_area_defaults(request: Request, aid: int):
                                                    check=lambda: _pathway_write_block(request))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
+
+
+def _strict_plans(r):
+    """A fresh read_all_plan for a delete's check: anything but a successful reply with a list refuses (a null or
+    missing list is not "no plans"); an empty list is no plans."""
+    async def read_plans():
+        reply = await r.request("read_all_plan")
+        data = reply.get("data")
+        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise ValueError("the robot returned no plan list")
+        return data["data"]
+    return read_plans
+
+
+def _area_delete_block(request: Request) -> str | None:
+    """The write gate, and an open draft: it was drawn on the map before the delete and could not be sent after it."""
+    if rec(request).store.setting("map_draft"):
+        return "a Map Studio draft is open; send or discard it first"
+    return _pathway_write_block(request)
+
+
+@app.get("/api/areas/{aid}/delete")
+async def area_delete_check(request: Request, aid: int):
+    """Whether this area may be deleted (ADR 0021), from the map and plans the panel holds: the plans that use it and
+    the pathways, dead ends and sidewalks that link to it, the no-go zones that belong to it, an open draft and the
+    write gate. The delete itself checks again with
+    fresh reads."""
+    r = rec(request)
+    a = _robot_area(r, aid)
+    checked = mapwrite.plans_list(r.plans)
+    return {"id": aid, "name": a.get("name") or "", "blocked": areadelete.refusal(r.map_raw or {}, r.plans, aid)
+            or _area_delete_block(request), "plans": areadelete.plans_naming(checked, aid) if checked is not None else None,
+            "links": areadelete.links_to(r.map_raw or {}, aid) + areadelete.zones_of(r.map_raw or {}, aid)}
+
+
+@app.post("/api/areas/{aid}/delete")
+async def delete_area(request: Request, aid: int, body: dict = Body(...)):
+    """Delete this area (del_clean_area, ADR 0021): a signed-in person only, gated like every write, refused while a
+    plan or a link uses it. body: {"name": the area's name as the page showed it}. Anything else the delete changed
+    is put back; the deleted area itself only comes back by restoring the whole robot backup."""
+    _person(request)
+    r = rec(request)
+    _robot_area(r, aid)
+    name = body.get("name")
+    if not isinstance(name, str):
+        raise HTTPException(400, "send the area's name as the page showed it")
+    why = _area_delete_block(request)
+    if why:
+        raise HTTPException(409, why)
+    try:
+        out = await areadelete.delete_area(ops(request).map_writer, aid, _strict_plans(r), r.read_area_params,
+                                           _gps_ref(request), check=lambda: _area_delete_block(request), name=name)
+    except areadelete.NoSuchArea as exc:
+        raise HTTPException(404, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+    try:
+        await r.reload_map()
+    except Exception:
+        pass
+    return out
 
 
 # -- the 3D view's ground (app/elevation.py) -----------------------------------------------------------------------
@@ -2876,12 +2937,7 @@ async def _apply_draft(request: Request, body: dict):
         return JSONResponse({"sent": False, "refused": "this draft puts areas, no-vision zones or sidewalks back from "
                              "an older version or a backup; confirm those changes to send it"}, status_code=409)
 
-    async def read_plans():          # for a sidewalk delete, under the writer's lock; anything odd refuses
-        reply = await r.request("read_all_plan")
-        data = reply.get("data")
-        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise ValueError("the robot returned no plan list")
-        return data["data"]
+    read_plans = _strict_plans(r)     # for a sidewalk delete, under the writer's lock; anything odd refuses
     try:
         # The plans the person's view showed and a fresh read: a sidewalk delete goes only if neither names it.
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),
