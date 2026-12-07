@@ -137,20 +137,34 @@ def test_a_start_point_picked_after_send_was_pressed_changes_nothing():
 
 
 @needs_node
-def test_send_stays_off_once_it_was_pressed():
-    """The real dialog, drawn into a plain tree: Send is pressed, its request left pending, the dialog drawn again."""
+def test_the_run_confirm_sends_once_and_nothing_after_it_was_pressed():
+    """The run confirm in the panel's one dialog (confirmDialog: the action first, Cancel second, focus on Cancel):
+    the action is off until the checks allow a send, a yes closes the dialog and sends once, and a late start point
+    is not taken up."""
     out = subprocess.run([shutil.which("node"), str(ROOT / "tests" / "start_send_flow.cjs")],
                          capture_output=True, encoding="utf-8", timeout=60, check=True).stdout
     r = json.loads(out)
-    assert r["before"] == {"sendOff": False, "listOff": False, "label": "Start from 40%"}
-    assert r["pressed"] == {"sendOff": True, "listOff": True, "sends": 1}
-    assert r["redrawn"] == {"sendOff": True, "listOff": True}          # a redraw does not bring Send back
-    assert r["typedBad"] == {"sendOff": True, "previews": 0}            # "4.5" is no start point: nothing is asked
-    assert r["pickedLate"] == {"args": {"plan_id": 1, "start_percent": 40}, "sendOff": True, "previews": 0}
-    assert r["after"]["sends"] == 1 and r["after"]["closed"] == 1
+    assert r["opened"] == {"title": "Start Mow All?", "action": "Start", "cancel": "Cancel", "key": "confirm-send",
+                           "body": True, "label": "Start", "off": True}      # off until the checks are back
+    assert r["before"] == {"label": "Start from 40%", "off": False, "listOff": False,
+                           "asked": {"plan_id": 1, "start_percent": 40}}
+    assert r["typedBad"] == {"off": True, "previews": 0}               # "4.5" is no start point: nothing is asked
+    assert r["pressed"] == {"sends": 1, "open": False, "sending": True}  # the dialog is gone: no second press
+    assert r["pickedLate"] == {"args": {"plan_id": 1, "start_percent": 40}, "asked": 0}
+    assert r["after"]["sends"] == 1
     assert r["after"]["sent"] == {"cmd": "start_plan", "args": {"plan_id": 1, "start_percent": 40}, "confirm": True,
                                   "override": False}
-    assert r["refused"] == {"sendOff": True}
+    assert r["refused"] == {"off": True}
+    assert r["cancelled"] == {"sends": 1, "open": False}
+    assert r["other"] == {"title": "Send “Return to dock”?", "label": "Send", "off": False}
+    assert r["closedByPage"] == {"sends": 1, "closed": 1, "open": False}
+
+
+def test_the_run_confirm_is_the_panels_one_dialog():
+    ops = (ROOT / "web" / "ops.js").read_text(encoding="utf-8")
+    body = ops[ops.index("async function openConfirm("):ops.index("// The checks as one line:")]
+    assert "confirmDialog({" in body and 'actionKey: "confirm-send"' in body
+    assert "imgdialog" not in body and "addEventListener" not in body       # no overlay of its own any more
 
 
 @needs_node

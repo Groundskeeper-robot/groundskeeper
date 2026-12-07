@@ -732,39 +732,49 @@ async function previewConfirm(c) {
   drawConfirm();
 }
 
+// The run confirm, in the panel's one dialog (confirmDialog, app.js): the action first, Cancel second, focus on Cancel.
+// Its body (the start point, the checks, the override) is drawn here and drawn again as the checks come back; the
+// action stays off until they allow a send. Pressing it closes the dialog at once, so nothing in it can send again or
+// change what is sent while the request is on its way (c.sending: a late start point is not taken up either).
 async function openConfirm(cmd, label, args = {}, previewOnly = false) {
   closeConfirm();
-  const opener = document.activeElement;
-  const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "confirm-title" });
-  const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) closeConfirm(); } });
-  const onKey = (e) => { if (e.key === "Escape") closeConfirm(); };
+  const start = cmd === "start_plan";
   // A start a person is about to send can begin part-way through the plan: picked here, for this one start.
-  const startAt = cmd === "start_plan" && !previewOnly
+  const startAt = start && !previewOnly
     ? { base: label, planId: args.plan_id, pct: 0, leftOff: null, mode: "begin", typed: null, invalid: false } : null;
-  const c = ops.confirm = { cmd, label, args, previewOnly, preview: null, override: false, box, startAt,
-    close: () => {
-      overlay.remove();
-      document.removeEventListener("keydown", onKey);
-      $(".shell")?.removeAttribute("inert");
-      if (opener && opener.isConnected && opener.focus) opener.focus();
-    } };
-  overlay.append(box);
-  $(".shell")?.setAttribute("inert", "");
-  document.body.append(overlay);
-  document.addEventListener("keydown", onKey);
+  const box = h("div", { class: "confirmbody" });
+  const c = ops.confirm = { cmd, label, args, previewOnly, preview: null, override: false, box, startAt, ctl: null };
+  const answer = confirmDialog({
+    title: previewOnly ? `Gate check · ${label}` : start ? `${label}?` : `Send “${label}”?`,
+    body: box, action: previewOnly ? null : start ? "Start" : "Send", actionKey: "confirm-send",
+    cancel: previewOnly ? "Close" : "Cancel", onopen: (ctl) => { c.ctl = ctl; } });
   drawConfirm();
   if (startAt) {
     lastRunLeftOff(startAt.planId).then((v) => {
       if (v && ops.confirm === c) { startAt.leftOff = v; drawConfirm(); }
     });
   }
-  await previewConfirm(c);
+  previewConfirm(c);
+  await sendConfirmed(c, await answer);
+}
+
+// The dialog's answer: only a yes sends, once, with what the dialog showed.
+async function sendConfirmed(c, yes) {
+  if (ops.confirm === c) ops.confirm = null;
+  if (!yes || c.previewOnly || c.sending) return;
+  c.sending = true;
+  try {
+    reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
+                                                      override: c.override }), c.label);
+  }
+  catch (err) { toast(err.message); }
+  refreshLive();
 }
 
 function closeConfirm() {
   const c = ops.confirm;
   ops.confirm = null;
-  if (c) c.close();
+  if (c && c.ctl) c.ctl.close(false);
 }
 
 function drawConfirm() {
@@ -777,36 +787,22 @@ function drawConfirm() {
   const typing = document.activeElement?.dataset?.key === "confirm-from" ? document.activeElement : null;
   const caret = typing ? [typing.selectionStart, typing.selectionEnd, typing.selectionDirection] : null;
   fill(c.box,
-    h("h3", { id: "confirm-title" }, c.previewOnly ? `Gate check · ${c.label}`
-      : start ? `${c.startAt?.base || c.label}?` : `Send “${c.label}”?`),
     c.error ? h("p", { class: "small", style: `color:${CORAL}` }, c.error) : null,
     c.startAt ? startAtRow(c) : null,
     c.startAt?.invalid ? null : p ? checksBlock(c, p) : h("p", { class: "muted small" }, "Checking interlocks…"),
     p && !p.enabled ? h("p", { class: "muted small" }, "Control is switched off; nothing will be sent.") : null,
     !c.previewOnly && softOnly && c.cmd === "start_plan" ? h("label", { class: "row gap small" },
       h("input", { type: "checkbox", checked: c.override || null, onchange: (e) => { c.override = e.target.checked; drawConfirm(); } }),
-      start ? "Start anyway" : "Override the soft checks above") : null,
-    h("div", { class: "row gap end mt-12" },
-      h("button", { type: "button", class: "btn", onclick: closeConfirm }, c.previewOnly ? "Close" : "Cancel"),
-      // c.sending: once Send is pressed nothing in the dialog can send again or change what is sent. The redraw
-      // (a start point's checks coming back, the override box) would otherwise rebuild Send as enabled while the
-      // first request is still on its way, and a second click would publish a second command.
-      c.previewOnly ? null : h("button", { type: "button", class: "btn pri", "data-key": "confirm-send",
-        disabled: !canSend || c.sending || null,
-        onclick: async () => {
-        c.sending = true;
-        drawConfirm();
-        try {
-          reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
-                                                            override: c.override }), c.label);
-        }
-        catch (err) { toast(err.message); }
-        if (ops.confirm === c) closeConfirm();
-        refreshLive();
-      } }, start ? (c.startAt?.pct ? `Start from ${c.startAt.pct}%` : "Start") : "Send")));
+      start ? "Start anyway" : "Override the soft checks above") : null);
+  // The dialog's action: what it would send, and off until the checks allow it.
+  const act = c.ctl && c.ctl.action;
+  if (act) {
+    act.textContent = start ? (c.startAt?.pct ? `Start from ${c.startAt.pct}%` : "Start") : "Send";
+    act.disabled = !canSend || !!c.sending;
+  }
   const box = c.box.querySelector?.('[data-key="confirm-from"]');
   if (typing && box) { box.focus(); box.setSelectionRange?.(...caret); }     // where the caret was, not the end
-  else if (!c.box.contains(document.activeElement)) c.box.querySelector("button:not([disabled])")?.focus();  // a redraw drops focus
+  else if (c.ctl && !c.ctl.box.contains(document.activeElement)) c.ctl.cancel.focus();  // a redraw drops focus
 }
 
 // The checks as one line: all pass (a green dot), or how many fail, each failing one spelled out with its reason.

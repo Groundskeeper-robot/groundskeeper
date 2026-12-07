@@ -11,13 +11,16 @@ Older code doesn't follow every rule below yet. Don't copy a departure; bring co
 
 Six items: **Live · Runs · Map Studio · Schedule · Robot · Settings**.
 
-- **Robot** holds Health, Maintenance and Events as tabs. Health and Maintenance are both "the robot itself" (its
-  condition now and its upkeep), visited rarely and never together with Live. Events is the log of everything, read
-  after something happened, usually from a link (an alert, a refused command, a run).
+- **Robot** holds Health, Maintenance, Events and Settings as tabs. Health and Maintenance are both "the robot
+  itself" (its condition now and its upkeep), visited rarely and never together with Live. Events is the log of
+  everything, read after something happened, usually from a link (an alert, a refused command, a run). Settings is
+  the robot's own settings, the ones the Yarbo app sets on it, in sections as Settings has them; Health only shows
+  what the robot reports. Settings (the nav item) is the panel's own.
 - **Help** is not a nav item: a **?** beside every page title opens that page's help, and a Help link sits at the
   foot of the side nav (and in the phone menu's overflow).
 - Old addresses keep working: `#insights` opens Runs and `#data` Settings → Raw data (`MOVED` in `web/app.js`).
-  `#health`, `#maintenance` and `#events` are the Robot tabs' own addresses.
+  `#health`, `#maintenance` and `#events` are the Robot tabs' own addresses; Robot → Settings is
+  `#robot/settings/<section>`, and `#settings/robot` (now Yarbo account) opens `#settings/account`.
 - Fewer items matter most on a phone, where a long nav row scrolls sideways and hides its last items.
 
 ## Top bar
@@ -148,6 +151,7 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Message | `toast()` | the result of an action; the only floating element |
 | Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
+| Robot settings editor | `settingsEditor(spec)`, `.scard.edcard` | a group of the robot's own settings (Robot → Settings): source and Refresh, rows, one Save; Saving below |
 | Help | `tip(text)`, `.tip` (ⓘ) | one sentence; a tap shows it in the toast on a touch screen |
 | Field | `field(label, control, {help, error, tip, why})`, `.fld` | every input outside a settings row: its label, at most one help line, an error under it (`aria-invalid`, `aria-describedby`) |
 | Select | `field()` around a `select.field` | one of a list longer than a `.seg` holds |
@@ -203,10 +207,15 @@ Every card that loads something has four states, worded the same way everywhere,
 - A form whose fields only make sense together (a schedule window, an integration address and token) has a Save
   button and saves nothing until it is pressed.
 - A change that reaches the robot goes through Confirming above.
+- **The robot's own settings** (Robot → Settings) are edited in `settingsEditor()`, never saved on change: edits
+  wait in the card, each changed row saying what the robot has, until one **Save N changes to the robot**, which
+  lists them old → new in `confirmDialog` and saves them together. Opening another section saves nothing; the
+  section list says how many changes wait. What the save did stays in the card, in a live region, until the next
+  change or Refresh.
 
 ## Copy
 
-- A label (button, tab, field, column) is one to three words. A button is a verb ("Send to robot"), not a noun.
+- A label (button, tab, field, column) is one to three words. A button is a verb ("Save to the robot"), not a noun.
 - Help under a setting or behind ⓘ is one sentence. More goes in the Help pages (`docs/user/`), linked.
 - An error says what failed, then why, then what to do: "Could not save the window: the end is before the start."
   A refusal from the server is shown as it comes, since it already names the check and where to change it.
@@ -232,7 +241,7 @@ The panel's nouns are in `brand/GUIDELINES.md` → Voice. One verb per action:
 
 | Action | Say | Not |
 |---|---|---|
-| Put something on the robot | Send to robot | Save to robot, push |
+| Put something on the robot (a setting, a map change, a plan) | Save to the robot ("Save 2 changes to the robot") | Send to robot, push |
 | Read again from the robot or a source | Refresh | Reload, Fetch, Read now |
 | Take away something the panel holds | Delete | Remove, Clear (except clearing a field) |
 | End a token's access | Revoke | Delete |

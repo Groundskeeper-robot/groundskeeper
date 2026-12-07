@@ -1656,9 +1656,14 @@ function openDialog(box, labelId, { fallback = null } = {}) {
  *  time: opening another answers the first with false.
  *  Options: `items`, a list under the sentence (what a send or a restore will do); `word`, a word to type before the
  *  action works (ENABLE: askEnable below), a wrong one says so and keeps the dialog open; `input: { label, value }`, a
- *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits. */
+ *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits.
+ *  For a dialog its caller keeps drawing (the run confirm, web/ops.js): `body`, an element shown under the list;
+ *  `action: null` for no action button (a look only); `cancel`, Cancel's label ("Close"); `actionKey`, the action's
+ *  data-key; `onopen(ctl)`, called once with `{ box, action, cancel, close(answer) }` so the caller can switch the
+ *  action off, relabel it, or close the dialog itself. */
 function confirmDialog({ title, text = null, action, danger = false, returnTo = null, items = null, word = null,
-                         input = null }) {
+                         input = null, body = null, cancel: cancelLabel = "Cancel", actionKey = "dialog-action",
+                         onopen = null }) {
   confirmDialog.open?.(false);
   return new Promise((resolve) => {
     const opener = document.activeElement, openerKey = opener?.dataset?.key || null;
@@ -1696,7 +1701,9 @@ function confirmDialog({ title, text = null, action, danger = false, returnTo = 
       resolve(answer === false ? no : answer);
     };
     const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(no) },
-                     "Cancel");
+                     cancelLabel);
+    const act = action === null ? null : h("button", { type: "button", class: danger ? "btn danger" : "btn pri",
+                                                       "data-key": actionKey, onclick: submit }, action);
     const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true",
                            "aria-labelledby": "dialog-title", "aria-describedby": text ? "dialog-text" : null },
       h("h3", { id: "dialog-title" }, title),
@@ -1704,16 +1711,15 @@ function confirmDialog({ title, text = null, action, danger = false, returnTo = 
       items && items.length ? h("ul", { class: "dialoglist" }, items.map((x) => h("li", null, x))) : null,
       field ? h("label", { class: "dialogfield" }, word ? `Type ${word} to go on` : input.label, field) : null,
       err,
-      h("div", { class: "row gap wrap dialogbtns" },
-        h("button", { type: "button", class: danger ? "btn danger" : "btn pri", "data-key": "dialog-action",
-                      onclick: submit }, action),
-        cancel));
+      body,
+      h("div", { class: "row gap wrap dialogbtns" }, act, cancel));
     const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(no); } }, box);
     confirmDialog.open = done;
     $(".shell")?.setAttribute("inert", "");
     document.body.append(overlay);
     document.addEventListener("keydown", onKey, true);
     (field || cancel).focus();
+    if (onopen) onopen({ box, action: act, cancel, close: done });
   });
 }
 
