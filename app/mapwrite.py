@@ -11,8 +11,8 @@ The robot assigns ids itself and returns the saved feature in its reply.
   `name` change, and the id stays, so plans, pathway links and the area's mow settings stay attached. The safety
   copy is LOCAL (decided 2026-10-07: the robot has only 10 backup slots; one robot backup of the panel's own, #230):
   the map and the full area records are stored as a "prewrite" version before anything is sent, and every map
-  version stays restorable from Map Studio → History. Adding or deleting an area is not offered: both change ids
-  (plans and settings are keyed by them), so they stay in the app.
+  version stays restorable from Map Studio → History. Adding an area is not offered (ADR 0021, #310). Deleting one
+  is never part of a send: it is its own action (app/areadelete.py), refused while a plan or a link uses it.
 * No-vision zones are changed IN PLACE with `save_novisionzone` carrying the zone's id and its whole record (range,
   ref, name, id, enable, by_pass_level), as the app sent it (a capture of the app, 2026-10-10): switching one
   on or off, reshaping and renaming. The robot answers with the saved zone. A new zone is the same command with
@@ -76,7 +76,7 @@ PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
                             DEADEND_PARAMS_SAVE,
                             NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE, WALK_SAVE, WALK_DELETE,
-                            AREA_SAVE, BACKUP_CMD, "get_all_map_backup",
+                            AREA_SAVE, "del_clean_area", BACKUP_CMD, "get_all_map_backup",
                             "del_map_backup", "map_recovery", "save_mower_area_params", "rename_map_backup",   # backups.py
                             "del_mower_area_params",                                     # areasettings.py
                             "save_low_cfd_config",                                       # lowcfd.py
@@ -277,8 +277,8 @@ REPLY_TIMEOUT_S = 15
 WHY_NOT = {
     "areas": "new areas are recorded by driving the robot in the app",
 }
-WHY_NOT_AREA_DELETE = ("deleting an area also deletes the plans that use it and its mow settings; do it in the app "
-                       "if you mean it")
+WHY_NOT_AREA_DELETE = ("an area is deleted on its own, not in a send: put it back in the draft, then use Delete area "
+                       "in its panel")
 WHY_NOT_RENAME = ("renaming needs the app's own command, not captured yet: rename one in the Yarbo app while this "
                   "panel runs and it appears under Captured writes")
 

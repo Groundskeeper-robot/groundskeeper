@@ -25,7 +25,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import areasettings
+from . import areadelete, areasettings
 from . import lowcfd, robotbody, snowsettings
 from . import startconds
 from . import auth as auth_mod
@@ -1179,6 +1179,47 @@ async def restore_area_defaults(request: Request, aid: int):
                                                    check=lambda: _pathway_write_block(request))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
+
+
+@app.get("/api/areas/{aid}/delete")
+async def area_delete_check(request: Request, aid: int):
+    """Whether this area may be deleted (ADR 0021), from the map and plans the panel holds: the plans that use it and
+    the pathways, dead ends and sidewalks that link to it, and the write gate. The delete itself checks again with
+    fresh reads."""
+    r = rec(request)
+    a = _robot_area(r, aid)
+    checked = mapwrite.plans_list(r.plans)
+    return {"id": aid, "name": a.get("name") or "", "blocked": areadelete.refusal(r.map_raw or {}, r.plans, aid)
+            or _pathway_write_block(request), "plans": areadelete.plans_naming(checked, aid) if checked is not None else None,
+            "links": areadelete.links_to(r.map_raw or {}, aid)}
+
+
+@app.post("/api/areas/{aid}/delete")
+async def delete_area(request: Request, aid: int, body: dict = Body(...)):
+    """Delete this area (del_clean_area, ADR 0021): a signed-in person only, gated like every write, refused while a
+    plan or a link uses it. body: {"name": the area's name as the page showed it}. Anything else the delete changed
+    is put back; the deleted area itself only comes back by restoring the whole robot backup."""
+    _person(request)
+    r = rec(request)
+    _robot_area(r, aid)
+    name = body.get("name")
+    if not isinstance(name, str):
+        raise HTTPException(400, "send the area's name as the page showed it")
+    why = _pathway_write_block(request)
+    if why:
+        raise HTTPException(409, why)
+    try:
+        out = await areadelete.delete_area(ops(request).map_writer, aid, r.reload_plans, r.read_area_params,
+                                           _gps_ref(request), check=lambda: _pathway_write_block(request), name=name)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+    try:
+        await r.reload_map()
+    except Exception:
+        pass
+    return out
 
 
 # -- the 3D view's ground (app/elevation.py) -----------------------------------------------------------------------

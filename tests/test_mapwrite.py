@@ -114,12 +114,13 @@ def test_a_draft_is_written_verified_and_backed_up(tmp_path):
     assert "me@example.com" not in str(log) and "latitude" not in str(log)   # no account or location in the audit
 
 
-def test_deleting_an_area_is_refused_before_anything_is_sent(tmp_path):
+def test_a_send_never_deletes_an_area(tmp_path):
+    """An area is deleted on its own (app/areadelete.py, ADR 0021), never as part of a Map Studio send."""
     base = sample_map()
     draft, _ = ms.apply_edit(base, {"op": "delete", "kind": "areas", "id": 1}, REF)
     robot = FakeRobot(base)
     _, w = writer(robot, tmp_path)
-    assert "plans that use it" in mw.plan(base, draft, REF)["blocked"][0]["why"]
+    assert "Delete area in its panel" in mw.plan(base, draft, REF)["blocked"][0]["why"]
     with pytest.raises(mw.WriteRefused, match="nothing to write"):
         asyncio.run(w.write(base, draft, REF))
     assert robot.sent == []
