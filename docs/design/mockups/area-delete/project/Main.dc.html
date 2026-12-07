@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delete an area</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1311}
+a{color:#9DD5A8}a:hover{color:#E6ECE8}
+button:focus-visible,a:focus-visible{outline:2px solid #79B8F0;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1440px; box-sizing: border-box; padding: 40px 48px 48px; display: flex; flex-direction: column; gap: 24px; background: #0E1311; color: #E6ECE8; font: 14px/1.45 'IBM Plex Sans', system-ui, sans-serif">
+<header style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.2px">Delete an area</h1>
+<p style="margin: 0; max-width: 1040px; color: #A3B1AA">Map Studio, a mowing area selected. The delete is its own action, not part of a send: it goes to the robot when you confirm, and the panel checks plans and links again first (ADR 0021). Four moments, left to right.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: start">
+
+<!-- 1. Refused -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="Something uses it">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">1 · Something uses it</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: #C03FD0; border: 1px solid #E062E6" aria-hidden="true"></span>
+<span style="font-weight: 600; flex: 1">Front</span>
+<button type="button" aria-label="Deselect (Esc)" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #2E3A34; background: #1A2420; color: #B7C4BD; display: inline-flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<p style="margin: 0; font-size: 11px; color: #A3B1AA">Area · id 1 · Lawn mower</p>
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: #C9D4CE">400 m² · 80 m · 4 / 200 pts</p>
+<div style="border-top: 1px solid #1E2723; padding-top: 10px; display: flex; flex-direction: column; gap: 8px">
+<button type="button" disabled style="align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #2E3A34; background: #1A2420; color: #7F8D86; font: 600 14px 'IBM Plex Sans', sans-serif">Delete area…</button>
+<div style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #1B1D14; border: 1px solid #5E4E2E">
+<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex: none; margin-top: 1px; fill: none; stroke: #F0B955; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17v.5"/></svg>
+<div style="font-size: 13px; color: #C9D4CE"><b style="color: #E6ECE8">Not yet:</b> the plan “Morning” uses it, and pathway “Gate” links to it. Take it out of the plan, and delete or move the pathway, first.
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px"><a href="#plans">Open plans</a><a href="#pathway">Select the pathway</a></div></div>
+</div>
+</div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">Read from the map and plans on the page; checked again with fresh reads when you confirm. The button stays visible, with the reason next to it.</p>
+</section>
+
+<!-- 2. May delete -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="Nothing uses it">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">2 · Nothing uses it</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: #C03FD0; border: 1px solid #E062E6" aria-hidden="true"></span>
+<span style="font-weight: 600; flex: 1">Side</span>
+<button type="button" aria-label="Deselect (Esc)" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #2E3A34; background: #1A2420; color: #B7C4BD; display: inline-flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<p style="margin: 0; font-size: 11px; color: #A3B1AA">Area · id 12 · Lawn mower</p>
+<p style="margin: 0; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; color: #C9D4CE">100 m² · 40 m · 4 / 200 pts</p>
+<div style="border-top: 1px solid #1E2723; padding-top: 10px; display: flex; flex-direction: column; gap: 8px">
+<button type="button" style="align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #2E3A34; background: #1A2420; color: #E6ECE8; font: 600 14px 'IBM Plex Sans', sans-serif">Delete area…</button>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">No plan uses it and nothing links to it. Its mow settings go with it.</p>
+</div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">An ordinary button: the danger colour is kept for the confirm. The trash icon in the card's header opens the same confirm for an area on the robot; deleting it in the draft is no longer offered.</p>
+</section>
+
+<!-- 3. Confirm -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="The confirm">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">3 · The confirm (danger)</p>
+<div role="dialog" aria-label="Delete area Side?" style="padding: 18px; border-radius: 12px; background: #141B18; border: 1px solid #2E3A34">
+<h3 style="margin: 0 0 10px; font-size: 18px; font-weight: 600">Delete area “Side”?</h3>
+<p style="margin: 0; line-height: 1.5; color: #C9D4CE">Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that restore also deletes every plan and resets every area's settings.</p>
+<ul style="margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; color: #C9D4CE">
+<li>Kept first: a robot backup, the map, the plans and every area's settings.</li>
+<li>Afterwards anything else the robot changed is put back.</li>
+</ul>
+<div style="display: flex; gap: 8px; margin-top: 12px">
+<button type="button" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid transparent; background: #F08A6E; color: #0E1311; font: 600 14px 'IBM Plex Sans', sans-serif">Delete area</button>
+<button type="button" style="min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid #2E3A34; background: #1A2420; color: #E6ECE8; font: 600 14px 'IBM Plex Sans', sans-serif">Cancel</button>
+</div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA"><code style="font-family: 'IBM Plex Mono', monospace">confirmDialog</code>, danger kind (ADR 0020): names the area, says what goes and the one way back. Map writing on, the robot docked on its charger and no plan open are checked as for every write.</p>
+</section>
+
+<!-- 4. Done -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="Afterwards">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">4 · Afterwards</p>
+<div style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #142019; border: 1px solid #3E5E47">
+<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex: none; margin-top: 1px; fill: none; stroke: #8BD49A; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>
+<div style="font-size: 13px; color: #C9D4CE"><b style="color: #E6ECE8">Area “Side” deleted.</b> The map and every other area read back as before.
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px"><a href="#history">History</a></div></div>
+</div>
+<div style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #1B1D14; border: 1px solid #5E4E2E">
+<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex: none; margin-top: 1px; fill: none; stroke: #F0B955; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17v.5"/></svg>
+<div style="font-size: 13px; color: #C9D4CE"><b style="color: #E6ECE8">Area “Side” deleted; the robot changed something else.</b> Put back: the settings of area “Back”. Reported: no-go zone “Bed” is gone.
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px"><a href="#history">History</a><a href="#events">Events</a></div></div>
+</div>
+<div style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #211714; border: 1px solid #6A3E33">
+<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="flex: none; margin-top: 1px; fill: none; stroke: #F08A6E; stroke-width: 1.75; stroke-linecap: round"><circle cx="12" cy="12" r="9"/><path d="m8.5 8.5 7 7M15.5 8.5l-7 7"/></svg>
+<div style="font-size: 13px; color: #C9D4CE"><b style="color: #E6ECE8">Not deleted:</b> the robot refused it because a plan is paused. Nothing was changed.</div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">One note in the card, by outcome: done, done with something put back or reported, or refused. The map reloads; the area leaves the list.</p>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
