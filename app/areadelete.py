@@ -60,15 +60,17 @@ def refusal(m: dict, plans, aid: int) -> str | None:
     checked = plans_list(plans)
     if checked is None:
         return "the robot's plans could not be checked for it"
-    used = plans_naming(checked, aid)
+    used, linked = plans_naming(checked, aid), links_to(m, aid)
+    why, fix = [], []
     if used:
-        return (f"the plan{'s' if len(used) > 1 else ''} {', '.join(f'“{n}”' for n in used)} "
-                f"use{'' if len(used) > 1 else 's'} it; take it out of the plan first")
-    linked = links_to(m, aid)
+        why.append(f"the plan{'s' if len(used) > 1 else ''} {', '.join(f'“{n}”' for n in used)} "
+                   f"use{'' if len(used) > 1 else 's'} it")
+        fix.append(f"take it out of {'them' if len(used) > 1 else 'the plan'}")
     if linked:
         one = len(linked) == 1
-        return f"{_named(linked)} link{'s' if one else ''} to it; delete or move {'it' if one else 'them'} first"
-    return None
+        why.append(f"{_named(linked)} link{'s' if one else ''} to it")
+        fix.append(f"delete or move {'that' if one else 'those'}")
+    return f"{' and '.join(why)}; {' and '.join(fix)} first" if why else None
 
 
 def _record_moved(a: dict, b: dict, gps_ref) -> bool:

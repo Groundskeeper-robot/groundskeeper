@@ -304,6 +304,8 @@ function selectFeature(sel, zoom, quiet = false) {
   if (studio.tidy && (!sel || keyOf(sel) !== studio.tidy.key)) clearTidy();
   forgetSnow(sel);
   if (!sel || !studio.sel || keyOf(sel) !== keyOf(studio.sel)) { flushNudge(); clearPicks(); }
+  if (!sel || !studio.areaDel || sel.kind !== "areas" || sel.id !== studio.areaDel.id) studio.areaDel = null;
+  if (sel) studio.areaDone = null;
   studio.sel = sel;
   const f = findGeo(sel);
   studio.edit = f && editable(sel)
@@ -902,6 +904,7 @@ async function undoEdit() {
 
 async function deleteSelected() {
   const row = findRow(studio.sel);
+  if (row && row.kind === "areas" && onRobot("areas", row.id)) return deleteArea(row);   // its own action (ADR 0021)
   if (!row || !(await confirmDialog({ title: `Delete ${featName(row)} from the draft?`, action: "Delete",
                                   danger: true }))) return;
   const sel = studio.sel;
@@ -1266,7 +1269,7 @@ function selectedCard() {
     canEdit && row.points > max ? h("div", { class: "mt-8" },
       btn(`Simplify to ${max} points`, () => draftEdit({ op: "simplify", kind: row.kind, id: row.id, target: max }), "btn slim pri")) : null,
     row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small m-0 mt-8" }, "Reshaping and renaming are sent in place ",
-      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), and the robot gets one backup of the panel's own; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
+      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), and the robot gets one backup of the panel's own; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding an area is done in the app; Delete area, below, deletes one.")) : null,
     row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small m-0 mt-8" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
@@ -1281,6 +1284,7 @@ function selectedCard() {
     canEdit ? tidySection(row) : null,
     row.kind === "deadends" && onRobot(row.kind, row.id) ? mowSettings(row) : null,
     ["areas", "pathways", "sidewalks"].includes(row.kind) && onRobot(row.kind, row.id) ? headSettings(row) : null,
+    row.kind === "areas" && onRobot("areas", row.id) && !studio.compare ? areaDeleteSection(row) : null,
     studio.compare ? h("p", { class: "muted tiny m-0 mt-8" }, "Stop comparing to edit.") : null);
 }
 
@@ -1387,6 +1391,87 @@ async function restoreDefaults(id) {
   }
   pw.saving = false;
   if (studio.pw === pw) await loadSettings("areas", id);
+}
+
+/* Delete an area (#18, ADR 0021): its own action, never part of a send. The server says whether anything uses it (a
+   plan, or a pathway, dead end or sidewalk linking to it) from what the panel holds, and checks again with fresh reads
+   when it is sent; it keeps everything first and puts back anything else the robot changed. */
+async function loadAreaDelete(id) {
+  const ad = { id, loading: true, data: null, error: null, busy: false };
+  studio.areaDel = ad;
+  try { ad.data = await getJSON(`/api/areas/${id}/delete`); } catch (e) { ad.error = e.message; }
+  ad.loading = false;
+  if (studio.areaDel === ad) renderStudioPanel();
+}
+
+function areaDeleteSection(row) {
+  if (!studio.areaDel || studio.areaDel.id !== row.id) loadAreaDelete(row.id);
+  const ad = studio.areaDel;
+  const body = ad.loading ? stateLine("loading", "Checking whether anything uses it…")
+    : ad.error ? stateLine("error", `Could not check it: ${ad.error}`, () => loadAreaDelete(row.id))
+    : null;
+  if (body) return h("div", { class: "seldel" }, body);
+  const d = ad.data;
+  const links = [
+    (d.plans || []).length ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("plans"); } }, "Open plans") : null,
+    ...(d.links || []).map((l) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); selectFeature({ kind: l.kind, id: l.id }, true); } },
+      `Select the ${l.label.toLowerCase()}${l.name ? ` “${l.name}”` : ""}`))].filter(Boolean);
+  return h("div", { class: "seldel" },
+    btn(ad.busy ? "Deleting…" : "Delete area…", () => deleteArea(row), "btn slim",
+        { disabled: d.blocked || ad.busy || null, "data-key": "area:delete" }),
+    d.blocked
+      ? note("warn", h("b", null, "Not yet: "), `${d.blocked[0].toUpperCase()}${d.blocked.slice(1)}.`,
+             links.length ? h("div", { class: "row" }, ...links) : null)
+      : h("p", { class: "muted small m-0" }, "No plan uses it and nothing links to it. Its mow settings go with it."));
+}
+
+async function deleteArea(row) {
+  const ad = studio.areaDel && studio.areaDel.id === row.id ? studio.areaDel : null;
+  if (!ad || ad.loading || ad.busy) return;
+  if (ad.data?.blocked) { toast(`Not yet: ${ad.data.blocked}.`); return; }
+  const name = row.name || "";
+  const yes = await confirmDialog({
+    title: `Delete area “${featName(row)}”?`,
+    text: "Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that "
+      + "restore also deletes every plan and resets every area's settings.",
+    items: ["Kept first: a robot backup, the map, the plans and every area's settings.",
+            "Afterwards anything else the robot changed is put back."],
+    action: "Delete area", danger: true, returnTo: '[data-key="area:delete"]' });
+  if (!yes) return;
+  ad.busy = true;
+  renderStudioPanel();
+  let r;
+  try {
+    r = await sendJSON("POST", `/api/areas/${row.id}/delete`, { name });
+  } catch (e) {
+    r = { ok: false, error: e.message, refused: true, robot_backup: e.data?.robot_backup };
+  }
+  ad.busy = false;
+  const gone = !!r.deleted;
+  studio.areaDone = { name: featName(row), r };
+  if (gone) { studio.areaDel = null; selectFeature(null, false, true); await refreshStudio(); }
+  else { studio.areaDel = null; renderStudioPanel(); }
+}
+
+// The outcome of the last delete, where the area's card was, until something else is selected.
+function areaDoneCard() {
+  const done = studio.areaDone;
+  if (!done) return null;
+  const r = done.r, back = r.put_back || [], problems = r.problems || [];
+  const close = ibtn("x", "Close", () => { studio.areaDone = null; renderStudioPanel(); });
+  const more = [back.length ? `Put back: ${back.map((p) => p.what + (p.ok ? "" : " (NOT put back)")).join(", ")}.` : null,
+                problems.length ? `Reported: ${problems.join("; ")}.` : null, robotBackupText(r.robot_backup) || null]
+    .filter(Boolean).join(" ");
+  const histLink = h("div", { class: "row" },
+    h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("history"); } }, "History"));
+  const body = !r.deleted
+    ? note("bad", h("b", null, "Not deleted: "), `${r.error}.`, r.refused ? " Nothing was changed." : null)
+    : r.ok && !back.length && !problems.length
+      ? note("info", h("b", null, `Area “${done.name}” deleted. `), "The map and every other area read back as before.",
+             robotBackupText(r.robot_backup), histLink)
+      : note("warn", h("b", null, `Area “${done.name}” deleted; the robot changed something else. `), more,
+             r.error ? ` ${r.error}.` : null, histLink);
+  return h("div", { class: "card" }, h("div", { class: "row gap" }, h("div", { class: "grow" }, body), close));
 }
 
 /* The route preview: the robot plans the mowing route for the area (its saved settings, the robot's or the draft's
@@ -2555,7 +2640,7 @@ function renderStudioPanel() {
   const body = studio.tab === "history" ? historyTab()
     : studio.tab === "plans" ? plansTab()
     : studio.tab === "more" ? [appEditCard(), toolsCard(), capturesCard()]
-    : [draftSection(), selectedCard() || emptyHint(), shapesCard()];
+    : [draftSection(), areaDoneCard(), selectedCard() || (studio.areaDone ? null : emptyHint()), shapesCard()];
   hoverShape(null);
   panelRendering = true;
   try { fill(panel, tabsBar(), compareCard(), body); } finally { panelRendering = false; }

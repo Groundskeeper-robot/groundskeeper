@@ -83,14 +83,14 @@ def ms_ids(m):
 
 def test_an_area_a_plan_uses_is_refused_before_anything_is_sent(tmp_path):
     robot = DeleteRobot()
-    with pytest.raises(mw.WriteRefused, match="“Front”, “All” use it"):
+    with pytest.raises(mw.WriteRefused, match="^the plans “Front”, “All” use it and pathway"):
         delete(robot, tmp_path, aid=1)
     assert robot.sent == []
 
 
 def test_an_area_a_pathway_links_to_is_refused(tmp_path):
     robot = DeleteRobot(plans=[])
-    with pytest.raises(mw.WriteRefused, match="pathway .* links to it; delete or move it first"):
+    with pytest.raises(mw.WriteRefused, match="pathway .* links to it; delete or move that first"):
         delete(robot, tmp_path, aid=11)
     assert robot.sent == []
 
@@ -177,3 +177,8 @@ def test_the_route_needs_a_person_and_the_page_s_name(monkeypatch):
     check = asyncio.run(main.area_delete_check(req, 1))
     assert check["plans"] == ["Front", "All"] and "use it" in check["blocked"]
     assert asyncio.run(main.area_delete_check(req, 12))["blocked"] is None
+
+
+def test_a_refusal_names_the_plans_and_the_links_together():
+    why = ad.refusal(a_map(), PLANS, 1)
+    assert why == "the plans “Front”, “All” use it and pathway “52” links to it; take it out of them and delete or move that first"
