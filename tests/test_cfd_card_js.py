@@ -72,3 +72,22 @@ def test_typing_a_valid_value_turns_save_on_before_the_box_loses_focus(r):
 
 def test_a_save_says_so_in_the_card_and_shows_the_robots_new_value(r):
     assert r["saved"] == {"result": "saved Saved 10:42 and read back: the robot has these.", "edits": {}, "shown": 40}
+
+
+def test_the_result_is_announced_once_not_on_every_redraw(r):
+    assert r["announcedOnce"] == {"region": True, "same": True,
+                                  "text": "saved Saved 10:42 and read back: the robot has these."}
+
+
+def test_a_card_that_changed_under_the_dialog_sends_nothing_and_says_why(r):
+    tail = " Nothing was sent; check the values and Save again."
+    assert r["readUnder"] == {"puts": 0, "edits": {"path_max_low_cfd_dis": 5},
+                              "result": "Not saved. The robot's settings were being read again." + tail}
+    assert r["heldNow"] == {"puts": 0, "edits": {}, "result": "Not saved. The robot has these values now." + tail}
+    assert r["blockedUnder"] == {"puts": 0, "edits": {"path_max_low_cfd_dis": 5},
+                                 "result": "Not saved. The robot must be on its charger." + tail}
+
+
+def test_any_4xx_is_nothing_sent_and_keeps_the_edits(r):
+    assert r["forbidden"] == {"result": "Not saved. Cross-site request refused. Nothing was sent.",
+                              "edits": {"path_max_low_cfd_dis": 5}}

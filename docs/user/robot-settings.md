@@ -50,7 +50,8 @@ snow blower settings from the Yarbo app's Work Preference page:
 - **Dock snow throw direction:** where that snow goes: left, front or right, front being the lower side of the
   slope. Read-only while dock clearing passes is 0.
 
-Saving these also needs the snow blower on the robot. Changes made for the snow blower are dropped if it comes off.
+Saving these also needs the snow blower on the robot. Changes you made stay in the card while it is off, and the
+section reads the robot again when it is back.
 
 ## Driving without RTK
 

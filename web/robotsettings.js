@@ -98,8 +98,8 @@ function renderRobotSettings(section) {
 // One dot and one line per section: what waits for Save, or what the section holds.
 function rsStatus(id) {
   const ed = rset.eds[id], n = ed ? ed.count() : 0;
-  if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
   if (n) return [AMBER, `${n} change${n > 1 ? "s" : ""} not saved`];
+  if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
   if (!ed || !ed.d) return [MUTED, ""];
   const editable = ed.d.rows.filter((r) => !r.why).length;
   return [GREEN, id === "snow" ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];
@@ -124,11 +124,16 @@ function drawRobotSettingsSection() {
   rset.head = headNow();
   rset.offline = robotOffline();
   if (id === "snow" && rset.head !== SNOW_BLOWER) {
-    // As the app: the snow blower's preferences only while it is on the robot. Edits made for it go with it.
-    delete rset.eds.snow;
+    // As the app: the snow blower's preferences only while it is on the robot. The editor is kept, with any changes
+    // waiting and any save on its way, so a head reading that blinks (null, then the snow blower again) loses nothing;
+    // it reads the robot again when the section shows it.
+    const ed = rset.eds.snow, n = ed ? ed.count() : 0;
     const now = rset.head === null ? "not reported yet" : headName(rset.head);
     fill(sec, head, h("div", { class: "scard" }, cardHead("Snow blower preferences"),
-      stateLine("empty", `Shows while the snow blower is the head on the robot. The head now: ${now}.`)));
+      stateLine("empty", `Shows while the snow blower is the head on the robot. The head now: ${now}.`),
+      n || (ed && ed.busy) ? h("p", { class: "shelp" },
+        n ? `${n} change${n > 1 ? "s wait" : " waits"} for it to come back.`
+        : "A save is on its way; it shows here when the snow blower is back.") : null));
     return;
   }
   const ed = rsEditor(id);

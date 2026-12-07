@@ -37,7 +37,8 @@ function sandbox() {
     switchCtl: (name, on, onchange, key) => ({ tag: "switch", attrs: { "data-key": key, on, onchange }, kids: [] }),
     stepper: (value, o) => ({ tag: "stepper", attrs: { "data-key": o.key, value, ...o }, kids: [] }),
     unitField: (attrs, unit) => ({ tag: "unitfield", attrs: { ...attrs, unit }, kids: [] }),
-    confirmDialog: (o) => { box.asked.push(o); return Promise.resolve(box.yes); },
+    // box.during: what happens while the dialog is open (a re-read, the robot going offline), before it answers
+    confirmDialog: async (o) => { box.asked.push(o); if (box.during) await box.during(); return box.yes; },
     getJSON: (url) => { box.calls.push(["GET", url]); return box.answer("GET"); },
     putJSON: (url, body) => { box.calls.push(["PUT", url, body]); return box.answer("PUT", body); },
     drawRobotSettingsNav: () => {},

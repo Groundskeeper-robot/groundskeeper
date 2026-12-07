@@ -501,6 +501,7 @@ function settingsEditor(spec) {
   const K = spec.key;
   const ed = { box: h("div", { class: "scard edcard", "data-key": `${K}:card`, tabindex: "-1" }),
                d: null, at: 0, edits: {}, busy: null, error: null, result: null, rows: {} };
+  let announced = null;            // the result the live region holds: it is filled again only when that changes
   // Kept across redraws: the live region (a new one would not be announced) and the action row's buttons, so a
   // number box's change on blur (in the mousedown on Save) never replaces the button the click lands on.
   const live = h("div", { class: "edresult", role: "status", "aria-live": "polite" });
@@ -640,7 +641,7 @@ function settingsEditor(spec) {
       return;
     }
     const locked = lock();
-    fill(live, resultNote());
+    if (ed.result !== announced) { announced = ed.result; fill(live, resultNote()); }   // said once, not per redraw
     fill(ed.box, head, spec.lead || null, source(),
       !ed.error ? null : offline()
         ? offlineNote("These are the settings it last reported. Nothing can be saved to it until it is back.")
@@ -690,6 +691,7 @@ function settingsEditor(spec) {
     const n = count(), rows = byKey();
     if (!n || ed.busy || lock()) return;
     const asked = spec.ask ? spec.ask(ed.edits, rows) : {};
+    const listed = { ...ed.edits };
     const go = await confirmDialog({
       title: `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
       text: `${asked.text ? `${asked.text} ` : ""}The panel reads the settings back and puts the old ones back if ` +
@@ -697,7 +699,19 @@ function settingsEditor(spec) {
       items: Object.entries(ed.edits)
         .map(([k, x]) => `${rows[k].label}: ${edText(rows[k], rows[k].value)} → ${edText(rows[k], x)}`),
       action: "Save to the robot", danger: !!asked.danger, returnTo: `[data-key="${K}:save"]` });
-    if (!go || ed.busy) return;
+    if (!go) return;
+    // The card may have changed under the dialog (the robot read again, went offline, a row turned read-only): then
+    // what was confirmed is not what would go. Send nothing and say why.
+    const why = ed.busy === "reading" || ed.busy === "saving" ? "the robot's settings were being read again"
+      : lock() || (!count() ? "the robot has these values now"
+      : JSON.stringify(ed.edits) !== JSON.stringify(listed) ? "the changes are no longer the ones you confirmed"
+      : null);
+    if (why) {
+      ed.result = { kind: "bad", text: `${edCap(why)}. Nothing was sent; check the values and Save again.` };
+      draw();
+      changed();
+      return;
+    }
     ed.busy = "saving";
     ed.result = null;
     draw();
@@ -721,16 +735,18 @@ function settingsEditor(spec) {
       }
       else ed.result = { kind: "bad", text: `${edCap(r.error)}.` };
     } catch (e) {
-      // 400: bad input, 409: refused before any send; either way nothing was sent. Anything else (no answer, a server
-      // error part-way) may have reached the robot: say so and read what it has now, never send again by itself.
-      if (e.status === 400 || e.status === 409) {
+      // Any 4xx (bad input, refused before any send, the sign-in or cross-site check, too many requests): the panel
+      // answered and nothing was sent, so the edits stay. Anything else (no answer, a server error part-way) may have
+      // reached the robot: say so and read what it has now, never send again by itself.
+      const refused = e.status >= 400 && e.status < 500;
+      if (refused) {
         ed.result = { kind: "bad", text: `${edCap(e.message)}. Nothing was sent.` };
       } else {
         ed.result = { kind: "lost",
                       text: `${edCap(e.message)}: the robot's settings may have changed. They are read again here.` };
         lost = true;
       }
-      reload = e.status !== 400;
+      reload = !refused || e.status === 409;             // 409: the robot's state refused it; read what it has
     }
     if (reload && await read() && lost) ed.edits = {};
     if (ed.d) prune();

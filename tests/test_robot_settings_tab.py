@@ -1,7 +1,12 @@
 """Robot → Settings (web/robotsettings.js): the robot's own settings have one home, a fourth Robot tab with its own
 addresses, built from the one settings editor (settingsEditor in web/app.js); Health keeps what the robot reports."""
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 APP = (WEB / "app.js").read_text(encoding="utf-8")
@@ -54,3 +59,16 @@ def test_the_save_result_is_announced_in_the_card():
 def test_the_snow_section_shows_only_with_the_snow_blower_on():
     assert "Shows while the snow blower is the head on the robot." in RS
     assert 'if (id === "snow" && rset.head !== SNOW_BLOWER)' in RS
+
+
+@pytest.mark.node                  # tests/conftest.py: skipped without node, fails in CI
+def test_a_blinking_head_reading_keeps_the_snow_editor_its_changes_and_a_save_on_its_way():
+    out = subprocess.run([shutil.which("node"), str(WEB.parent / "tests" / "robot_settings_head_flow.cjs")],
+                         capture_output=True,
+                         encoding="utf-8", timeout=60, check=True).stdout
+    r = json.loads(out)
+    assert r["blink"]["kept"] and r["blink"]["status"] == ["a", "1 change not saved"]
+    assert "1 change waits for it to come back." in r["blink"]["text"]
+    assert r["back"] == {"same": True, "made": 1, "edits": {"close_roller_battery": 14}, "shown": True}
+    assert r["saving"]["kept"] and "A save is on its way" in r["saving"]["text"]
+    assert "delete rset.eds" not in RS

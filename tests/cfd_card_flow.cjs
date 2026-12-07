@@ -77,5 +77,56 @@ const live = () => find(ed.box, (n) => n.attrs && n.attrs.role === "status")[0];
                                                   : { settings: { ...SETTINGS }, fields: FIELDS, areas: 0, blocked: null });
   await sav().attrs.onclick();
   out.saved = { result: text(live()), edits: { ...ed.edits }, shown: key("cfd:area_max_low_cfd_dis").attrs.value };
+
+  // The live region is filled once per result: redraws that keep the result (the section opened again, which reads
+  // the robot and draws twice) do not fill it again, so a screen reader does not repeat it
+  const region = live(), said = region.kids[0];
+  box.answer = () => Promise.resolve({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40 }, fields: FIELDS, areas: 0, blocked: null });
+  await ed.open();
+  out.announcedOnce = { region: live() === region, same: region.kids[0] === said, text: text(region) };
+
+  // The card changed while the dialog was open: nothing is sent, and the card says why (each case)
+  const putsNow = () => box.calls.filter((c) => c[0] === "PUT").length;
+  const underDialog = async (during) => {
+    box.answer = () => Promise.resolve({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40 }, fields: FIELDS, areas: 0, blocked: null });
+    ed = box.settingsEditor(box.cfdSpec());
+    await ed.open();
+    edit("path_max_low_cfd_dis", 5);
+    const before = putsNow();
+    box.during = during;
+    await sav().attrs.onclick();
+    box.during = null;
+    await tick(); await tick();
+    return { puts: putsNow() - before, result: text(live()), edits: { ...ed.edits } };
+  };
+  // a re-read still on its way when the dialog answers (robotSettingsStatus → open)
+  let hold;
+  out.readUnder = await underDialog(() => {
+    box.answer = () => new Promise((r) => { hold = r; });
+    ed.open();
+  });
+  hold({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40 }, fields: FIELDS, areas: 0, blocked: null });
+  // the re-read found the robot already holds the change
+  out.heldNow = await underDialog(async () => {
+    box.answer = () => Promise.resolve({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40, path_max_low_cfd_dis: 5 },
+                                         fields: FIELDS, areas: 0, blocked: null });
+    await ed.open();
+  });
+  // saving was blocked meanwhile
+  out.blockedUnder = await underDialog(async () => {
+    box.answer = () => Promise.resolve({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40 }, fields: FIELDS, areas: 0,
+                                         blocked: "the robot must be on its charger" });
+    await ed.open();
+  });
+
+  // Any 4xx is the panel refusing before a send: the edits stay and it says nothing was sent
+  ed = box.settingsEditor(box.cfdSpec());
+  box.answer = () => Promise.resolve({ settings: { ...SETTINGS }, fields: FIELDS, areas: 0, blocked: null });
+  await ed.open();
+  edit("path_max_low_cfd_dis", 5);
+  box.answer = (m) => (m === "PUT" ? Promise.reject(Object.assign(new Error("cross-site request refused"), { status: 403 }))
+                                   : Promise.resolve({ settings: { ...SETTINGS }, fields: FIELDS, areas: 0, blocked: null }));
+  await sav().attrs.onclick();
+  out.forbidden = { result: text(live()), edits: { ...ed.edits } };
   process.stdout.write(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
