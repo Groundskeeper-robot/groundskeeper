@@ -115,7 +115,9 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   container uses host networking.
 - **Health** (Robot → Health): the robot now and over time: positioning (fix now, fix share, satellites, DOP, correction age),
   link, power (charge, voltage, cell temperatures), deck and CPU, firmware history, error codes plus a status
-  dictionary; 24 h / 7 d / 30 d. The weather station lives in Settings → Lawn conditions and on Live.
+  dictionary; 24 h / 7 d / 30 d. It also holds the robot settings the panel can change: Wi-Fi (`app/network.py`),
+  Driving without RTK (`app/lowcfd.py`), the snow blower's preferences (`app/snowprefs.py`, ADR 0022) and Restart
+  the robot (ADR 0019). The weather station lives in Settings → Lawn conditions and on Live.
 - **Events:** one log by day with filters (commands, robot and runs, map, panel) and search; it includes every
   command the panel sent or refused (the control log). Raw JSON from the robot and the panel is in Settings → Raw data.
 - **Home Assistant (optional):** with `HA_URL` and `HA_TOKEN` (a long-lived token) set, it publishes
@@ -152,15 +154,17 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
 - **Control** (`app/control.py`): see "What can command the robot" below. Live has a control card (plan picker with
   the plan's areas, a readiness line that runs the interlocks without sending, Start/Pause/Resume/Stop/Return to dock;
   only the buttons that make sense in the robot's state are on). Schedule shows the same readiness check unfolded.
-- **Scheduler** (`app/scheduler.py`, Schedule view). The panel owns scheduling (the robot keeps no schedules of its
-  own: `read_schedules` returns `[]`). A window is days + start/end + plan + head (mower/snow/any). Inside it the
-  gates are checked every minute; when they all pass the panel raises **one** pending confirmation (30 min TTL) and
+- **Scheduler** (`app/scheduler.py`, Schedule view). The panel owns scheduling (ADR 0003): it never makes a
+  schedule on the robot, and one saved in the Yarbo app (`read_schedules`) is shown and noted in Events. A window is
+  days + start/end + plan + head (mower/snow/any; the Plower runs snow windows). Inside it the gates are checked
+  every minute; when they all pass the panel raises **one** pending confirmation (30 min TTL) and
   notifies with a link and a camera snapshot. Confirm or dismiss on Live or Schedule. `auto_start` skips the
   confirmation but still goes through every interlock as the scheduler. Each window's daily outcome (pending,
   started, dismissed, expired, skipped with the last reason, failed) is logged and shown as history.
 - **Guards during a run** (every 5 s): a person or pet on a yard camera, rain starting, or everyone leaving (Alarmo
   armed away) each trigger pause, dock or notify (Settings → Run rules). Actions go through the controller, so with
-  control off they only notify.
+  control off they only notify. When Frigate is set up but doesn't answer, the person guard is blind: it sends
+  nothing to the robot and notifies once per run.
 - **Frigate** (`app/frigate.py`): tick the cameras that see the yard (they feed the yard-clear gate and the guard),
   and draw each camera's coverage on the map (Settings → Cameras → Draw coverage; click points, double-click to finish). The
   **follow-cam** on Live shows the camera whose polygon contains the robot, refreshed every 3 s, with pins to
@@ -168,7 +172,8 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   into a card; the panel then leads with two-tap Pause/Resume, Stop and Return to dock through `/api/control/send`. Snapshots are proxied at `/api/frigate/snapshot/{camera}.jpg` so phones can load them.
 - **Notifications and alerts** (`app/notify.py`): every alert is written to Events, then sent to the HA notify
   service named in Settings (needs `HA_URL`/`HA_TOKEN`) and/or a webhook. Alerts: robot error code, stuck, head
-  changed, cloud needs a new sign-in, maintenance due (checked daily).
+  changed, cloud needs a new sign-in, maintenance due (checked daily), and once per run when the yard cameras can't
+  be asked (design §11).
 - **Maintenance** (`app/maintenance.py`, Robot → Maintenance): items counted in blade-motor hours (from run samples
   with blade rpm > 0), km of runs, mows, runs, charge cycles, days, or head changes. Set the intervals from Yarbo's
   manual; "Mark done" restarts the count.
@@ -217,10 +222,13 @@ are tooltips: hover a button or an ⓘ.
   `save_pathway` / `del_pathway`, `save_mower_pathway_params`, `upload_cloud_map_backup`. The robot assigns ids and
   returns the saved feature. **No-go zones and pathways** can be added, deleted and changed (a change is sent as
   add-the-new, delete-the-old; a replaced pathway keeps its mowing settings via `read_mower_pathway_params`).
-  **Areas** (shape, name and head labels) and **no-vision zones** are changed in place, same id (`save_clean_area`,
-  2026-10-07; `save_novisionzone` with the whole zone record, 2026-10-10: on/off, shape, name). Adding or deleting
-  either is not offered (not captured for no-vision zones; areas are recorded by driving), so the draft lists such
-  changes as not sendable with a Revert button.
+  **Areas** (shape, name and head labels) are changed in place, same id (`save_clean_area`); adding one is not
+  offered (areas are recorded by driving), so the draft lists it as not sendable with a Revert button. **Deleting an
+  area** is its own action outside the draft (`del_clean_area`, `app/areadelete.py`,
+  [ADR 0021](decisions/0021-delete-mowing-areas-not-add.md)): refused while a plan, link or no-go zone uses it, a
+  robot backup tried first, and only the rest of the map put back afterwards. **No-vision zones** are added, deleted
+  and changed (`save_novisionzone` with the whole zone record: on/off, shape, name), **dead ends** and the snow
+  blower's **sidewalks** likewise ([map-writes.md](map-writes.md)).
   Safeguards: a separate **map writing switch, off by default** (typing ENABLE switches it on); Yarbo cloud
   connected; robot online, **docked and idle**; draft valid and based on the robot's current map (re-read just
   before sending); a confirmation listing every command. Adds go first and deletes last. Afterwards the map is
@@ -228,8 +236,7 @@ are tooltips: hover a button or an ⓘ.
   everything sent is **undone** (added features deleted, deleted ones re-added). Every command is in the control
   log (actor `map`, names and counts only).
 - The recorder keeps the full payload of every write command other apps send (Map Studio → More → Captured writes); that
-  is how the formats above were learned. Not captured yet: adding or deleting a no-vision zone, and editing a no-go
-  zone or pathway in place.
+  is how the formats above were learned, with static reads of the app for the rest (ADR 0014).
 - `scripts/e2e_studio.py` drives the Studio in headless Edge with real mouse and keyboard events (23 checks: select,
   drag, move, insert and remove corners, rename, delete and undo, draw a zone, a pathway and an area, measure,
   refused send). **Run it against the demo instance**, which is its default: it refuses to touch a draft that has
@@ -334,7 +341,9 @@ own resolution (at most 4096 px a side), and keeps it.
   1. **Catalogue:** `start_plan {"id": N}` (or `{"id": N, "percent": 1–99}` for a start part-way through),
      `pause {}`, `resume {}`, `stop {}`, `cmd_recharge {"cmd": 2}` (the
      official SDK payloads), `smart_vision_control {"state": 1}` (cameras on) and `set_working_state {"state": 1}`
-     (keep-awake for the Cameras tile): both people only, cloud only, never off. Anything else is refused.
+     (keep-awake for the Cameras tile): both people only, cloud only, never off. `restart_container {}` (Restart
+     the robot, ADR 0019): people only, on its charger, no plan open, no write, firmware update, restart or fresh
+     start under way. Anything else is refused.
      **`cmd_vel` (manual drive) is blocked for good.**
   2. **Master switch** `control_enabled`, **off by default**. Switching it on in Settings → Safety needs typing ENABLE and is
      logged as an event.
@@ -355,8 +364,10 @@ own resolution (at most 4096 px a side), and keeps it.
      override; the scheduler, an assistant and an API token cannot. So is an area the robot calls disconnected; one it
      calls invalid is hard, and an unknown answer refuses every start but a person's.
   4. **Audit:** every attempt, sent or refused, goes to the control log with its checks, reply and latency.
-- Map, plan, settings, Wi-Fi and backup writes go through their own writers (Map Studio, and Writes to the robot
-  under API). Everything else either reads or changes this panel's own settings.
+- Map, plan, settings, area delete, Wi-Fi and backup writes go through their own writers (Map Studio, and Writes to
+  the robot under API), each in `mapwrite.WRITE_COMMANDS`, behind the map writing switch and, but for backup
+  bookkeeping, the robot on its charger with no plan (ADR 0017). Everything else either reads or changes this
+  panel's own settings.
 
 ## Repo layout
 
@@ -443,6 +454,10 @@ Interlocks without sending: `POST /api/control/preview {cmd, args}`
 
 Writes to the robot (each behind its own checks): `POST|PUT|DELETE /api/plans[/{id}]` (`save_plan`, `del_plan`) ·
 `PUT /api/areas/{id}/settings`, `/api/pathways/{id}/settings`, `/api/deadends/{id}/settings` ·
+`PUT /api/snow-settings/{kind}/{id}` (snow blower settings of an area, pathway or sidewalk) ·
+`POST /api/areas/{id}/delete {name}` (`del_clean_area`; `GET` says whether it may) ·
+`PUT /api/low-cfd` (Driving without RTK, `save_low_cfd_config`) ·
+`PUT /api/snow-preferences` (`save_global_params`, the six snow preferences only) ·
 `POST /api/network/wifi/join`, `/wifi/forget` (`POST /api/network/scan` is a read) ·
 `POST /api/studio/backups/save`, `/{id}/delete`, `/{id}/rename`, `/{id}/restore`
 
