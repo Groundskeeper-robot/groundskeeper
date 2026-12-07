@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One change per PR. Link the issue it closes. -->
+<!-- One theme per PR: related changes may share it, unrelated tidying may not. Link the issue it closes. -->
 
 ## Checks
 

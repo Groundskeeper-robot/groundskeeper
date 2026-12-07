@@ -128,8 +128,10 @@ The robot must be docked and idle: on its charger, with no plan running. That go
 an area's, pathway's, sidewalk's or dead end's settings, deleting an area, the driving-without-RTK limits, the snow
 blower's preferences, restoring a backup and changing Wi-Fi. A robot standing idle out in the yard is refused, and
 so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a robot backup may go off
-the charger or during a plan. Every write is read back and compared; on any mismatch everything sent is undone. A
-deleted area is the exception: only restoring a whole robot backup brings it back ([Map Studio](#help/studio)).
+the charger or during a plan. Every write is read back and compared; on any mismatch everything sent is undone, with
+these exceptions, so check the result the panel shows. A deleted area comes back only by restoring a whole robot
+backup ([Map Studio](#help/studio)). A deleted sidewalk that is put back is a new sidewalk, without its links or snow
+settings: add it to its plans again. A backup restore is not undone; what didn't match is listed.
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the

@@ -155,16 +155,19 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   the plan's areas, a readiness line that runs the interlocks without sending, Start/Pause/Resume/Stop/Return to dock;
   only the buttons that make sense in the robot's state are on). Schedule shows the same readiness check unfolded.
 - **Scheduler** (`app/scheduler.py`, Schedule view). The panel owns scheduling (ADR 0003): it never makes a
-  schedule on the robot, and one saved in the Yarbo app (`read_schedules`) is shown and noted in Events. A window is
+  schedule on the robot, and one saved in the Yarbo app (`read_schedules`) is shown and noted in Events: the robot
+  starts that one itself, without the panel's gates or its confirmation. A window is
   days + start/end + plan + head (mower/snow/any; the Plower runs snow windows). Inside it the gates are checked
   every minute; when they all pass the panel raises **one** pending confirmation (30 min TTL) and
-  notifies with a link and a camera snapshot. Confirm or dismiss on Live or Schedule. `auto_start` skips the
+  notifies with a link and a camera snapshot. Confirm or dismiss on Live or Schedule. While one is pending no other
+  window starts or raises one, even with its gates passing. `auto_start` skips the
   confirmation but still goes through every interlock as the scheduler. Each window's daily outcome (pending,
   started, dismissed, expired, skipped with the last reason, failed) is logged and shown as history.
 - **Guards during a run** (every 5 s): a person or pet on a yard camera, rain starting, or everyone leaving (Alarmo
   armed away) each trigger pause, dock or notify (Settings → Run rules). Actions go through the controller, so with
   control off they only notify. When Frigate is set up but doesn't answer, the person guard is blind: it sends
-  nothing to the robot and notifies once per run.
+  nothing to the robot and notifies once per run, after the cameras have stayed unreachable for 60 s (`BLIND_S`);
+  with the person guard set to ignore there is no notice.
 - **Frigate** (`app/frigate.py`): tick the cameras that see the yard (they feed the yard-clear gate and the guard),
   and draw each camera's coverage on the map (Settings → Cameras → Draw coverage; click points, double-click to finish). The
   **follow-cam** on Live shows the camera whose polygon contains the robot, refreshed every 3 s, with pins to
@@ -226,9 +229,10 @@ are tooltips: hover a button or an ⓘ.
   offered (areas are recorded by driving), so the draft lists it as not sendable with a Revert button. **Deleting an
   area** is its own action outside the draft (`del_clean_area`, `app/areadelete.py`,
   [ADR 0021](decisions/0021-delete-mowing-areas-not-add.md)): refused while a plan, link or no-go zone uses it, a
-  robot backup tried first, and only the rest of the map put back afterwards. **No-vision zones** are added, deleted
-  and changed (`save_novisionzone` with the whole zone record: on/off, shape, name), **dead ends** and the snow
-  blower's **sidewalks** likewise ([map-writes.md](map-writes.md)).
+  robot backup tried first. Afterwards other areas' records and settings and the plans are put back if they changed; a
+  changed link or other feature is only reported (the panel never writes links). **No-vision zones** are added,
+  deleted and changed (`save_novisionzone` with the whole zone record: on/off, shape, name), **dead ends** and the
+  snow blower's **sidewalks** likewise ([map-writes.md](map-writes.md)).
   Safeguards: a separate **map writing switch, off by default** (typing ENABLE switches it on); Yarbo cloud
   connected; robot online, **docked and idle**; draft valid and based on the robot's current map (re-read just
   before sending); a confirmation listing every command. Adds go first and deletes last. Afterwards the map is
