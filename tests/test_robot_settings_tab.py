@@ -32,7 +32,7 @@ def test_the_page_loads_after_settings_js_whose_helpers_it_uses():
 
 
 def test_its_sections_are_the_settings_that_exist_today():
-    assert re.findall(r'^\s*\["([a-z]+)", "', RS, re.M) == ["snow", "rtk"]
+    assert re.findall(r'^\s*\["([a-z]+)", "', RS, re.M) == ["snow", "security", "sound", "rtk"]
 
 
 def test_health_no_longer_edits_the_robots_settings():
@@ -43,7 +43,7 @@ def test_health_no_longer_edits_the_robots_settings():
 
 def test_every_section_is_one_shared_editor_and_saves_once():
     assert RS.count("settingsEditor(") == 1                 # rsEditor: one per section, kept across sections
-    assert "putJSON(" in RS and RS.count("putJSON(") == 2     # the two saves, each only from the editor's Save
+    assert "putJSON(" in RS and RS.count("putJSON(") == 3     # the three saves, each only from the editor's Save
     end = APP.index("const popover = ")
     editor = APP[APP.index("function settingsEditor(", end):]
     editor = editor[:editor.index("\n/* -----")]
@@ -73,5 +73,5 @@ def test_a_blinking_head_reading_keeps_the_snow_editor_its_changes_and_a_save_on
     assert r["saving"]["kept"] and "A save is on its way" in r["saving"]["text"]
     assert "delete rset.eds" not in RS
     # the section links keep their data-key while the caption changes, so fill() gives focus back to the same link
-    assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == ["rs:snow", "rs:rtk"]
+    assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == ["rs:snow", "rs:security", "rs:sound", "rs:rtk"]
     assert r["navKeys"]["before"][0][1] != r["navKeys"]["after"][0][1]

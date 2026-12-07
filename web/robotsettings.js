@@ -2,17 +2,23 @@
    on the left as in Settings. Each section is one or more settingsEditor cards (app.js): changes wait in the card
    until Save, which asks first; the server saves, reads back and puts the old values back on a mismatch. Edits stay
    in their card while another section is open, and the list says how many wait.
-   Loaded after settings.js and uses its helpers (switchCtl, phoneNav) and app.js's (h, fill, fold, dot, getJSON,
-   putJSON, stateLine, settingsEditor, headName). Nothing here sends anything but the two saves, both captured or
-   statically read and gated on the server: the snow blower's Work Preferences (app/snowprefs.py, ADR 0022) and the
-   dead-reckoning limits (app/lowcfd.py). */
+   Loaded after settings.js and uses its helpers (switchCtl, phoneNav, srow, disable) and app.js's (h, fill, fold,
+   dot, getJSON, putJSON, postJSON, stateLine, settingsEditor, headName). Nothing here sends anything but three saves
+   and Find my Yarbo, each captured or statically read and gated on the server: the snow blower's Work Preferences
+   (app/snowprefs.py, ADR 0022), the dead-reckoning limits (app/lowcfd.py), the robot's sound and its locating sound
+   (app/devicesettings.py, control.DEVICE, ADR 0024). Security only shows what the robot reports. */
 "use strict";
 
 const RSECTIONS = [
   ["snow", "Snow preferences", "The snow blower's Work Preferences, as the Yarbo app has them"],
+  ["security", "Security", "Sentry Mode, the child lock and person detection, as the robot reports them"],
+  ["sound", "Sound", "The robot's voice, alerts and volume"],
   ["rtk", "Driving without RTK", "How far the robot may drive when it loses its RTK fix, before it stops"],
 ];
-const rset = { section: "snow", eds: {}, head: undefined, offline: false };
+// find: Find my Yarbo's card (kept, so its buttons keep focus), why it can't go (from the Security read), the last
+// send ({play, at}) and whether one is on its way.
+const rset = { section: "snow", eds: {}, head: undefined, offline: false,
+               find: { box: null, blocked: null, sent: null, busy: false } };
 const SNOW_BLOWER = 1;
 const OFFLINE_S = 120;           // no message from the robot for this long: offline (its last values stay, read-only)
 
@@ -75,7 +81,94 @@ function cfdSpec() {
   };
 }
 
-const RS_SPECS = { snow: snowSpec, rtk: cfdSpec };
+// Security (ADR 0024): Sentry Mode, the child lock and person detection, read only. Unknown is shown as unknown,
+// never as off. The robot takes the child lock command only on a Yarbo Mini (protocol.md → Device settings).
+const SHOWN = [["on", "on"], ["off", "off"], ["unknown", "unknown"]];
+const onOff = (v) => (v === true || v === 1 ? "on" : v === false || v === 0 ? "off" : "unknown");
+const shownRow = (key, label, help, value, more = {}) => ({ key, label, help, value, kind: "choice", options: SHOWN,
+  why: null, ...more });
+
+function securitySpec() {
+  return {
+    key: "security", title: "Protections", what: "the robot's protections",
+    read: async () => {
+      const d = await getJSON("/api/robot/security");
+      rset.find.blocked = d.find_blocked || null;
+      const lockWhy = d.mini === true ? null : d.mini === false
+        ? "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini"
+        : "the panel can't tell this robot's model, and the robot takes it only on a Yarbo Mini";
+      return {
+        rows: [
+          shownRow("sentry", "Sentry Mode", "Keeps the robot locked, connected and monitored while using little power.",
+                   onOff(d.sentry), { tip: "While it is on, the panel refuses runs and resumes itself. Stop, Pause and " +
+                                           "Return to dock still work." }),
+          shownRow("child_lock", "Child lock", "The robot's own lock, as it reports it.", onOff(d.child_lock),
+                   { why: lockWhy }),
+          shownRow("person_detect", "Person detection", "The robot's own person detection, as it reports it.",
+                   onOff(d.person_detect)),
+        ],
+        blocked: "the panel only shows these; switch them in the Yarbo app",
+        foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
+          "resumes until it is off: turn it off in the Yarbo app. Stop, Pause and Return to dock still work.") : null,
+      };
+    },
+    write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
+    offline: () => robotOffline(),
+    onchange: () => { drawRobotSettingsNav(); drawFind(); },
+  };
+}
+
+// Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
+const soundRow = (f) => ({ key: f.key, label: f.label, help: f.help, value: f.value, why: f.why || null, kind: f.type,
+  min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options });
+
+const soundSpec = () => ({
+  key: "sound", title: "Sound", what: "the sound settings",
+  read: async () => {
+    const d = await getJSON("/api/robot/sound");
+    return { rows: d.fields.map(soundRow), blocked: d.blocked };
+  },
+  write: (changes, expect) => putJSON("/api/robot/sound", { changes, expect }),
+  after: (r) => (r.fields ? r.fields.map(soundRow) : null),
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+const RS_SPECS = { snow: snowSpec, security: securitySpec, sound: soundSpec, rtk: cfdSpec };
+
+/* ------------------------------------------------------------- Find my Yarbo */
+// A one-shot command, not a setting: its own small card, no Save (ADR 0024). The robot doesn't answer and reports no
+// playing state, so both Play and Stop are always offered and the card says only what was sent.
+async function findSend(play) {
+  const f = rset.find;
+  if (f.busy) return;
+  f.busy = true;
+  drawFind();
+  try {
+    const r = await postJSON("/api/robot/find", { play });
+    f.sent = { play, at: r.at };
+  } catch (e) {
+    toast(`Could not ${play ? "play" : "stop"} the sound: ${e.message}`);
+  }
+  f.busy = false;
+  drawFind();
+}
+
+function drawFind() {
+  const f = rset.find;
+  if (!f.box) f.box = h("div", { class: "scard" });
+  const why = robotOffline() ? "the robot is offline" : f.blocked;
+  const off = !!why || f.busy;
+  fill(f.box, cardHead("Find my Yarbo"),
+    srow("Locating sound", "Plays the robot's locating sound, as the Yarbo app's Find my Yarbo does; it moves nothing.",
+      h("span", { class: "row gap wrap" },
+        disable(btn("Play sound", () => findSend(true), "btn slim", { "data-key": "find:play" }), off),
+        disable(btn("Stop sound", () => findSend(false), "btn slim", { "data-key": "find:stop" }), off))),
+    f.sent ? h("p", { class: "shelp" }, `${f.sent.play ? "Play" : "Stop"} sent ${clock(f.sent.at)}. The robot does ` +
+      "not say whether it played.") : null,
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`) : null);
+  return f.box;
+}
 // A section's editor, made once and kept, so its edits wait while another section is open.
 const rsEditor = (id) => rset.eds[id] || (rset.eds[id] = settingsEditor(RS_SPECS[id]()));
 
@@ -101,6 +194,15 @@ function rsStatus(id) {
   if (n) return [AMBER, `${n} change${n > 1 ? "s" : ""} not saved`];
   if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
   if (!ed || !ed.d) return [MUTED, ""];
+  const val = (k) => (ed.d.rows.find((r) => r.key === k) || {}).value;
+  if (id === "security") {
+    const s = val("sentry");
+    return [s === "on" ? AMBER : s === "off" ? GREEN : MUTED, `Sentry ${s}`];
+  }
+  if (id === "sound") {
+    const on = val("enable_sound"), vol = val("volume");
+    return [GREEN, `${onOff(on)} · ${typeof vol === "number" ? `${vol}%` : "—"}`];
+  }
   const editable = ed.d.rows.filter((r) => !r.why).length;
   return [GREEN, id === "snow" ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];
 }
@@ -139,7 +241,7 @@ function drawRobotSettingsSection() {
     return;
   }
   const ed = rsEditor(id);
-  fill(sec, head, ed.box);
+  fill(sec, head, ed.box, id === "security" ? drawFind() : null);
   if (!ed.busy) ed.open();                       // read the robot each time the section opens; edits stay
 }
 
