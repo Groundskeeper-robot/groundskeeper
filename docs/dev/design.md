@@ -343,13 +343,16 @@ read).
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every
   head. Snow piles are drawn from the map; push directions are kept in the area records but not drawn.
-- A window has a head (mower, snow or any). A window for another head than the attached one is skipped without a
-  notification, so mower windows can stay through the snow season.
+- A window has a head (mower, snow or any). A mower window runs with the lawn mower, Mower Pro or Lawn Mini, a snow
+  window with the snow blower or the Plower (ADR 0016, ADR 0023; `scheduler.WINDOW_HEADS`); every other head, the
+  trimmer included, runs only "any" windows. A window for
+  another head than the attached one is skipped without a notification, so mower windows can stay through the snow
+  season.
 - A head change is an alert and counts for the maintenance items that run "once per head change" (§15). It also
   pauses the maintenance items of the head that came off and resumes those of the head that went on (§15).
 - Map Studio shows a feature the settings of the heads it is for, a tab each (Mow / Blow / Snow, and Smart Cover): an
-  area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads the mow settings and the Snow
-  settings (#267), the latter read only; the other tabs say they are set in the Yarbo app.
+  area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads and saves the mow settings and the Snow
+  settings (#267, #131: `app/snowsettings.py`); the other tabs say they are set in the Yarbo app.
   The mow editor holds the mower's record, so it is read-only when the map
   leaves an area's labels out and the area's record shows it is only for other heads, and when the labels cannot be
   read; an unlabelled area stays editable (`areasettings.other_head_block`).
