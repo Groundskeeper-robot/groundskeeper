@@ -50,6 +50,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Snow blower preferences on Health** (#319, ADR 0022). While the snow blower is on the robot, Health shows the six
+  snow blower settings from the Yarbo app's Work Preference page and lets you change them: Auger in work plan, Turn
+  off auger at battery, Snow intake effect, Auger anti-freeze, Dock clearing passes and Dock snow throw direction.
+  **Send to robot** lists the changes and asks first; switching anti-freeze on asks with a warning, since the auger
+  then turns by itself every 30 minutes. The panel sends the robot's global settings back as the app does with only
+  your changes different, reads them back, and puts the old values back on a mismatch. Sending needs map writing
+  on, the robot on its charger with no plan, and the snow blower attached.
+
 - **Join an open Wi-Fi network** (#56). Robot → Health → Network now offers **Join** for a network with no
   password, after a confirm, sending what the Yarbo app sends (its name and an empty password).
 - **More of an area's mow settings can be changed** (#14), from a reading of the Yarbo app's code: obstacle avoidance

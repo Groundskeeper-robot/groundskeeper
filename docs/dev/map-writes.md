@@ -680,8 +680,41 @@ From the docked capture (app 3.20.2):
 - **`enable_charging_retry`** (bool or null) is the one global key new in app 3.20.2; the app has no control for it
   and sends back what it read.
 - The panel reads global settings at each map refresh (`read_global_params {"id": 1}`, as the app does) and uses
-  only the two snow schedule switches: when both are on, the Schedule page says the robot may start snow runs by
-  itself (ADR 0016). It never writes them.
+  the two snow schedule switches: when both are on, the Schedule page says the robot may start snow runs by
+  itself (ADR 0016). It never changes them: its one save of this record (below) sends both back as read.
+
+### Snow blower Work Preferences (#319)
+
+Six keys of the global settings are the snow blower's settings on the app's Work Preference page. **[static read]**
+(Yarbo app 3.20.2) unless marked; the docked capture's read carries all six keys and its save sends all six.
+
+| App control | Key | Values |
+|---|---|---|
+| Auger in Work Plan | `plan_roller_stop` | bool, stored the other way round: the switch on is `false`. Off: the robot does not run the auger during a plan |
+| Turn off Auger Battery Level | `close_roller_battery` | whole per cent, the slider runs 10 to 15 |
+| Snow Intake Effect | `stable_roller_current` | 30 (the slider's Performance end) to 55 (its Efficiency end); 5 steps, so 30, 35 … 55 (**inferred** from the slider's divisions) |
+| Auger Anti-freeze Mode | `anti_freeze_ctl` | bool, default false. On: the auger turns for 2 seconds every 30 minutes (the app's text) |
+| Docking Station Cleaning Times | `docking_station_clean_times` | three choices; **inferred** to be stored as 0, 1, 2 |
+| Docking Station Snow Throw Direction | `docking_station_snow_throw_dir` | Left / Front / Right: 0 / 90 / 180 on the body the app calls UniversalBody, 10 / 105 / 200 on every other body |
+
+- **When the app shows them.** The section only with the snow blower attached. Snow Intake Effect only when the
+  robot reports `stable_roller_current` above 0. Docking Station Snow Throw Direction only when
+  `docking_station_clean_times` is above 0. None is held back by a firmware version.
+- **How the app saves them.** Each control changes the page's copy of the record; the page then saves the whole
+  record with `save_global_params`, as in the table above.
+- What the robot does with `stable_roller_current` beyond the app's wording is not known (its name suggests an auger
+  current the robot holds, **inferred**).
+- **Reverse auger** is the app's joystick, a motor command like `cmd_roller`; the panel does not send it.
+
+**The panel's save** (`PUT /api/snow-preferences` with `{"changes": {"<key>": value}}`, `app/snowprefs.py` `write`;
+ADR 0022). Under the writer's lock it asks the gate again (map writing on, on the charger, no plan, the snow blower
+on the robot), reads the record fresh, and builds the save as the app's is: the 56 keys of the capture's save in
+that order (`MODEL_KEYS`), plus `enable_charging_retry` as read when the robot has it, with only the changed keys
+different. It refuses a read that lacks one of those keys or carries a key that is in neither the save nor the
+twelve left out. It sends, reads back and compares every key, the left-out twelve against what they held before,
+and on a mismatch sends the previous record again. Only the six keys above can change, each within the values
+above; the throw direction's values follow the robot's body (`app/robotbody.py`), or the list its stored value
+belongs to when the body is not known. Switching anti-freeze on needs `"confirm": true` in the request.
 
 ## Map backups
 

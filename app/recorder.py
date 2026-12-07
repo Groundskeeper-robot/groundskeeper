@@ -1817,9 +1817,9 @@ class Recorder:
 
     async def _read_snow_switches(self) -> None:
         """The app's Auto Schedule switches (ADR 0016), read after each map refresh as the app reads them:
-        read_global_params {"id": 1}, waiting up to 60 s ([static read] app 3.19.10 and 3.20.2). Only read: the app
-        saves them in a whole save_global_params, which the panel never sends. The reply's id is not checked: the
-        app reads {"id": 1} and a robot whose settings were never saved answers 0 (protocol.md)."""
+        read_global_params {"id": 1}, waiting up to 60 s ([static read] app 3.19.10 and 3.20.2). Only read here: the
+        panel's one save of the global settings (app.snowprefs, ADR 0022) sends both back as read. The reply's id is
+        not checked: the app reads {"id": 1} and a robot whose settings were never saved answers 0 (protocol.md)."""
         try:
             found = scheduler.snow_switches(await self.request("read_global_params", timeout=60, payload={"id": 1}))
         except asyncio.CancelledError:
