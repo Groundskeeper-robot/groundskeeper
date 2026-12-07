@@ -160,7 +160,7 @@ async function renderHelp(sub) {
 
 // The ? next to the view title opens that view's page (or the contents when there is none).
 const HELP_FOR = { live: "live", runs: "runs", studio: "studio", schedule: "schedule", maintenance: "maintenance",
-                   health: "health", events: "events", settings: "settings" };
+                   health: "health", events: "events", robotsettings: "robot-settings", settings: "settings" };
 function syncHelpLink(view) {
   const a = $("#helplink");
   if (!a) return;

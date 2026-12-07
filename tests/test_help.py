@@ -61,6 +61,7 @@ def test_links_in_the_pages_go_somewhere():
     views = set(re.findall(r'data-view="([a-z]+)"', (WEB / "index.html").read_text(encoding="utf-8")))
     views |= set(re.findall(r"(\w+):", views_src))           # every view, also those shown as tabs (Robot)
     sections = set(re.findall(r'^\s*\["([a-z]+)", "', (WEB / "settings.js").read_text(encoding="utf-8"), re.M))
+    robot_sections = set(re.findall(r'^\s*\["([a-z]+)", "', (WEB / "robotsettings.js").read_text(encoding="utf-8"), re.M))
     pages = {p.stem for p in help_mod.PAGES.glob("*.md")} | set(help_mod.EXTRA)
     routes = {r.path for r in main.app.routes}
     bad = []
@@ -69,6 +70,8 @@ def test_links_in_the_pages_go_somewhere():
             ok = href[6:].split("#")[0] in pages
         elif href.startswith("#settings/"):
             ok = href[10:] in sections
+        elif href.startswith("#robot/settings"):                  # Robot → Settings, or one of its sections
+            ok = href[15:] == "" or (href[15] == "/" and href[16:] in robot_sections)
         elif href.startswith("#"):
             ok = href[1:] in views
         elif href.startswith("/"):
