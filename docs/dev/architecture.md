@@ -117,7 +117,7 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   link, power (charge, voltage, cell temperatures), deck and CPU, firmware history, error codes plus a status
   dictionary; 24 h / 7 d / 30 d. It also holds the robot settings the panel can change: Wi-Fi (`app/network.py`),
   Driving without RTK (`app/lowcfd.py`), the snow blower's preferences (`app/snowprefs.py` through the shared
-  global settings writer `app/globalrecord.py`, ADR 0022) and Restart
+  global settings writer `app/globalrecord.py`, ADR 0022; both save through `app/writeseq.py`) and Restart
   the robot (ADR 0019). The weather station lives in Settings → Lawn conditions and on Live.
 - **Events:** one log by day with filters (commands, robot and runs, map, panel) and search; it includes every
   command the panel sent or refused (the control log). Raw JSON from the robot and the panel is in Settings → Raw data.
@@ -241,6 +241,11 @@ are tooltips: hover a button or an ⓘ.
   everything sent is **undone** (added features deleted, deleted ones re-added; a deleted sidewalk comes back as a new
   one, without its links or snow settings). Every command is in the control
   log (actor `map`, names and counts only).
+- The settings saves that change one record (the global settings for the snow preferences, Driving without RTK, the
+  snow blower settings, a dead end's and a pathway's mow settings) share one sequence, `app/writeseq.py`: the gate
+  again under the lock, a fresh read, a version kept before the send, the robot backup where the writer makes one,
+  the send, a read-back, and on a mismatch the previous record sent back, judged by its read-back alone
+  ([map-writes.md](map-writes.md) → One write sequence). Area settings, an area's delete and plans keep their own.
 - The recorder keeps the full payload of every write command other apps send (Map Studio → More → Captured writes); that
   is how the formats above were learned, with static reads of the app for the rest (ADR 0014).
 - `scripts/e2e_studio.py` drives the Studio in headless Edge with real mouse and keyboard events (23 checks: select,

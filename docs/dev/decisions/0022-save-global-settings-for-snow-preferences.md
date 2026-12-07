@@ -47,7 +47,8 @@ this save at all.
 
 ## Enforced by
 `app/snowprefs.py` (`KEYS`, `caller`, `payload`, `write`), `app/globalrecord.py` (`MODEL_KEYS`, `LEFT_OUT`,
-`Caller`, `read_problem`, `payload`, `differs`, `write`),
+`Caller`, `read_problem`, `payload`, `differs`, `write`), `app/writeseq.py` (`Record`, `write`: the read,
+version, send, read-back and put-back),
 `app/main.py` (`_snow_prefs_block`, `put_snow_preferences`), `app/mapwrite.py` (`WRITE_COMMANDS`, `_audit_args`),
 `app/auth.py` (`TOKEN_WRITES` does not list the route), `tests/test_snow_prefs.py`,
 `tests/test_global_record.py`,
