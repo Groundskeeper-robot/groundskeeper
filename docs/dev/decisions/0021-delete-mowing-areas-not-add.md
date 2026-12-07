@@ -35,12 +35,17 @@ would not route to it (WP005), and that state stayed on the robot until it was s
   writer's lock (its `connectids`, else `start_id`/`end_id`, as the app reads links: a link is the area's own id, so 0
   and −1 never are). What the robot does to a link whose area is gone is not known, so the panel doesn't find out by
   deleting. The user deletes or reshapes that feature first, in Map Studio.
-- **Before the send**: the robot backup (#230), the local map version, and every area's settings kept as one version
-  (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020) and names the area**; it says
-  the area's mow settings go with it and that the robot backup in History is the only way back.
-- **After it**: the areas are read back (that one gone, every other area and every link as before) and the plans
-  (unchanged). A difference is reported, not repaired: no command puts an area back with its id. Only restoring the
-  whole robot backup (`map_recovery`) does, and that also deletes every plan and resets every area's settings.
+- **Before the send**: the robot backup (#230), the local map version, the plans read under the lock, and every area's
+  settings kept as one version (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020)
+  and names the area**; it says the area's mow settings go with it and that the robot backup in History is the only
+  way back.
+- **After it**: the map, every area's settings and the plans are read back and compared with what was kept before the
+  send (that area gone, everything else as before). Anything else that changed is put back, as the other writes do
+  (`AGENTS.md`): an area's record with `save_clean_area` in place, its settings with `save_mower_area_params`, a plan
+  with `save_plan`; a link the robot re-drew is reported, since the panel never writes links. The deleted area itself
+  is the one exception: no command puts an area back with its id. Only restoring the whole robot backup
+  (`map_recovery`) does, and that also deletes every plan and resets every area's settings, so the panel names that
+  path and leaves the choice to the user.
 - **Adding an area is not offered**, from a drawn outline or otherwise. The app has no such path and the robot has
   refused to route an area made that way; outlines stay the robot's own, recorded in the app. Revisit only with a
   static read or capture that shows what makes an area routable.
