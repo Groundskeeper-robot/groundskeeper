@@ -1055,15 +1055,18 @@ async def _area_labels(r, a: dict) -> tuple:
 
 
 async def _area_algorithm(r, a: dict) -> tuple:
-    """(the area's route pattern as the robot stores it, algorithm_type; why it could not be read). From the map, else
-    the area's own record, as for its labels."""
-    if a.get("algorithm_type") is not None:
-        return a["algorithm_type"], None
+    """(the area's route pattern as the robot stores it, algorithm_type; why it could not be read). From the area's own
+    record, read now: the map the panel holds can be older (a pattern put back after a failed save, or changed in the
+    app). Only when that read fails, the map's value."""
     try:
         record = (await r.read_area_records()).get(a.get("id"))
     except Exception as exc:
+        if a.get("algorithm_type") is not None:
+            return a["algorithm_type"], None
         return None, f"could not read the area's route pattern from the robot ({str(exc) or type(exc).__name__})"
-    return (record or {}).get("algorithm_type"), None if record else "the robot has no record of this area"
+    if record is None:
+        return None, "the robot has no record of this area"
+    return record.get("algorithm_type"), None
 
 
 async def _head_block(r, a: dict) -> tuple:

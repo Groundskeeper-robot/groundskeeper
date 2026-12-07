@@ -176,10 +176,13 @@ when switched off, since the app's own Parallel leaves them and the robot would 
 to Parallel puts back the step and mode kept before the save it undoes; Spiral
 and Adaptive: as read), then the area's record with the new `algorithm_type`; the panel reads both back, and a
 mismatch puts both back. Spiral is refused with U-Turn and U-Turn with Spiral (on the values being saved, as the app
-does), and so is a route angle change in the same save as Spiral (the app puts the angles back as read). A pattern
+does), and so is a route angle change in the same save as Spiral (the app puts the angles back as read), except an
+Undo sending back the angle kept before the save it undoes. The page reads the pattern from the area's own record,
+not the map the panel holds, which can be older after a pattern was put back. A pattern
 the app doesn't list (`algorithm_type` other than 0, 1, 4) leaves the row read only. Boundary avoidance uses the
 mower head as the heights do (the head on the robot, else the last mower head seen mowing) and is read only without
-one; on the Mower Pro a new avoidance level with it on moves bits 6–7 too. The two drawings in Map Studio are the
+one; on the Mower Pro a new avoidance level with it on moves bits 6–7 too, and an Undo of either puts bits 6–7 back
+as they were before the save. The two drawings in Map Studio are the
 panel's own; what the lanes look like on the ground (the step turning them between mows, Adaptive, the boundary
 laps) is **inferred** from the app's wording.
 

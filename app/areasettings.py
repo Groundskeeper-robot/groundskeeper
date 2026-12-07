@@ -371,6 +371,10 @@ def payload(current: dict, changes: dict, aid: int, head=None, keep: dict | None
             out["m1pro_sensor_switch"] = (out["m1pro_sensor_switch"] & ~EDGE_VISION) | (code << 6)
     if "boundary_avoidance" in extra:
         _boundary(out, extra["boundary_avoidance"], head, editable)
+    if head == MOWER_PRO and keep and ("boundary_avoidance" in extra or "avoidance_level" in changes):
+        was = keep.get("m1pro_sensor_switch")          # Undo: the boundary level as it was before the save
+        if isinstance(was, int) and not isinstance(was, bool):
+            out["m1pro_sensor_switch"] = (out["m1pro_sensor_switch"] & ~EDGE_VISION) | (was & EDGE_VISION)
     if "route_pattern" in extra:
         _pattern(out, current, extra["route_pattern"], algorithm, editable, changes, keep)
     if "route_pattern" in extra or "first_clean_params.turn_type" in changes:
@@ -413,7 +417,8 @@ def _pattern(out: dict, current: dict, p, algorithm, editable: dict, changes: di
     """Route pattern's settings half [static read]: Checkerboard and Diamond set the direction step (90 or 60) and
     offset mode 2. The app's Parallel leaves both as they were, so after Checkerboard or Diamond it reads back as that
     again; the panel then also sends what the app's rotation switch sends when it is switched off (step 0, mode 0).
-    From anything else Parallel keeps the rotation. An Undo back to Parallel (keep: the settings kept before the save
+    From anything else Parallel keeps the rotation. An Undo may send Spiral with the route angle kept before the save
+    it undoes. An Undo back to Parallel (keep: the settings kept before the save
     being undone) puts back the rotation it had, when that reads as Parallel. Spiral puts back the route angles as
     read, as the app does, so a route angle change can't go with it."""
     f = editable["route_pattern"]
@@ -427,9 +432,11 @@ def _pattern(out: dict, current: dict, p, algorithm, editable: dict, changes: di
     elif p == 0 and route_pattern(0, out) != 0:
         was = {k: (keep or {}).get(k) for k in ("auto_step_angle", "parallel_offset_mode")}
         ok = all(isinstance(v, int) and not isinstance(v, bool) for v in was.values()) and route_pattern(0, was) == 0
-        out["auto_step_angle"], out["parallel_offset_mode"] = (was["auto_step_angle"], was["parallel_offset_mode"])             if ok else (0, 0)
+        out["auto_step_angle"], out["parallel_offset_mode"] = (
+            (was["auto_step_angle"], was["parallel_offset_mode"]) if ok else (0, 0))
     elif p == SPIRAL and "first_clean_params.route_angle" in changes and not _same(
-            changes["first_clean_params.route_angle"], get(current, "first_clean_params.route_angle")):
+            changes["first_clean_params.route_angle"], get(current, "first_clean_params.route_angle")) and not (
+            keep and _same(keep.get("first_clean_params.route_angle"), changes["first_clean_params.route_angle"])):
         raise ValueError("Route pattern: Spiral keeps the route angle as it is, as in the app; save the angle on its own")
 
 

@@ -103,6 +103,21 @@ def test_undo_never_takes_back_a_rotation_that_would_read_as_another_pattern(tmp
     assert back["ok"] and (robot.params[1]["auto_step_angle"], robot.params[1]["parallel_offset_mode"]) == (0, 0)
 
 
+def test_undo_of_leaving_spiral_with_a_new_angle_puts_both_back(tmp_path):
+    robot = robot_with(1, **{"first_clean_params.turn_type": 1, "first_clean_params.route_angle": 30})
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"route_pattern": PARALLEL, "first_clean_params.route_angle": 45}, robot.read, REF))
+    assert r["ok"], r
+    undo = {"route_pattern": SPIRAL, "first_clean_params.route_angle": 30}            # what the page sends back
+    back = asyncio.run(aset.write(w, 1, undo, robot.read, REF, undo=r["undo"]))
+    assert back["ok"] and back["after"]["route_pattern"] == SPIRAL, back
+    assert robot.params[1]["first_clean_params"]["route_angle"] == 30
+    asyncio.run(aset.write(w, 1, {"route_pattern": PARALLEL, "first_clean_params.route_angle": 45}, robot.read, REF))
+    with pytest.raises(ValueError, match="route angle"):                          # only the kept angle
+        asyncio.run(aset.write(w, 1, {"route_pattern": SPIRAL, "first_clean_params.route_angle": 60}, robot.read, REF,
+                               undo=r["undo"]))
+
+
 def test_spiral_and_adaptive_go_on_the_areas_own_record(tmp_path):
     for pattern in (SPIRAL, ADAPTIVE):
         robot = robot_with(0, **{"first_clean_params.turn_type": 1})
@@ -235,6 +250,22 @@ def test_a_boundary_save_reads_back_and_offers_its_undo(tmp_path):
     assert "route_pattern" not in stored and "boundary_avoidance" not in stored  # the page's view is never kept
 
 
+def test_undo_puts_back_the_boundary_level_bits_as_they_were(tmp_path):
+    robot = robot_with(0, m1pro_sensor_switch=0b11001011)                       # off, boundary level 3 kept
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"boundary_avoidance": True}, robot.read, REF, head=aset.MOWER_PRO))
+    assert r["ok"] and robot.params[1]["m1pro_sensor_switch"] == 0b10111011, r   # level 2 copied in
+    back = asyncio.run(aset.write(w, 1, {"boundary_avoidance": False}, robot.read, REF, head=aset.MOWER_PRO,
+                                  undo=r["undo"]))
+    assert back["ok"] and robot.params[1]["m1pro_sensor_switch"] == 0b11001011, back
+    robot = robot_with(0, m1pro_sensor_switch=0b01111011)                       # on, boundary level 1, area 2
+    store, w = writer(robot, tmp_path / "b")
+    r = asyncio.run(aset.write(w, 1, {"avoidance_level": 0}, robot.read, REF, head=aset.MOWER_PRO))
+    assert r["ok"] and robot.params[1]["m1pro_sensor_switch"] == 0b11111111, r
+    back = asyncio.run(aset.write(w, 1, {"avoidance_level": 1}, robot.read, REF, head=aset.MOWER_PRO, undo=r["undo"]))
+    assert back["ok"] and robot.params[1]["m1pro_sensor_switch"] == 0b01111011, back
+
+
 # -- the routes ------------------------------------------------------------------------------------------------------
 def test_the_page_gets_both_settings_and_a_lock_for_a_pattern_it_cant_read(tmp_path):
     rec = LabelRec(tmp_path, [3], records={1: {"id": 1, "labels": [3], "algorithm_type": 0}})
@@ -245,6 +276,12 @@ def test_the_page_gets_both_settings_and_a_lock_for_a_pattern_it_cant_read(tmp_p
     assert next(f for f in got["fields"] if f["key"] == "boundary_avoidance")["editable"]
     odd = LabelRec(tmp_path, [3], records={1: {"id": 1, "labels": [3], "algorithm_type": 9}})
     assert "not one the app lists" in asyncio.run(main.area_settings(_request(odd), 1))["locks"]["route_pattern"]
+    stale = LabelRec(tmp_path, [3], records={1: {"id": 1, "labels": [3], "algorithm_type": 0}})
+    stale.map_raw["areas"][0]["algorithm_type"] = 1                              # the panel's map is older
+    assert asyncio.run(main.area_settings(_request(stale), 1))["settings"]["route_pattern"] == CHECKERBOARD
+    fallback = LabelRec(tmp_path, [3])
+    fallback.map_raw["areas"][0]["algorithm_type"] = 4                           # no record read: the map's value
+    assert asyncio.run(main.area_settings(_request(fallback), 1))["settings"]["route_pattern"] == ADAPTIVE
     unread = LabelRec(tmp_path, [3])                                              # the record can't be read
     got = asyncio.run(main.area_settings(_request(unread), 1))
     assert "could not read" in got["locks"]["route_pattern"] and got["settings"]["route_pattern"] is None
