@@ -20,7 +20,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from . import startconds, why
+from . import heads, startconds, why
 
 log = logging.getLogger(__name__)
 
@@ -140,10 +140,10 @@ def no_charge_until(periods: list[dict] | None, ts: float) -> float | None:
     return until if until > ts else None
 
 
-HEADS = {"mower": {3, 5, 10}, "snow": {1}, "any": None}      # mower: lawn mower, Mower Pro, Lawn Mini
+HEADS = {"mower": set(heads.ids(group="mower")), "snow": set(heads.ids(group="snow")), "any": None}   # app/heads.py
 # The heads a window may run with: a snow window also runs with the Plower (ADR 0016), which HEADS above leaves out,
 # so its runs are not counted, worded or maintained as the Snow Blower's.
-WINDOW_HEADS = {**HEADS, "snow": HEADS["snow"] | {11}}
+WINDOW_HEADS = {"mower": set(heads.ids(window="mower")), "snow": set(heads.ids(window="snow")), "any": None}
 
 
 def new_window(**kw) -> dict:
