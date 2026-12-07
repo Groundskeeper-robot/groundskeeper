@@ -330,7 +330,8 @@ Snowfall input, "still snowing" and "stopped snowing for": unknown is None and m
 from `Store.last_clear_end` (the end of the last Snow Blower or Plower run that finished its plan) or 7 days back.
 `startconds.evaluate` says whether they are met and whether that rests on measured readings only; an auto-start
 window starts by itself only then, once they have held without a break for `AUTO_HOLD_S`, and otherwise raises the
-usual confirmation. Every depth is the median of three rows (`startconds._median3`), so one glitch never shows. A
+usual confirmation. A snow window with no conditions is a clock window: with auto-start on it starts once the checks
+pass, like any window ([ADR 0023](decisions/0023-amend-accepted-adrs.md)). Every depth is the median of three rows (`startconds._median3`), so one glitch never shows. A
 window with `repeat` may start again the same day after a start or a confirmed one, once a clear has finished its
 plan since then, the scheduler has seen its conditions unmet after that clear (in memory, so a restart waits to see
 that again), and at least `REPEAT_GAP_S` after the start. The weather is read once per tick, and a failure to read

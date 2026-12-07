@@ -23,8 +23,9 @@ in the app to let the panel decide.
   connected** right at the start, the window tries again the next minute rather than failing for the day.
 - A **snow** window needs a temperature: it waits while it is colder than **Coldest snow start** or no reading
   is known ([Safety](#help/safety)). With the Plower it also waits for a dry lawn when **Lawn must be dry** is on.
-- A snow window may have **start conditions**: it waits for them before it checks anything else. Pick one or more,
-  and whether all or any must be met:
+- A snow window may have **start conditions**: it waits for them before it checks anything else. Without any it is
+  a clock window like the others: it runs the checks from its start time, and with **Auto-start** on it starts by
+  itself once they pass, snow or no snow. Pick one or more conditions, and whether all or any must be met:
   - **New snow since the last clear (measured)**: how much the snow depth sensor's reading has risen since the
     last snow run that finished its plan (a clear that was stopped part way does not count). With no finished clear
     in the last 7 days it counts over those 7 days.
