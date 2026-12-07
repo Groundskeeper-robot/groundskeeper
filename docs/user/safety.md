@@ -36,7 +36,8 @@ Each one is checked, in order:
    A start part-way through the plan (**Start at** in the start confirmation) faces the same checks, plus one: the
    start point is a whole number from 0 to 99 (0 is the beginning), or the start is refused.
 5. For a start or a resume: no map, settings or Wi-Fi change is being written to the robot (a Wi-Fi join can take
-   a minute), and the robot's emergency stop is off. Pause, stop and return to dock never wait.
+   a minute), the robot's emergency stop is off, and its Sentry Mode is off. Pause, stop and return to dock never
+   wait.
 
 **Emergency stop off** is hard: pressed (the button on the robot) or locked (a software lock) refuses, for everyone.
 The panel never unlocks it ([Live](#help/live) says how to clear it). When the robot has not reported it in the last
@@ -45,6 +46,13 @@ with it listed; the scheduler's automatic start, an assistant, an API token and 
 refused. A window that asks first still sends its confirmation, with the check listed, and your confirmation starts
 the plan as a person's start. If your robot never reports its emergency stop at all, only a person can start or
 resume it: every automatic start and guard auto-resume is refused (Robot → Health shows it as unknown).
+
+**Sentry Mode off** works the same way. Sentry Mode on (switched on in the Yarbo app) refuses every start and resume,
+for everyone, with "Sentry Mode is on: turn it off in the Yarbo app"; the panel never switches it off. Unknown (not
+reported in the last 2 minutes, or a value the panel does not know) lets a person's start or resume go ahead with it
+listed and refuses the scheduler, an assistant, an API token and a guard's auto-resume. If your robot never reports
+Sentry Mode, only a person can start or resume it ([Robot → Settings → Security](#robot/settings/security) shows it
+as unknown).
 
 Hard checks can never be overridden. A wet lawn is a soft check you can override by hand; the scheduler cannot.
 **No firmware update in progress** is soft too: it fails while the robot has reported update progress between 0 and

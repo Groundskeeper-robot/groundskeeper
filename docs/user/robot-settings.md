@@ -60,6 +60,34 @@ snow blower settings from the Yarbo app's Work Preference page:
 Saving these also needs the snow blower on the robot. Changes you made stay in the card while it is off, and the
 section reads the robot again when it is back.
 
+## Security
+
+**Protections** shows three of the robot's own protections as the robot reports them, each **on**, **off** or
+**unknown** (the robot has not reported it in the last two minutes, or sent a value the panel does not know). The
+panel only shows them: switch them in the Yarbo app.
+
+- **Sentry Mode:** the robot stays locked, connected and monitored while using little power. **While it is on, the
+  panel refuses runs and resumes**, from you, the scheduler, an assistant, an API token and a guard's auto-resume
+  alike, and the card says so. Stop, Pause and Return to dock still work. When the panel does not know whether it is
+  on, it treats it as it treats an unknown emergency stop ([Safety](#help/safety)).
+- **Child lock:** the robot's own lock. On a robot other than a Yarbo Mini the row says why it is only shown: there
+  the app's child lock is a lock in the phone, not on the robot.
+- **Person detection:** the robot's own person detection.
+
+**Find my Yarbo** is its own card in this section. **Play sound** has the robot play its locating sound, as the
+Yarbo app's Find my Yarbo does; **Stop sound** stops it. Neither moves the robot. The robot does not say whether it
+played, so the card says only when the panel sent it ("Play sent 10:42"). It needs map writing on
+([Settings → Safety](#settings/safety)) and the robot online, but not the charger; otherwise the card says why and
+the buttons are off. Only a person at the panel can use it: not the scheduler, an assistant or an API token.
+
+## Sound
+
+The robot's voice and alerts, as in the Yarbo app: **Sound** on or off, **Volume** (0 to 100%) and **Voice**
+(English, English (Amanda) or Japanese). It saves as every section does, needs map writing on, and can be saved
+with the robot anywhere, not only on its charger. The panel reads the robot back after a save and puts the old
+values back if it did not keep the change. Sound and volume save together, so both are read-only while the robot
+has not reported one of them. Only a person at the panel can change these.
+
 ## Driving without RTK
 
 How far the robot may drive on its own reckoning after it loses its RTK fix, before it stops: inside an area, along

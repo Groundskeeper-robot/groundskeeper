@@ -66,6 +66,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Robot → Settings → Security and Sound, and Find my Yarbo** (ADR 0024). Security shows the robot's Sentry Mode,
+  child lock and person detection, read only, unknown shown as unknown. **Sentry Mode on refuses every start and
+  resume**, with the reason on the page; when it is unknown only a person's start goes ahead, as for the emergency
+  stop. Stop, Pause and Return to dock always go. Find my Yarbo plays and stops the robot's locating sound. Sound
+  saves the robot's sound on or off, volume and voice, read back and put back on a mismatch. Both need map writing
+  on and a person at the panel, not the charger.
 - **You hear when the yard cameras can't be asked.** If Frigate is set up but stops answering during a run, one
   notification per run says the person guard can't see the yard (it sends nothing to the robot, whose own person
   detection still works). An automatic start that went while the cameras couldn't be asked says so in its

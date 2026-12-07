@@ -38,6 +38,24 @@ answers them together.
   with Sentry or the child lock switched on mid-run is a static-read question to settle before each is built.
 - Each command is still proved on the robot under ADR 0014 before it is offered (with the owner's go each time).
 
+## Built so far
+The first part of this decision is built; the status stays Proposed until the owner accepts it. On acceptance,
+ADR 0017 gains `- **Amended by:** 0024` (ADR 0023): sound and Find my Yarbo are sent off the charger.
+- **The class:** `control.DEVICE` holds `song_cmd` (Find my Yarbo: play `find yarbo`, stop `null`) and
+  `set_sound_param` (`{enable, vol, mode: 0}` or `{voice_locale}`), each in `CATALOGUE` with its own check. Both are
+  for a person only, refused while the robot restarts, and sent only while map writing is on and a route to the
+  robot is known (the map-writing gate, without the charger). Control does not have to be on. `cmd_buzzer` is not
+  built.
+- **Sound** is read from `StateMSG`, saved, read back, and put back on a mismatch.
+- **Find my Yarbo** is one-shot with no reply and no confirm: it moves nothing and the robot reports no playing state.
+- **Sentry Mode, the child lock and person detection** are read and shown, not written. Sentry Mode on refuses every
+  start and resume as a hard check; unknown is handled as the emergency stop is (a person's start goes ahead with it
+  listed, every unattended start is refused). Stop, Pause and Return to dock are never checked against it.
+- **Not built yet:** writing Sentry Mode, the child lock, person detection or the geo-fence; `clear_plan_state`.
+- **Not yet proved on the robot (ADR 0014):** neither command has been sent through the cloud; each needs a first
+  send with the owner's go.
+
 ## Enforced by
-To be built: `app/control.py` (the new class in `CATALOGUE`, its checks), `tests/test_guards.py` (the class is
-closed, protections only tighten, person-only commands).
+`app/control.py` (`DEVICE`, `check`, `sentry_check`, `Controller.send`'s gate), `app/devicesettings.py` (the sound
+save and read-back), `tests/test_guards.py` (the class is closed and person-only), `tests/test_sentry.py`,
+`tests/test_sound.py`, `tests/test_find_yarbo.py`. Still to be built: protections only tighten.
