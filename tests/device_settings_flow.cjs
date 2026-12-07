@@ -30,6 +30,18 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   out.securityUnknown = { sentry: shown(ed, "sentry"), lock: shown(ed, "child_lock"), person: shown(ed, "person_detect"),
                           lockWhy: text(row(ed, "child_lock")), all: text(ed.box) };
 
+  // The robot did not answer (asleep): what it last reported, and how long ago, not an error
+  box.answer = () => Promise.resolve({ answered: false, age_s: 300, sentry: false, child_lock: false, person_detect: 1,
+                                       mini: true, find_blocked: "map writing is switched off (Settings → Safety)" });
+  ed = box.settingsEditor(box.securitySpec());
+  await ed.open();
+  out.quiet = { sentry: shown(ed, "sentry"), all: text(ed.box),
+                src: find(ed.box, (n) => n.tag === "state")[0].attrs.kind };
+  box.answer = () => Promise.resolve({ answered: false, age_s: null, fields: [], blocked: null });
+  ed = box.settingsEditor(box.soundSpec());
+  await ed.open();
+  out.quietNone = text(ed.box);
+
   // Find my Yarbo: blocked says why and offers nothing; then it plays and stops
   let card = box.drawFind();
   out.findBlocked = { text: text(card), play: byKey(card, "find:play").disabled, stop: byKey(card, "find:stop").disabled };

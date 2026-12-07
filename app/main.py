@@ -2753,14 +2753,23 @@ async def put_snow_preferences(request: Request, body: dict = Body(...)):
 
 
 # -- the robot's own device settings and Find my Yarbo (ADR 0024; docs/dev/protocol.md → Device settings) -------------
-async def _read_device(r) -> None:
-    """Ask the robot for its state now (get_device_msg, a read): its device settings come in that reply."""
+async def _read_device(r) -> bool:
+    """Ask the robot for its state now (get_device_msg, a read): its device settings come in that reply. False when it
+    did not answer (asleep, say): the caller serves what it last reported, which turns unknown on its own once it is
+    older than the Robot online limit."""
     if not r.can_read():
         raise HTTPException(409, "no route to the robot")
     try:
         await r.request("get_device_msg", timeout=10)
-    except Exception as exc:
-        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+        return True
+    except Exception:
+        return False
+
+
+def _reported_age(r, names, now: float) -> float | None:
+    """How long ago the robot last reported the oldest of these settings (s), or None when it has reported none."""
+    ages = [age for age in (r.device_setting(n, now)[1] for n in names) if age is not None]
+    return round(max(0.0, max(ages)), 1) if ages else None
 
 
 def _fresh_device(r, name: str, now: float):
@@ -2773,12 +2782,14 @@ def _fresh_device(r, name: str, now: float):
 async def robot_security(request: Request):
     """Sentry Mode, the child lock and person detection as the robot reports them now (read only: the panel sends
     none of them), whether it is a Yarbo Mini (the only model that takes the child lock command), and why Find my
-    Yarbo can't go now (or null)."""
+    Yarbo can't go now (or null). answered: whether the robot answered this read; if not, these are what it last
+    reported, age_s ago."""
     r = rec(request)
-    await _read_device(r)
+    answered = await _read_device(r)
     now = time.time()
     body = robotbody.body_of(getattr(r, "sn", None))     # only whether it is a Mini leaves, never the serial
-    return {"sentry": control.sentry_known(*r.device_setting("sentry", now)),
+    return {"answered": answered, "age_s": _reported_age(r, ("sentry", "child_lock", "person_detect"), now),
+            "sentry": control.sentry_known(*r.device_setting("sentry", now)),
             "child_lock": _fresh_device(r, "child_lock", now), "person_detect": _fresh_device(r, "person_detect", now),
             "mini": None if body is None else body in (robotbody.MINI, robotbody.MINI_LIDAR),
             "find_blocked": writegate.why(r, ops(request), docked=False)}
@@ -2802,10 +2813,12 @@ async def robot_find(request: Request, body: dict = Body(...)):
 @app.get("/api/robot/sound")
 async def robot_sound(request: Request):
     """Sound on/off, volume (a percentage) and voice as the robot reports them now, the rows the page may change, and
-    why saving is off (or null): the map-writing switch and the route, not the charger (ADR 0024)."""
+    why saving is off (or null): the map-writing switch and the route, not the charger (ADR 0024). answered and
+    age_s as for /api/robot/security."""
     r = rec(request)
-    await _read_device(r)
-    return {"fields": devicesettings.fields(devicesettings.current(r)),
+    answered = await _read_device(r)
+    return {"answered": answered, "age_s": _reported_age(r, devicesettings.KEYS, time.time()),
+            "fields": devicesettings.fields(devicesettings.current(r)),
             "blocked": writegate.why(r, ops(request), docked=False)}
 
 

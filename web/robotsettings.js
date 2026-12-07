@@ -110,6 +110,7 @@ function securitySpec() {
         blocked: "the panel only shows these; switch them in the Yarbo app",
         foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
           "resumes until it is off: turn it off in the Yarbo app. Stop, Pause and Return to dock still work.") : null,
+        unanswered: d.answered === false, age_s: d.age_s,
       };
     },
     write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
@@ -126,7 +127,7 @@ const soundSpec = () => ({
   key: "sound", title: "Sound", what: "the sound settings",
   read: async () => {
     const d = await getJSON("/api/robot/sound");
-    return { rows: d.fields.map(soundRow), blocked: d.blocked };
+    return { rows: d.fields.map(soundRow), blocked: d.blocked, unanswered: d.answered === false, age_s: d.age_s };
   },
   write: (changes, expect) => putJSON("/api/robot/sound", { changes, expect }),
   after: (r) => (r.fields ? r.fields.map(soundRow) : null),

@@ -99,3 +99,34 @@ def test_security_shows_what_the_robot_reports_and_unknown_as_unknown(tmp_path, 
     got = _security(tmp_path / "b", monkeypatch, "YB001701X0000001", state(working_state=1))
     assert got["sentry"] is None and got["child_lock"] is None and got["person_detect"] is None
     assert got["mini"] is True and "YB00" not in str(got)              # whether it is a Mini, never the serial
+
+
+def test_a_robot_that_does_not_answer_gets_what_it_last_reported(tmp_path, monkeypatch):
+    """Asleep, say: the read times out, and Security and Sound show what the robot last reported, with its age, rather
+    than an error. Past the Robot online limit those values are unknown on their own."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app import control, main
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.can_read = lambda: True
+    o.rec.sn = "YB0000DEMO0001"
+
+    async def request(cmd, timeout=15, payload=None, replies=()):
+        raise asyncio.TimeoutError()
+
+    o.rec.request = request
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(rec=o.rec, ops=o)), state=SimpleNamespace())
+    got = asyncio.run(main.robot_security(req))
+    assert got["answered"] is False and got["age_s"] is None and got["sentry"] is None     # nothing heard yet
+    o.rec._ingest(state(sentry_mode_status=False, child_lock_status=True, person_detect_status=1, enable_sound=True,
+                        volume=0.5, voice_locale="en"), time.time() - 30, full=True)
+    got = asyncio.run(main.robot_security(req))
+    assert got["answered"] is False and 29 <= got["age_s"] <= 40
+    assert got["sentry"] is False and got["child_lock"] is True and got["person_detect"] == 1
+    sound = asyncio.run(main.robot_sound(req))
+    assert sound["answered"] is False and 29 <= sound["age_s"] <= 40
+    assert [f["value"] for f in sound["fields"]] == [True, 50, "en"]
+    o.rec.device = {k: (v, time.time() - control.ONLINE_S - 5) for k, (v, _) in o.rec.device.items()}
+    got = asyncio.run(main.robot_security(req))
+    assert got["answered"] is False and got["sentry"] is None and got["child_lock"] is None    # aged into unknown

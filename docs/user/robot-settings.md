@@ -12,7 +12,9 @@ Every section is the same card:
 
 - **Read from the robot just now** (or *N min ago*) says when the values were read. They are read again each time
   you open the section; **Refresh** reads them now. After 10 minutes the line turns amber, as the values may be
-  out of date.
+  out of date. In Security and Sound, when the robot does not answer (asleep, say), the line says **The robot did not
+  answer: last reported N min ago** and shows what it last reported; a value older than two minutes shows as
+  unknown.
 - Each row has its name, a line of help and its control. A row you have changed is marked **changed** and says what
   the robot has ("The robot has 10 m.").
 - Changes wait in the card until you press **Save N changes to the robot**. Nothing is sent when you change a row

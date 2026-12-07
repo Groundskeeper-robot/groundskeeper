@@ -619,9 +619,12 @@ function settingsEditor(spec) {
   // Where the values came from: read from the robot, how long ago (stale after 10 min), and Refresh.
   function source() {
     if (ed.busy === "reading") return stateLine("loading", "Reading the robot…", null, "edsrc");
-    const age = Math.max(0, (Date.now() - ed.at) / 1000);
-    const line = stateLine(age >= EDITOR_STALE_S || ed.error ? "stale" : "",
-                           `Read from the robot ${age < 60 ? "just now" : `${dur(age)} ago`}`, null, "edsrc");
+    // A read the robot did not answer (asleep, say) serves what it last reported: say so, with that report's age.
+    const age = Math.max(0, (Date.now() - ed.at) / 1000), ago = age < 60 ? "just now" : `${dur(age)} ago`;
+    const quiet = ed.d && ed.d.unanswered;
+    const line = stateLine(age >= EDITOR_STALE_S || ed.error || quiet ? "stale" : "",
+                           quiet ? `The robot did not answer: ${ed.d.age_s == null ? "it has reported none of these yet"
+                             : `last reported ${ago}`}` : `Read from the robot ${ago}`, null, "edsrc");
     append(line, [" · ", btn("Refresh", () => refresh(), "linkbtn", { "data-key": `${K}:refresh` })]);
     return line;
   }
@@ -694,7 +697,7 @@ function settingsEditor(spec) {
     if (!ed.busy) { ed.busy = "reading"; draw(); }
     try {
       ed.d = await spec.read();
-      ed.at = Date.now();
+      ed.at = Date.now() - 1000 * (ed.d.unanswered && ed.d.age_s > 0 ? ed.d.age_s : 0);
       ed.error = null;
     } catch (e) {
       ed.error = e.message || String(e);

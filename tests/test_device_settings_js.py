@@ -64,3 +64,10 @@ def test_sound_saves_the_changes_with_what_the_page_saw(flow):
     assert sound["asked"]["items"] == ["Volume: 40% → 60%", "Voice: English (Amanda) → Japanese"]
     assert "puts the old ones back" in sound["asked"]["text"]
     assert sound["edits"] == {} and "read back" in sound["text"]
+
+
+def test_a_robot_that_did_not_answer_shows_what_it_last_reported_and_when(flow):
+    quiet = flow["quiet"]
+    assert quiet["sentry"] == "off" and "The robot did not answer: last reported 300 s ago" in quiet["all"]
+    assert quiet["src"] == "stale" and "Could not load" not in quiet["all"]
+    assert "The robot did not answer: it has reported none of these yet" in flow["quietNone"]
