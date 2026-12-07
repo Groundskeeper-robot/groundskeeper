@@ -152,7 +152,7 @@ this.confirmDialog = confirmDialog;`, dlg);
   doc.addEventListener("keydown", () => { pageKeys += 1; });            // the page's own shortcuts
 
   opener.focus();
-  let p = dlg.confirmDialog({ title: "Send “Snow walk” to the robot?", text: "One sentence.", action: "Send to robot" });
+  let p = dlg.confirmDialog({ title: "Save “Snow walk” to the robot?", text: "One sentence.", action: "Save to the robot" });
   const box2 = byClass("confirmbox"), buttons = box2.all().filter((e) => e.tagName === "BUTTON");
   out.dialog = {
     role: box2.attrs.role, modal: box2.attrs["aria-modal"], labelled: box2.attrs["aria-labelledby"],
@@ -175,7 +175,7 @@ this.confirmDialog = confirmDialog;`, dlg);
   danger[0].on.click();
   out.dialog.action = await p;
 
-  p = dlg.confirmDialog({ title: "Again?", action: "Send to robot" });
+  p = dlg.confirmDialog({ title: "Again?", action: "Save to the robot" });
   const overlay = byClass("imgdialog");
   overlay.on.click({ target: byClass("confirmbox") });                  // a click inside the box does nothing
   out.dialog.insideStaysOpen = !!byClass("imgdialog");
@@ -184,13 +184,13 @@ this.confirmDialog = confirmDialog;`, dlg);
 
   // focus when the opener went away: the control with its data-key, else returnTo, never the page
   opener.focus();
-  p = dlg.confirmDialog({ title: "Send?", action: "Send to robot", returnTo: '[data-key="plan:name"]' });
+  p = dlg.confirmDialog({ title: "Save?", action: "Save to the robot", returnTo: '[data-key="plan:name"]' });
   opener.remove();                                                      // a redraw replaced it…
   const again = new El("button"); again.attrs["data-key"] = "plan:send"; shell.append(again);   // …with this one
   key("Escape"); await p;
   out.dialog.focusByKey = doc.activeElement === again;
   again.focus();
-  p = dlg.confirmDialog({ title: "Send?", action: "Send to robot", returnTo: '[data-key="plan:name"]' });
+  p = dlg.confirmDialog({ title: "Save?", action: "Save to the robot", returnTo: '[data-key="plan:name"]' });
   again.setAttribute("disabled", "");                                   // switched off while sending
   key("Escape"); await p;
   out.dialog.focusReturnTo = doc.activeElement === field;

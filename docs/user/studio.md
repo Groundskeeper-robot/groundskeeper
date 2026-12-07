@@ -5,14 +5,14 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 
 ## Tabs
 
-- **Yard:** your draft on top once you have edited something (the changes, the checks, and Send), then the selected
+- **Yard:** your draft on top once you have edited something (the changes, the checks, and Save to the robot), then the selected
   shape with its tools, and every shape in one list. The pencil or F2 renames in place.
 - **Plans:** the robot's plans and their areas. **New plan** or **Edit** sets a name and the areas, in mowing order;
   each area shows the heads it is for. When the robot's map has sidewalks for the snow blower they are listed too
   (patrol lines and path memory are planned in the app; one already in a plan is listed so it can be taken out). A
   plan with a sidewalk is a snow plan: after each change the panel checks the plan the way a send would and, if it
   would be refused (an area that isn't for the snow blower beside a sidewalk, a name already used), says why under
-  the list and keeps Send off. An area with no heads set is allowed; the start check decides then. **Send to robot…** asks first, then sends the plan (map writing has to be
+  the list and keeps Save off. An area with no heads set is allowed; the start check decides then. **Save to the robot…** asks first, then sends the plan (map writing has to be
   on and the robot on its charger with no plan running); the panel reads the plans back to check, and puts a changed plan back if it doesn't match.
   **Delete…** in the editor removes a plan (it asks first, and again if a schedule window starts it). **Preview** asks the robot
   for the plan's whole route, as the app's Preview does, and draws it on the map as a grey line (sky blue dot at the
@@ -52,7 +52,7 @@ only grows and an area only shrinks.
 a tap selects or draws as usual rather than opening the obstacle's details. A real one that keeps stopping a run is
 a candidate for a no-go zone drawn here. The panel never changes the robot's obstacle list.
 
-## Sending
+## Saving to the robot
 
 Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. No-go zones, pathways and dead ends can be
 added, changed and deleted; areas can be reshaped, renamed and given their heads in place (the toggles under the
@@ -162,8 +162,8 @@ a stored number above 42 is shown and not changed.
 
 The draft is shared by every open window. An edit from a window that is out of date is refused and that window
 reloads.
-**Send to robot** sends the draft you confirmed: if it changed while the confirm dialogs were open, the send is
-refused and Map Studio shows the draft as it is now. Look it over again before sending it.
+**Save to the robot** sends the draft you confirmed: if it changed while the confirm dialogs were open, the save is
+refused and Map Studio shows the draft as it is now. Look it over again before saving it.
 
 ## Sidewalks
 
