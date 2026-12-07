@@ -120,12 +120,15 @@ in other replies, such as `on_going_recharging`). Never use it as part of an edi
 The panel sends it only from **Delete area** in an area's card (`app/areadelete.py`, ADR 0021), never in a send:
 `GET /api/areas/{id}/delete` says whether it may (`blocked`, with the plans and links in the way) and `POST` with the
 name the page showed deletes it. That route needs a signed-in person (no API token, no MCP tool). Under the writer's
-lock it reads the map, the area records and the plans fresh and refuses while a plan names the area or a pathway, dead
-end or sidewalk links to it (`connectids`, else `start_id`/`end_id`). Before the send it keeps a "prewrite" version,
-every area's settings (`area_params:all`) and the robot backup. Afterwards another area's record or settings that
+lock it reads the map, the area records and the plans fresh and refuses while a plan names the area, a pathway, dead
+end or sidewalk links to it (`connectids`, else `start_id`/`end_id`), a no-go zone belongs to it (`area_id`) or a Map
+Studio draft is open. Before the send it keeps a "prewrite" version, every area's mow settings (`area_params:all`)
+and the robot backup. Afterwards another area's record or settings that
 changed is put back (`save_clean_area`, `save_mower_area_params`), a plan that changed or went is saved again
 (`save_plan`), and any other feature that changed is only reported. A settings copy kept for the deleted id is never
-sent again (`area_deleted:{id}` versions), because the robot hands freed ids to the next feature of any kind.
+sent again (`area_deleted:{id}` versions, made as soon as the delete is sent unless the robot refuses it), because
+the robot hands freed ids to the next feature of any kind. If the map can't be read back, the rest is still put back
+and the result is "not confirmed".
 
 ### Area mow settings: `save_mower_area_params`
 

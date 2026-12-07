@@ -4,9 +4,9 @@ The command is the app's `del_clean_area {"id": N}`. Its settings, its id and (t
 plans that use it go with it; no command puts an area back with its id. So the panel deletes only an area nothing
 else uses, and puts back anything else the delete changed:
 
-* Refused while any plan names the area (a fresh `read_all_plan` under the writer's lock) or any pathway, dead end or
+* Refused while any plan names the area (a fresh `read_all_plan` under the writer's lock), any pathway, dead end or
   sidewalk links to it (a fresh `get_map`: `connectids`, else `start_id`/`end_id`, as the app reads links; a link is
-  the area's own id). The user takes it out of those first.
+  the area's own id) or any no-go zone belongs to it (its `area_id`). The user takes it out of those first.
 * Before the send: the map and every area's record as a local "prewrite" version, every area's settings as one
   version (`area_params:all`), the plans, and the robot backup (#230).
 * After it: the map, the area records, every other area's settings and the plans are read back. Another area whose
@@ -15,8 +15,9 @@ else uses, and puts back anything else the delete changed:
   writes links. The deleted area is the one thing not put back: only restoring the whole robot backup
   (`map_recovery`) brings its id back, and that also deletes every plan and resets every area's settings.
 * The robot refuses the delete while a plan is paused (the app's error table: −3, **[static read]** app 3.20.2).
-* A settings copy kept for the deleted id can never be sent again (`areasettings.deleted_after`): the robot gives freed ids to the
-  next feature of any kind, so an old Undo could otherwise land on a new area.
+* A settings copy kept for the deleted id can never be sent again (`areasettings.deleted_after`): the robot gives freed
+  ids to the next feature of any kind, so an old Undo could otherwise land on a new area. The mark is made as soon as
+  the delete is sent, unless the robot answered with a refusal: a delete that went unanswered may still happen.
 
 Only a person deletes: the route needs a signed-in session (no API token, no MCP tool, no scheduler or guard)."""
 import copy
@@ -28,6 +29,10 @@ from .mapwrite import AREA_KEYS, AREA_SAVE, PLAN_KEYS, PLAN_SAVE, VERIFY_M, Writ
 
 DELETE = "del_clean_area"
 LINKED_KINDS = ("pathways", "deadends", "sidewalks")
+
+
+class NoSuchArea(ValueError):
+    """The area is not on the robot (raised before anything is sent)."""
 
 
 def links_to(m: dict, aid: int) -> list[dict]:
@@ -45,6 +50,13 @@ def links_to(m: dict, aid: int) -> list[dict]:
     return out
 
 
+def zones_of(m: dict, aid: int) -> list[dict]:
+    """The no-go zones that belong to area `aid` (their `area_id`), in the rows links_to gives."""
+    return [{"kind": "nogozones", "id": z.get("id"), "name": z.get("name") or "",
+             "label": mapstudio.KIND_LABELS.get("nogozones", "no-go zone")}
+            for z in m.get("nogozones") or [] if z.get("area_id") == aid]
+
+
 def plans_naming(plans: list, aid: int) -> list[str]:
     return [str(p.get("name") or p.get("id")) for p in plans if aid in p["areaIds"]]
 
@@ -60,7 +72,7 @@ def refusal(m: dict, plans, aid: int) -> str | None:
     checked = plans_list(plans)
     if checked is None:
         return "the robot's plans could not be checked for it"
-    used, linked = plans_naming(checked, aid), links_to(m, aid)
+    used, linked, zones = plans_naming(checked, aid), links_to(m, aid), zones_of(m, aid)
     why, fix = [], []
     if used:
         why.append(f"the plan{'s' if len(used) > 1 else ''} {', '.join(f'“{n}”' for n in used)} "
@@ -70,7 +82,15 @@ def refusal(m: dict, plans, aid: int) -> str | None:
         one = len(linked) == 1
         why.append(f"{_named(linked)} link{'s' if one else ''} to it")
         fix.append(f"delete or move {'that' if one else 'those'}")
-    return f"{' and '.join(why)}; {' and '.join(fix)} first" if why else None
+    if zones:
+        one = len(zones) == 1
+        why.append(f"{_named(zones)} belong{'s' if one else ''} to it")
+        fix.append(f"delete {'that zone' if one else 'those zones'}")
+    return f"{_and(why)}; {_and(fix)} first" if why else None
+
+
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
 def _record_moved(a: dict, b: dict, gps_ref) -> bool:
@@ -106,7 +126,7 @@ async def delete_area(writer, aid: int, read_plans, read_params, gps_ref, check=
         m, records, plans = await _reads(writer, read_plans)
         area = mapstudio.find(m, "areas", aid)
         if area is None:
-            raise ValueError(f"area {aid} is not on the robot")
+            raise NoSuchArea(f"area {aid} is not on the robot")
         if name is not None and (area.get("name") or "") != name:
             raise WriteRefused("the area's name on the robot changed since the page read it; reload and check")
         why = refusal(m, plans, aid)
@@ -127,16 +147,21 @@ async def delete_area(writer, aid: int, read_plans, read_params, gps_ref, check=
         note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
         if sent.get("state") == -3:
             note = " (the robot refused it: a plan is paused)"
-        after_map = await writer._read_back()
-        if after_map is None:
-            writer.store.event("area_delete_unverified", f"{label}: sent, but the map could not be read back{note}")
-            return {"ok": False, "unverified": True, "robot_backup": bk,
-                    "error": f"sent, but the map could not be read back{note}; reload Map Studio to see what the robot has"}
-        gone = mapstudio.find(after_map, "areas", aid) is None
-        if gone:
+        refused = not sent["ok"] and sent.get("state") not in (None, 0)
+        if not refused:     # it may be gone now or a moment later: no copy kept for this id is sent again
             writer.store.save_version(DELETED.format(aid), {"at": time.time(), "area": area, "name": area.get("name")})
+        after_map = await writer._read_back()
         put_back, problems = await _check_and_put_back(writer, aid, m, after_map, records, kept_settings, plans,
                                                        read_plans, read_params, gps_ref)
+        if after_map is None:
+            writer.store.event("area_delete_unverified", f"{label}: sent, but the map could not be read back{note}"
+                               + (f"; put back: {', '.join(p['what'] for p in put_back)}" if put_back else "")
+                               + (f"; {'; '.join(problems)}" if problems else ""))
+            return {"ok": False, "unverified": True, "robot_backup": bk, "put_back": put_back, "problems": problems,
+                    "error": f"sent, but the map could not be read back{note}; reload Map Studio to see what the robot has"}
+        gone = mapstudio.find(after_map, "areas", aid) is None
+        if gone and refused:
+            writer.store.save_version(DELETED.format(aid), {"at": time.time(), "area": area, "name": area.get("name")})
         if not gone:
             writer.store.event("area_delete_failed", f"{label}: still on the robot{note}"
                                + (f"; {'; '.join(problems)}" if problems else ""))
@@ -161,7 +186,8 @@ async def delete_area(writer, aid: int, read_plans, read_params, gps_ref, check=
 async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings, plans, read_plans, read_params,
                               gps_ref) -> tuple[list[dict], list[str]]:
     """Every other area's record and settings and every plan, as they were; put back what isn't. Returns (what was put
-    back, each with ok), problems that are only reported)."""
+    back, each with ok), problems that are only reported). after_map None (it could not be read back): the other
+    features are not compared."""
     put_back, problems = [], []
     try:
         records_after = await writer.read_areas()
@@ -202,6 +228,8 @@ async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings,
             if _plan_differs(by_id.get(old.get("id")), old):
                 r = await writer._send(PLAN_SAVE, {k: copy.deepcopy(old.get(k)) for k in PLAN_KEYS}, rollback=True)
                 put_back.append({"what": f"plan “{old.get('name') or old.get('id')}”", "ok": bool(r["ok"])})
+    if after_map is None:
+        return put_back, problems
     d = mapstudio.diff(m, after_map, gps_ref)
     for r in d["removed"] + d["added"] + d["changed"]:
         if r["kind"] == "areas":

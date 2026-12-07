@@ -1110,6 +1110,7 @@ function renderBar() {
 /* ------------------------------------------------------------------- panel */
 async function refreshStudio() {
   forgetPreviews();
+  forgetAreaDelete();
   try { await loadStudio(); } catch (e) { fill($("#p-studio"), h("p", { class: "muted pad" }, e.message)); return; }
   syncStudioMap();
   refreshSelection();
@@ -1142,6 +1143,7 @@ function setStudioTab(id, quiet = false) {
   const panel = $("#p-studio");
   if (studio.tab !== id) {
     studio.tab = id;
+    if (id === "yard") forgetAreaDelete();     // plans or links may have changed on another tab
     savePref("tab", id);
     if (panel) panel.scrollTop = 0;
     if (!quiet) renderStudioPanel();
@@ -1396,6 +1398,11 @@ async function restoreDefaults(id) {
 /* Delete an area (#18, ADR 0021): its own action, never part of a send. The server says whether anything uses it (a
    plan, or a pathway, dead end or sidewalk linking to it) from what the panel holds, and checks again with fresh reads
    when it is sent; it keeps everything first and puts back anything else the robot changed. */
+// The delete check is asked again after a refresh or a return to the Yard tab; never while a delete is running.
+function forgetAreaDelete() {
+  if (!studio.areaDeleting) studio.areaDel = null;
+}
+
 async function loadAreaDelete(id) {
   const ad = { id, loading: true, data: null, error: null, busy: false };
   studio.areaDel = ad;
@@ -1408,7 +1415,7 @@ function areaDeleteSection(row) {
   if (!studio.areaDel || studio.areaDel.id !== row.id) loadAreaDelete(row.id);
   const ad = studio.areaDel;
   const body = ad.loading ? stateLine("loading", "Checking whether anything uses it…")
-    : ad.error ? stateLine("error", `Could not check it: ${ad.error}`, () => loadAreaDelete(row.id))
+    : ad.error ? stateLine("error", `Could not check whether anything uses it: ${ad.error}`, () => loadAreaDelete(row.id))
     : null;
   if (body) return h("div", { class: "seldel" }, body);
   const d = ad.data;
@@ -1418,39 +1425,49 @@ function areaDeleteSection(row) {
       `Select the ${l.label.toLowerCase()}${l.name ? ` “${l.name}”` : ""}`))].filter(Boolean);
   return h("div", { class: "seldel" },
     btn(ad.busy ? "Deleting…" : "Delete area…", () => deleteArea(row), "btn slim",
-        { disabled: d.blocked || ad.busy || null, "data-key": "area:delete" }),
+        { disabled: d.blocked || ad.busy || studio.areaDeleting || null, "data-key": "area:delete" }),
     d.blocked
       ? note("warn", h("b", null, "Not yet: "), `${d.blocked[0].toUpperCase()}${d.blocked.slice(1)}.`,
-             links.length ? h("div", { class: "row" }, ...links) : null)
+             h("div", { class: "row" }, ...links,
+               h("a", { href: "#", onclick: (e) => { e.preventDefault(); loadAreaDelete(row.id); } }, "Check again")))
       : h("p", { class: "muted small m-0" }, "No plan uses it and nothing links to it. Its mow settings go with it."));
 }
 
 async function deleteArea(row) {
   const ad = studio.areaDel && studio.areaDel.id === row.id ? studio.areaDel : null;
-  if (!ad || ad.loading || ad.busy) return;
+  if (studio.areaDeleting) { toast("A delete is still running."); return; }
+  if (!ad || ad.loading) { toast("Still checking whether anything uses it."); return; }
   if (ad.data?.blocked) { toast(`Not yet: ${ad.data.blocked}.`); return; }
-  const name = row.name || "";
+  const name = ad.data ? ad.data.name : row.name || "";     // the robot's name: a draft may have renamed it
+  const shown = name || `area ${row.id}`;
   const yes = await confirmDialog({
-    title: `Delete area “${featName(row)}”?`,
+    title: `Delete area “${shown}”?`,
     text: "Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that "
-      + "restore also deletes every plan and resets every area's settings.",
-    items: ["Kept first: a robot backup, the map, the plans and every area's settings.",
+      + "restore also deletes every plan and resets every area's mow settings.",
+    items: ["Kept first: a robot backup, the map, the plans and every area's mow settings.",
             "Afterwards anything else the robot changed is put back."],
     action: "Delete area", danger: true, returnTo: '[data-key="area:delete"]' });
   if (!yes) return;
   ad.busy = true;
+  studio.areaDeleting = row.id;
   renderStudioPanel();
   let r;
   try {
     r = await sendJSON("POST", `/api/areas/${row.id}/delete`, { name });
   } catch (e) {
-    r = { ok: false, error: e.message, refused: true, robot_backup: e.data?.robot_backup };
+    // A 4xx is a refusal before anything was sent; anything else (a timeout, a proxy, a server error) may have come
+    // after the robot changed, so the result is unknown.
+    const before = e.status >= 400 && e.status < 500;
+    r = { ok: false, error: e.message, refused: before, unknown: !before, robot_backup: e.data?.robot_backup };
   }
   ad.busy = false;
-  const gone = !!r.deleted;
-  studio.areaDone = { name: featName(row), r };
-  if (gone) { studio.areaDel = null; selectFeature(null, false, true); await refreshStudio(); }
-  else { studio.areaDel = null; renderStudioPanel(); }
+  studio.areaDeleting = null;
+  studio.areaDel = null;
+  studio.areaDone = { name: shown, r };
+  const still = studio.sel && studio.sel.kind === "areas" && studio.sel.id === row.id;
+  if (r.deleted && still) selectFeature(null, false, true);
+  if (r.refused) renderStudioPanel();
+  else await refreshStudio();
 }
 
 // The outcome of the last delete, where the area's card was, until something else is selected.
@@ -1464,7 +1481,12 @@ function areaDoneCard() {
     .filter(Boolean).join(" ");
   const histLink = h("div", { class: "row" },
     h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("history"); } }, "History"));
-  const body = !r.deleted
+  const why = String(r.error || "").replace(/^sent, but /, "");
+  const body = r.unverified || r.unknown
+    ? note("warn", h("b", null, `Area “${done.name}”: ${r.unknown ? "result not known" : "sent, but not confirmed"}. `),
+           `${why[0]?.toUpperCase() || ""}${why.slice(1)}.`,
+           r.unknown ? " Reload Map Studio to see whether the robot still has it." : null, more ? ` ${more}` : null, histLink)
+    : !r.deleted
     ? note("bad", h("b", null, "Not deleted: "), `${r.error}.`, r.refused ? " Nothing was changed." : null)
     : r.ok && !back.length && !problems.length
       ? note("info", h("b", null, `Area “${done.name}” deleted. `), "The map and every other area read back as before.",

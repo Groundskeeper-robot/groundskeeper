@@ -166,7 +166,7 @@ def test_settings_kept_for_a_deleted_area_are_never_sent_to_its_id_again(tmp_pat
 def test_the_route_needs_a_person_and_the_page_s_name(monkeypatch):
     called = []
     r = SimpleNamespace(map_raw=a_map(), plans=copy.deepcopy(PLANS), reload_plans=None, read_area_params=None,
-                        reload_map=None)
+                        reload_map=None, store=SimpleNamespace(setting=lambda k: None))
     req = SimpleNamespace()
     monkeypatch.setattr(main, "rec", lambda _: r)
     monkeypatch.setattr(main, "_pathway_write_block", lambda _: None)
@@ -182,3 +182,57 @@ def test_the_route_needs_a_person_and_the_page_s_name(monkeypatch):
 def test_a_refusal_names_the_plans_and_the_links_together():
     why = ad.refusal(a_map(), PLANS, 1)
     assert why == "the plans “Front”, “All” use it and pathway “52” links to it; take it out of them and delete or move that first"
+
+
+def test_an_area_a_no_go_zone_belongs_to_is_refused(tmp_path):
+    m = a_map()
+    m["nogozones"][0]["area_id"] = 12
+    assert ad.refusal(m, [], 12) == "no-go zone “bed” belongs to it; delete that zone first"
+    robot = DeleteRobot(raw=m)
+    with pytest.raises(mw.WriteRefused, match="belongs to it"):
+        delete(robot, tmp_path)
+    assert robot.sent == []
+
+
+def test_three_reasons_are_listed_with_commas():
+    m = a_map()
+    m["nogozones"][0]["area_id"] = 1
+    assert ad.refusal(m, PLANS[:1], 1) == ("the plan “Front” uses it, pathway “52” links to it and no-go zone “bed” "
+                                           "belongs to it; take it out of the plan, delete or move that and delete "
+                                           "that zone first")
+
+
+def test_a_delete_the_robot_has_not_done_yet_still_marks_the_id(tmp_path):
+    robot = DeleteRobot(keep=True)          # answered, but still listed: it may go a moment later
+    store, r = delete(robot, tmp_path)
+    assert not r["ok"] and "still lists it" in r["error"], r
+    assert store.versions_like("area_deleted:12")
+
+
+def test_a_map_that_cannot_be_read_back_still_puts_back_the_rest(tmp_path, monkeypatch):
+    robot = DeleteRobot(side={"settings"})
+    store, w = writer(robot, tmp_path)
+
+    async def no_map():
+        return None
+    monkeypatch.setattr(w, "_read_back", no_map)
+    r = asyncio.run(ad.delete_area(w, 12, robot.read_plans, robot.read, REF))
+    assert r["unverified"] and r["put_back"] == [{"what": "the settings of area “back”", "ok": True}], r
+    assert robot.params[11]["gap"] == 0.35 and store.versions_like("area_deleted:12")
+
+
+def test_an_open_draft_blocks_the_delete(monkeypatch):
+    r = SimpleNamespace(map_raw=a_map(), plans=[], store=SimpleNamespace(setting=lambda k: {"map": {}}))
+    monkeypatch.setattr(main, "rec", lambda _: r)
+    monkeypatch.setattr(main, "_pathway_write_block", lambda _: None)
+    assert "draft is open" in asyncio.run(main.area_delete_check(SimpleNamespace(), 12))["blocked"]
+
+
+def test_only_a_missing_area_is_a_404(tmp_path, monkeypatch):
+    robot = DeleteRobot()
+    with pytest.raises(ad.NoSuchArea):
+        delete(robot, tmp_path, aid=99)
+    monkeypatch.setattr(ad, "_check_and_put_back", lambda *a, **k: (_ for _ in ()).throw(ValueError("odd data")))
+    with pytest.raises(ValueError) as e:
+        delete(robot, tmp_path)
+    assert not isinstance(e.value, ad.NoSuchArea)

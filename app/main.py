@@ -1181,17 +1181,25 @@ async def restore_area_defaults(request: Request, aid: int):
         raise HTTPException(409, str(exc))
 
 
+def _area_delete_block(request: Request) -> str | None:
+    """The write gate, and an open draft: it was drawn on the map before the delete and could not be sent after it."""
+    if rec(request).store.setting("map_draft"):
+        return "a Map Studio draft is open; send or discard it first"
+    return _pathway_write_block(request)
+
+
 @app.get("/api/areas/{aid}/delete")
 async def area_delete_check(request: Request, aid: int):
     """Whether this area may be deleted (ADR 0021), from the map and plans the panel holds: the plans that use it and
-    the pathways, dead ends and sidewalks that link to it, and the write gate. The delete itself checks again with
+    the pathways, dead ends and sidewalks that link to it, the no-go zones that belong to it, an open draft and the
+    write gate. The delete itself checks again with
     fresh reads."""
     r = rec(request)
     a = _robot_area(r, aid)
     checked = mapwrite.plans_list(r.plans)
     return {"id": aid, "name": a.get("name") or "", "blocked": areadelete.refusal(r.map_raw or {}, r.plans, aid)
-            or _pathway_write_block(request), "plans": areadelete.plans_naming(checked, aid) if checked is not None else None,
-            "links": areadelete.links_to(r.map_raw or {}, aid)}
+            or _area_delete_block(request), "plans": areadelete.plans_naming(checked, aid) if checked is not None else None,
+            "links": areadelete.links_to(r.map_raw or {}, aid) + areadelete.zones_of(r.map_raw or {}, aid)}
 
 
 @app.post("/api/areas/{aid}/delete")
@@ -1205,13 +1213,13 @@ async def delete_area(request: Request, aid: int, body: dict = Body(...)):
     name = body.get("name")
     if not isinstance(name, str):
         raise HTTPException(400, "send the area's name as the page showed it")
-    why = _pathway_write_block(request)
+    why = _area_delete_block(request)
     if why:
         raise HTTPException(409, why)
     try:
         out = await areadelete.delete_area(ops(request).map_writer, aid, r.reload_plans, r.read_area_params,
-                                           _gps_ref(request), check=lambda: _pathway_write_block(request), name=name)
-    except ValueError as exc:
+                                           _gps_ref(request), check=lambda: _area_delete_block(request), name=name)
+    except areadelete.NoSuchArea as exc:
         raise HTTPException(404, str(exc))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))

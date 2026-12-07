@@ -63,12 +63,12 @@ Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's 
 for it). Every write is read back; a mismatch
 undoes everything sent.
 
-**Deleting an area** is its own action, not part of a send: select the area and use **Delete area…** in its card
-(the trash icon and the Delete key open the same thing). It is refused while a plan uses the area or a pathway, dead
-end or sidewalk links to it; the card says which, with links to them. Its mow settings go with it, and only
-restoring the whole robot backup in History brings it back (that also deletes every plan and resets every area's
-settings). The panel keeps a robot backup, the map, the plans and every area's settings first, and afterwards puts
-back anything else the robot changed; the note in the card says what happened.
+**Deleting an area** is its own action, not part of a send: select the area and use **Delete area…** in its card (the
+trash icon and the Delete key open the same thing). It is refused while a plan uses the area, a pathway, dead end or
+sidewalk links to it, a no-go zone belongs to it, or a draft is open; the card says which, with links to them. Its mow
+settings go with it, and only restoring the whole robot backup in History brings it back (that also deletes every plan
+and resets every area's settings). The panel keeps a robot backup, the map, the plans and every area's mow settings
+first, and afterwards puts back anything else the robot changed; the note in the card says what happened.
 
 An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
 moving speed, obstacle avoidance mode, mowing height, target height, route angle and, under Advanced settings,
