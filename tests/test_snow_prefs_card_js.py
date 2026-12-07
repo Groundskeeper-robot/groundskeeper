@@ -53,6 +53,25 @@ def test_a_refused_save_says_why_and_keeps_the_edit(r):
     assert "kept different values" in r["refused"]["toast"] and r["refused"]["edits"] == {"close_roller_battery": 11}
 
 
+def test_a_save_that_opens_a_row_shows_it_editable_at_once(r):
+    assert r["opened"] == {"throwEditable": True, "edits": {}}
+
+
+def test_a_send_that_could_not_be_checked_says_so_and_reads_again(r):
+    assert r["unverified"]["toast"].startswith("Sent, but not checked") and r["unverified"]["calls"] == ["PUT", "GET"]
+    assert r["unverified"]["shown"] == 13 and r["unverified"]["edits"] == {}
+
+
+def test_a_refusal_before_any_send_is_not_sent_and_the_card_reads_again(r):
+    assert r["refused409"]["toast"] == "Not sent: the robot must be on its charger"
+    assert r["refused409"]["edits"] == {"close_roller_battery": 11} and r["refused409"]["calls"] == ["PUT", "GET"]
+
+
+def test_a_lost_answer_says_the_result_is_unknown_and_reads_again_without_sending_twice(r):
+    assert "may have changed" in r["lost"]["toast"] and "Not sent" not in r["lost"]["toast"]
+    assert r["lost"]["calls"] == ["PUT", "GET"] and r["lost"]["edits"] == {} and r["lost"]["shown"] == 11
+
+
 def test_a_blocked_card_is_read_only_and_says_why(r):
     assert r["blocked"] == {"controls": 0, "disabled": True, "why": True}
 

@@ -3260,6 +3260,11 @@ function prefsRow(f, block) {
   return h("div", { class: "kv items-center" }, name, control);
 }
 
+// Read the robot's settings again after a send whose result the card does not know. false: the card keeps what it had.
+async function reloadPrefs() {
+  try { prefs.d = await getJSON("/api/snow-preferences"); return true; } catch { return false; }
+}
+
 async function sendPrefs() {
   const d = prefs.d, n = Object.keys(prefs.edits).length;
   if (!n || prefs.busy) return;
@@ -3281,9 +3286,23 @@ async function sendPrefs() {
     const r = await putJSON("/api/snow-preferences", { changes: { ...prefs.edits }, expect, confirm: auger });
     if (r.ok && !r.unchanged) { toast("Sent: the robot has the new preferences (read back and checked)."); prefs.edits = {}; }
     else if (r.ok) { toast("Nothing to change: the robot already has these."); prefs.edits = {}; }
-    else toast(`Not sent: ${r.error}.${r.rollback_ok === false ? " The previous settings could not be put back: check them in the Yarbo app." : ""}`);
-    if (r.after) prefs.d = { ...d, fields: d.fields.map((f) => (f.key in r.after ? { ...f, value: r.after[f.key] } : f)) };
-  } catch (e) { toast(`Not sent: ${e.message}`); }
+    else if (r.unverified) toast(`Sent, but not checked: ${r.error}.`);
+    else toast(`Not changed: ${r.error}.${r.rollback_ok === false ? " The previous settings could not be put back: check them in the Yarbo app." : ""}`);
+    // the rows as the robot has them now: a save can change which rows are read-only
+    if (r.fields) prefs.d = { ...d, fields: r.fields };
+    else if (!r.ok) await reloadPrefs();
+  } catch (e) {
+    if (e.status === 400) toast(`Not sent: ${e.message}`);                           // bad input: nothing was sent
+    else if (e.status === 409) { toast(`Not sent: ${e.message}`); await reloadPrefs(); }   // refused before any send
+    else {
+      // No answer, or a server error part-way: the save may have reached the robot. Say so and read what it has now;
+      // never send again by itself.
+      toast(`No answer from the panel (${e.message}): the robot's settings may have changed. Check them below.`);
+      if (await reloadPrefs()) prefs.edits = {};
+    }
+  }
+  // an edit the robot already holds, or of a row that is read-only now, is no longer pending
+  for (const f of prefs.d.fields) if (f.key in prefs.edits && (f.why || prefsSame(prefs.edits[f.key], f.value))) delete prefs.edits[f.key];
   prefs.busy = false;
   drawPrefs();
 }

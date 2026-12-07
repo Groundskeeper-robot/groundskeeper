@@ -174,8 +174,26 @@ def test_a_left_out_key_the_robot_reset_is_a_mismatch_that_cannot_be_put_back(tm
 
 def test_a_refusal_by_the_robot_changes_nothing(tmp_path):
     robot = Robot(refuse=True)
-    _, r = run(robot, tmp_path, {"close_roller_battery": 14})
+    store, r = run(robot, tmp_path, {"close_roller_battery": 14})
     assert not r["ok"] and robot.rec == REC
+    assert len(robot.sent) == 1                              # nothing changed, so nothing is put back
+    assert "rollback_ok" not in r and "refused" in r["error"] and "busy" in r["error"]
+    assert not any("NOT restored" in e["detail"] for e in store.events(5))
+
+
+def test_a_read_back_that_fails_is_unverified_and_nothing_is_sent_again(tmp_path):
+    robot, reads = Robot(), []
+
+    async def read():
+        reads.append(1)
+        if len(reads) > 1:
+            raise TimeoutError("no reply")
+        return await robot.read()
+    store = Store(str(tmp_path))
+    w = mw.MapWriter(store, robot.publish, robot.expect, _none, lambda pid: None, lambda: "")
+    r = asyncio.run(snowprefs.write(w, {"close_roller_battery": 14}, read))
+    assert not r["ok"] and r["unverified"] and "after" not in r and len(robot.sent) == 1
+    assert any(e["kind"] == "snow_prefs_unverified" for e in store.events(5))
 
 
 def test_a_page_that_showed_other_values_is_refused(tmp_path):
@@ -234,6 +252,20 @@ def test_a_save_through_the_route_reaches_the_robot(tmp_path):
     r = asyncio.run(main.put_snow_preferences(req, {"changes": {"plan_roller_stop": True},
                                                     "expect": {"plan_roller_stop": False}}))
     assert r["ok"] and robot.rec["plan_roller_stop"] is True
+
+
+def test_a_save_answers_with_the_rows_as_they_are_now(tmp_path):
+    """Dock clearing passes decides whether the throw direction can be changed: the answer carries that."""
+    from app import main
+    req, _ = _request(tmp_path)
+
+    def throw_why(passes):
+        r = asyncio.run(main.put_snow_preferences(req, {"changes": {"docking_station_clean_times": passes}}))
+        assert r["ok"], r
+        rows = {f["key"]: f for f in r["fields"]}
+        assert rows["docking_station_clean_times"]["value"] == passes
+        return rows["docking_station_snow_throw_dir"]["why"]
+    assert throw_why(0) and throw_why(1) is None and throw_why(0)
 
 
 @pytest.mark.parametrize("head, age", [(5, 5.0), (None, 5.0), (0, 5.0), (1, 99999.0)],

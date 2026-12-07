@@ -74,7 +74,9 @@ const send = () => key("prefs:send");
   // anti-freeze on: the danger dialog, and the request carries confirm and what the page showed
   key("prefs:anti_freeze_ctl").attrs.onchange(true);
   yes = true;
-  answer = (m, body) => ({ ok: true, before: {}, after: { close_roller_battery: 14, anti_freeze_ctl: true } });
+  const now = (over, why = {}) => FIELDS.map((f) => ({ ...f, ...(f.key in over ? { value: over[f.key] } : {}),
+                                                       ...(f.key in why ? { why: why[f.key] } : {}) }));
+  answer = () => ({ ok: true, before: {}, after: {}, fields: now({ close_roller_battery: 14, anti_freeze_ctl: true }) });
   await send().attrs.onclick();
   const put = calls.filter((c) => c[0] === "PUT").at(-1);
   out.save = { danger: asked.at(-1).danger, warned: /turn by itself/.test(asked.at(-1).text), body: put[2],
@@ -83,9 +85,47 @@ const send = () => key("prefs:send");
 
   // a refused save keeps the edit and says why
   key("prefs:close_roller_battery").attrs.onchange(11);
-  answer = () => ({ ok: false, error: "the robot kept different values for close_roller_battery", rollback_ok: true });
+  answer = () => ({ ok: false, error: "the robot kept different values for close_roller_battery", rollback_ok: true,
+                    after: {}, fields: now({}) });
   await send().attrs.onclick();
   out.refused = { toast: toasts.at(-1), edits: { ...box.prefs.edits } };
+
+  // a save changes which rows can be edited: the throw direction opens once dock clearing has passes
+  key("prefs:close_roller_battery").attrs.onchange(12);
+  key("prefs:docking_station_clean_times:1").attrs.onclick();
+  answer = () => ({ ok: true, before: {}, after: {},
+                    fields: now({ docking_station_clean_times: 1 }, { docking_station_snow_throw_dir: null }) });
+  await send().attrs.onclick();
+  out.opened = { throwEditable: !!key("prefs:docking_station_snow_throw_dir:105"), edits: { ...box.prefs.edits } };
+
+  // sent, but no read-back: says so (not "Not sent"), reads the robot's settings again, and drops the edit the
+  // robot turns out to hold
+  key("prefs:close_roller_battery").attrs.onchange(13);
+  const mark = calls.length;
+  answer = (m) => (m === "PUT" ? { ok: false, unverified: true, error: "sent, but could not read it back (TimeoutError)" }
+    : Promise.resolve({ fields: now({ close_roller_battery: 13 }), blocked: null }));
+  await send().attrs.onclick();
+  out.unverified = { toast: toasts.at(-1), edits: { ...box.prefs.edits }, calls: calls.slice(mark).map((c) => c[0]),
+                     shown: key("prefs:close_roller_battery").attrs.value };
+  answer = () => Promise.resolve({ fields: now({}), blocked: null });
+  box.snowPrefsCard();
+  await tick();
+  key("prefs:close_roller_battery").attrs.onchange(11);
+
+  // a refusal by the server (409) is "Not sent"; a lost answer says the result is unknown, reads the robot's
+  // settings again and never repeats the PUT
+  answer = (m) => (m === "PUT" ? Promise.reject(Object.assign(new Error("the robot must be on its charger"), { status: 409 }))
+                               : Promise.resolve({ fields: FIELDS.map((f) => ({ ...f })), blocked: null }));
+  box.putJSON = (url, body) => { calls.push(["PUT", url, body]); return answer("PUT", body); };
+  await send().attrs.onclick();
+  out.refused409 = { toast: toasts.at(-1), edits: { ...box.prefs.edits } };
+  const before = calls.length;
+  answer = (m) => (m === "PUT" ? Promise.reject(new Error("Failed to fetch"))
+    : Promise.resolve({ fields: FIELDS.map((f) => ({ ...f, value: f.key === "close_roller_battery" ? 11 : f.value })), blocked: null }));
+  await send().attrs.onclick();
+  out.refused409.calls = calls.slice(before - 2, before).map((c) => c[0]);
+  out.lost = { toast: toasts.at(-1), edits: { ...box.prefs.edits }, calls: calls.slice(before).map((c) => c[0]),
+               shown: key("prefs:close_roller_battery").attrs.value };
 
   // blocked: every row read-only, Send off, the reason shown
   answer = () => Promise.resolve({ fields: FIELDS.map((f) => ({ ...f })), blocked: "the robot must be on its charger" });

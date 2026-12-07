@@ -237,10 +237,15 @@ async def write(writer, changes: dict, read, check=None, expect: dict | None = N
             writer.store.event("snow_prefs_written", f"{what}{note}")
             return {"ok": True, "before": before, "after": after, "at": time.time()}
         old = payload(before, {})
-        back = await writer._send(SAVE, old, rollback=True)
-        restored, _ = await _read(read)
-        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, before, old))
+        if not differs(after, before, old):         # the robot kept its record: nothing to put back
+            why = sent.get("error") or sent.get("msg")
+            error = f"the robot refused the save ({why})" if why and not sent["ok"] else "the robot did not take the change"
+            writer.store.event("snow_prefs_failed", f"{what}; {error}, nothing changed")
+            return {"ok": False, "error": error, "before": before, "after": after}
+        await writer._send(SAVE, old, rollback=True)
+        restored, _ = await _read(read)             # the read-back decides, as it does for the save itself
+        rollback_ok = restored is not None and not differs(restored, before, old)
         writer.store.event("snow_prefs_failed", f"read back differs ({', '.join(wrong)}); previous settings "
                                                 f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
         return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": restored if rollback_ok else after, "rejected": after, "rollback_ok": rollback_ok}
+                "after": restored or after, "rejected": after, "rollback_ok": rollback_ok}

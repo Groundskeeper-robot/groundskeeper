@@ -2688,11 +2688,14 @@ async def put_snow_preferences(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "send {changes: {key: value}}")
     if expect is not None and not isinstance(expect, dict):
         raise HTTPException(400, "expect: {key: value}")
+    robot_body = robotbody.body_of(getattr(r, "sn", None))
     try:
-        return await snowprefs.write(ops(request).map_writer, changes, lambda: _read_global(r),
-                                     check=lambda: _snow_prefs_block(request), expect=expect,
-                                     body=robotbody.body_of(getattr(r, "sn", None)),
-                                     confirmed=body.get("confirm") is True)
+        res = await snowprefs.write(ops(request).map_writer, changes, lambda: _read_global(r),
+                                    check=lambda: _snow_prefs_block(request), expect=expect, body=robot_body,
+                                    confirmed=body.get("confirm") is True)
+        if res.get("after"):                        # the rows as the robot has them now (which rows are read-only too)
+            res["fields"] = snowprefs.fields(res["after"], robot_body)
+        return res
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
