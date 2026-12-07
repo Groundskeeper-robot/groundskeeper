@@ -574,9 +574,12 @@ def test_from_weather_rows_and_a_finished_clear_to_an_auto_start(tmp_path):
 def test_read_global_params_is_a_read_and_its_save_cannot_change_the_switches():
     """ADR 0022: the save exists for the snow blower's preferences only (app/snowprefs.py). It is a write, never a
     read, and neither switch is a key it may change; tests/test_snow_prefs.py checks both go back as read."""
-    from app import snowprefs
-    from app.commands import READ_ONLY_COMMANDS
+    from app import control, mapwrite, snowprefs
+    from app.commands import READ_ONLY_COMMANDS, check_command
     assert "read_global_params" in READ_ONLY_COMMANDS and "save_global_params" not in READ_ONLY_COMMANDS
+    # the boundary: a captured write the map writer may send (read back, put back), never a run command
+    assert "save_global_params" in mapwrite.WRITE_COMMANDS and "save_global_params" not in control.CATALOGUE
+    check_command("save_global_params")
     assert not {"enable_weather_schedule", "enable_no_notice"} & set(snowprefs.KEYS)
     for key in ("enable_weather_schedule", "enable_no_notice"):
         with pytest.raises(ValueError, match="cannot be changed here"):
