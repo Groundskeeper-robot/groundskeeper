@@ -43,8 +43,9 @@ These come on top of the rules below, which apply to everyone.
 
 - **Work from an issue.** If the issue is unclear or the change would break a rule, stop and ask in the issue. Don't
   guess what a maintainer wants.
-- **One change per PR.** No drive-by refactors, renames, reformatting or "tidying" of code you didn't need to touch.
-  A small diff is reviewed faster and is more likely to be merged.
+- **One theme per PR.** Related changes may share a PR (say, one feature with its docs, or several fixes to one
+  page). No unrelated refactors, renames, reformatting or "tidying" of code you didn't need to touch. A focused diff
+  is reviewed faster and is more likely to be merged.
 - **Never invent robot behaviour.** Commands, payloads, field meanings, units and state codes come from `docs/dev/`,
   which records each fact's source: a capture of the official app, or a **[static read]** of its code (ADR 0014).
   If what you need isn't there, the answer is a "capture needed" issue, or a static read documented in `docs/dev/`
@@ -131,10 +132,11 @@ writes is closed to API tokens unless it is added to `TOKEN_WRITES` (`app/auth.p
 FastAPI's `TestClient`. Don't expose it to AI assistants (`app/mcp_server.py` `ROUTES`) unless the issue asks; any
 MCP change gets its own review.
 
-**Add a setting.** A panel setting gets a default in `SETTINGS_DEFAULTS` (`app/main.py`), off or the safest value.
-An integration setting (an address, a token) goes through `app/runtime.py`. In the UI, add a row with `srow(name,
-help, control)` inside the right `sec*` function of `web/settings.js`; don't make a new card. Document it in
-`docs/user/settings.md`.
+**Add a setting.** A panel setting gets a default in `SETTINGS_DEFAULTS` (`app/main.py`), off or the safest value,
+and a branch in `put_setting` (`PUT /api/settings/{key}`, `app/main.py`) that checks its value: a key with no branch
+is refused with 404. A run rule goes into `gates` instead (`GATE_DEFAULTS` in `app/control.py`). An integration
+setting (an address, a token) goes through `app/runtime.py`. In the UI, add a row with `srow(name, help, control)`
+inside the right `sec*` function of `web/settings.js`; don't make a new card. Document it in `docs/user/settings.md`.
 
 **Explain why the robot can't run.** Add a reason to `app/why.py` (`reason(code, title, fix, …)`) and use it where the
 decision is made. Titles say what is wrong; `fix` says what the user can do.

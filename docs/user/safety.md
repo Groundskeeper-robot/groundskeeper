@@ -6,10 +6,11 @@ in [Settings → Safety](#settings/safety).
 
 ## The switches
 
-- **Control** lets the panel start, pause, resume, stop and send the robot home. Switching it on means typing
-  ENABLE, and it is logged in Events.
-- **Map writing** lets Map Studio send no-go zones, pathways, area and no-vision zone edits and pathway mow
-  settings to the robot. Also typed ENABLE, also logged.
+- **Control** lets the panel start, pause, resume, stop, send the robot home and restart it. Switching it on means
+  typing ENABLE, and it is logged in Events.
+- **Map writing** lets the panel change what the robot stores: Map Studio's map edits, plans, an area's,
+  pathway's, sidewalk's or dead end's settings, deleting an area, robot backups, and on Robot → Health the
+  driving-without-RTK limits, the snow blower's preferences and Wi-Fi. Also typed ENABLE, also logged.
 - **Assistant commands** lets a connected AI assistant ([MCP](#help/mcp)) send the same commands as Control, when
   you ask it. Control must be on too, and an assistant can never override a check.
 
@@ -18,10 +19,12 @@ still notify.
 
 ## What every command passes
 
-Only five run commands exist: start a plan, pause, resume, stop, return to dock. Two more serve only the Cameras tile,
-and only for a person at the panel: switching the robot's cameras on, and a keep-awake (every 4 seconds while the tile
-is open, at most 15 minutes per **Open**). Both go through the Yarbo cloud only, never on your network, and neither
-can switch anything off. **Manual driving is blocked for good.**
+Eight commands act on the robot itself (changes to what it stores are under **Map writes**, below).
+Five run commands: start a plan, pause, resume, stop, return to dock. Two serve only the Cameras tile, and only for a person at the panel: switching the robot's cameras on, and a
+keep-awake (every 4 seconds while the tile is open, at most 15 minutes per **Open**). Both go through the Yarbo cloud
+only, never on your network, and neither can switch anything off. The eighth is **Restart the robot**
+([Health](#help/health)): a person only, with the robot on its charger, no plan open (not even a paused one), no
+write or firmware update in progress and no start just sent. **Manual driving is blocked for good.**
 Each one is checked, in order:
 
 1. It is one of those commands.
@@ -122,10 +125,16 @@ has named the snow blower during it, through a loss of contact too. Every other 
 ## Map writes
 
 The robot must be docked and idle: on its charger, with no plan running. That goes for every write: the map, plans,
-an area's, pathway's or dead end's settings, restoring a backup and changing Wi-Fi. A robot standing idle out in the
-yard is refused, and so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a
-robot backup may go off the charger or during a plan. Every write is read back and compared; on any mismatch
-everything sent is undone.
+an area's, pathway's, sidewalk's or dead end's settings, deleting an area, the driving-without-RTK limits, the snow
+blower's preferences, restoring a backup and changing Wi-Fi. A robot standing idle out in the yard is refused, and
+so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a robot backup may go off
+the charger or during a plan. Every write is read back and compared; on any mismatch everything sent is undone, with
+these exceptions, so check the result the panel shows. A deleted area comes back only by restoring a whole robot
+backup ([Map Studio](#help/studio)). A deleted sidewalk that is put back is a new sidewalk, without its links or snow
+settings: add it to its plans again. A backup restore is not undone; what didn't match is listed. A map edit from
+Map Studio that can't be read back is undone, and the result says whether the undo worked. Any other write (settings,
+plans, deleting an area, the driving-without-RTK limits, the snow preferences) that was sent but couldn't be read
+back says "not checked", and that write is not undone: reload and check it, since the robot may have kept the change.
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the

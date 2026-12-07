@@ -9,7 +9,7 @@ These pages explain how Groundskeeper works and what is known about the Yarbo ro
 |---|---|---|
 | How to use the panel | [`../user/`](../user/), served as the panel's Help | A feature changes, in the same PR |
 | How it works now | This folder: the pages below | The code changes, in the same PR |
-| Why it is this way | [`decisions/`](decisions/) (ADRs) | Not rewritten; a new ADR supersedes an old one |
+| Why it is this way | [`decisions/`](decisions/) (ADRs) | Not rewritten; a new ADR supersedes an old one, or amends part of it (ADR 0023) |
 | What is planned or unknown | GitHub issues (`research`, `capture needed`, the module labels) | All the time |
 | Rules that must hold | Tests, `tests/test_guards.py` first | With the rule, and its ADR |
 

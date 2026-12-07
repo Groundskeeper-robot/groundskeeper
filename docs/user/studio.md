@@ -124,8 +124,8 @@ the app would, reads it back and checks every value; a mismatch puts the old set
 edits. Saving needs the same as the mow settings (map writing on, the robot on its charger, no plan running);
 otherwise the rows are read only, with the reason. "On the robot's defaults" means nobody has opened those settings
 in the Yarbo app yet; the panel won't save over the defaults, so open them once in the app (the app saves them when
-they are only opened, even with nothing changed), then change them here. The snow saves have not yet been tried on a
-real robot.
+they are only opened, even with nothing changed), then change them here. The snow saves have been tried on a real
+robot for an area, a pathway and a sidewalk.
 
 Some of the app's numbers depend on the robot's body (its model). The panel works the body out from the robot's
 serial number, as the app does, and the info mark by **Snow settings** names it; the serial itself never leaves the

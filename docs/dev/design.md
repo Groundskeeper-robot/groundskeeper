@@ -330,11 +330,14 @@ Snowfall input, "still snowing" and "stopped snowing for": unknown is None and m
 from `Store.last_clear_end` (the end of the last Snow Blower or Plower run that finished its plan) or 7 days back.
 `startconds.evaluate` says whether they are met and whether that rests on measured readings only; an auto-start
 window starts by itself only then, once they have held without a break for `AUTO_HOLD_S`, and otherwise raises the
-usual confirmation. Every depth is the median of three rows (`startconds._median3`), so one glitch never shows. A
+usual confirmation. A snow window with no conditions is a clock window: with auto-start on it starts once the checks
+pass, like any window ([ADR 0023](decisions/0023-amend-accepted-adrs.md)), unless another window's confirmation is
+pending (none starts then). Every depth is the median of three rows (`startconds._median3`), so one glitch never
+shows. A
 window with `repeat` may start again the same day after a start or a confirmed one, once a clear has finished its
 plan since then, the scheduler has seen its conditions unmet after that clear (in memory, so a restart waits to see
 that again), and at least `REPEAT_GAP_S` after the start. The weather is read once per tick, and a failure to read
-it leaves the snow windows waiting and the others unaffected. The app's own Auto
+it leaves the windows with start conditions waiting and the others (clock windows, snow ones included) unaffected. The app's own Auto
 Schedule switches are read (`read_global_params`, `scheduler.snow_switches`) and flagged on the Schedule page when
 both are on; the panel never changes them (its one save of the global settings, ADR 0022, sends both back as
 read).
@@ -342,13 +345,16 @@ read).
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every
   head. Snow piles are drawn from the map; push directions are kept in the area records but not drawn.
-- A window has a head (mower, snow or any). A window for another head than the attached one is skipped without a
-  notification, so mower windows can stay through the snow season.
+- A window has a head (mower, snow or any). A mower window runs with the lawn mower, Mower Pro or Lawn Mini, a snow
+  window with the snow blower or the Plower (ADR 0016, ADR 0023; `scheduler.WINDOW_HEADS`); every other head, the
+  trimmer included, runs only "any" windows. A window for
+  another head than the attached one is skipped without a notification, so mower windows can stay through the snow
+  season.
 - A head change is an alert and counts for the maintenance items that run "once per head change" (§15). It also
   pauses the maintenance items of the head that came off and resumes those of the head that went on (§15).
 - Map Studio shows a feature the settings of the heads it is for, a tab each (Mow / Blow / Snow, and Smart Cover): an
-  area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads the mow settings and the Snow
-  settings (#267), the latter read only; the other tabs say they are set in the Yarbo app.
+  area's heads are its labels, a pathway gets Mow, Blow and Snow. The panel reads and saves the mow settings and the Snow
+  settings (#267, #131: `app/snowsettings.py`); the other tabs say they are set in the Yarbo app.
   The mow editor holds the mower's record, so it is read-only when the map
   leaves an area's labels out and the area's record shows it is only for other heads, and when the labels cannot be
   read; an unlabelled area stays editable (`areasettings.other_head_block`).
