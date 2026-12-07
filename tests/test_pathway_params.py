@@ -302,3 +302,59 @@ def test_a_good_pathway_save_still_returns_the_version_kept_before_it_for_undo(t
     r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
     assert r["ok"] and store.version(r["undo"])["json"] == P52
     assert store.latest_version("pathway_params:52")["plan_speed"] == 0.6
+
+
+class ThirdStateRobot(ParamRobot):
+    """Answers the first read after its first save with the old settings, then with `third`: a record that is
+    neither the old one nor the save. Routed: a put-back on the write's route fails, without one it goes through."""
+    def __init__(self, params, third, routed=False):
+        super().__init__(params)
+        self.third, self.routed, self.saves, self.after_save = third, routed, 0, 0
+
+    def publish(self, cmd, payload, route=None):
+        self.saves += 1
+        if self.routed and self.saves > 1 and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if self.saves == 1:
+            self.sent.append((cmd, copy.deepcopy(payload)))
+            for fut in self.pending.pop(cmd, []):
+                fut.set_result({"state": 0, "msg": "", "data": ""})
+            return "cloud"
+        super().publish(cmd, payload)
+        return "cloud"
+
+    async def read_params(self, pid):
+        if self.saves == 1 and self.third is not None:
+            self.after_save += 1
+            if self.after_save == 2:
+                self.params[pid].update(self.third)
+                self.third = None
+        return await super().read_params(pid)
+
+
+def test_a_pathway_second_look_showing_something_else_is_put_back(tmp_path):
+    robot = ThirdStateRobot(P52, third={"plan_speed": 0.4})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert len(robot.sent) == 2 and r["rollback_ok"] is True, r       # an unexpected record is a mismatch
+    assert r["rejected"]["plan_speed"] == 0.4 and r["after"]["plan_speed"] == 0.5
+
+
+def test_a_pathway_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = ThirdStateRobot(P52, third={"plan_speed": 0.4}, routed=True)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert r["rollback_ok"] is True and r["after"]["plan_speed"] == 0.5, r
+
+
+def test_a_pathway_save_refused_after_the_backup_says_so_with_the_backup(tmp_path):
+    robot = ParamRobot(P52)
+    _, w = _writer(robot, tmp_path)
+    asks = iter([None, "the robot must be on its charger"])     # the backup's ask passes; the send's does not
+
+    async def backup(what):
+        return {"backup": {"id": 3, "name": "before the save"}, "note": None}
+    w.before_write, w.start_block = backup, lambda cmd: next(asks)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert not r["ok"] and "charger" in r["error"] and r["robot_backup"]["backup"]["id"] == 3, r
+    assert robot.sent == []

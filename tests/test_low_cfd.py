@@ -232,3 +232,11 @@ def test_the_limits_are_kept_as_a_version_before_the_send(tmp_path):
     store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30})
     assert not r["ok"]
     assert store.latest_version("cfd") == CFD
+
+
+def test_limits_the_robot_did_not_take_are_reported_not_applied_and_nothing_goes_back(tmp_path):
+    robot = CfdRobot(CFD, refuse=True)                    # refuses the save: the robot keeps its limits
+    store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30})
+    assert [c for c, _ in robot.sent] == [lowcfd.SAVE]                    # no put-back of what it already has
+    assert not r["ok"] and "did not apply" in r["error"] and "rollback_ok" not in r, r
+    assert r["after"] == CFD

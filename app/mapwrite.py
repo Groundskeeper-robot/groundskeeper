@@ -1255,16 +1255,16 @@ async def write_deadend_params(writer: "MapWriter", did: int, changes: dict, che
         return (["id"] if after.get("id") != did else []) + \
             [k for k in DEADEND_READ_KEYS if not _same(after.get(k), payload[k])]
 
-    # Kept as they were until decided (PROGRESS.md): no second look at a read-back still showing the old settings (it
-    # is put back like any mismatch), and the put-back keeps the write's route.
+    def same(after, before):
+        return after.get("id") == before.get("id") and all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS)
+
     rec = writeseq.Record(
         event="deadend_settings", cmd=DEADEND_PARAMS_SAVE, read=lambda: _read_deadend(writer, did),
         reading=f"dead end {did}'s settings", wrong=wrong,
-        untouched=lambda after, before: all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
-        restore=lambda before: deadend_params_payload(before, did),
+        untouched=same, restore=lambda before: deadend_params_payload(before, did),
         restored=lambda after, before, old: all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
-        version=f"deadend_params:{did}", subject=f"dead end {did}: ", backup=f"dead end {did}", keep_after=True,
-        check_hint=" - check it in the app", reread=False, rollback_route=False)
+        version=f"deadend_params:{did}", subject=f"dead end {did}: ", backup=f"dead end {did}",
+        check_hint=" - check it in the app")
     return await writeseq.write(writer, rec, prepare, check=check, first=lambda: _deadend_exists(writer, did))
 
 
@@ -1288,8 +1288,6 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
             return payload, None
         return payload, ", ".join(f"{k} {get_path(before, k)} -> {get_path(payload, k)}" for k in changes)
 
-    # Kept as they were until decided (PROGRESS.md): a second look counts only when it shows the save (otherwise the
-    # save is reported as not applied), and the put-back keeps the write's route.
     rec = writeseq.Record(
         event="pathway_settings", cmd="save_mower_pathway_params", read=lambda: _read(writer, pid),
         reading=f"pathway {pid}'s settings",
@@ -1297,10 +1295,9 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
         untouched=lambda after, before: not _differs(after, before),
         restore=lambda before: params_for_save(before, pid),
         restored=lambda after, before, old: not _differs(after, before),
-        version=f"pathway_params:{pid}", subject=f"pathway {pid}: ", backup=f"pathway {pid}", keep_after=True,
-        undo=True, check_hint=" - check it in the app",
-        not_applied=lambda sent, note, what: (f"the robot did not apply it{note}", f"not applied{note}"),
-        reread_replaces=False, rollback_route=False)
+        version=f"pathway_params:{pid}", subject=f"pathway {pid}: ", backup=f"pathway {pid}", undo=True,
+        check_hint=" - check it in the app",
+        not_applied=lambda sent, note, what: (f"the robot did not apply it{note}", f"not applied{note}"))
     return await writeseq.write(writer, rec, prepare, check=check)
 
 

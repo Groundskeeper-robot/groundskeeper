@@ -120,12 +120,11 @@ async def write(writer, changes: dict, read, check=None, expect: dict | None = N
         return new, ", ".join(f"{k} {before.get(k)} -> {new.get(k)} m" for k in changes
                               if not _same(before.get(k), new.get(k)))
 
-    # The "cfd" version is also the recorder's copy of the limits (Recorder.cfd), so a good save keeps its read-back.
-    # A read-back still showing the old limits is put back like any other mismatch (PROGRESS.md: not yet decided).
+    # The "cfd" version is also the recorder's copy of the limits (Recorder.cfd): a good save's read-back becomes it.
     rec = writeseq.Record(
         event="low_cfd", cmd=SAVE, read=lambda: _read(read), reading="the limits",
         wrong=lambda after, before, sent: differs(after, sent),
         untouched=lambda after, before: not differs(after, before),
         restore=lambda before: payload(before, {}), restored=lambda after, before, old: not differs(after, before),
-        version="cfd", thing="limits", keep_after=True)
+        version="cfd", thing="limits")
     return await writeseq.write(writer, rec, prepare, check=check)

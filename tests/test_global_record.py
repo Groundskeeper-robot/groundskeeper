@@ -171,3 +171,11 @@ def test_each_outcome_is_an_event_named_after_the_caller(tmp_path):
     store, r = run(Robot(drop={"max_vel"}), tmp_path / "c", toy(), {"recharge_battery": 30})
     assert r["rollback_ok"] is False
     assert any(e["kind"] == "toy_failed" and "NOT restored" in e["detail"] for e in store.events(5))
+
+
+def test_a_good_save_keeps_its_read_back_as_a_version_too(tmp_path):
+    robot = Robot()
+    store, r = run(robot, tmp_path, toy(), {"recharge_battery": REC["recharge_battery"] + 5})
+    assert r["ok"], r
+    kept = [store.version(v["id"])["json"]["settings"] for v in store.versions(globalrecord.VERSION)]
+    assert kept[0] == r["after"] and kept[1] == r["before"]          # newest first: the read-back, then the read

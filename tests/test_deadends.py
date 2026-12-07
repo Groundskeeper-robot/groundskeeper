@@ -294,3 +294,59 @@ def test_after_a_dead_end_put_back_that_did_not_take_the_result_is_its_read_back
     _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
     assert r["rollback_ok"] is False, r
     assert r["after"]["plan_speed"] == 0.6 and r["rejected"]["plan_speed"] == 0.3
+
+
+class RoutedDeadEndRobot(PutBackDeadEndRobot):
+    """Publishes by route: the put-back fails on the write's route and goes through when sent without one. `stale`:
+    the first read after the first save still answers the old settings (a late reply)."""
+    def __init__(self, raw, stale=False, **kw):
+        super().__init__(raw, **kw)
+        self.stale, self.old = stale, None
+
+    def publish(self, cmd, payload, route=None):
+        if cmd == "save_deadend_params" and self.n >= 1 and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if cmd == "save_deadend_params" and self.n == 0:
+            self.old = copy.deepcopy(self.params[70])
+        super().publish(cmd, payload)
+        return "cloud"
+
+    async def read_deadend(self, did):
+        if self.stale and self.old is not None:
+            self.stale = False
+            return copy.deepcopy(self.old)
+        return await super().read_deadend(did)
+
+
+def test_dead_end_settings_the_robot_did_not_take_are_reported_not_applied_and_nothing_goes_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend())
+    robot.fail.add("save_deadend_params")                      # refused: the robot keeps its settings
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 1
+    assert not r["ok"] and "did not apply" in r["error"] and "rollback_ok" not in r, r
+
+
+def test_a_dead_end_read_back_still_showing_the_old_settings_is_read_once_more(tmp_path):
+    robot = RoutedDeadEndRobot(with_deadend(), stale=True)
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
+    assert r["ok"] and r["after"]["plan_speed"] == 0.3, r
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 1
+
+
+def test_a_dead_end_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = RoutedDeadEndRobot(with_deadend(), keep={"en_trimmer": False})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is True and r["after"]["plan_speed"] == 0.5, r
+
+
+def test_a_dead_end_save_refused_after_the_backup_says_so_with_the_backup(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend())
+    store, w = writer(robot, tmp_path)
+    asks = iter([None, "the robot must be on its charger"])     # the backup's ask passes; the send's does not
+
+    async def backup(what):
+        return {"backup": {"id": 3, "name": "before the save"}, "note": None}
+    w.before_write, w.start_block = backup, lambda cmd: next(asks)
+    r = asyncio.run(mw.write_deadend_params(w, 70, {"plan_speed": 0.3}))
+    assert not r["ok"] and "charger" in r["error"] and r["robot_backup"]["backup"]["id"] == 3, r
+    assert not any(c == "save_deadend_params" for c, _ in robot.sent)

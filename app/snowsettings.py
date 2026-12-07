@@ -586,7 +586,5 @@ async def write(writer, kind: str, fid: int, changes: dict, read, check=None, bo
         restore=lambda before: save_payload(kind, before, {}, fid),
         restored=lambda after, before, old: not differs(after, before, old, {}, fid),
         version=f"snow_params:{kind}:{fid}", keep=lambda rec_: {"at": time.time(), "settings": rec_},
-        subject=f"{noun} {fid}: ", backup=f"{noun} {fid}", keep_after=True, check_hint=" - check it in the app",
-        not_applied=lambda sent, note, what: (f"the robot did not apply it{note}", f"{what}; not applied{note}"),
-        late_refusal=True)
+        subject=f"{noun} {fid}: ", backup=f"{noun} {fid}", check_hint=" - check it in the app")
     return await writeseq.write(writer, rec, prepare, check=check, first=lambda: feature_block(writer, kind, fid))

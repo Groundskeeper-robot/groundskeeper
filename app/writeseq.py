@@ -9,12 +9,15 @@ Under the map writer's lock, in this order:
 4. the writer's save built from that read, with the change (bad input raises ValueError, a refusal WriteRefused);
    a change that changes nothing sends nothing;
 5. the record as read kept in the panel's version history, before anything is sent;
-6. a robot backup, for the writers that make one first;
+6. a robot backup, for the writers that make one first. If the gate refuses the send after it (the robot left the
+   charger meanwhile), the result says so and carries the backup;
 7. the save, then a read-back compared with what was sent. A read-back that is still the record as it was is read
-   once more (a late reply can hand back the old record);
-8. on a mismatch the previous record is sent back and read back. Only that read-back decides whether it was put back
-   (not the robot's reply to the put-back), and the result's `after` is the last read-back: the restored record
-   when it could be read, otherwise the read that showed the mismatch (`rejected` is always the latter).
+   once more (a late reply can hand back the old record); if the robot still has the old record, the save is reported
+   as not applied and nothing is sent back. A good save keeps its read-back as a version too;
+8. on any other mismatch (a record that is neither the old one nor the save, too) the previous record is sent back,
+   by another route if the write's is gone, and read back. Only that read-back decides whether it was put back (not
+   the robot's reply to the put-back), and the result's `after` is the last read-back: the restored record when it
+   could be read, otherwise the read that showed the mismatch (`rejected` is always the latter).
 Every outcome after the send is an event: `<event>_written`, `<event>_failed` or `<event>_unverified`.
 
 Areas' mow settings (app/areasettings.py) and an area's delete (app/areadelete.py) send more than one command and
@@ -39,16 +42,10 @@ class Record:
     version: the version history's kind; keep: record -> what is kept there (the record itself by default).
     subject: what starts each event's detail ("pathway 3: "). thing: "previous <thing> restored" in the event.
     backup: what the robot backup made first is called, or None for no backup (then no `robot_backup` key).
-    keep_after: a good save's read-back is kept as a version too. undo: a good save returns `undo`, the id of the
-        version kept before it. check_hint: added to the `_unverified` event's detail.
-    not_applied: (send result, note, what) -> (error, event detail): a read-back still the old record after the
-        second look is reported as not applied and nothing is sent back. None: it is put back like any mismatch.
-
-    Writers differ today in three ways that are kept as they are until decided (PROGRESS.md):
-    reread: look again at a read-back that is still the old record. reread_replaces: the second look replaces the
-        first (False: it counts only when it shows the save). rollback_route: the put-back may take another route if
-        the write's is gone (MapWriter._send rollback=True). late_refusal: a refusal at the send itself (the robot
-        left the charger while the backup was made) is returned as a failed result instead of raised."""
+    undo: a good save returns `undo`, the id of the version kept before it. check_hint: added to the `_unverified`
+        event's detail.
+    not_applied: (send result, note, what) -> (error, event detail), the words for a save the robot did not apply;
+        by default "the robot did not apply it"."""
     event: str
     cmd: str
     read: Callable[[], Awaitable[tuple[dict | None, str | None]]]
@@ -62,14 +59,9 @@ class Record:
     subject: str = ""
     thing: str = "settings"
     backup: str | None = None
-    keep_after: bool = False
     undo: bool = False
     check_hint: str = ""
     not_applied: Callable[[dict, str, str], tuple[str, str]] | None = None
-    reread: bool = True
-    reread_replaces: bool = True
-    rollback_route: bool = True
-    late_refusal: bool = False
 
 
 async def write(writer, rec: Record, prepare, check=None, first=None) -> dict:
@@ -106,7 +98,7 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
     try:
         sent = await writer._send(rec.cmd, new)
     except WriteRefused as exc:          # the robot left the charger (or a plan began) while the backup was made
-        if not rec.late_refusal:
+        if rec.backup is None:           # nothing has gone to the robot: a refusal like any before the send
             raise
         store.event(failed, f"{at}not sent ({exc})")
         return {"ok": False, "error": f"not sent: {exc}", "before": before, **extra}
@@ -115,26 +107,24 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
         return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, **extra}
     note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
     after, err = await rec.read()
-    if after is not None and rec.reread and rec.wrong(after, before, new) and rec.untouched(after, before):
+    if after is not None and rec.wrong(after, before, new) and rec.untouched(after, before):
         again, _ = await rec.read()                 # a late reply can hand back the old record: look again
-        if again is not None and (rec.reread_replaces or not rec.wrong(again, before, new)):
-            after = again
+        after = again if again is not None else after
     if after is None:
         store.event(f"{rec.event}_unverified", f"{at}{what}; sent, but the read-back failed ({err}){rec.check_hint}")
         return {"ok": False, "unverified": True, "before": before, **extra,
                 "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
     wrong = rec.wrong(after, before, new)
     if not wrong:
-        if rec.keep_after:
-            store.save_version(rec.version, _keep(rec, after))
+        store.save_version(rec.version, _keep(rec, after))
         store.event(f"{rec.event}_written", f"{at}{what}{note}")
         return {"ok": True, "before": before, "after": after, "at": time.time(), **extra, **undo}
-    if rec.not_applied and rec.untouched(after, before):    # the robot kept its record: nothing to put back
-        error, detail = rec.not_applied(sent, note, what)
+    if rec.untouched(after, before):                # the robot kept its record: nothing to put back
+        error, detail = (rec.not_applied or _not_applied)(sent, note, what)
         store.event(failed, f"{at}{detail}")
         return {"ok": False, "error": error, "before": before, "after": after, **extra}
     old = rec.restore(before)
-    await writer._send(rec.cmd, old, rollback=rec.rollback_route)
+    await writer._send(rec.cmd, old, rollback=True)    # may take another route if the write's is gone
     restored, _ = await rec.read()
     rollback_ok = restored is not None and bool(rec.restored(restored, before, old))   # the read-back alone decides
     store.event(failed, f"{at}read back differs ({', '.join(wrong)}); previous {rec.thing} "
@@ -142,3 +132,7 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
     return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
             "after": restored if restored is not None else after, "rejected": after, "rollback_ok": rollback_ok,
             **extra}
+
+
+def _not_applied(sent: dict, note: str, what: str) -> tuple[str, str]:
+    return f"the robot did not apply it{note}", f"{what}; not applied{note}"
