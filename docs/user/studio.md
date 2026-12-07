@@ -58,10 +58,18 @@ Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. N
 added, changed and deleted; areas can be reshaped, renamed and given their heads in place (the toggles under the
 selected area: lawn mower, snow blower, blower, Smart Cover, at least one); no-vision zones can be added, deleted,
 switched on or off, reshaped and renamed (adding one asks first: the robot ignores its cameras inside it); the snow
-blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding or
-deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
+blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding areas stays in the
+Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
 for it). Every write is read back; a mismatch
 undoes everything sent.
+
+**Deleting an area** is its own action, not part of a send: select the area and use **Delete area…** in its card (the
+trash icon and the Delete key open the same thing). It is refused while a plan uses the area, a pathway, dead end or
+sidewalk links to it, a no-go zone belongs to it, or a draft is open; the card says which, with links to them. Its mow
+settings go with it, and only restoring the whole robot backup in History brings it back (that also deletes every plan
+and resets every area's settings). The panel keeps a robot backup, the map, the plans and every area's mow settings
+first, and afterwards puts back any other area or area's mow settings, and any plan, that the robot changed. Any other
+change (a no-go zone or pathway, say) is only reported, for you to check; the note in the card says what happened.
 
 An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
 moving speed, obstacle avoidance mode, boundary obstacle avoidance, mowing height, target height, route pattern,

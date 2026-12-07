@@ -708,6 +708,10 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .selname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-stat); font-weight: 600; }
 .selactions { display: flex; gap: var(--space-2); margin-left: auto; }
 .selsub { margin: 0 0 0 16px; }
+/* Delete area (ADR 0021): the last part of a selected area's card, apart from its settings */
+.seldel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); margin-top: var(--space-12);
+  padding-top: var(--space-10); border-top: 1px solid var(--rule); }
+.seldel .note { margin: 0; align-self: stretch; }
 .stats2 { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: 10px; }
 .stat2 { padding: 3px 8px; border-radius: var(--radius-7); background: var(--card2); border: 1px solid var(--rule); font: var(--fs-data) var(--mono); cursor: default; }
 .namefield { flex: 1; min-width: 0; margin: 0 !important; min-height: 30px; }
