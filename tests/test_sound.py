@@ -14,18 +14,20 @@ from tests.test_phase2 import good_ctx, make_controller, run
 
 class Robot:
     """The robot's sound and its state reports. keep: what it does with a pair: "keep" it, "ignore" it, or keep this
-    volume instead (once; it keeps the next). quiet_after: it reports nothing more once it has had this many."""
+    volume instead (once; it keeps the next). quiet_after: it reports nothing more once it has had this many.
+    late_poll: the answer to a read sent before the save lands while the save goes out, carrying the old values."""
     def __init__(self, enable=True, volume=0.4, voice="en_amanda", keep="keep"):
         self.values = {"enable_sound": enable, "volume": volume, "voice_locale": voice}
         self.keep, self.quiet, self.quiet_after, self.voice_refused = keep, False, None, False
+        self.late_poll = False
         self.device: dict = {}
         self.sent: list = []
         self.report()
 
-    # the recorder's side
-    def report(self):
-        now = time.time()
-        for k, v in self.values.items():
+    # the recorder's side: a new (value, when) for each key the message carries, as the recorder stores it
+    def report(self, values=None, late=0.0):
+        now = time.time() + late
+        for k, v in (self.values if values is None else values).items():
             self.device[k] = (v, now)
 
     def device_setting(self, name, now=None):
@@ -39,6 +41,9 @@ class Robot:
     # the cloud's side
     def publish(self, cmd, payload):
         self.sent.append((cmd, payload))
+        if self.late_poll:
+            self.report(dict(self.values), late=0.05)   # the old values, landing after the send went
+            self.late_poll = False
         if "voice_locale" in payload:
             if not self.voice_refused:
                 self.values["voice_locale"] = payload["voice_locale"]
@@ -181,6 +186,32 @@ def test_a_voice_refused_after_the_pair_puts_the_pair_back(tmp_path):
     r = save(robot, c, {"volume": 60, "voice_locale": "en"})
     assert not r["ok"] and r["rollback_ok"] is True and "no such voice" in r["error"]
     assert robot.sent[-1] == ("set_sound_param", {"enable": True, "vol": 0.4, "mode": 0})
+
+
+def test_pair_taken_voice_refused_robot_quiet_is_not_called_put_back(tmp_path):
+    robot = Robot()
+    robot.voice_refused, robot.quiet_after = True, 1   # says nothing more once the pair has gone
+    robot, store, c = setup(tmp_path, robot)
+    replies = iter([{"state": 0}, {"state": 1, "msg": "no such voice"}])
+    c._expect = lambda cmd: _done({"topic": cmd, **next(replies)})
+    r = save(robot, c, {"volume": 60, "voice_locale": "en"})
+    assert not r["ok"] and r["unverified"] and r["rollback_ok"] is False and r["fields"] is None
+    assert "no such voice" in r["error"] and "is not known" in r["error"] and "put back" not in r["error"]
+    assert len(robot.sent) == 2                         # nothing sent as a put-back: nothing was reported to undo
+    event = store.events(1)[0]
+    assert event["kind"] == "sound_unverified" and "were put back" not in event["detail"]
+
+
+def test_an_old_poll_answered_during_the_save_is_not_the_read_back(tmp_path):
+    robot = Robot()
+    robot.late_poll, robot.quiet_after = True, 1        # the stale answer lands mid-send, then nothing more
+    robot, store, c = setup(tmp_path, robot)
+    r = save(robot, c, {"volume": 60})
+    assert not r["ok"] and r["unverified"] and len(robot.sent) == 1   # not taken as "kept 40": no put-back sent
+    robot2 = Robot()
+    robot2.late_poll = True                             # the same, but the robot answers the read-back
+    robot2, store2, c2 = setup(tmp_path / "b", robot2)
+    assert save(robot2, c2, {"volume": 60})["ok"] and len(robot2.sent) == 1
 
 
 def _done(reply):

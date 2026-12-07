@@ -121,17 +121,21 @@ async def _send(controller, msgs: list[dict]) -> tuple[str | None, int, int]:
     return None, went, taken
 
 
-async def _read_back(rec, read, want: dict, since: float, timeout: float, every: float) -> dict | None:
-    """What the robot reports of `want`'s keys after `since` (the volume as a percentage), once it all matches `want`
-    or the time is up; None when it reported none of them after `since`."""
+async def _read_back(rec, read, want: dict, timeout: float, every: float) -> dict | None:
+    """What the robot reports of `want`'s keys (the volume as a percentage) in reports that came after this read-back
+    asked for the first time, once it all matches `want` or the time is up; None when none came. Called once the
+    save's own reply is in, so a read sent before it (a routine poll) whose answer lands during the send doesn't
+    count. A report counts as new when the recorder stored a new one, not by its time: the clock may be too coarse
+    to tell two reports a few milliseconds apart."""
     end = time.time() + timeout
+    mark = {k: rec.device.get(k) for k in want}     # what the recorder held when this read-back first asked
     seen: dict | None = None
     while True:
         try:
             await read()
         except Exception:
             pass                                    # no answer to this read: the next one, or the time, decides
-        fresh = {k: rec.device[k][0] for k in want if k in rec.device and rec.device[k][1] > since}
+        fresh = {k: rec.device[k][0] for k in want if rec.device.get(k) is not None and rec.device[k] is not mark[k]}
         if fresh:
             seen = {**(seen or {}), **fresh}
             if "volume" in fresh:
@@ -163,7 +167,6 @@ async def save(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict 
         want = {k: v for k, v in changes.items() if before[k] != v}
         if not want:
             return {"ok": True, "unchanged": True, "fields": fields(before)}
-        sent_at = time.time()
         msgs = messages(before, want)
         problem, went, taken = await _send(controller, msgs)
         if not went:
@@ -172,27 +175,37 @@ async def save(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict 
             # The robot refused the first message: by its answer nothing changed, and nothing more was sent.
             store.event("sound_failed", problem)
             return {"ok": False, "error": problem, "fields": None}
-        seen = await _read_back(rec, read, want, sent_at, readback_s, read_every_s)
-        if seen is None and not problem:
-            store.event("sound_unverified", "saved, but the robot did not report its sound settings after it")
-            return {"ok": False, "unverified": True,
-                    "error": "the robot did not report its sound settings after the save", "fields": None}
-        after = {**before, **(seen or {})}
-        bad = _differs(want, after)
+        seen = await _read_back(rec, read, want, readback_s, read_every_s) or {}
+        unreported = [k for k in want if k not in seen]
+        bad = _differs({k: want[k] for k in want if k in seen}, seen)
         if not bad and not problem:
-            store.event("sound_written", ", ".join(f"{LABELS[k][0]} {before[k]} → {want[k]}" for k in want))
-            return {"ok": True, "fields": fields(after)}
-        # The robot did not keep them, or refused part: put back what it changed, then read it back again.
+            if not unreported:
+                store.event("sound_written", ", ".join(f"{LABELS[k][0]} {before[k]} → {want[k]}" for k in want))
+                return {"ok": True, "fields": fields({**before, **seen})}
+            store.event("sound_unverified", "saved, but the robot did not report its sound settings after it")
+            return {"ok": False, "unverified": True, "rollback_ok": False,
+                    "error": "the robot did not report its sound settings after the save", "fields": None}
+        # The robot did not keep them, or refused part: put back what it reported changed, then read it back again.
+        after = {**before, **seen}
         error = problem or "the robot kept " + ", ".join(
             f"{LABELS[k][0].lower()} {after.get(k)} instead of {want[k]}" for k in bad)
         back = {k: before[k] for k in want}
-        # From what the robot has now; a value it did not report is taken as before (the pair goes whole).
-        undo = messages({k: before[k] if after.get(k) is None else after[k] for k in KEYS}, back)
-        back_at = time.time()
+        # From what the robot reported after the save; a value it did not report is taken as before (the pair goes
+        # whole), so nothing is sent for it, and the save stays unverified below.
+        undo = messages(after, back)
+        undo_keys = [k for k in back if any((k in PAIR and "enable" in m) or k in m for m in undo)]
         problem_back = (await _send(controller, undo))[0] if undo else None
-        seen_back = await _read_back(rec, read, back, back_at, readback_s, read_every_s) if undo else {}
-        now = {**after, **(seen_back or {})}
-        ok_back = problem_back is None and seen_back is not None and not _differs(back, now)
+        seen_back = (await _read_back(rec, read, {k: back[k] for k in undo_keys}, readback_s, read_every_s)
+                     if undo else {}) or {}
+        now = {**after, **seen_back}
+        # Put back only when the robot reported every saved key after the save, and every key put back after that.
+        ok_back = (not unreported and problem_back is None and all(k in seen_back for k in undo_keys)
+                   and not _differs(back, now))
+        if unreported:
+            error += ("; the robot did not report " + ", ".join(LABELS[k][0].lower() for k in unreported)
+                      + " after the save, so whether the old settings are back is not known")
+            store.event("sound_unverified", error)
+            return {"ok": False, "unverified": True, "rollback_ok": False, "error": error, "fields": None}
         store.event("sound_failed", f"{error}; " + ("the old settings were put back" if ok_back
                                                      else "the old settings could not be put back"))
         return {"ok": False, "error": error, "rollback_ok": ok_back, "fields": fields(now) if ok_back else None}
