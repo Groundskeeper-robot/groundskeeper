@@ -61,6 +61,12 @@ sandbox.sendingBlocks = (cmd) => !["stop", "pause", "cmd_recharge"].includes(cmd
 const sending = card({ activity: "docked", state: "docked", run: null });
 out.sending = { disabled: !!startOf(sending).attrs.disabled, title: startOf(sending).attrs.title,
                 line: find(sending, (n) => n.tag === "p" && text(n) === "“Resume” is on its way…").length };
+// Paused, with Return to dock on its way alone: Resume is held, and the line says why (no Start is drawn then).
+sandbox.ops.runSend = { label: "Return to dock" };
+const pausedSending = card({ activity: "paused", state: "paused", run });
+const resumeOf = find(pausedSending, (n) => n.attrs && n.attrs["data-key"] === "ctl-resume")[0];
+out.pausedSending = { resumeOff: !!resumeOf.attrs.disabled, start: !!startOf(pausedSending),
+                      line: find(pausedSending, (n) => n.tag === "p" && text(n) === "“Return to dock” is on its way…").length };
 sandbox.ops.runSend = null;
 sandbox.sendingBlocks = () => false;
 out.notSending = find(card({ activity: "docked", state: "docked", run: null }),

@@ -30,6 +30,8 @@ def test_a_run_offers_pause_return_and_stop_and_no_start():
 def test_while_a_command_is_on_its_way_start_is_off_and_a_line_says_why():
     r = card_keys()
     assert r["sending"] == {"disabled": True, "title": None, "line": 1}     # on screen, not in a title a phone hides
+    # paused, with Return to dock on its way: no Start is drawn, so the line sits above the held Resume
+    assert r["pausedSending"] == {"resumeOff": True, "start": False, "line": 1}
     assert r["notSending"] == 0
 
 

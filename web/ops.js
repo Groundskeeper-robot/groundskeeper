@@ -618,6 +618,10 @@ function controlCard(s) {
   // During a run with the emergency card on screen, the run's buttons are there (with what is in their way: control
   // off, no route) and its progress is in the status card: this card has nothing left.
   if (known && running && emergencyShown(s)) return null;
+  // Why Start or Resume is off while a command is on its way, on screen (a title never shows on a phone): under Start
+  // when Start is drawn, above the run's buttons otherwise (paused, with Return to dock on its way).
+  const onWay = ops.runSend && sendingBlocks("resume") ? h("p", { class: "muted small" },
+    `“${ops.runSend.label}” is on its way…`) : null;
   const batt = s.robot?.battery;
   return h("div", { class: `card${held ? " attention" : ""}` },
     h("div", { class: "row gap between items-baseline" },
@@ -637,9 +641,7 @@ function controlCard(s) {
         disabled: disabled || !plan || !!idle.start_plan || sendingBlocks("start_plan") || null,
         title: idle.start_plan || null,
         onclick: startPicked }, plan ? `Start ${plan.name}…` : "Start plan…"),
-      // Why Start is off while a command is on its way, on screen (a title never shows on a phone).
-      sendingBlocks("start_plan") ? h("p", { class: "muted small" },
-        `“${ops.runSend.label}” is on its way…`) : null,
+      onWay,
       readinessView(plan.id)]
       : otherHead
         ? h("p", { class: "muted small" }, `No plan on the robot is for the ${HEAD_LABEL_NAME[headType]}: `,
@@ -648,6 +650,7 @@ function controlCard(s) {
         : h("p", { class: "muted small" }, "No plans on the robot. Make them in the Yarbo app; they appear here (",
           h("a", { href: "#help/not-yet" }, "the panel cannot make plans yet"), ").")) : null,
     runLine,
+    showStart ? null : onWay,
     runButtons ? h("div", { class: "ctlrunbtns" }, runButtons) : null,
     // Stopped out in the yard (idle, off the dock): no run, but it can still be sent home.
     known && !running && !idle.cmd_recharge && !emergencyShown(s)

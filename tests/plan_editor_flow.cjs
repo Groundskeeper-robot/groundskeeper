@@ -65,10 +65,10 @@ function view(edit, pl = PL) {
   // a failed save or delete: sent but not read back is never "Not saved"; a refusal is
   const fail = "sent, but could not read the plans back (timeout); reload to see";
   out.failText = {
-    unverified: ed.planFailText({ ok: false, unverified: true, error: fail }, "Not saved"),
-    unverifiedDelete: ed.planFailText({ ok: false, unverified: true, error: fail }, "Not deleted"),
-    refused: ed.planFailText({ ok: false, error: "the read-back differs", rollback_ok: false }, "Not saved"),
-    deleteRefused: ed.planFailText({ ok: false, error: "the robot refused it" }, "Not deleted"),
+    unverified: ed.planFailText({ ok: false, unverified: true, error: fail }, false),
+    unverifiedDelete: ed.planFailText({ ok: false, unverified: true, error: fail }, true),
+    refused: ed.planFailText({ ok: false, error: "the read-back differs", rollback_ok: false }, false),
+    deleteRefused: ed.planFailText({ ok: false, error: "the robot refused it" }, true),
   };
   out.untouched = view({ id: null, name: "", areaIds: [], check: { ok: false, why: "give the plan a name" } }).why;   // a new plan, nothing done yet
   out.unanswered = view({ id: null, name: "Snow walk", areaIds: [12], check: { ok: null } }).send;   // the save checks

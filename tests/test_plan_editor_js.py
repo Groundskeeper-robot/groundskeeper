@@ -34,7 +34,8 @@ def test_a_plan_sent_but_not_read_back_never_says_not_saved(r):
     t = r["failText"]
     assert t["unverified"] == ("Sent, but not checked: sent, but could not read the plans back (timeout); reload to "
                                "see. The robot may have it already: reload before trying again.")
-    assert t["unverifiedDelete"] == t["unverified"]
+    assert t["unverifiedDelete"] == ("Sent, but not checked: sent, but could not read the plans back (timeout); "
+                                     "reload to see. The plan may be deleted already: reload before trying again.")
     assert t["refused"] == ("Not saved: the read-back differs. The previous plan could not be put back; check it in "
                             "the app.")
     assert t["deleteRefused"] == "Not deleted: the robot refused it."
