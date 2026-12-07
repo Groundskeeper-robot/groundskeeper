@@ -27,7 +27,7 @@ const ed = {
 };
 vm.createContext(ed);
 vm.runInContext(`${slice(read("studio.js"), "const snowWalks", "\n/* Record an app edit")}
-this.planEditor = planEditor; this.plansTab = plansTab; this.checkPlan = checkPlan;`, ed);
+this.planEditor = planEditor; this.plansTab = plansTab; this.checkPlan = checkPlan; this.planFailText = planFailText;`, ed);
 const find = (n, test) => (n && typeof n === "object" && test(n) ? [n] : [])
   .concat(...((n && n.kids) || []).map((k) => find(k, test)));
 const text = (n) => (typeof n === "string" ? n : (n.kids || []).map(text).join(""));
@@ -62,6 +62,14 @@ function view(edit, pl = PL) {
   out.refused = { rows: refused.rows, off: refused.off, why: refused.why, send: refused.send };
   const fine = view({ id: null, name: "Snow walk", areaIds: [12, 40], check: { ok: true, why: null } });
   out.fine = { why: fine.why, send: fine.send, sendLabel: fine.sendLabel };
+  // a failed save or delete: sent but not read back is never "Not saved"; a refusal is
+  const fail = "sent, but could not read the plans back (timeout); reload to see";
+  out.failText = {
+    unverified: ed.planFailText({ ok: false, unverified: true, error: fail }, "Not saved"),
+    unverifiedDelete: ed.planFailText({ ok: false, unverified: true, error: fail }, "Not deleted"),
+    refused: ed.planFailText({ ok: false, error: "the read-back differs", rollback_ok: false }, "Not saved"),
+    deleteRefused: ed.planFailText({ ok: false, error: "the robot refused it" }, "Not deleted"),
+  };
   out.untouched = view({ id: null, name: "", areaIds: [], check: { ok: false, why: "give the plan a name" } }).why;   // a new plan, nothing done yet
   out.unanswered = view({ id: null, name: "Snow walk", areaIds: [12], check: { ok: null } }).send;   // the save checks
   out.tags = fine.tags;

@@ -239,6 +239,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **A plan save or delete that went out but couldn't be read back** says "Sent, but not checked" and to reload
+  before trying again, instead of "Not sent": the robot may have it already.
 - **A Map Studio send that stops at a delete whose reply was lost** (#306) no longer leaves the feature deleted:
   the panel reads the map first and puts it back if it is gone, without adding a copy if it is not.
 

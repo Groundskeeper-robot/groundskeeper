@@ -29,6 +29,16 @@ def test_the_servers_reason_is_shown_and_send_waits_for_it(r):
     assert r["untouched"] == []                          # a new plan, nothing picked or typed yet: no nagging
 
 
+
+def test_a_plan_sent_but_not_read_back_never_says_not_saved(r):
+    t = r["failText"]
+    assert t["unverified"] == ("Sent, but not checked: sent, but could not read the plans back (timeout); reload to "
+                               "see. The robot may have it already: reload before trying again.")
+    assert t["unverifiedDelete"] == t["unverified"]
+    assert t["refused"] == ("Not saved: the read-back differs. The previous plan could not be put back; check it in "
+                            "the app.")
+    assert t["deleteRefused"] == "Not deleted: the robot refused it."
+
 def test_a_change_asks_the_server_with_the_saves_body_and_only_the_last_answer_counts(r):
     assert r["asked"] == {"method": "POST", "url": "/api/plans/check",
                           "body": {"id": None, "name": "Snow walk", "areaIds": [40, 11]}}

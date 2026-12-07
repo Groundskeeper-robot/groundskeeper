@@ -2483,6 +2483,13 @@ function keepCaret(redraw) {
 
 const planCount = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+// A failed plan save or delete, said plainly. One that went out but could not be read back (unverified) may be on the
+// robot already: it must not say "Not saved", or the user sends it again blind.
+function planFailText(r, not) {
+  if (r.unverified) return `Sent, but not checked: ${r.error}. The robot may have it already: reload before trying again.`;
+  return `${not}: ${r.error}.${r.rollback_ok === false ? " The previous plan could not be put back; check it in the app." : ""}`;
+}
+
 // After a send or a delete the control that was focused may be gone or switched off: land on the next thing to do.
 function planFocus() {
   const at = document.activeElement;
@@ -2513,7 +2520,7 @@ async function savePlan() {
       toast(r.unchanged ? "Nothing to change: the robot already has this plan." : `Saved “${r.plan.name}” to the robot (read back from it).`);
       pl.edit = null;
     } else {
-      toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous plan could not be put back; check it in the app." : ""}`);
+      toast(planFailText(r, "Not saved"));
     }
     if (r.plans) pl.plans = r.plans;
   } catch (err) {
@@ -2542,7 +2549,7 @@ async function deletePlan() {
       r = await del(true);
     }
     if (r.ok) { toast(`Deleted “${p.name}” (read back: gone from the robot).`); pl.edit = null; }
-    else toast(`Not deleted: ${r.error}.`);
+    else toast(planFailText(r, "Not deleted"));
     if (r.plans) pl.plans = r.plans;
   } catch (err) {
     toast(`Not deleted: ${err.message}`);
