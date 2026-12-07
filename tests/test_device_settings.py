@@ -1,0 +1,70 @@
+"""The robot's own settings as it reports them (ADR 0024; docs/dev/protocol.md → Device settings): Sentry Mode, the
+child lock, person detection and sound, read from StateMSG (Sentry also from the top of DeviceMSG), each from the
+last message that carried it, typed as the Yarbo app reads it; anything else is unknown, never off. All synthetic."""
+import math
+import time
+
+import pytest
+
+from app import telemetry
+from tests.test_phase2 import _ops
+
+
+def state(**fields) -> dict:
+    return {"StateMSG": fields}
+
+
+@pytest.mark.parametrize("name, key, good, bad", [
+    ("sentry", "sentry_mode_status", [True, False], [1, 0, "true", None, 1.0, []]),
+    ("child_lock", "child_lock_status", [True, False], [1, "false", None]),
+    ("person_detect", "person_detect_status", [1, 0, 2], [True, "1", 1.5, math.nan, None]),
+    ("enable_sound", "enable_sound", [True, False], [1, "on", None]),
+    ("volume", "volume", [0.0, 0.6, 1.0, 1], [True, -0.1, 1.5, 60, math.nan, "0.6", None]),
+    ("voice_locale", "voice_locale", ["en", "en_amanda", "japanese", "auto"], ["", "  ", 3, None]),
+])
+def test_each_setting_is_typed_as_the_app_reads_it_and_anything_else_is_no_value(name, key, good, bad):
+    for v in good:
+        got = telemetry.device_settings(state(**{key: v}))[name]
+        assert got == v and got is not None
+    for v in bad:
+        assert telemetry.device_settings(state(**{key: v})) == {name: None}
+
+
+def test_a_message_without_a_setting_says_nothing_about_it():
+    assert telemetry.device_settings({"BatteryMSG": {"capacity": 80}}) == {}
+    assert telemetry.device_settings(state(working_state=1)) == {}
+
+
+def test_sentry_also_comes_at_the_top_of_the_device_message_and_state_msg_wins():
+    assert telemetry.device_settings({"sentry_mode_status": True}) == {"sentry": True}
+    assert telemetry.device_settings({"sentry_mode_status": True, **state(sentry_mode_status=False)}) == \
+        {"sentry": False}
+
+
+def test_the_recorder_keeps_each_from_the_last_message_that_carried_it(tmp_path, monkeypatch):
+    r = _ops(tmp_path, monkeypatch).rec
+    now = time.time()
+    assert r.device_setting("sentry") == (None, None)
+    r._ingest(state(sentry_mode_status=True, enable_sound=True, volume=0.4), now - 10, full=True)
+    value, age = r.device_setting("sentry", now)
+    assert value is True and age == pytest.approx(10)
+    r._ingest(state(working_state=1), now - 5, full=False)              # without it: nothing changes
+    assert r.device_setting("sentry", now) == (True, pytest.approx(10))
+    r._ingest(state(sentry_mode_status="off"), now - 2, full=False)     # not a bool: no value, never off
+    assert r.device_setting("sentry", now) == (None, pytest.approx(2))
+    assert r.device_setting("volume", now) == (0.4, pytest.approx(10))
+
+
+def test_a_new_robot_forgets_the_last_ones_settings(tmp_path, monkeypatch):
+    r = _ops(tmp_path, monkeypatch).rec
+    r._ingest(state(sentry_mode_status=False), time.time(), full=True)
+    r._forget_robot_state()                # a different serial: the live state is the next robot's
+    assert r.device_setting("sentry") == (None, None)
+
+
+def test_the_demo_robot_reports_them():
+    from app.demo_robot import DemoRobot
+    now = time.time()
+    got = telemetry.device_settings(DemoRobot(now).snapshot(now, full=False))
+    assert got["sentry"] is False and got["child_lock"] is False and got["person_detect"] == 1
+    assert got["enable_sound"] is True and got["volume"] == 0.6 and got["voice_locale"] == "en_amanda"
