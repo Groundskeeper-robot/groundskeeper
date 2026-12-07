@@ -238,7 +238,8 @@ are tooltips: hover a button or an ⓘ.
   connected; robot online, **docked and idle**; draft valid and based on the robot's current map (re-read just
   before sending); a confirmation listing every command. Adds go first and deletes last. Afterwards the map is
   **read back and compared** (shape within 5 cm, name, on/off, nothing else touched); on any failure or mismatch
-  everything sent is **undone** (added features deleted, deleted ones re-added). Every command is in the control
+  everything sent is **undone** (added features deleted, deleted ones re-added; a deleted sidewalk comes back as a new
+  one, without its links or snow settings). Every command is in the control
   log (actor `map`, names and counts only).
 - The recorder keeps the full payload of every write command other apps send (Map Studio → More → Captured writes); that
   is how the formats above were learned, with static reads of the app for the rest (ADR 0014).

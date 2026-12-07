@@ -337,7 +337,7 @@ shows. A
 window with `repeat` may start again the same day after a start or a confirmed one, once a clear has finished its
 plan since then, the scheduler has seen its conditions unmet after that clear (in memory, so a restart waits to see
 that again), and at least `REPEAT_GAP_S` after the start. The weather is read once per tick, and a failure to read
-it leaves the snow windows waiting and the others unaffected. The app's own Auto
+it leaves the windows with start conditions waiting and the others (clock windows, snow ones included) unaffected. The app's own Auto
 Schedule switches are read (`read_global_params`, `scheduler.snow_switches`) and flagged on the Schedule page when
 both are on; the panel never changes them (its one save of the global settings, ADR 0022, sends both back as
 read).

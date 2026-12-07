@@ -131,7 +131,9 @@ so is one whose charging state the panel doesn't know. Only saving, renaming and
 the charger or during a plan. Every write is read back and compared; on any mismatch everything sent is undone, with
 these exceptions, so check the result the panel shows. A deleted area comes back only by restoring a whole robot
 backup ([Map Studio](#help/studio)). A deleted sidewalk that is put back is a new sidewalk, without its links or snow
-settings: add it to its plans again. A backup restore is not undone; what didn't match is listed.
+settings: add it to its plans again. A backup restore is not undone; what didn't match is listed. And when a write
+was sent but the panel couldn't read the robot back (the result says "not checked"), nothing is undone: reload and
+check the setting, since the robot may have kept the change.
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the
