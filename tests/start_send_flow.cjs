@@ -113,5 +113,28 @@ const OK = { enabled: true, would_send: true, reason: "ok", checks: [] };
   sandbox.closeConfirm();
   await other;
   out.closedByPage = { sends: sends().length, closed, open: sandbox.ops.confirm !== null };
+
+  // Resume on its way, then Stop sent and answered first: Stop never takes the hold over, so Start and Resume stay
+  // held until Resume's own answer is in.
+  const held = () => ["start_plan", "resume", "stop"].map((x) => sandbox.sendingBlocks(x));
+  const resume = sandbox.openConfirm("resume", "Resume");
+  const rc = sandbox.ops.confirm;
+  previews().at(-1).answer(OK);
+  await tick();
+  dialog.answer(true);
+  await tick();
+  const resumeSend = sends().at(-1);
+  const stopping = sandbox.openConfirm("stop", "Stop");
+  previews().at(-1).answer(OK);
+  await tick();
+  dialog.answer(true);
+  await tick();
+  out.stopSent = { cmds: sends().slice(-2).map((p) => p.body.cmd), pending: sandbox.ops.runSend === rc, held: held() };
+  sends().at(-1).answer({ sent: true, confirmed: null });
+  await stopping;
+  out.stopAnswered = { pending: sandbox.ops.runSend === rc, held: held() };
+  resumeSend.answer({ sent: true, confirmed: null });
+  await resume;
+  out.resumeAnswered = { pending: sandbox.ops.runSend, held: held() };
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

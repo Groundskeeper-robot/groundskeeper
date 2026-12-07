@@ -18,6 +18,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   `#settings/robot` open it.
 - **Putting something on the robot is "Save to the robot"**, in place of "Send to robot": in the robot's settings and
   in Map Studio (the draft, a plan, their confirms and results).
+- **A run command on its way holds Start and Resume until its answer is in.** Live's Control card says "“Resume”
+  is on its way…" under Start meanwhile, and the page does not reload itself for an update. Stop, Pause and Return
+  to dock are never held.
 - **The start and command confirm is the panel's one dialog**: the action first, Cancel second, and focus starts on
   Cancel, as in every other question the panel asks. The dialog closes as soon as the action is pressed.
 - **One look for every control** (#308, ADR 0020). Fields, number and slider controls, folds, notes, tabs, tags,

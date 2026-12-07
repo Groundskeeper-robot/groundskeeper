@@ -163,6 +163,10 @@ def test_the_run_confirm_sends_once_and_nothing_after_it_was_pressed():
     assert r["cancelled"] == {"sends": 1, "open": False}
     assert r["other"] == {"title": "Send “Return to dock”?", "label": "Send", "off": False}
     assert r["closedByPage"] == {"sends": 1, "closed": 1, "open": False}
+    # Stop sent while Resume is on its way: it goes, but the hold stays Resume's until Resume's own answer
+    assert r["stopSent"] == {"cmds": ["resume", "stop"], "pending": True, "held": [True, True, False]}
+    assert r["stopAnswered"] == {"pending": True, "held": [True, True, False]}
+    assert r["resumeAnswered"] == {"pending": None, "held": [False, False, False]}
 
 
 def test_the_run_confirm_is_the_panels_one_dialog():

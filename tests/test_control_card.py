@@ -27,6 +27,12 @@ def test_a_run_offers_pause_return_and_stop_and_no_start():
     assert r["returning"] == ["ctl-stop"]           # already on its way: pausing a return is not offered (NOT_PAUSABLE)
 
 
+def test_while_a_command_is_on_its_way_start_is_off_and_a_line_says_why():
+    r = card_keys()
+    assert r["sending"] == {"disabled": True, "title": None, "line": 1}     # on screen, not in a title a phone hides
+    assert r["notSending"] == 0
+
+
 def test_stop_is_on_its_own_row_in_the_refusal_colour():
     assert card_keys()["stopClass"] == "btn stopbtn wide"
 

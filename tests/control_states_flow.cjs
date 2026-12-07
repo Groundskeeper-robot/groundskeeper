@@ -53,6 +53,18 @@ const stop = find(card({ activity: "unknown", state: "waiting for data", run: nu
 sandbox.emergency = false;
 const stopMowing = find(card({ activity: "mowing", state: "mowing", run }), (n) => n.attrs && n.attrs["data-key"] === "ctl-stop")[0];
 out.stopClass = stopMowing.attrs.class;
+// A command on its way: Start is off and the card says why on screen, not only in a title.
+const text = (n) => (typeof n === "string" ? n : ((n && n.kids) || []).map(text).join(""));
+const startOf = (c) => find(c, (n) => n.attrs && n.attrs["data-key"] === "ctl-start_plan")[0];
+sandbox.ops.runSend = { label: "Resume" };
+sandbox.sendingBlocks = (cmd) => !["stop", "pause", "cmd_recharge"].includes(cmd);
+const sending = card({ activity: "docked", state: "docked", run: null });
+out.sending = { disabled: !!startOf(sending).attrs.disabled, title: startOf(sending).attrs.title,
+                line: find(sending, (n) => n.tag === "p" && text(n) === "“Resume” is on its way…").length };
+sandbox.ops.runSend = null;
+sandbox.sendingBlocks = () => false;
+out.notSending = find(card({ activity: "docked", state: "docked", run: null }),
+  (n) => n.tag === "p" && /on its way/.test(text(n))).length;
 out.unknownWithEmergencyStop = !!stop;
 // When the emergency card (two-tap Pause, Stop, Return to dock) is on screen at all: the real emergencyShown.
 const es = src.indexOf("function emergencyShown("), esEnd = src.indexOf("\n}\n", es) + 3;

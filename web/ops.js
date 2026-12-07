@@ -635,8 +635,11 @@ function controlCard(s) {
         otherHead ? ` · ${otherHead} more for other heads (not listed)` : null),
       h("button", { type: "button", class: "btn pri wide ctlstart", "data-key": "ctl-start_plan",
         disabled: disabled || !plan || !!idle.start_plan || sendingBlocks("start_plan") || null,
-        title: idle.start_plan || (sendingBlocks("start_plan") ? "The last command is still on its way." : null),
+        title: idle.start_plan || null,
         onclick: startPicked }, plan ? `Start ${plan.name}…` : "Start plan…"),
+      // Why Start is off while a command is on its way, on screen (a title never shows on a phone).
+      sendingBlocks("start_plan") ? h("p", { class: "muted small" },
+        `“${ops.runSend.label}” is on its way…`) : null,
       readinessView(plan.id)]
       : otherHead
         ? h("p", { class: "muted small" }, `No plan on the robot is for the ${HEAD_LABEL_NAME[headType]}: `,
@@ -767,11 +770,14 @@ async function openConfirm(cmd, label, args = {}, previewOnly = false) {
 
 // The dialog's answer: only a yes sends, once, with what the dialog showed. Until its result is shown, ops.runSend
 // holds it: Start and the other commands are off (sendingBlocks), and the page does not reload for an update (app.js).
+// Stop, Pause and Return to dock never wait and never hold: one sent while Resume is on its way must not take the hold
+// over, or its answer would lift it with Resume still going. Two held commands cannot overlap: a second is refused
+// while one is on its way (openConfirm), and only one dialog is ever open.
 async function sendConfirmed(c, yes) {
   if (ops.confirm === c) ops.confirm = null;
   if (!yes || c.previewOnly || c.sending) return;
   c.sending = true;
-  ops.runSend = c;
+  if (!SAFE_WHILE_SENDING.has(c.cmd)) ops.runSend = c;
   refreshLive();
   try {
     reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
