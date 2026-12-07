@@ -10,7 +10,7 @@ import time
 from collections import deque
 from datetime import datetime
 
-from . import conditions, control, maintenance, telemetry
+from . import conditions, control, maintenance, telemetry, writegate
 from . import why as reasons
 from . import demo_robot
 from .cloud import CloudTransport
@@ -306,16 +306,10 @@ class Ops:
         why = self.controller.start_settling()
         if why or cmd in BOOKKEEPING:
             return why
-        active = self.rec.plan_active()
         # The robot's planning flag too: at a plan's start a "no plan working" reply can still be newer than it.
         # (Not planning_paused: it can outlive a plan; Map Studio's Idle row reads the same flag.)
-        if self.rec.run_id or active or (self.rec.t.get("planning") or 0) > 0:
-            return "a plan is running; nothing was sent"
-        if active is None:
-            return "the robot's plan state is unknown; nothing was sent"
-        if not on_charger(self.rec.t):
-            return "the robot must be on its charger; nothing was sent"
-        return None
+        busy = writegate.docked_idle(self.rec, planning_flag=True)
+        return f"{busy}; nothing was sent" if busy else None
 
     def beat_context(self) -> dict:
         """What a keep-awake beat's checks read (control.check): no awaits, so a beat never holds the controller's

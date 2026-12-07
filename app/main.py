@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
-from . import lowcfd, robotbody, snowprefs, snowsettings
+from . import lowcfd, robotbody, snowprefs, snowsettings, writegate
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -1014,23 +1014,8 @@ def _robot_pathway(r, pid: int) -> dict:
 
 def _pathway_write_block(request: Request) -> str | None:
     """Why a plan or a settings write (area, pathway, dead end, snow) may not go now; None when it may. Asked by the
-    route and again by the write once it holds the writer's lock."""
-    r, o = rec(request), ops(request)
-    if not r.store.setting("map_write_enabled", False):
-        return "map writing is switched off (Settings → Safety)"
-    age = time.time() - r.snapshot_at if r.snapshot_at else None
-    if age is None or age > 120:
-        return "no recent data from the robot"
-    active = r.plan_active()
-    if r.run_id or active:
-        return "a plan is running; change settings while the robot is docked and idle"
-    if active is None:
-        return "the robot's plan state is unknown"
-    if not on_charger(r.t):                # ADR 0017; no charging state reported is not on the charger
-        return "the robot must be on its charger"
-    if o.link.why_no_writes():
-        return o.link.why_no_writes()
-    return o.controller.start_settling()
+    route and again by the write once it holds the writer's lock (app/writegate.py)."""
+    return writegate.why(rec(request), ops(request))
 
 
 def _robot_area(r, aid: int) -> dict:
@@ -2559,21 +2544,9 @@ async def studio_backups_refresh(request: Request):
 
 
 def _backup_block(request: Request, restore: bool) -> str | None:
-    r, t = rec(request), rec(request).t
-    if not r.store.setting("map_write_enabled", False):
-        return "map writing is switched off (Map Studio → Yard, or Settings → Safety)"
-    if ops(request).link.why_no_writes():
-        return ops(request).link.why_no_writes()
-    if restore:
-        age = time.time() - r.snapshot_at if r.snapshot_at else None
-        if age is None or age > 120:
-            return "no recent data from the robot"
-        if not on_charger(t):
-            return "the robot must be on its charger"
-        if r.run_id or r.plan_active() is not False:
-            return "a plan may be running (the robot's plan state is not idle)"
-        return ops(request).controller.start_settling()
-    return None
+    """A restore is a write like any other; listing, saving, renaming and deleting backups are bookkeeping, which
+    needs only the switch and the route (app/writegate.py)."""
+    return writegate.why(rec(request), ops(request), docked=restore, switch_off=writegate.SWITCH_OFF_BACKUP)
 
 
 async def _backup_action(request: Request, coro_fn, restore: bool = False):
@@ -2665,22 +2638,8 @@ async def studio_backup_fetch(request: Request, bid: int):
 # -- network: link strengths and the robot's Wi-Fi (app/network.py) ------------------------------------------------
 def _network_write_block(request: Request, held: bool = False) -> str | None:
     """Joining or forgetting a Wi-Fi network can cut a link, so only with the robot on its charger and no plan.
-    held: asked again by the write itself, which holds the writer's lock by then."""
-    r, t = rec(request), rec(request).t
-    if not r.store.setting("map_write_enabled", False):
-        return "robot writes are switched off (Settings → Safety → Map writing)"
-    if ops(request).link.why_no_writes():
-        return ops(request).link.why_no_writes()
-    age = time.time() - r.snapshot_at if r.snapshot_at else None
-    if age is None or age > 120:
-        return "no recent data from the robot"
-    if not on_charger(t):
-        return "the robot must be on its charger"
-    if r.run_id or r.plan_active() is not False:
-        return "a plan may be running (the robot's plan state is not idle)"
-    if not held and ops(request).map_writer.lock.locked():
-        return "another write to the robot is in progress"
-    return ops(request).controller.start_settling()
+    held: asked again by the write itself, which holds the writer's lock by then (app/writegate.py)."""
+    return writegate.why(rec(request), ops(request), lock_free=not held)
 
 
 # -- how far the robot may drive without an RTK fix (#51, app/lowcfd.py) ----------------------------------------------
