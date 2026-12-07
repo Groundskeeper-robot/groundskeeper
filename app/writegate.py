@@ -11,6 +11,7 @@ import time
 from .runs import on_charger
 
 SWITCH_OFF = "map writing is switched off (Settings → Safety)"
+SWITCH_OFF_BACKUP = "map writing is switched off (Map Studio → Yard, or Settings → Safety)"   # where backups are made
 FRESH_S = 120                    # older data than this is no data
 
 
@@ -30,12 +31,13 @@ def docked_idle(rec, planning_flag: bool = False) -> str | None:
     return plan_busy(rec, planning_flag) or (None if on_charger(rec.t) else "the robot must be on its charger")
 
 
-def why(rec, ops, *, docked: bool = True, lock_free: bool = False) -> str | None:
+def why(rec, ops, *, docked: bool = True, lock_free: bool = False, switch_off: str = SWITCH_OFF) -> str | None:
     """Why a write may not go now; None when it may. ops: the app's Ops (its link, controller and map writer are
     looked at only as far as the gate gets). docked=False for backup bookkeeping (the switch and the route only).
-    lock_free: refuse while another write holds the writer's lock (a caller that holds it itself leaves this off)."""
+    lock_free: refuse while another write holds the writer's lock (a caller that holds it itself leaves this off).
+    switch_off: the refusal while map writing is off, naming where the page's people switch it on."""
     if not rec.store.setting("map_write_enabled", False):
-        return SWITCH_OFF
+        return switch_off
     no_route = ops.link.why_no_writes()
     if no_route:
         return no_route

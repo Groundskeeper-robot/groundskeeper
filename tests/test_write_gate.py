@@ -54,6 +54,12 @@ def test_bookkeeping_needs_only_the_switch_and_the_route():
     assert gate(docked=False, route="cloud down") == "cloud down"
 
 
+def test_the_backup_routes_point_to_map_studio_when_writing_is_off():
+    """Backups are made in Map Studio → Yard, so their refusal says so, for bookkeeping and a restore alike."""
+    for docked in (False, True):
+        assert gate(docked=docked, on=False, switch_off=writegate.SWITCH_OFF_BACKUP) == writegate.SWITCH_OFF_BACKUP
+
+
 def test_the_writer_also_reads_the_planning_flag():
     rec = SimpleNamespace(run_id=None, plan_active=lambda: False, t={"charging": 2, "planning": 3})
     assert writegate.docked_idle(rec) is None

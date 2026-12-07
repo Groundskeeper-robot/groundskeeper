@@ -2546,7 +2546,7 @@ async def studio_backups_refresh(request: Request):
 def _backup_block(request: Request, restore: bool) -> str | None:
     """A restore is a write like any other; listing, saving, renaming and deleting backups are bookkeeping, which
     needs only the switch and the route (app/writegate.py)."""
-    return writegate.why(rec(request), ops(request), docked=restore)
+    return writegate.why(rec(request), ops(request), docked=restore, switch_off=writegate.SWITCH_OFF_BACKUP)
 
 
 async def _backup_action(request: Request, coro_fn, restore: bool = False):
