@@ -19,8 +19,8 @@ still notify.
 
 ## What every command passes
 
-The panel sends eight commands and nothing else. Five run commands: start a plan, pause, resume, stop, return to
-dock. Two serve only the Cameras tile, and only for a person at the panel: switching the robot's cameras on, and a
+Eight commands act on the robot itself (changes to what it stores are under **Map writes**, below).
+Five run commands: start a plan, pause, resume, stop, return to dock. Two serve only the Cameras tile, and only for a person at the panel: switching the robot's cameras on, and a
 keep-awake (every 4 seconds while the tile is open, at most 15 minutes per **Open**). Both go through the Yarbo cloud
 only, never on your network, and neither can switch anything off. The eighth is **Restart the robot**
 ([Health](#help/health)): a person only, with the robot on its charger, no plan open (not even a paused one), no
