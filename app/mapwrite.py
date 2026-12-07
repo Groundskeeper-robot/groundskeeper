@@ -81,7 +81,7 @@ WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathwa
                             "del_mower_area_params",                                     # areasettings.py
                             "save_low_cfd_config",                                       # lowcfd.py
                             "save_area_params", "save_pathway_params", "save_sidewalk_params",       # snowsettings.py
-                            "save_global_params",                                        # snowprefs.py
+                            "save_global_params",                                        # globalrecord.py
                             "change_to_wifi", "forget_wifi"})                                                  # network.py
 # Backup bookkeeping: allowed during a plan or off the charger (nothing the robot drives by changes); every other write
 # needs the robot idle and on its charger (ADR 0017).
