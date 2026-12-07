@@ -2187,8 +2187,11 @@ async def control_catalogue(request: Request):
 
 
 def _actor(request: Request) -> str:
-    """Who a command is from, for the interlocks and the audit log: a program with an API token, or a person."""
+    """Who a command is from, for the interlocks and the audit log (ADR 0026): a program with an API token, the MCP
+    server's in-process call, or a person (a signed-in session, or anyone with PANEL_AUTH=off)."""
     who = getattr(request.state, "who", None)
+    if who == "internal":
+        return "mcp"                                              # an assistant is never a person, whatever route it uses
     return "token" if who in ("token", "metrics") else "user"     # metrics never gets here; the strict actor if it did
 
 
