@@ -794,8 +794,8 @@ the list its stored value belongs to when the body is not known. Switching anti-
 the request.
 
 The read, the save built from it, the read-back and the put-back are one shared writer (`app/globalrecord.py`
-`write`, through the one write sequence above). A feature that changes keys of this record passes it a `Caller`: the keys it may change (only keys of the
-app's save, never `id`), its check of each value, and the name of its events. Any other key in a change is refused
+`write`, through the one write sequence above). A feature that changes keys of this record passes it a `Caller`: the
+keys it may change (only keys of the app's save, never `id`), its check of each value, and the name of its events. Any other key in a change is refused
 before anything is sent; the snow preferences' caller lists the six keys above.
 
 ## Map backups
