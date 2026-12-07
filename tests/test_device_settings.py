@@ -68,3 +68,34 @@ def test_the_demo_robot_reports_them():
     got = telemetry.device_settings(DemoRobot(now).snapshot(now, full=False))
     assert got["sentry"] is False and got["child_lock"] is False and got["person_detect"] == 1
     assert got["enable_sound"] is True and got["volume"] == 0.6 and got["voice_locale"] == "en_amanda"
+
+
+# -- Robot → Settings → Security reads them (the panel sends none of these) ------------------------------------------
+def _security(tmp_path, monkeypatch, sn, reply):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app import main
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.can_read = lambda: True
+    o.rec.sn = sn
+
+    async def request(cmd, timeout=15, payload=None, replies=()):
+        assert cmd == "get_device_msg"                                 # a read, and nothing else
+        o.rec._ingest(reply, time.time(), full=True)
+        return {"state": 0}
+
+    o.rec.request = request
+    req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(rec=o.rec, ops=o)), state=SimpleNamespace())
+    return asyncio.run(main.robot_security(req))
+
+
+def test_security_shows_what_the_robot_reports_and_unknown_as_unknown(tmp_path, monkeypatch):
+    got = _security(tmp_path, monkeypatch, "YB0000DEMO0001",
+                    state(sentry_mode_status=True, child_lock_status=False, person_detect_status=1))
+    assert got["sentry"] is True and got["child_lock"] is False and got["person_detect"] == 1
+    assert got["mini"] is None                                        # the demo serial names no body
+    assert got["find_blocked"].startswith("map writing is switched off")
+    got = _security(tmp_path / "b", monkeypatch, "YB001701X0000001", state(working_state=1))
+    assert got["sentry"] is None and got["child_lock"] is None and got["person_detect"] is None
+    assert got["mini"] is True and "YB00" not in str(got)              # whether it is a Mini, never the serial

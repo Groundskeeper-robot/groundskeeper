@@ -43,7 +43,13 @@ CATALOGUE = {
     # charger with no plan; the robot answers at once and is then silent for about two minutes. `shutdown` is not
     # here: once off, nothing can switch the robot back on remotely.
     "restart_container": {"label": "Restart the robot", "args": ()},
+    # ADR 0024's third class, device settings and one-shot commands: listed by name, behind the map-writing switch
+    # (not Control), a person's only, anywhere the robot is. Find my Yarbo ([static read] app 3.20.2, protocol.md →
+    # Device settings): the robot's locating sound, on ("find yarbo") or off ("null", the string). No reply.
+    "song_cmd": {"label": "Find my Yarbo", "args": ("song_name",)},
 }
+DEVICE = frozenset({"song_cmd"})
+FIND_SONGS = {"find yarbo": "play", "null": "stop"}     # the only two song names the app sends
 RESTART = "restart_container"
 RESTART_GAP_S = 30            # this long without a word after the restart was sent = the robot went quiet (it restarted)
 RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
@@ -352,6 +358,10 @@ def payload_for(cmd: str, args: dict) -> dict:
         return {"id": int(args["plan_id"]), **({"percent": pct} if pct else {})}
     if cmd == "cmd_recharge":
         return {"cmd": 2}  # the firmware requires cmd=2 (official SDK)
+    if cmd == "song_cmd":
+        if args.get("song_name") not in FIND_SONGS:     # check() refused it already; nothing else is ever built
+            raise Refused("Find my Yarbo only: not a song name the app sends")
+        return {"song_name": args["song_name"]}
     if cmd in ("smart_vision_control", KEEP_AWAKE):
         return {"state": 1}  # a constant: there is no payload a caller can change into "off"
     return {}
@@ -411,6 +421,20 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
                 {True: "yes", False: "Alarmo armed away", None: "unknown"}[ctx["presence"]])
         if cold_floor_applies(ctx.get("head_type"), ctx.get("head_age_s")):
             out.append(cold_check(ctx, cfg, actor))
+        return out
+    if cmd in DEVICE:
+        # ADR 0024: a person at the panel only (no scheduler, guard, assistant or token), wherever the robot is (no
+        # charger, no plan check), and never while a restart is under way. Sentry Mode doesn't hold these: the app
+        # keeps Find my Yarbo on its Sentry screen.
+        add("People only", actor == "user", "a person at the panel" if actor == "user"
+            else f"{actor} may not change the robot's own settings or play its sound")
+        add("Not restarting", not ctx.get("restarting"),
+            "the robot is restarting; wait until it reports again" if ctx.get("restarting") else "no restart under way")
+        if cmd == "song_cmd":
+            s = args.get("song_name")
+            add("Find my Yarbo only", s in FIND_SONGS,
+                f"{FIND_SONGS[s]} the locating sound" if s in FIND_SONGS
+                else f"{s!r} refused: only the Yarbo app's locating sound, on or off")
         return out
     if cmd == "smart_vision_control":
         # Allowed idle or running, like pause, stop and dock: it only starts the robot's video, so the route and
@@ -590,7 +614,7 @@ def verdict(checks: list[dict], override: bool) -> tuple[bool, str]:
 
 # Commands that say nothing about the run: they never count as a person stepping in (last_human_cmd_at) and never
 # replace the status stream's `last` (a Pause's result stays visible).
-RUN_NEUTRAL = frozenset({"smart_vision_control", KEEP_AWAKE})
+RUN_NEUTRAL = frozenset({"smart_vision_control", KEEP_AWAKE, "song_cmd"})
 
 
 class Controller:
@@ -609,6 +633,9 @@ class Controller:
         self.start_out: dict | None = None  # the last start or resume this panel sent: {"cmd", "at"} (#69)
         self.restart_at: float | None = None  # when this panel last sent the robot a restart (#55)
         self.writing = lambda: False      # a write to the robot holds the writer's lock; set by Ops
+        # () -> why a device setting or one-shot command (DEVICE, ADR 0024) can't go now, or None: the map-writing
+        # switch and the route (app/writegate.py), set by Ops. Until then nothing in the class goes.
+        self.device_gate = lambda: "device settings are not wired to the map-writing switch"
         self.restarting = lambda: False   # a restart this panel sent is under way (#55); set by Ops
         self._tasks: set = set()
         self._beat_at = None              # monotonic time of the last keep-awake attempt (the rate limit), any viewer
@@ -793,7 +820,12 @@ class Controller:
                 missing = [a for a in CATALOGUE[cmd]["args"] if args.get(a) is None]
                 if missing:
                     raise Refused(f"missing {', '.join(missing)}")
-                if not self.enabled():
+                if cmd in DEVICE:
+                    # ADR 0024: map writing is their switch, not Control.
+                    gate = self.device_gate()
+                    if gate:
+                        raise Refused(gate)
+                elif not self.enabled():
                     raise Refused("control is switched off (Settings → Safety)")
                 if cmd == KEEP_AWAKE and self.light_context is not None:
                     ctx = dict(self.light_context())
@@ -828,10 +860,11 @@ class Controller:
                     self.last_human_cmd_at = time.time()
                 result = {"sent": True, "cmd": cmd, "payload": payload, "checks": checks, "route": route}
             except Refused as r:
+                off = cmd not in DEVICE and not self.enabled()       # Control is no switch of the device class
                 result = {"sent": False, "cmd": cmd, "refused": r.reason, "checks": r.checks,
-                          "why": ([why.control_off()] if not self.enabled() else [])
+                          "why": ([why.control_off()] if off else [])
                           + (why.from_checks(r.checks, override=override and actor == "user") if r.checks else
-                             [] if not self.enabled() and r.reason.startswith("control is switched off") else
+                             [] if off and r.reason.startswith("control is switched off") else
                              [why.reason("refused", r.reason, "", source="control")])}
             except Exception as exc:
                 result = {"sent": False, "cmd": cmd, "error": str(exc)}

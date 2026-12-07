@@ -2752,6 +2752,53 @@ async def put_snow_preferences(request: Request, body: dict = Body(...)):
         raise HTTPException(409, str(exc))
 
 
+# -- the robot's own device settings and Find my Yarbo (ADR 0024; docs/dev/protocol.md → Device settings) -------------
+async def _read_device(r) -> None:
+    """Ask the robot for its state now (get_device_msg, a read): its device settings come in that reply."""
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        await r.request("get_device_msg", timeout=10)
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+
+
+def _fresh_device(r, name: str, now: float):
+    """A device setting as the robot last reported it, or None when it hasn't within the Robot online limit."""
+    value, age = r.device_setting(name, now)
+    return value if age is not None and 0 <= age < control.ONLINE_S else None
+
+
+@app.get("/api/robot/security")
+async def robot_security(request: Request):
+    """Sentry Mode, the child lock and person detection as the robot reports them now (read only: the panel sends
+    none of them), whether it is a Yarbo Mini (the only model that takes the child lock command), and why Find my
+    Yarbo can't go now (or null)."""
+    r = rec(request)
+    await _read_device(r)
+    now = time.time()
+    body = robotbody.body_of(getattr(r, "sn", None))     # only whether it is a Mini leaves, never the serial
+    return {"sentry": control.sentry_known(*r.device_setting("sentry", now)),
+            "child_lock": _fresh_device(r, "child_lock", now), "person_detect": _fresh_device(r, "person_detect", now),
+            "mini": None if body is None else body in (robotbody.MINI, robotbody.MINI_LIDAR),
+            "find_blocked": writegate.why(r, ops(request), docked=False)}
+
+
+@app.post("/api/robot/find")
+async def robot_find(request: Request, body: dict = Body(...)):
+    """{"play": true} plays the robot's locating sound (Find my Yarbo), {"play": false} stops it: song_cmd, through the
+    controller (People only, the map-writing switch; ADR 0024). The robot doesn't answer, so this says only that it
+    was sent."""
+    play = body.get("play")
+    if not isinstance(play, bool):
+        raise HTTPException(400, "send {play: true} or {play: false}")
+    song = next(s for s, what in control.FIND_SONGS.items() if what == ("play" if play else "stop"))
+    r = await ops(request).controller.send("song_cmd", {"song_name": song}, actor=_actor(request), wait=False)
+    if not r.get("sent"):
+        raise HTTPException(409, r.get("refused") or r.get("error") or "not sent")
+    return {"sent": True, "play": play, "at": time.time()}
+
+
 @app.get("/api/network")
 async def network_status(request: Request):
     """Link strengths and the latest Wi-Fi scan, as already known (asks the robot nothing)."""

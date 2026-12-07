@@ -425,6 +425,54 @@ What the app's code adds **[static read]**:
   (with `data_feedback` and `ota_feedback`).
 - 3.19.10 adds and removes no `app/` command names, and its telemetry protobuf schema is the same as 3.19.7's.
 
+## Device settings
+
+The robot's own settings that are neither runs nor map writes (ADR 0024): Sentry Mode, the child lock, person
+detection, sound, and Find my Yarbo. Everything here is a **[static read]** of Yarbo app 3.20.2 unless it says
+**inferred** or **needs a capture**; none of it has been captured from the app.
+
+**Where the robot reports them.** In `StateMSG` (the device message and the `get_device_msg` reply), each stored by
+the app only when the key is present:
+
+| Key | Type the app reads | Meaning |
+|---|---|---|
+| `sentry_mode_status` | bool | Sentry Mode on. Also at the top level of `DeviceMSG`, read the same way |
+| `child_lock_status` | bool | The robot's own child lock (see below) |
+| `person_detect_status` | int | Person detection: 1 on, 0 off. In tow mode the app shows a work-preference flag instead |
+| `enable_sound` | bool | Sound on |
+| `volume` | double, 0.0–1.0 | The app shows it ×100 as a percentage |
+| `voice_locale` | string | The voice: `en`, `en_amanda` (shown "English (Amanda)") or `japanese`; the app reads `auto` as `en` |
+
+`is_pedestrian` and `is_animal` in the same message are live "seen now" flags, not the person detection setting.
+Whether the robot leaves a key out (rather than sending `false`) when a setting is off **needs a capture**; the panel
+treats a missing key as unknown, never as off. The panel reads all six (`telemetry.DEVICE_SETTINGS`), each from the
+last message that carried it, and treats a value of another type, or one older than the Robot online limit, as
+unknown.
+
+**Sentry Mode.** The app switches it with `set_sentry_mode {"state": <bool>}` and waits 15 s for a reply (state 0 is
+success). While it is on, the app covers its whole home screen and leaves only Smart Vision (the cameras), Find my
+Yarbo and a Turn Off Sentry Mode button. What the robot itself refuses while it is on **needs a capture**: the app
+only hides its own controls. So the panel holds starts and resumes itself while it reads Sentry Mode on (the "Sentry
+Mode off" start check, ADR 0024); Pause, Stop and Return to dock still go. The panel does not send `set_sentry_mode`.
+
+**Child lock.** Two locks share the name. On every model except the Yarbo Mini (`YarboMini`, `YarboMiniLadar`, by
+the serial: [The robot's body from its serial](#the-robots-body-from-its-serial)) the app's switch is a lock in the
+phone only and sends nothing. Only on a Mini does the app send `set_child_lock {"state": <bool>}` (reply awaited 15
+s). Whether another model takes the command **needs a capture**. The panel shows `child_lock_status` and sends
+nothing.
+
+**Person detection.** `set_person_detect {"state": 1|0}` (reply awaited 15 s). The panel shows
+`person_detect_status` and sends nothing.
+
+**Find my Yarbo** (`control.CATALOGUE`): `song_cmd {"song_name": "find yarbo"}` plays the robot's locating sound and
+`song_cmd {"song_name": "null"}` (the four-letter string, not JSON null) stops it. Fire and forget: the app awaits no
+reply, and keeps "playing" only on its own page. Whether the robot stops by itself, and whether it reports a playing
+state, **needs a capture**. `cmd_buzzer {"state", "timeStamp"}` is a different thing, a debug hold-to-honk the app
+re-sends every 200 ms while a button is held; the panel never sends it.
+
+The panel sends Find my Yarbo as the app does, for a person at the panel only, behind the map-writing switch and the
+route but not the charger (ADR 0024), and never while a restart is under way. It shows only that it was sent.
+
 ## Robot video (Agora)
 
 The robot's cameras are not served on the LAN. The robot publishes each camera to Agora's real-time network, and the

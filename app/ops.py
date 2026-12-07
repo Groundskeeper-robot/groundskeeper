@@ -102,6 +102,9 @@ class Ops:
         # A start and a write never overlap (#57, #69): each side asks the other right before it sends.
         self.controller.writing = self.map_writer.lock.locked
         self.controller.restarting = self.restarting
+        # ADR 0024: the device settings and one-shot commands go behind the map-writing switch and the route only
+        # (the one write gate, without the charger: they may go wherever the robot is).
+        self.controller.device_gate = lambda: writegate.why(rec, self, docked=False)
         self.map_writer.start_block = self.write_hold
         self.phone_app_at = 0.0
         self._follow, self._follow_next = None, (None, 0.0)  # follow-cam: shown, and a new pick and since when
