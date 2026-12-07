@@ -81,6 +81,28 @@ def test_parallel_from_spiral_keeps_a_rotation_that_is_not_checkerboard_or_diamo
     assert next(a for a in robot.map["areas"] if a["id"] == 1)["algorithm_type"] == 0
 
 
+def test_undo_back_to_parallel_puts_back_the_rotation_it_had(tmp_path):
+    robot = robot_with(0, auto_step_angle=45, parallel_offset_mode=2)            # Parallel, turned 45° a mow
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"route_pattern": CHECKERBOARD}, robot.read, REF))
+    assert r["ok"] and robot.params[1]["auto_step_angle"] == 90, r
+    back = asyncio.run(aset.write(w, 1, {"route_pattern": r["before"]["route_pattern"]}, robot.read, REF,
+                                  undo=r["undo"]))
+    assert back["ok"] and back["after"]["route_pattern"] == PARALLEL, back
+    assert (robot.params[1]["auto_step_angle"], robot.params[1]["parallel_offset_mode"]) == (45, 2)
+    again = asyncio.run(aset.write(w, 1, {"route_pattern": CHECKERBOARD}, robot.read, REF))
+    plain = asyncio.run(aset.write(w, 1, {"route_pattern": PARALLEL}, robot.read, REF))     # not an Undo: off
+    assert again["ok"] and plain["ok"] and robot.params[1]["auto_step_angle"] == 0
+
+
+def test_undo_never_takes_back_a_rotation_that_would_read_as_another_pattern(tmp_path):
+    robot = robot_with(0)                                                         # Checkerboard: 90 and 2
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"route_pattern": DIAMOND}, robot.read, REF))
+    back = asyncio.run(aset.write(w, 1, {"route_pattern": PARALLEL}, robot.read, REF, undo=r["undo"]))
+    assert back["ok"] and (robot.params[1]["auto_step_angle"], robot.params[1]["parallel_offset_mode"]) == (0, 0)
+
+
 def test_spiral_and_adaptive_go_on_the_areas_own_record(tmp_path):
     for pattern in (SPIRAL, ADAPTIVE):
         robot = robot_with(0, **{"first_clean_params.turn_type": 1})
