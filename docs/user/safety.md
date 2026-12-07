@@ -8,8 +8,9 @@ in [Settings → Safety](#settings/safety).
 
 - **Control** lets the panel start, pause, resume, stop, send the robot home and restart it. Switching it on means
   typing ENABLE, and it is logged in Events.
-- **Map writing** lets Map Studio send no-go zones, pathways, area and no-vision zone edits and pathway mow
-  settings to the robot. Also typed ENABLE, also logged.
+- **Map writing** lets the panel change what the robot stores: Map Studio's map edits, plans, an area's,
+  pathway's, sidewalk's or dead end's settings, deleting an area, robot backups, and on Robot → Health the
+  driving-without-RTK limits, the snow blower's preferences and Wi-Fi. Also typed ENABLE, also logged.
 - **Assistant commands** lets a connected AI assistant ([MCP](#help/mcp)) send the same commands as Control, when
   you ask it. Control must be on too, and an assistant can never override a check.
 
@@ -124,10 +125,11 @@ has named the snow blower during it, through a loss of contact too. Every other 
 ## Map writes
 
 The robot must be docked and idle: on its charger, with no plan running. That goes for every write: the map, plans,
-an area's, pathway's or dead end's settings, restoring a backup and changing Wi-Fi. A robot standing idle out in the
-yard is refused, and so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a
-robot backup may go off the charger or during a plan. Every write is read back and compared; on any mismatch
-everything sent is undone.
+an area's, pathway's, sidewalk's or dead end's settings, deleting an area, the driving-without-RTK limits, the snow
+blower's preferences, restoring a backup and changing Wi-Fi. A robot standing idle out in the yard is refused, and
+so is one whose charging state the panel doesn't know. Only saving, renaming and deleting a robot backup may go off
+the charger or during a plan. Every write is read back and compared; on any mismatch everything sent is undone. A
+deleted area is the exception: only restoring a whole robot backup brings it back ([Map Studio](#help/studio)).
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the
