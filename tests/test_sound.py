@@ -65,6 +65,15 @@ def setup(tmp_path, robot=None, ctx=None, gate=None):
     return robot, store, c
 
 
+def in_save(coro):
+    """Run a direct controller send as the sound save sends it (control.IN_SOUND_SAVE)."""
+    token = control.IN_SOUND_SAVE.set(True)
+    try:
+        return run(coro)
+    finally:
+        control.IN_SOUND_SAVE.reset(token)
+
+
 def save(robot, c, changes, expect=None):
     return run(devicesettings.save(robot, c, asyncio.Lock(), changes, expect, robot.read, readback_s=0.05,
                                    read_every_s=0.01))
@@ -237,7 +246,7 @@ def test_it_goes_anywhere_the_robot_is_and_while_sentry_is_on(tmp_path):
 @pytest.mark.parametrize("actor", ["scheduler", "guard", "mcp", "token"])
 def test_only_a_person_sends_it(tmp_path, actor):
     robot, store, c = setup(tmp_path)
-    r = run(c.send("set_sound_param", {"enable": True, "vol": 0.5}, actor=actor))
+    r = in_save(c.send("set_sound_param", {"enable": True, "vol": 0.5}, actor=actor))
     assert not r["sent"] and "People only" in r["refused"] and robot.sent == []
 
 
@@ -251,7 +260,7 @@ def test_only_a_person_sends_it(tmp_path, actor):
     ({}, "as the Yarbo app")])
 def test_the_controller_sends_only_the_two_shapes_the_app_sends(tmp_path, args, problem):
     robot, store, c = setup(tmp_path)
-    r = run(c.send("set_sound_param", args))
+    r = in_save(c.send("set_sound_param", args))
     if problem is None:
         mode = {} if "voice_locale" in args else {"mode": 0}
         assert r["sent"] and robot.sent == [("set_sound_param", {**args, **mode})]
@@ -306,3 +315,15 @@ def test_the_save_route_refuses_a_token_and_map_writing_off_before_anything_goes
     with pytest.raises(main.HTTPException) as e:
         asyncio.run(main.put_robot_sound(req, {"changes": {"volume": 150}}))
     assert e.value.status_code == 400 and o.link.cloud.sent == []
+
+
+def test_control_send_refuses_sound_which_only_the_save_sends(tmp_path, monkeypatch):
+    req, o = _request(tmp_path, monkeypatch)
+    o.store.set_setting("control_enabled", True)
+    got = asyncio.run(main.control_send(req, {"confirm": True, "cmd": "set_sound_param",
+                                              "args": {"enable": True, "vol": 0.5}}))
+    assert not got["sent"] and got["refused"] == control.SOUND_ELSEWHERE and o.link.cloud.sent == []
+    robot, store, c = setup(tmp_path / "b")
+    r = run(c.send("set_sound_param", {"voice_locale": "en"}))
+    assert not r["sent"] and "Robot → Settings → Sound" in r["refused"] and robot.sent == []
+    assert save(robot, c, {"voice_locale": "en"})["ok"]          # the save itself still sends it

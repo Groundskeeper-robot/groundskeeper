@@ -111,7 +111,11 @@ async def _send(controller, msgs: list[dict]) -> tuple[str | None, int, int]:
     decides."""
     went = taken = 0
     for args in msgs:
-        r = await controller.send("set_sound_param", args, actor="user")
+        token = control.IN_SOUND_SAVE.set(True)     # the controller sends set_sound_param only from here
+        try:
+            r = await controller.send("set_sound_param", args, actor="user")
+        finally:
+            control.IN_SOUND_SAVE.reset(token)
         if not r.get("sent"):
             return r.get("refused") or r.get("error") or "not sent", went, taken
         went += 1

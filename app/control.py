@@ -93,6 +93,12 @@ _IN_BEAT = contextvars.ContextVar("keep_awake_beat", default=False)
 # Set while Controller.send reads the context for a start: the plan's head labels are then read from the robot's area
 # records, not only from the map the panel last read, so a relabel in the app counts at once (ADR 0015).
 FRESH_LABELS = contextvars.ContextVar("fresh_labels", default=False)
+# Set only while app.devicesettings.save is sending (per task): set_sound_param from anywhere else (/api/control/send,
+# say) would skip the save's read first, its check of what the page saw, its read-back, its put-back and its lock, so
+# it is refused. Find my Yarbo (song_cmd) has none of those and goes from its own route.
+IN_SOUND_SAVE = contextvars.ContextVar("sound_save", default=False)
+SOUND_ELSEWHERE = ("sound settings are saved from Robot → Settings → Sound, which reads them back and puts them back "
+                   "on a mismatch")
 
 GATE_DEFAULTS = {
     "min_battery_pct": 30,
@@ -862,6 +868,8 @@ class Controller:
                     gate = self.device_gate()
                     if gate:
                         raise Refused(gate)
+                    if cmd == "set_sound_param" and not IN_SOUND_SAVE.get():
+                        raise Refused(SOUND_ELSEWHERE)
                 elif not self.enabled():
                     raise Refused("control is switched off (Settings → Safety)")
                 if cmd == KEEP_AWAKE and self.light_context is not None:
