@@ -1,6 +1,7 @@
 # 0016. Snow starts wait for measured snow, and never loosen a check
 
 - **Status:** Accepted
+- **Amended by:** 0023
 - **Date:** 2026-11-29 (revised 2026-12-05: estimates, the cold floor and the Plower settled; accepted 2026-12-06 with
   #156, the Auto Schedule point rewritten around the app's two switches)
 - **Links:** #126, #154, #156, ADR 0003, ADR 0009, ADR 0015

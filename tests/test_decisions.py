@@ -40,6 +40,25 @@ def test_an_adr_has_the_template_shape(adr):
     assert not missing, f"{adr.name}: missing sections {missing}"
 
 
+AMENDED = re.compile(r"^- \*\*Amended by:\*\* (.+)$", re.M)
+
+
+@pytest.mark.parametrize("adr", ADRS, ids=lambda p: p.name)
+def test_an_amendment_points_both_ways(adr):
+    """ADR 0023: an `Amended by` line names accepted ADRs that exist and name this one back."""
+    m = AMENDED.search(_text(adr))
+    if not m:
+        return
+    numbers = [n.strip() for n in m.group(1).split(",")]
+    assert all(re.fullmatch(r"\d{4}", n) for n in numbers), f"{adr.name}: 'Amended by' takes NNNN, NNNN: {m.group(1)}"
+    for n in numbers:
+        by = next((p for p in ADRS if p.name.startswith(n)), None)
+        assert by, f"{adr.name}: amended by a missing ADR {n}"
+        text = _text(by)
+        assert STATUS.search(text).group(1) == "Accepted", f"{adr.name}: amended by {n}, which isn't Accepted"
+        assert adr.name[:4] in text, f"{by.name} amends {adr.name} but never names it"
+
+
 def test_the_index_lists_every_adr_with_its_status():
     index = _text(DIR / "README.md")
     for adr in ADRS:

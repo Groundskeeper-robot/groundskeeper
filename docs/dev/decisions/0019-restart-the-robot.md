@@ -1,7 +1,7 @@
 # 0019. The panel may restart the robot, and holds starts and writes until it is back
 
-- **Status:** Proposed
-- **Date:** 2026-12-06
+- **Status:** Accepted
+- **Date:** 2026-12-06 (accepted by ADR 0023: built before its status was changed)
 - **Links:** design §10.1, §10.3; `docs/dev/protocol.md` → System; #55; ADR 0014, ADR 0017
 
 ## Context

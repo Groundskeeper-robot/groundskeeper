@@ -20,8 +20,10 @@ Most PRs need none: a fix, a new read, a UI change, a setting with a safe defaul
 
 ## Rules
 
-- **Never edit an accepted ADR's decision.** To change a decision, write a new ADR and mark the old one
-  `Superseded by NNNN`. Fixing a typo or a broken link is fine.
+- **Never edit an accepted ADR's decision.** To replace a decision, write a new ADR and mark the old one
+  `Superseded by NNNN`. To change part of one, write a new ADR that names it and says what changes; the PR that
+  accepts the new one adds `- **Amended by:** NNNN` under the old one's Status (ADR 0023). Fixing a typo or a broken
+  link is fine.
 - **Proposed** means agreed in principle and not built yet; it becomes **Accepted** in the PR that builds it.
   **Rejected** means it was tried or weighed and not taken; a record rejected after it was built may add an
   `## Outcome` section saying what was removed and why.
@@ -36,6 +38,7 @@ Most PRs need none: a fix, a new read, a UI change, a setting with a safe defaul
 # NNNN. Title in a few words
 
 - **Status:** Proposed | Accepted | Superseded by NNNN | Rejected
+- **Amended by:** NNNN (only once a later ADR changes part of this one)
 - **Date:** YYYY-MM-DD
 - **Links:** #issue, #PR
 
@@ -74,7 +77,11 @@ The code and tests that hold the decision in place.
 | [0016](0016-snow-starts-wait-for-measured-snow.md) | Snow starts wait for measured snow and never loosen a check | Accepted |
 | [0017](0017-writes-need-the-robot-on-its-charger.md) | Every write but backup bookkeeping needs the robot on its charger | Accepted |
 | [0018](0018-after-dark-guard-not-for-a-snow-run.md) | The after-dark guard is not for a snow run; every other run keeps it | Accepted |
-| [0019](0019-restart-the-robot.md) | The panel may restart the robot, and holds starts and writes until it is back | Proposed |
+| [0019](0019-restart-the-robot.md) | The panel may restart the robot, and holds starts and writes until it is back | Accepted |
 | [0020](0020-ui-toolkit.md) | The panel's own UI toolkit: tokens, components with helpers, rules that only tighten | Accepted |
 | [0021](0021-delete-mowing-areas-not-add.md) | Map Studio may delete an area no plan uses; adding areas stays in the app | Accepted |
 | [0022](0022-save-global-settings-for-snow-preferences.md) | The panel saves the robot's global settings, for six snow blower preferences only | Accepted |
+| [0023](0023-amend-accepted-adrs.md) | Accepted ADRs are corrected by a later ADR and an Amended by line | Accepted |
+| [0024](0024-device-settings-and-one-shot-commands.md) | Robot device settings and one-shot commands: Map writing is their switch, protections only tighten | Proposed |
+| [0025](0025-first-proof-and-unowned-heads.md) | Identity replay as a first proof; writes for unowned heads marked untested | Proposed |
+| [0026](0026-who-counts-as-a-person.md) | Who counts as a person: a signed-in session or `PANEL_AUTH=off`, never a token or the MCP server | Proposed |

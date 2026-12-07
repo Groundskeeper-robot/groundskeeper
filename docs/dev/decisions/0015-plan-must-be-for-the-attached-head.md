@@ -1,6 +1,7 @@
 # 0015. A plan must be for the attached head
 
 - **Status:** Accepted
+- **Amended by:** 0023
 - **Date:** 2026-11-29
 - **Links:** #249, #250, #257, #260, ADR 0009
 
