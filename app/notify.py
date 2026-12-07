@@ -7,6 +7,20 @@ import httpx
 log = logging.getLogger(__name__)
 
 
+def failure(exc: Exception) -> str:
+    """Why a send failed, in words that never quote the address (#312). A webhook address often carries its own
+    secret, in its path, its query or its host name, and httpx puts the whole URL in a refused reply's message, so
+    nothing here repeats the exception's own text."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code              # the standard phrase, not the one the server sent
+        return f"answered {code} {httpx.codes.get_reason_phrase(code)}".rstrip()
+    if isinstance(exc, httpx.TimeoutException):
+        return "no answer in time"
+    if isinstance(exc, httpx.ConnectError):
+        return "could not connect (wrong address, or the server is down)"
+    return f"could not send ({type(exc).__name__})"
+
+
 class Notifier:
     def __init__(self, store, ha_url: str | None, ha_token: str | None):
         self.store = store
@@ -45,8 +59,8 @@ class Notifier:
                 sent["ha"] = True
             except Exception as exc:
                 sent["ha"] = False
-                self.last_error = f"HA notify: {exc}"
-                log.warning(self.last_error)
+                self.last_error = f"HA notify: {failure(exc)}"
+                log.warning("%s", self.last_error)
         webhook = self.store.setting("webhook_url")
         if webhook:
             try:
@@ -56,6 +70,6 @@ class Notifier:
                 sent["webhook"] = True
             except Exception as exc:
                 sent["webhook"] = False
-                self.last_error = f"webhook: {exc}"
-                log.warning(self.last_error)
+                self.last_error = f"webhook: {failure(exc)}"
+                log.warning("%s", self.last_error)
         return sent
