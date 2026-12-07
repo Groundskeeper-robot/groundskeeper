@@ -81,6 +81,7 @@ WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathwa
                             "del_mower_area_params",                                     # areasettings.py
                             "save_low_cfd_config",                                       # lowcfd.py
                             "save_area_params", "save_pathway_params", "save_sidewalk_params",       # snowsettings.py
+                            "save_global_params",                                        # snowprefs.py
                             "change_to_wifi", "forget_wifi"})                                                  # network.py
 # Backup bookkeeping: allowed during a plan or off the charger (nothing the robot drives by changes); every other write
 # needs the robot idle and on its charger (ADR 0017).
@@ -717,6 +718,10 @@ def _audit_args(cmd: str, payload: dict) -> str:
                            "head_type": payload.get("head_type")})
     if cmd == "upload_cloud_map_backup":
         return "{}"
+    if cmd == "save_global_params":      # the six keys the panel may change (snowprefs.KEYS), not all 56
+        return json.dumps({k: payload.get(k) for k in (
+            "id", "plan_roller_stop", "close_roller_battery", "stable_roller_current", "anti_freeze_ctl",
+            "docking_station_clean_times", "docking_station_snow_throw_dir")})
     if cmd in ("change_to_wifi", "forget_wifi"):  # neither the password nor the network's name reaches the log
         return json.dumps({"wifi_name": "…", **({"password": "***"} if cmd == "change_to_wifi" else {})})
     return json.dumps(payload)

@@ -54,6 +54,13 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   notification per run says the person guard can't see the yard (it sends nothing to the robot, whose own person
   detection still works). An automatic start that went while the cameras couldn't be asked says so in its
   notification.
+- **Snow blower preferences on Health** (#319, ADR 0022). While the snow blower is on the robot, Health shows the six
+  snow blower settings from the Yarbo app's Work Preference page and lets you change them: Auger in work plan, Turn
+  off auger at battery, Snow intake effect, Auger anti-freeze, Dock clearing passes and Dock snow throw direction.
+  **Send to robot** lists the changes and asks first; switching anti-freeze on asks with a warning, since the auger
+  then turns by itself every 30 minutes. The panel sends the robot's global settings back as the app does with only
+  your changes different, reads them back, and puts the old values back on a mismatch. Sending needs map writing
+  on, the robot on its charger with no plan, and the snow blower attached.
 
 - **Delete an area from Map Studio** (part of #18, ADR 0021). Select an area and use Delete area… in its card. It is
   refused while a plan uses the area, a pathway, dead end or sidewalk links to it, a no-go zone belongs to it or a

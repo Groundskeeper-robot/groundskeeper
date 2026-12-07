@@ -257,6 +257,33 @@ def no_charge_periods(now: float) -> list[dict]:
             {"id": 2, "start_time": "13:00:00", "end_time": "15:00:00", "enable": False, "timezone": tz}]
 
 
+def global_params() -> dict:
+    """A made-up global settings record with the keys the app's save carries and the ones it leaves out
+    (app.snowprefs.MODEL_KEYS, LEFT_OUT), so the snow blower's preferences have something to show."""
+    return {
+        "id": 1, "max_rev": 1.5, "min_rev": 0.1, "max_roller_speed": 2000, "min_roller_speed": 0,
+        "stop_roller_speed": 1000, "chute_max_angle": 200, "chute_min_angle": 0, "pitch_max_angle": 42,
+        "pitch_min_angle": 0, "push_pod_max_place": 64, "push_pod_min_place": 0, "recharge_battery": 20,
+        "recharge_battery_max": 30, "recharge_battery_min": 15, "resume_battery": 80, "resume_battery_max": 80,
+        "resume_battery_min": 50, "close_roller_battery": 12, "standby_time": 20, "stable_roller_current": 40.0,
+        "docking_station_clean_times": 1, "plan_speed": 0.6, "clean_mode": 0, "docking_station_turn_mode": 1,
+        "enable_video_record": 0, "enable_elec_fence": False, "enable_weather_schedule": False,
+        "enable_no_notice": False, "default_plan_id": -1, "docking_station_snow_throw_dir": 105,
+        "plan_roller_stop": False, "enable_snowbot_bypass": False, "enable_sam_bypass": True,
+        "enable_blower_bypass": True, "anti_freeze_ctl": False, "tow_person_detect_status": True,
+        "tow_obstacle_detect_status": True, "auto_linght_mode_inschdule": True, "rain_trigger_24_threshold": 500,
+        "rain_trigger_23_threshold": 3500, "trimmer_blade_speed": 6500, "trimming_moving_speed": 0.3,
+        "trimmer_line_feed_frequency": 5, "enable_advanced_fusion": True, "rollover_tilt_detec": True,
+        "lift_detec": True, "rain_temp_ntc_sensor_detec": True, "adaptive_resume": False,
+        "dijkstra_path_enable": True, "slope_compensate_switch": True, "area_max_low_cfd_dis": 50.0,
+        "path_max_low_cfd_dis": 10.0, "draw_path_max_low_cfd_dis": 5.0, "en_trimmer": True,
+        "new_low_battery_shutdown_enable": True,
+        "close_blade_battery": 10, "close_blower_battery": 15, "fence_mini_area": 10.0,
+        "low_battery_shutdown_enable": False, "max_blower_speed": 2000, "max_vel": 0.7, "min_vel": 0.04,
+        "over_time": 5, "push_pod_min_place_24": 0, "stop_blower_speed": 0, "tolerance_location": 2.0,
+        "use_global_low_cfd_dis": True}
+
+
 def low_cfd_config() -> dict:
     return {"area_low_cfd_configs": {str(a[0]): {"area": round(area_m2(offset(a[2], 0.3)), 1),
                                                  "area_max_low_cfd_dis": 50.0, "path_max_low_cfd_dis": 10.0}
@@ -715,7 +742,7 @@ class DemoTransport:
         if cmd in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
             return 0, "", snow_params(cmd)
         if cmd == "read_global_params":
-            return 0, "", {"id": 1, "enable_weather_schedule": False, "enable_no_notice": False}
+            return 0, "", global_params()
         if cmd == "read_tow_params":
             return 0, "", {"enable": False, "move_speed": 0.3}
         if cmd == "get_all_map_backup":

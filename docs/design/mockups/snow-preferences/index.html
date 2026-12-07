@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groundskeeper mockup: snow blower preferences</title>
+<style>
+  /* Tokens copied from web/style.css (dark theme); the built card uses the real ones. */
+  :root { --bg:#0E1311; --card:#141B18; --card2:#0F1512; --line:#222C27; --line2:#2E3A34; --rule:#1E2723;
+    --raised:#1A2420; --sel:#1E2924; --text:#E6ECE8; --text2:#B7C4BD; --muted:#A3B1AA; --label:#93A29A;
+    --ok:#8BD49A; --warn:#F0B955; --bad:#F08A6E; --on-accent:#0E1311;
+    --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace; --sans:"IBM Plex Sans",system-ui,"Segoe UI",sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px 48px; background:var(--bg); color:var(--text); font:14px/1.45 var(--sans); }
+  h1 { font-size:19px; margin:0 0 4px; } h2 { font-size:13px; color:var(--label); font-weight:600; margin:28px 0 8px; }
+  .lede { color:var(--muted); max-width:70ch; margin:0 0 8px; }
+  .frames { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,400px)); gap:20px; align-items:start; }
+  .card { padding:14px; border-radius:12px; background:var(--card); border:1px solid var(--line); }
+  .label { margin:0 0 8px; font-size:11.5px; letter-spacing:.6px; text-transform:uppercase; color:var(--label); font-weight:600; }
+  .kv { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--rule); min-height:48px; }
+  .kv:first-of-type { border-top:0; }
+  .kv .v { font-family:var(--mono); color:var(--text2); }
+  .tip { display:inline-grid; place-items:center; width:16px; height:16px; margin-left:6px; border:1px solid var(--line2); border-radius:50%; font-size:10px; color:var(--muted); }
+  .switch { width:38px; height:22px; border-radius:999px; background:var(--line2); position:relative; flex:none; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:var(--text2); }
+  .switch.on { background:var(--ok); } .switch.on::after { left:19px; background:var(--on-accent); }
+  .seg { display:inline-flex; gap:4px; padding:3px; border-radius:10px; background:var(--card2); border:1px solid var(--line); }
+  .seg span { min-height:32px; padding:0 10px; display:inline-flex; align-items:center; border-radius:7px; color:var(--text2); font-size:13px; }
+  .seg .on { background:var(--sel); color:var(--text); }
+  .stepper { display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); }
+  .stepper b { width:32px; height:32px; display:grid; place-items:center; border-radius:9px; border:1px solid var(--line2); background:var(--raised); font-weight:600; }
+  .btn { display:inline-flex; align-items:center; min-height:32px; padding:0 12px; border-radius:9px; border:1px solid var(--line2); background:var(--raised); font-weight:600; font-size:13px; }
+  .btn.pri { background:var(--ok); color:var(--on-accent); border-color:transparent; } .btn.danger { background:var(--bad); color:var(--on-accent); border-color:transparent; }
+  .btn.off { opacity:.5; }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  .warn { color:var(--warn); font-size:12.5px; margin:8px 0 0; } .muted { color:var(--muted); font-size:12.5px; margin:0; }
+  .dialog { padding:18px; border-radius:12px; background:var(--card); border:1px solid var(--line2); }
+  .dialog h3 { margin:0 0 6px; font-size:16px; } .dialog p { margin:0; color:var(--text2); }
+  ul.notes { color:var(--muted); max-width:75ch; padding-left:18px; }
+</style>
+</head>
+<body>
+<h1>Snow blower preferences</h1>
+<p class="lede">Mockup for issue #319: a new card on Health, shown only while the snow blower is on the robot. It holds the six snow blower settings from the Yarbo app's Work Preference page.</p>
+
+<div class="frames">
+  <div>
+    <h2>1. Docked, snow blower on: two changes waiting</h2>
+    <div class="card">
+      <p class="label">Snow blower preferences</p>
+      <div class="kv"><span>Auger in work plan<span class="tip">i</span></span><span class="switch on"></span></div>
+      <div class="kv"><span>Turn off auger at battery<span class="tip">i</span></span><span class="stepper"><b>−</b>12%<b>+</b></span></div>
+      <div class="kv"><span>Snow intake effect<span class="tip">i</span></span><span class="stepper"><b>−</b>45<b>+</b></span></div>
+      <div class="kv"><span>Auger anti-freeze<span class="tip">i</span></span><span class="switch"></span></div>
+      <div class="kv"><span>Dock clearing passes<span class="tip">i</span></span><span class="seg"><span>0</span><span>1</span><span class="on">2</span></span></div>
+      <div class="kv"><span>Dock snow throw direction<span class="tip">i</span></span><span class="seg"><span>Left</span><span class="on">Front</span><span>Right</span></span></div>
+      <div class="row"><span class="btn pri">Send 2 changes to robot</span><span class="btn">Reset</span></div>
+    </div>
+  </div>
+
+  <div>
+    <h2>2. Not docked, or a plan running: read-only</h2>
+    <div class="card">
+      <p class="label">Snow blower preferences</p>
+      <div class="kv"><span>Auger in work plan</span><span class="v">on</span></div>
+      <div class="kv"><span>Turn off auger at battery</span><span class="v">15%</span></div>
+      <div class="kv"><span>Snow intake effect</span><span class="v">45</span></div>
+      <div class="kv"><span>Auger anti-freeze</span><span class="v">off</span></div>
+      <div class="kv"><span>Dock clearing passes</span><span class="v">0</span></div>
+      <div class="kv"><span>Dock snow throw direction</span><span class="v">Front</span></div>
+      <p class="warn">Read-only now: the robot must be on its charger.</p>
+      <div class="row"><span class="btn pri off">Send to robot</span></div>
+    </div>
+  </div>
+
+  <div>
+    <h2>3. Sending, with anti-freeze switched on</h2>
+    <div class="dialog">
+      <h3>Send 1 change to the robot?</h3>
+      <p>Auger anti-freeze on: the auger will turn by itself for 2 seconds every 30 minutes, with nobody starting it. Keep people and pets clear of the auger. The panel reads the settings back and puts the old ones back if they don't match.</p>
+      <div class="row"><span class="btn">Cancel</span><span class="btn danger">Send to robot</span></div>
+    </div>
+    <h2>4. Loading and error</h2>
+    <div class="card"><p class="label">Snow blower preferences</p><p class="muted">Loading…</p></div>
+    <div class="card" style="margin-top:10px"><p class="label">Snow blower preferences</p><p class="muted" style="color:var(--bad)">Could not load the preferences: the robot did not answer. <u>Try again</u></p></div>
+  </div>
+</div>
+
+<h2>Notes</h2>
+<ul class="notes">
+  <li>The ⓘ beside each name holds the app's one-sentence explanation.</li>
+  <li>Snow intake effect steps 30 to 55 by 5 (the app's slider runs from Performance at 30 to Efficiency at 55). It is read-only on a robot that does not report it.</li>
+  <li>Dock snow throw direction is read-only while Dock clearing passes is 0, as the app hides it then.</li>
+  <li>Every send asks first. A plain change uses the normal dialog; switching anti-freeze on uses the red one above.</li>
+  <li>Nothing is sent unless the robot is on its charger with no plan running, Map writing is on, and the snow blower is the head on the robot.</li>
+</ul>
+</body>
+</html>

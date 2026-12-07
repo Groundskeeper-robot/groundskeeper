@@ -233,6 +233,8 @@ a { color: var(--link); }
 .kv { display: flex; justify-content: space-between; gap: var(--space-12); padding: 6px 0; border-top: 1px solid var(--rule); }
 .kv:first-of-type { border-top: 0; }
 .kv span:last-child { font-family: var(--mono); text-align: right; }
+.kv > .seg, .kv > .stepper, .kv > .switch { flex: none; }   /* a control in a row keeps its width; the name wraps */
+.kv > .seg { flex-wrap: nowrap; }
 .cells { display: flex; align-items: flex-end; gap: var(--space-6); height: 64px; margin-top: 8px; }
 .cell { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font: var(--fs-cell) var(--mono); color: var(--muted); }
 .cell div { width: 100%; border-radius: 4px 4px 1px 1px; background: var(--barfill); border: 1px solid var(--ok); }

@@ -1,6 +1,7 @@
 # 0009. Run rules depend on the attached head
 
 - **Status:** Accepted
+- **Amended by:** 0018, 0023
 - **Date:** 2026-11-11 (revised before acceptance)
 - **Links:** #126, #127, #128, #136; ADR 0018 replaces what this says about the after-dark guard
 

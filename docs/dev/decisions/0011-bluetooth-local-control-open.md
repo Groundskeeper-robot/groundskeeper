@@ -1,6 +1,7 @@
 # 0011. Bluetooth local control: open to contributors, not planned
 
 - **Status:** Accepted
+- **Amended by:** 0023
 - **Date:** 2026-11-12
 - **Links:** 0007, 0002, 0004 (superseded by 0014), #150
 

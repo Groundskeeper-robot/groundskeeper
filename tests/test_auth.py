@@ -273,6 +273,14 @@ def test_internal_calls_from_the_mcp_server_pass(client):
     assert TestClient(main.app, headers={auth.INTERNAL_HEADER: "guess"}).get("/api/auth/tokens").status_code == 401
 
 
+def test_the_mcp_servers_in_process_call_asks_for_commands_as_mcp_not_a_person(client, controller):
+    """ADR 0026: a route reached by the MCP server's own call gets the assistant's strict checks, never a person's."""
+    inner = TestClient(main.app, headers={auth.INTERNAL_HEADER: auth.INTERNAL})
+    assert inner.post("/api/control/preview", json={"cmd": "pause"}).status_code == 200
+    assert inner.post("/api/control/send", json={"cmd": "pause", "confirm": True}).status_code == 200
+    assert controller.calls == [("preview", "mcp"), ("send", "mcp")]
+
+
 def test_sessions_expire(client):
     signed_in(client)
     sessions = client.store.setting("auth_sessions")

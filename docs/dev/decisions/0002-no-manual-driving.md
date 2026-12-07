@@ -1,6 +1,7 @@
 # 0002. Never drive the robot by hand
 
 - **Status:** Accepted
+- **Amended by:** 0023
 - **Date:** 2026-11-11 (a goal from the start, recorded here)
 - **Links:** design §1 Non-goals, §10.1
 
