@@ -7,6 +7,9 @@ restart; a field left blank goes back to the environment's value, shown as the p
 On a phone the list of sections folds into one row, **Sections**, naming the one you are in: tap it to pick another.
 It is open when you go to Settings and closes once you choose a section.
 
+These are the panel's own settings. The robot's own settings (the ones the Yarbo app changes on the robot) are
+under [Robot → Settings](#help/robot-settings).
+
 | Section | What it holds |
 |---|---|
 | [Set up](#settings/setup) | The first-run guide: every step below in order, with what each is for ([more](#help/setup)) |

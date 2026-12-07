@@ -7,6 +7,18 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **The robot's own settings have their own tab: Robot → Settings.** Driving without RTK and the snow blower
+  preferences moved there from Health, one section at a time from a list as in Settings, each at its own address
+  (`#robot/settings/rtk`, `#robot/settings/snow`). Both are one card now: when the values were read, with Refresh
+  (amber after 10 minutes); a changed row marked with what the robot has; changes wait for one **Save N changes to
+  the robot**, with Reset, and opening another section keeps them; what the save did stays in the card and is read
+  out by screen readers. The card says when it is read-only and why, when the robot is offline (its last values
+  stay), and the snow section says when the snow blower is not on the robot. Wi-Fi and Restart stay on Health.
+- **Settings → Robot is now Settings → Yarbo account**, since it holds the Yarbo cloud sign-in. Old links to
+  `#settings/robot` open it.
+- **Putting something on the robot is "Save to the robot"** in the robot's settings, in place of "Send to robot".
+- **The start and command confirm is the panel's one dialog**: the action first, Cancel second, and focus starts on
+  Cancel, as in every other question the panel asks. The dialog closes as soon as the action is pressed.
 - **One look for every control** (#308, ADR 0020). Fields, number and slider controls, folds, notes, tabs, tags,
   level bars and empty lines are built one way across the panel, from a list of parts in the developer docs; a part
   built by hand is caught by the tests. Map Studio's tabs take the arrow keys, Home and End. Explanations sit behind

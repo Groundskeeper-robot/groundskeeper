@@ -1,0 +1,61 @@
+# Robot settings
+<!-- order: 75 -->
+
+Under **Robot → Settings**: the robot's own settings, the ones the Yarbo app changes on the robot itself. Pick a
+section from the list on the left (on a phone, from the **Sections** fold at the top). Each section has its own
+address, so a link such as [Driving without RTK](#robot/settings/rtk) opens it directly. The panel's own settings
+(sign-in, safety, notifications and so on) stay under [Settings](#settings).
+
+## How a section works
+
+Every section is the same card:
+
+- **Read from the robot just now** (or *N min ago*) says when the values were read. They are read again each time
+  you open the section; **Refresh** reads them now. After 10 minutes the line turns amber, as the values may be
+  out of date.
+- Each row has its name, a line of help and its control. A row you have changed is marked **changed** and says what
+  the robot has ("The robot has 10 m.").
+- Changes wait in the card until you press **Save N changes to the robot**. Nothing is sent when you change a row
+  or open another section, and the list on the left says how many changes wait ("2 changes not saved"). **Reset**
+  drops them.
+- Save lists the changes ("Auger in work plan: on → off") and asks first. A change that needs care asks with a
+  warning. The robot gets its whole set of settings back as the Yarbo app sends it, with only your changes
+  different; the panel reads it back, and if the robot kept something else it puts the old values back.
+- What happened stays in the card and is read out by a screen reader: **saved**; **Saved, but not checked** (the
+  robot did not answer the read-back: **Refresh** to see what it has); **The robot did not keep the change** (the
+  old values were put back; **Try again** keeps your changes); **The old settings could not be put back**; **No
+  answer from the panel** (whether it was saved is not known: the card reads the robot again); or **Not saved**
+  with the reason. "Nothing was sent" means the panel refused before sending anything.
+- **Read-only**, with the reason, when saving cannot happen now. Saving needs map writing on
+  ([Settings → Safety](#settings/safety)) and the robot on its charger with no plan. A single row can be read-only
+  too, with its own reason: the panel only reads it, or it depends on another row.
+- **The robot is offline** when nothing has come from it for two minutes: the last values stay, read-only, until
+  it is back.
+
+## Snow preferences
+
+Shown while the snow blower is on the robot; with another head, or none, the section says so. These are the six
+snow blower settings from the Yarbo app's Work Preference page:
+
+- **Auger in work plan:** off means the robot does not run the auger during a plan. Yarbo recommends that only when
+  there is no snow.
+- **Turn off auger at battery:** the battery level (10 to 15%) at which the robot stops the auger, to be sure it
+  gets back to its charger.
+- **Snow intake effect:** the app's slider from Performance (30) to Efficiency (55), in steps of 5. Read-only on a
+  robot that does not offer it.
+- **Auger anti-freeze:** on means the auger turns by itself for 2 seconds every 30 minutes so it does not freeze.
+  Nobody starts those turns, so keep people and pets clear of the auger while it is on. Switching it on asks with a
+  warning.
+- **Dock clearing passes:** how many times the robot clears the snow around its charger (0, 1 or 2).
+- **Dock snow throw direction:** where that snow goes: left, front or right, front being the lower side of the
+  slope. Read-only while dock clearing passes is 0.
+
+Saving these also needs the snow blower on the robot. Changes made for the snow blower are dropped if it comes off.
+
+## Driving without RTK
+
+How far the robot may drive on its own reckoning after it loses its RTK fix, before it stops: inside an area, along
+a boundary or pathway, and while a map is drawn (0 to 100 m each). These are the Yarbo app's PPVS (Beta) settings
+under Yarbo Lab. A longer distance asks with a warning, since the robot can drift off its path the further it
+drives without RTK. The PPVS and Global apply switches are shown read-only, and the robot's own limits per area
+(Map Studio shows them) are set in the Yarbo app; whether an area's own limits win over these is not known yet.
