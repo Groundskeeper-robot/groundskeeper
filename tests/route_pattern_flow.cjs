@@ -59,8 +59,14 @@ d = draw(TURN, { route_pattern: 1, first_clean_params: { turn_type: 1 } });
 out.turnWithSpiral = { uturnOff: !!d.btn(2).attrs.disabled, clash: d.clash };
 d = draw(PATTERN, { route_pattern: 2, first_clean_params: { turn_type: 1 } }, { route_pattern: 3 });
 out.editShown = d.dia;
-d = draw(PATTERN, { route_pattern: null, first_clean_params: { turn_type: 1 } }, {}, { locks: { route_pattern: "odd" } });
-out.unread = { dia: d.dia, text: text(d.row), off: [0, 1, 2, 3, 4].every((x) => !!d.btn(x).attrs.disabled) };
+d = draw(PATTERN, { route_pattern: null, first_clean_params: { turn_type: 1 } }, {}, { locks: { route_pattern: "the area’s route pattern (9) is not one the app lists" } });
+out.unread = { dia: d.dia, text: text(d.row), off: [0, 1, 2, 3, 4].every((x) => !!d.btn(x).attrs.disabled),
+               lock: text(key(d.row, "pw:route_pattern:lock")), stacked: d.row.attrs.class.includes("stack") };
+const AVOID = { key: "avoidance_level", label: "Obstacle avoidance mode", control: "choice", type: "number",
+  editable: true, strict: true, help: "a", options: [[1, "Moderate bypass"], [0, "Sensitive bypass"], [2, "Gentle contact"]] };
+d = draw(AVOID, { avoidance_level: 1 }, {}, { locks: { avoidance_level: "the bits don't match" } });
+out.avoidLock = text(key(d.row, "pw:avoidance_level:lock"));
+out.noLock = !key(draw(AVOID, { avoidance_level: 1 }).row, "pw:avoidance_level:lock");
 out.edge = [true, false, null].map((v) => draw(EDGE, { boundary_avoidance: v }).dia);
 out.all = [0, 1, 2, 3, 4].map((x) => {
   const pic = box.settingDiagram("route_pattern", x);

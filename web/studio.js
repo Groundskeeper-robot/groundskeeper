@@ -1541,6 +1541,7 @@ function settingRow(f, ctx) {
           : control === "levels" ? `${name}: ${x} ${unit}` : name,
         "data-key": `pw:${f.key}:${x}`, disabled: off || x === null || !!clash(x) || null, onclick: () => setEdit(f.key, x) }, name))),
       on ? (control === "levels" ? h("span", { class: "muted tiny" }, `${v} ${unit}`) : null)
+         : (v === null || v === undefined) && locks[f.key] ? null          // the lock line below says why
          : h("span", { class: "muted tiny" }, v === null || v === undefined ? "not read"
            : `stored ${tidy(shown(v))}${unit ? ` ${unit}` : ""}${known(v)}${control === "levels" ? " (set with Fine control)" : ""}`),
       clashes.map((c) => h("span", { class: "muted tiny", "data-key": `pw:${f.key}:clash` }, c.why)),
@@ -1592,9 +1593,12 @@ function settingRow(f, ctx) {
   } else {
     ctl = numberBox();
   }
-  return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack ? " stack" : ""}`,
+  // a lock (the robot's values don't fit the app's, or could not be read) says why on screen, under the control, as
+  // docs/dev/ui-design.md asks of anything disabled: a title alone is lost on a touch screen
+  const lockWhy = locks[f.key] ? h("span", { class: "muted tiny", "data-key": `pw:${f.key}:lock` }, `Read-only: ${locks[f.key]}.`) : null;
+  return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack || lockWhy ? " stack" : ""}`,
                     title: ro ? `${f.help} ${locks[f.key] ? `Read-only: ${locks[f.key]}.` : "Read-only for now."}` : f.help },
-    h("span", { class: "small" }, f.label), ctl);
+    h("span", { class: "small" }, f.label), ctl, lockWhy);
 }
 
 /* A small drawing for a choice, under the control, as the app shows one (drawn for the panel, nothing of the app's):

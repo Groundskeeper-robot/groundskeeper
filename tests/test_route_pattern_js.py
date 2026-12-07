@@ -37,7 +37,12 @@ def test_the_chosen_pattern_shows_its_drawing_and_an_edit_shows_the_new_one(r):
 
 
 def test_a_pattern_that_could_not_be_read_has_no_drawing_and_stays_read_only(r):
-    assert r["unread"]["dia"] is None and "not read" in r["unread"]["text"] and r["unread"]["off"]
+    assert r["unread"]["dia"] is None and "not read" not in r["unread"]["text"] and r["unread"]["off"]
+
+
+def test_a_locked_row_says_why_on_screen_not_only_in_a_title(r):
+    assert r["unread"]["lock"].startswith("Read-only: ") and "(9)" in r["unread"]["lock"] and r["unread"]["stacked"]
+    assert r["avoidLock"] == "Read-only: the bits don't match." and r["noLock"]
 
 
 def test_the_boundary_switch_shows_on_or_off_and_nothing_without_a_mower_head(r):
