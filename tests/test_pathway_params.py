@@ -251,3 +251,54 @@ def test_undo_takes_back_a_height_off_todays_table_from_the_copy_kept_before_the
     assert back["ok"] and robot.params[52]["blade_height"] == 24, back
     with pytest.raises(ValueError):
         aset.kept_values(store, "pathway_params:53", r["undo"])                   # another pathway's copy
+
+
+# -- one write sequence (app/writeseq.py) ------------------------------------------------------------------------------
+class PutBackParamRobot(ParamRobot):
+    """Drops `ignore` on its first save only; the put-back is applied with `then` laid over it, and its reply says
+    state `back_state`."""
+    def __init__(self, params, ignore=(), back_state=0, then=None):
+        super().__init__(params, ignore=ignore)
+        self.back_state, self.then = back_state, then or {}
+
+    def publish(self, cmd, payload):
+        if not self.sent:
+            return super().publish(cmd, payload)
+        self.sent.append((cmd, copy.deepcopy(payload)))
+        cur = self.params[payload["id"]]
+        cur.update({k: v for k, v in payload.items() if k in cur})
+        cur.update(self.then)
+        for fut in self.pending.pop(cmd, []):
+            fut.set_result({"state": self.back_state, "msg": "busy" if self.back_state else ""})
+
+
+def test_a_pathways_settings_are_kept_as_a_version_before_the_send(tmp_path):
+    robot = ParamRobot(P52, refuse=True)                         # refused: the robot keeps what it had
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert not r["ok"]
+    assert store.latest_version("pathway_params:52") == P52
+
+
+def test_a_pathway_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackParamRobot(P52, ignore={"en_trimmer"}, back_state=-1)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6, "en_trimmer": True}))
+    assert len(robot.sent) == 2
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+
+
+def test_after_a_pathway_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackParamRobot(P52, ignore={"en_trimmer"}, then={"plan_speed": 0.4})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6, "en_trimmer": True}))
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["plan_speed"] == 0.4 and r["rejected"]["plan_speed"] == 0.6
+
+
+def test_a_good_pathway_save_still_returns_the_version_kept_before_it_for_undo(tmp_path):
+    robot = ParamRobot(P52)
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert r["ok"] and store.version(r["undo"])["json"] == P52
+    assert store.latest_version("pathway_params:52")["plan_speed"] == 0.6
