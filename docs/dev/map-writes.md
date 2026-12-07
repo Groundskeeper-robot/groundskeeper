@@ -113,8 +113,9 @@ app's intended flow or an app bug is not known; the panel never replicates it.
 ### Delete: `del_clean_area {"id": N}`
 
 Drops the area's mow settings, and the plans that use it: the app sends no plan change of its own and re-reads the
-plans afterwards, so the robot drops them (**inferred**, app 3.20.2). The robot refuses it while a plan is paused
-(error −3). Never use it as part of an edit. The panel doesn't send it yet; ADR 0021 sets the rules for doing so.
+plans afterwards, so the robot drops them (**inferred**, app 3.20.2). The app's error table gives this command's −3 as "the current
+plan is paused and cannot be deleted" **[static read]**; the robot's refusal hasn't been seen (−3 means something else
+in other replies, such as `on_going_recharging`). Never use it as part of an edit. The panel doesn't send it yet; ADR 0021 sets the rules for doing so.
 
 ### Area mow settings: `save_mower_area_params`
 
