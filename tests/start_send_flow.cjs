@@ -136,5 +136,17 @@ const OK = { enabled: true, would_send: true, reason: "ok", checks: [] };
   resumeSend.answer({ sent: true, confirmed: null });
   await resume;
   out.resumeAnswered = { pending: sandbox.ops.runSend, held: held() };
+
+  // Stop sent with nothing else on its way holds Start and Resume (and the reload) until its own answer.
+  const alone = sandbox.openConfirm("stop", "Stop");
+  const sc = sandbox.ops.confirm;
+  previews().at(-1).answer(OK);
+  await tick();
+  dialog.answer(true);
+  await tick();
+  out.stopAlone = { pending: sandbox.ops.runSend === sc, held: held() };
+  sends().at(-1).answer({ sent: true, confirmed: null });
+  await alone;
+  out.stopAloneAnswered = { pending: sandbox.ops.runSend, held: held() };
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });

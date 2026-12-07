@@ -167,6 +167,9 @@ def test_the_run_confirm_sends_once_and_nothing_after_it_was_pressed():
     assert r["stopSent"] == {"cmds": ["resume", "stop"], "pending": True, "held": [True, True, False]}
     assert r["stopAnswered"] == {"pending": True, "held": [True, True, False]}
     assert r["resumeAnswered"] == {"pending": None, "held": [False, False, False]}
+    # Stop alone holds Start and Resume until its answer, and Stop itself is never held
+    assert r["stopAlone"] == {"pending": True, "held": [True, True, False]}
+    assert r["stopAloneAnswered"] == {"pending": None, "held": [False, False, False]}
 
 
 def test_the_run_confirm_is_the_panels_one_dialog():

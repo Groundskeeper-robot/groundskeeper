@@ -770,14 +770,14 @@ async function openConfirm(cmd, label, args = {}, previewOnly = false) {
 
 // The dialog's answer: only a yes sends, once, with what the dialog showed. Until its result is shown, ops.runSend
 // holds it: Start and the other commands are off (sendingBlocks), and the page does not reload for an update (app.js).
-// Stop, Pause and Return to dock never wait and never hold: one sent while Resume is on its way must not take the hold
-// over, or its answer would lift it with Resume still going. Two held commands cannot overlap: a second is refused
-// while one is on its way (openConfirm), and only one dialog is ever open.
+// Stop, Pause and Return to dock never wait. Sent alone, one holds like any other until its answer; sent while Resume
+// is on its way, it must not take the hold over, or its answer would lift it with Resume still going. Two held
+// commands cannot overlap: a second is refused while one is on its way (openConfirm), and only one dialog is ever open.
 async function sendConfirmed(c, yes) {
   if (ops.confirm === c) ops.confirm = null;
   if (!yes || c.previewOnly || c.sending) return;
   c.sending = true;
-  if (!SAFE_WHILE_SENDING.has(c.cmd)) ops.runSend = c;
+  if (!ops.runSend || !SAFE_WHILE_SENDING.has(c.cmd)) ops.runSend = c;
   refreshLive();
   try {
     reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
