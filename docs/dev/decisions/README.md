@@ -84,4 +84,4 @@ The code and tests that hold the decision in place.
 | [0023](0023-amend-accepted-adrs.md) | Accepted ADRs are corrected by a later ADR and an Amended by line | Accepted |
 | [0024](0024-device-settings-and-one-shot-commands.md) | Robot device settings and one-shot commands: Map writing is their switch, protections only tighten | Proposed |
 | [0025](0025-first-proof-and-unowned-heads.md) | Identity replay as a first proof; writes for unowned heads marked untested | Proposed |
-| [0026](0026-who-counts-as-a-person.md) | Who counts as a person: a signed-in session or `PANEL_AUTH=off`, never a token or the MCP server | Proposed |
+| [0026](0026-who-counts-as-a-person.md) | Who counts as a person: a signed-in session or `PANEL_AUTH=off`, never a token or the MCP server | Accepted |
