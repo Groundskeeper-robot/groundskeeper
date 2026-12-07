@@ -1,4 +1,4 @@
-"""Send to robot (web/studio.js sendDraft): the apply request carries the draft stamp the person confirmed. An edit
+"""Save to the robot (web/studio.js sendDraft): the apply request carries the draft stamp the person confirmed. An edit
 queued behind a confirm dialog (a rename fired by a field losing focus when it opens) can replace the draft while the
 dialog is up; the server must then refuse the stale stamp (409) instead of writing steps nobody saw."""
 import json

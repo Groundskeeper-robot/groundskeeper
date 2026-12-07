@@ -1065,7 +1065,8 @@ class Ops:
                     self._head = head
                 self._maintenance_head()
                 if self.cloud.state == "needs login" and not self._cloud_alerted:
-                    await self.notifier.send("cloud_login", "Yarbo cloud needs a new sign-in", "Settings → Robot")
+                    await self.notifier.send("cloud_login", "Yarbo cloud needs a new sign-in",
+                                             "Settings → Yarbo account")
                     self._cloud_alerted = True
                 elif self.cloud.state == "connected":
                     self._cloud_alerted = False

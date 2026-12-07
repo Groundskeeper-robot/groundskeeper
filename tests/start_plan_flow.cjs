@@ -18,7 +18,7 @@ const sandbox = {
   HELD: new Set(), NOT_PAUSABLE: new Set(["docked"]), NOT_DOCKABLE: new Set(["docked"]),
   routeOk: () => true, noRouteWhy: () => "", planAreas: () => "Front lawn", readinessView: () => null,
   openConfirm: (cmd, label, args) => { opened.push([cmd, label, args]); },
-  closeConfirm() {},
+  closeConfirm() {}, sendingBlocks: () => false,
   refreshLive() {},        // the redraw is on its way and has not landed: the card on screen stays the old one
   ready: { cache: new Map() }, emergencyShown: () => false, HELD: new Set(["paused"]),
   stateColor: () => "g", num: (v) => String(v), dur: (v) => `${v}s`,

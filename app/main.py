@@ -84,8 +84,8 @@ def stamp(html: str) -> str:
 
 OBSOLETE_ENV = {
     "YARBO_SN": "the panel finds the robot's serial itself",
-    "YARBO_HOST": "the panel reaches the robot only through the Yarbo cloud (sign in under Settings → Robot)",
-    "YARBO_PORT": "the panel reaches the robot only through the Yarbo cloud (sign in under Settings → Robot)",
+    "YARBO_HOST": "the panel reaches the robot only through the Yarbo cloud (sign in: Settings → Yarbo account)",
+    "YARBO_PORT": "the panel reaches the robot only through the Yarbo cloud (sign in: Settings → Yarbo account)",
 }
 
 
@@ -1840,8 +1840,8 @@ async def put_integration(request: Request, group: str, value: dict = Body(...))
 
 @app.post("/api/robot/account")
 async def robot_from_account(request: Request, body: dict = Body(...)):
-    """Settings → Robot → Yarbo cloud, when the account has several robots: follow the one chosen. Only a serial the
-    account itself listed is taken; none is ever typed in. Nothing is sent to a robot."""
+    """Settings → Yarbo account → Yarbo cloud, when the account has several robots: follow the one chosen. Only a
+    serial the account itself listed is taken; none is ever typed in. Nothing is sent to a robot."""
     sn = (body or {}).get("sn")
     o = ops(request)
     if not any(d.get("sn") == sn for d in o.cloud.devices):
@@ -2089,7 +2089,7 @@ async def video_token(request: Request, body: dict = Body(...)):
     _person(request)
     r = rec(request)
     if not r.store.setting("robot_video_enabled", SETTINGS_DEFAULTS["robot_video_enabled"]):
-        raise HTTPException(403, "robot video is off (Settings → Robot)")
+        raise HTTPException(403, "robot video is off (Settings → Yarbo account)")
     camera = body.get("camera")
     if not isinstance(camera, str) or camera not in video_mod.CAMERAS:
         raise HTTPException(400, f"camera: one of {', '.join(video_mod.CAMERAS)}")
@@ -2128,7 +2128,7 @@ async def video_keepalive(request: Request):
     _person(request)
     r = rec(request)
     if not r.store.setting("robot_video_enabled", SETTINGS_DEFAULTS["robot_video_enabled"]):
-        raise HTTPException(403, "robot video is off (Settings → Robot)")
+        raise HTTPException(403, "robot video is off (Settings → Yarbo account)")
     try:
         body = await request.json()
     except Exception:

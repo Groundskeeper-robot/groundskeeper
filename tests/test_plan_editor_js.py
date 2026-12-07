@@ -22,12 +22,23 @@ def r() -> dict:
 
 def test_the_servers_reason_is_shown_and_send_waits_for_it(r):
     assert r["refused"]["off"] == 0 and r["refused"]["send"] is False
-    assert r["refused"]["why"] == ["Can't send: a plan with a sidewalk is a snow plan: “Back lawn” is not for the snow "
+    assert r["refused"]["why"] == ["Can't save: a plan with a sidewalk is a snow plan: “Back lawn” is not for the snow "
                                    "blower; take it out or make a plan of its own."]
-    assert r["fine"] == {"why": [], "send": True, "sendLabel": "Send to robot…"}
+    assert r["fine"] == {"why": [], "send": True, "sendLabel": "Save to the robot…"}
     assert r["unanswered"] is True                       # no answer from the check: the save checks again
     assert r["untouched"] == []                          # a new plan, nothing picked or typed yet: no nagging
 
+
+
+def test_a_plan_sent_but_not_read_back_never_says_not_saved(r):
+    t = r["failText"]
+    assert t["unverified"] == ("Sent, but not checked: sent, but could not read the plans back (timeout); reload to "
+                               "see. The robot may have it already: reload before trying again.")
+    assert t["unverifiedDelete"] == ("Sent, but not checked: sent, but could not read the plans back (timeout); "
+                                     "reload to see. The plan may be deleted already: reload before trying again.")
+    assert t["refused"] == ("Not saved: the read-back differs. The previous plan could not be put back; check it in "
+                            "the app.")
+    assert t["deleteRefused"] == "Not deleted: the robot refused it."
 
 def test_a_change_asks_the_server_with_the_saves_body_and_only_the_last_answer_counts(r):
     assert r["asked"] == {"method": "POST", "url": "/api/plans/check",
@@ -54,8 +65,8 @@ def test_head_tags_are_plain_tags_not_toggles(r):
 def test_the_confirm_dialog_is_labelled_modal_and_starts_on_cancel(r):
     d = r["dialog"]
     assert (d["role"], d["modal"], d["labelled"]) == ("dialog", "true", "dialog-title")
-    assert d["title"] == "Send “Snow walk” to the robot?"
-    assert d["buttons"] == [["Send to robot", "btn pri"], ["Cancel", "btn"]]         # the action first
+    assert d["title"] == "Save “Snow walk” to the robot?"
+    assert d["buttons"] == [["Save to the robot", "btn pri"], ["Cancel", "btn"]]         # the action first
     assert d["inert"] and d["focus"] == "Cancel" and d["open"]
 
 

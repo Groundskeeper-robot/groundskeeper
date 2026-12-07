@@ -1,4 +1,4 @@
-// Map Studio's Send to robot (sendDraft in web/studio.js): the apply request carries the draft stamp the person
+// Map Studio's Save to the robot (sendDraft in web/studio.js): the apply request carries the draft stamp the person
 // confirmed, even when an edit queued behind the dialog replaces the draft meanwhile. Run by tests/test_send_draft_js.py.
 // Synthetic rows only.
 "use strict";

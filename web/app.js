@@ -94,6 +94,18 @@ function fill(el, ...children) {
   const kids = children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
   keepFocus(el, () => el.replaceChildren(...kids));
 }
+/** fill(el, before, keep, after), but `keep` (a live region) is never taken out and put back once it is in `el`:
+ *  only the children around it are replaced, so what it is announcing is not lost to the move. */
+function fillAround(el, keep, before, after) {
+  if (keep.parentNode !== el) { fill(el, before, keep, after); return; }
+  const kids = (x) => [x].flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
+  keepFocus(el, () => {
+    while (el.firstChild !== keep) el.firstChild.remove();
+    while (keep.nextSibling) keep.nextSibling.remove();
+    keep.before(...kids(before));
+    keep.after(...kids(after));
+  });
+}
 
 /** Runs a redraw of `root` and gives keyboard focus back afterwards: a redraw replaces the focused element, which would
  *  drop focus to the page. The element is found again by its data-key (as settings.js does), else by `to` (the data-key
@@ -465,6 +477,322 @@ function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
 
 // A popover's box (map popups, small floating panels). The ⓘ is tip(), not this.
 const popover = (...body) => h("div", { class: "pop" }, ...body);
+
+/* ------------------------------------------------ robot settings editor */
+/* The one editor for the robot's own settings (docs/dev/ui-design.md → Components, Saving): a card with its label and
+   tags, where the values came from and when (stale after 10 min) with Refresh, one row per setting (name, help, the
+   control; a changed row says what the robot has), and one action row: Save N changes to the robot, then Reset.
+   Changes wait in the card until Save, which asks first (confirmDialog); the server saves, reads back and puts the old
+   values back on a mismatch, and what happened stays in the card (a live region) until the next change or Refresh.
+   Nothing is saved on its own, not even when another section opens. The card is read-only, saying why, while the
+   server says saving is off (`blocked`), while a save runs, and while the robot is offline (its last values stay).
+
+   spec: { key, title, what (for "Could not load what"), tags: [nodes], lead: node,
+           read() → { rows, blocked, foot }, write(changes, expect, asked) → the server's result,
+           after(result) → rows or null,
+           ask(changes, byKey) → { text, danger, confirm }, offline() → bool, onchange() (the count changed) }.
+   A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
+            unit, options [[value, text]], invert (a switch stored the other way round) }.
+   Returns { box, open(), refresh(), count(), tick() }. */
+const EDITOR_STALE_S = 600;
+const edCap = (t) => (t ? `${String(t)[0].toUpperCase()}${String(t).slice(1)}` : "");
+const edSame = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : a === b);
+
+// What a value reads as: on / off (turned for a switch stored the other way round), an option's words, or a number
+// with its unit ("12%", "3 m").
+function edText(row, v) {
+  if (v === null || v === undefined) return "—";
+  if (row.kind === "bool") return (row.invert ? !v : v) ? "on" : "off";
+  const opt = (row.options || []).find((o) => edSame(o[0], v));
+  if (opt) return opt[1];
+  const n = num(v, Number.isInteger(Number(v)) ? 0 : 1);
+  return row.unit ? `${n}${row.unit === "%" ? "" : " "}${row.unit}` : n;
+}
+
+function settingsEditor(spec) {
+  const K = spec.key;
+  const ed = { box: h("div", { class: "scard edcard", "data-key": `${K}:card`, tabindex: "-1" }),
+               d: null, at: 0, edits: {}, busy: null, error: null, result: null, rows: {} };
+  let announced = null;            // the result the live region holds: it is filled again only when that changes
+  // Kept across redraws: the live region (a new one would not be announced) and the action row's buttons, so a
+  // number box's change on blur (in the mousedown on Save) never replaces the button the click lands on.
+  const live = h("div", { class: "edresult", role: "status", "aria-live": "polite" });
+  const lockLine = h("p", { class: "small m-0 warntext" });
+  const save = btn("Save to the robot", () => doSave(), "btn slim pri", { "data-key": `${K}:save` });
+  const reset = btn("Reset", () => { ed.edits = {}; ed.result = null; draw(); changed(); }, "btn slim",
+                    { "data-key": `${K}:reset` });
+  const count = () => Object.keys(ed.edits).length;
+  const changed = () => { if (spec.onchange) spec.onchange(count()); };
+  const offline = () => !!(spec.offline && spec.offline());
+  // Why nothing can be changed now, or null.
+  const lock = () => (ed.busy === "saving" ? "a save is on its way"
+    : ed.error ? (offline() ? "the robot is offline" : "the robot did not answer the last read")
+    : ed.d && ed.d.blocked) || null;
+  const byKey = () => Object.fromEntries((ed.d ? ed.d.rows : []).map((r) => [r.key, r]));
+  const shown = (row) => (row.key in ed.edits ? ed.edits[row.key] : row.value);
+  // An edit the robot already holds, or of a row that is gone or read-only now, is no longer pending.
+  const prune = () => {
+    const rows = byKey();
+    for (const k of Object.keys(ed.edits)) {
+      if (!rows[k] || rows[k].why || edSame(ed.edits[k], rows[k].value)) delete ed.edits[k];
+    }
+  };
+
+  // An edit. A number box only updates the marks and buttons in place (see above); other controls redraw the card,
+  // and fill() hands focus back to the control by its data-key.
+  const set = (row, v, redraw = true) => {
+    if (edSame(v, row.value)) delete ed.edits[row.key];
+    else ed.edits[row.key] = v;
+    ed.result = null;
+    if (redraw) draw(); else sync();
+    changed();
+  };
+
+  function control(row) {
+    const k = `${K}:${row.key}`, v = shown(row);
+    if (row.kind === "bool") {
+      return switchCtl(row.label, row.invert ? !v : v, (on) => set(row, row.invert ? !on : on), k);
+    }
+    if (row.kind === "number") {
+      // On the row's step too (from min), so what is staged is what the dialog lists and the robot gets.
+      const onStep = (x) => !row.step || Math.abs((x - (row.min || 0)) / row.step
+                                                  - Math.round((x - (row.min || 0)) / row.step)) < 1e-6;
+      const ok = (t) => t.trim() !== "" && Number.isFinite(Number(t)) && Number(t) >= row.min && Number(t) <= row.max
+                        && onStep(Number(t));
+      // Typing a valid value counts at once, so Save is already on when the first tap after typing lands on it;
+      // change (on blur) checks the value and says what is wrong.
+      return unitField({ value: v, min: row.min, max: row.max, step: row.step, "data-key": k,
+                         "aria-label": `${row.label} in ${row.unit}`,
+        oninput: (e) => { if (ok(e.target.value)) set(row, Number(e.target.value), false); },
+        onchange: (e) => {
+          if (ok(e.target.value)) { set(row, Number(e.target.value), false); return; }
+          toast(`${row.label}: ${row.min} to ${row.max} ${row.unit}` +
+                (row.step ? `, in steps of ${row.step} ${row.unit}` : ""));
+          e.target.value = shown(row);
+        } }, row.unit);
+    }
+    if (row.kind === "int" || (row.options || []).length > 3) {
+      const vals = row.kind === "int" ? null : row.options.map((o) => o[0]);
+      return stepper(v, { min: vals ? vals[0] : row.min, max: vals ? vals.at(-1) : row.max,
+        step: vals ? vals[1] - vals[0] : row.step || 1, show: (x) => edText(row, x), onchange: (x) => set(row, x),
+        label: row.label, key: k });
+    }
+    return h("span", { class: "seg", role: "group", "aria-label": row.label }, row.options.map(([x, text]) =>
+      h("button", { type: "button", class: edSame(x, v) ? "on" : null, "aria-pressed": String(edSame(x, v)),
+                    "data-key": `${k}:${x}`, onclick: () => set(row, x) }, text)));
+  }
+
+  function rowEl(row, locked) {
+    const mark = h("span", { class: "edmark" }), has = h("p", { class: "shelp src", hidden: true });
+    ed.rows[row.key] = { mark, has, row };
+    return h("div", { class: "srow", "data-row": row.key },
+      h("div", { class: "stext" },
+        h("div", { class: "sname" }, row.label, row.tip ? [" ", tip(row.tip)] : null, mark),
+        row.help ? h("p", { class: "shelp" }, row.help) : null, has,
+        row.why ? h("p", { class: "shelp" }, `Read-only: ${row.why}.`) : null),
+      h("div", { class: "sctl" }, locked || row.why ? mono(edText(row, shown(row))) : control(row)));
+  }
+
+  // The live region holds the last result: filled again only when that changes (said once, not per redraw), and
+  // emptied when an edit clears it.
+  const announce = () => { if (ed.result !== announced) { announced = ed.result; fill(live, resultNote()); } };
+
+  // The parts that follow an edit, updated in place: each row's changed mark, the Save button, Reset, the lock line,
+  // the result.
+  function sync() {
+    announce();
+    const n = count(), locked = ed.busy === "saving" ? null : lock();
+    for (const { mark, has, row } of Object.values(ed.rows)) {
+      const on = row.key in ed.edits;
+      fill(mark, on ? [" ", tag("changed", "warn")] : null);
+      fill(has, on ? `The robot has ${edText(row, row.value)}.` : null);
+      has.hidden = !on;
+    }
+    save.textContent = ed.busy === "saving" ? "Saving…"
+      : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot";
+    save.disabled = !n || !!lock();
+    reset.hidden = !n || ed.busy === "saving";
+    fill(lockLine, locked ? `Read-only now: ${locked}.` : null);
+    lockLine.hidden = !locked;
+  }
+
+  // Where the values came from: read from the robot, how long ago (stale after 10 min), and Refresh.
+  function source() {
+    if (ed.busy === "reading") return stateLine("loading", "Reading the robot…", null, "edsrc");
+    const age = Math.max(0, (Date.now() - ed.at) / 1000);
+    const line = stateLine(age >= EDITOR_STALE_S || ed.error ? "stale" : "",
+                           `Read from the robot ${age < 60 ? "just now" : `${dur(age)} ago`}`, null, "edsrc");
+    append(line, [" · ", btn("Refresh", () => refresh(), "linkbtn", { "data-key": `${K}:refresh` })]);
+    return line;
+  }
+
+  // What the last save did, until the next change or Refresh.
+  function resultNote() {
+    const r = ed.result;
+    if (!r) return null;
+    const acts = (...b) => h("div", { class: "row" }, ...b);
+    const again = () => btn("Refresh", () => refresh(), "btn slim", { "data-key": `${K}:again` });
+    let el;
+    if (r.kind === "saved") return h("p", { class: "stateline" }, tag("saved", "ok"), ` ${r.text}`);
+    if (r.kind === "unverified") {
+      el = note("warn", h("b", null, "Saved, but not checked."), ` ${r.text} Refresh to see what it has.`,
+                acts(again()));
+    } else if (r.kind === "kept") {
+      el = note("bad", h("b", null, "The robot did not keep the change."), ` ${r.text}`,
+                acts(btn("Try again", () => doSave(), "btn slim", { "data-key": `${K}:retry` }),
+                     btn("Dismiss", () => { ed.result = null; draw(); }, "linkbtn muted",
+                         { "data-key": `${K}:dismiss` })));
+    } else if (r.kind === "restore") {
+      el = note("bad", h("b", null, "The old settings could not be put back."), ` ${r.text}`, acts(again()));
+    } else if (r.kind === "lost") el = note("warn", h("b", null, "No answer from the panel."), ` ${r.text}`);
+    else el = note("bad", h("b", null, "Not saved."), ` ${r.text}`);
+    if (el.removeAttribute) el.removeAttribute("role");          // announced once, by the live region around it
+    return el;
+  }
+
+  const offlineNote = (more) => note("bad", h("b", null, "The robot is offline."), ` ${more}`);
+
+  function draw() {
+    const doc = typeof document === "undefined" ? null : document, was = doc && doc.activeElement;
+    const had = was && ed.box.contains && ed.box.contains(was) ? (was === ed.box ? "" : was.dataset.key || null) : null;
+    const head = cardHead(spec.title, spec.tags ? h("span", { class: "row gap wrap" }, spec.tags) : null);
+    ed.rows = {};
+    // The live region stays where it is across redraws (fillAround): taken out and put back, a screen reader can miss
+    // what it was about to say.
+    if (!ed.d) {
+      fillAround(ed.box, live, [head, spec.lead || null, !ed.error ? stateLine("loading", "Loading…")
+        : [offline() ? offlineNote("Nothing can be read from it until it is back.") : null,
+           stateLine("error", `Could not load ${spec.what}: ${ed.error}.`, () => refresh())]], []);
+      return;
+    }
+    const locked = lock();
+    fillAround(ed.box, live, [head, spec.lead || null, source(),
+      !ed.error ? null : offline()
+        ? offlineNote("These are the settings it last reported. Nothing can be saved to it until it is back.")
+        : note("warn", h("b", null, "Could not read the robot again."),
+               ` ${edCap(ed.error)}. These are the values from before.`)],
+      [ed.d.rows.map((r) => rowEl(r, locked)), ed.d.foot || null,
+       h("div", { class: "edfoot" },
+         ed.busy === "saving" ? stateLine("loading", "Saving to the robot, then reading it back…") : null,
+         lockLine, h("div", { class: "row gap wrap" }, save, reset))]);
+    sync();
+    // Focus that was in the card and lost its control (a disabled Save, a stepper at its end) stays in the card.
+    if (had === null) return;
+    const now = doc.activeElement;
+    if (ed.box.contains(now) && now !== ed.box) return;
+    const usable = (k) => k && [...ed.box.querySelectorAll("[data-key]")]
+      .find((e) => e.dataset.key === k && !e.disabled);
+    const end = /^(.*)-(up|down)$/.exec(had || "");
+    const to = ed.busy ? null : [end && `${end[1]}-${end[2] === "up" ? "down" : "up"}`, had, `${K}:save`, `${K}:reset`]
+      .map(usable).find(Boolean);
+    (to || ed.box).focus({ preventScroll: true });
+  }
+
+  // Read the robot: edits stay, less any it now holds. false when the read failed (the values from before stay, and
+  // so do the edits: nothing new is known about the robot).
+  async function read() {
+    if (!ed.busy) { ed.busy = "reading"; draw(); }
+    try {
+      ed.d = await spec.read();
+      ed.at = Date.now();
+      ed.error = null;
+    } catch (e) {
+      ed.error = e.message || String(e);
+    }
+    if (ed.busy === "reading") ed.busy = null;
+    if (ed.d && !ed.error) prune();
+    return !ed.error;
+  }
+
+  async function refresh() {
+    if (ed.busy) return;
+    ed.result = null;
+    await read();
+    draw();
+    changed();
+  }
+
+  async function doSave() {
+    const n = count(), rows = byKey();
+    if (!n || ed.busy || lock()) return;
+    const asked = spec.ask ? spec.ask(ed.edits, rows) : {};
+    const listed = { ...ed.edits };
+    const go = await confirmDialog({
+      title: `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
+      text: `${asked.text ? `${asked.text} ` : ""}The panel reads the settings back and puts the old ones back if ` +
+            "they don't match.",
+      items: Object.entries(ed.edits)
+        .map(([k, x]) => `${rows[k].label}: ${edText(rows[k], rows[k].value)} → ${edText(rows[k], x)}`),
+      action: "Save to the robot", danger: !!asked.danger, returnTo: `[data-key="${K}:save"]` });
+    if (!go) return;
+    // The card may have changed under the dialog (the robot read again, went offline, a row turned read-only): then
+    // what was confirmed is not what would go. Send nothing and say why.
+    const why = ed.busy === "reading" || ed.busy === "saving" ? "the robot's settings were being read again"
+      : lock() || (!count() ? "the robot has these values now"
+      : JSON.stringify(ed.edits) !== JSON.stringify(listed) ? "the changes are no longer the ones you confirmed"
+      : null);
+    if (why) {
+      ed.result = { kind: "bad", text: `${edCap(why)}. Nothing was sent; check the values and Save again.` };
+      draw();
+      changed();
+      return;
+    }
+    ed.busy = "saving";
+    ed.result = null;
+    draw();
+    // expect: the values the dialog listed; the server refuses if the robot's differ by now
+    const changes = { ...ed.edits }, expect = Object.fromEntries(Object.keys(changes).map((k) => [k, rows[k].value]));
+    let reload = false, lost = false, fresh = false;
+    try {
+      const r = await spec.write(changes, expect, asked);
+      // After a put-back that failed, the rows that came back are the read from before it, not what the robot has
+      // now: read it again instead (the note below stays).
+      const after = spec.after && r.rollback_ok !== false ? spec.after(r) : null;
+      if (after) { ed.d = { ...ed.d, rows: after }; ed.at = Date.now(); ed.error = null; fresh = true; }
+      else reload = true;                         // no rows came back: read what the robot has now
+      if (r.ok) {
+        ed.edits = {};
+        ed.result = { kind: "saved", text: r.unchanged ? "Nothing to change: the robot already has these."
+          : `Saved ${clock(Date.now() / 1000)} and read back: the robot has these.` };
+      } else if (r.unverified) ed.result = { kind: "unverified", text: `${edCap(r.error)}.` };
+      else if (r.rollback_ok === false) {
+        ed.result = { kind: "restore", text: `${edCap(r.error)}. Check them in the Yarbo app, then Refresh.` };
+      } else if (r.rollback_ok) {
+        ed.result = { kind: "kept", text: `${edCap(r.error)}. The panel put the old values back.` };
+      }
+      else ed.result = { kind: "bad", text: `${edCap(r.error)}.` };
+    } catch (e) {
+      // Any 4xx (bad input, refused before any send, the sign-in or cross-site check, too many requests): the panel
+      // answered and nothing was sent, so the edits stay. Anything else (no answer, a server error part-way) may have
+      // reached the robot: say so and read what it has now, never send again by itself.
+      const refused = e.status >= 400 && e.status < 500;
+      if (refused) {
+        ed.result = { kind: "bad", text: `${edCap(e.message)}. Nothing was sent.` };
+      } else {
+        ed.result = { kind: "lost",
+                      text: `${edCap(e.message)}: the robot's settings may have changed. They are read again here.` };
+        lost = true;
+      }
+      reload = !refused || e.status === 409;             // 409: the robot's state refused it; read what it has
+    }
+    // Edits are measured only against a real read (read() prunes after one), never against values from before.
+    if (reload && await read() && lost) ed.edits = {};
+    if (fresh) prune();
+    ed.busy = null;
+    draw();
+    changed();
+  }
+
+  ed.open = async () => { draw(); await read(); draw(); changed(); };
+  ed.refresh = refresh;
+  ed.count = count;
+  // Redraws the "read … ago" line as time passes (the page calls this now and then), unless something is under way.
+  ed.tick = () => {
+    const line = ed.d && !ed.busy && ed.box.querySelector ? ed.box.querySelector(".edsrc") : null;
+    if (line) line.replaceWith(source());
+  };
+  return ed;
+}
 
 /* ------------------------------------------------------------------ map */
 const EMPTY = { type: "FeatureCollection", features: [] };
@@ -1190,7 +1518,8 @@ async function loadSignal() {
       h("span", null, `${d.hi}${d.unit ? ` ${d.unit}` : ""}`),
       h("span", { class: "muted" }, d.cells.length ? `· ${d.cells.length} cells, last 30 days`
         : wifi && nets.length ? "· too few scans per spot yet"
-        : wifi ? h("span", null, "· no Wi-Fi survey yet (", h("a", { href: "#settings/robot" }, "Settings → Robot"), ")")
+        : wifi ? h("span", null, "· no Wi-Fi survey yet (",
+                   h("a", { href: "#settings/account" }, "Settings → Yarbo account"), ")")
         : "· no runs recorded yet"));
     state.signalFailed = false;
   } catch (e) {
@@ -1371,9 +1700,14 @@ function openDialog(box, labelId, { fallback = null } = {}) {
  *  time: opening another answers the first with false.
  *  Options: `items`, a list under the sentence (what a send or a restore will do); `word`, a word to type before the
  *  action works (ENABLE: askEnable below), a wrong one says so and keeps the dialog open; `input: { label, value }`, a
- *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits. */
+ *  short text, resolved trimmed, or null when cancelled. With a field, focus starts in it and Enter there submits.
+ *  For a dialog its caller keeps drawing (the run confirm, web/ops.js): `body`, an element shown under the list;
+ *  `action: null` for no action button (a look only); `cancel`, Cancel's label ("Close"); `actionKey`, the action's
+ *  data-key; `onopen(ctl)`, called once with `{ box, action, cancel, close(answer) }` so the caller can switch the
+ *  action off, relabel it, or close the dialog itself. */
 function confirmDialog({ title, text = null, action, danger = false, returnTo = null, items = null, word = null,
-                         input = null }) {
+                         input = null, body = null, cancel: cancelLabel = "Cancel", actionKey = "dialog-action",
+                         onopen = null }) {
   confirmDialog.open?.(false);
   return new Promise((resolve) => {
     const opener = document.activeElement, openerKey = opener?.dataset?.key || null;
@@ -1411,7 +1745,9 @@ function confirmDialog({ title, text = null, action, danger = false, returnTo = 
       resolve(answer === false ? no : answer);
     };
     const cancel = h("button", { type: "button", class: "btn", "data-key": "dialog-cancel", onclick: () => done(no) },
-                     "Cancel");
+                     cancelLabel);
+    const act = action === null ? null : h("button", { type: "button", class: danger ? "btn danger" : "btn pri",
+                                                       "data-key": actionKey, onclick: submit }, action);
     const box = h("div", { class: "imgdialogbox confirmbox", role: "dialog", "aria-modal": "true",
                            "aria-labelledby": "dialog-title", "aria-describedby": text ? "dialog-text" : null },
       h("h3", { id: "dialog-title" }, title),
@@ -1419,16 +1755,15 @@ function confirmDialog({ title, text = null, action, danger = false, returnTo = 
       items && items.length ? h("ul", { class: "dialoglist" }, items.map((x) => h("li", null, x))) : null,
       field ? h("label", { class: "dialogfield" }, word ? `Type ${word} to go on` : input.label, field) : null,
       err,
-      h("div", { class: "row gap wrap dialogbtns" },
-        h("button", { type: "button", class: danger ? "btn danger" : "btn pri", "data-key": "dialog-action",
-                      onclick: submit }, action),
-        cancel));
+      body,
+      h("div", { class: "row gap wrap dialogbtns" }, act, cancel));
     const overlay = h("div", { class: "imgdialog", onclick: (e) => { if (e.target === overlay) done(no); } }, box);
     confirmDialog.open = done;
     $(".shell")?.setAttribute("inert", "");
     document.body.append(overlay);
     document.addEventListener("keydown", onKey, true);
     (field || cancel).focus();
+    if (onopen) onopen({ box, action: act, cancel, close: done });
   });
 }
 
@@ -1856,7 +2191,8 @@ function renderChips(s, streamOk = true) {
       : null,
     opsAlerts(s),
     chipGroup("switches", "Switches", opsSwitches(s)),
-    linksOk ? chipGroup("conn linksok", "Connections", titled(chipLink("#settings/robot", GREEN, "Links ok"), links.map((c) => c.title).join("\n")))
+    linksOk ? chipGroup("conn linksok", "Connections",
+                        titled(chipLink("#settings/account", GREEN, "Links ok"), links.map((c) => c.title).join("\n")))
             : chipGroup("conn", "Connections", links));
   // On a phone the connections get a row of their own instead of scrolling out of sight behind the robot pill.
   if (STACKED.matches) for (const c of links) c.classList.toggle("notok", !isGreen(c));
@@ -2948,7 +3284,7 @@ function showOnLiveMap(p) {
 }
 
 // Which of Yarbo's cloud brokers the session uses, in plain words. ops.cloud.broker is "new (host)" or "legacy (host)"
-// (app/cloud.py); the address itself stays in Settings → Robot. docs/dev/protocol.md → Brokers.
+// (app/cloud.py); the address itself stays in Settings → Yarbo account. docs/dev/protocol.md → Brokers.
 function brokerText(broker) {
   const kind = String(broker || "").split(" ")[0];
   return kind === "new" ? "new broker" : kind === "legacy" ? "legacy broker" : broker || "not known yet";
@@ -3027,7 +3363,8 @@ async function renderHealth() {
         s ? kv("Robot", `${s.transport.robot.via} · ${s.transport.robot.connected ? "connected" : s.transport.robot.error || "down"}`) : null,
         s ? kv("Messages · read requests", `${s.transport.robot.received} · ${s.transport.robot.read_requests_sent}`) : null,
         s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
-          "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Robot). A change here can " +
+          "connected to, as Yarbo's SDK picks it at sign-in (its address is in Settings → Yarbo account). A change " +
+          "here can " +
           "mean Yarbo has moved the robot." }, brokerText(s.ops.cloud.broker))) : null,
         s && s.ops && s.ops.cloud && s.ops.cloud.app_moved
           ? titled(stateLine("error", "Moved to another broker: the panel may stop hearing it"),
@@ -3035,8 +3372,6 @@ async function renderHealth() {
                    "its own connection. Help → Not capable of yet.") : null,
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
-      cfdCard(),
-      s && s.robot && s.robot.head_type === 1 ? snowPrefsCard() : null,      // as the app: only with the snow blower on
       card("Power",
         r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
         r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
@@ -3104,239 +3439,6 @@ async function restartRobot() {
   if (!go) return;
   try { reportSend(await postJSON("/api/control/send", { cmd: "restart_container", args: {}, confirm: true }), "Restart"); }
   catch (e) { toast(e.message); }        // the row shows the restart when the status stream does (updateRestartRow)
-}
-
-/* ------------------------------------------------------- health: driving without RTK */
-// How far the robot may drive without an RTK fix before it stops (#51, app/lowcfd.py): the app's PPVS (Beta) page
-// under Yarbo Lab. Read from the robot when the card opens; the three distances save whole, read back, and go back on
-// a mismatch. The card draws into its own box, as the network card does.
-const cfd = { box: null, d: null, edits: {}, busy: false, saveBtn: null, resetBtn: null };
-
-function cfdCard() {
-  cfd.box = h("div", { class: "card", "data-key": "cfd-card" }, h("p", { class: "label" }, "Driving without RTK"),
-    stateLine("loading", "Reading the robot's limits…"));
-  cfd.edits = {};
-  getJSON("/api/low-cfd").then((d) => { cfd.d = d; drawCfd(); })
-    .catch((e) => fill(cfd.box, h("p", { class: "label" }, "Driving without RTK"), h("p", { class: "muted small" }, e.message)));
-  return cfd.box;
-}
-
-function drawCfd() {
-  const d = cfd.d;
-  if (!d || !cfd.box) return;
-  const cur = d.settings, block = d.blocked, n = Object.keys(cfd.edits).length;
-  const rows = d.fields.map((f) => {
-    const v = f.key in cfd.edits ? cfd.edits[f.key] : cur[f.key];
-    if (f.type === "bool" || !f.editable) {
-      return kv(f.label, h("span", { title: f.help }, f.type === "bool" ? (v ? "on" : "off") : `${num(v)} ${f.unit || ""}`));
-    }
-    return h("div", { class: "kv", title: f.help },
-      h("span", null, f.label),
-      h("span", { class: "row gap items-center" },
-        h("input", { class: "field pwnum", type: "number", min: f.min, max: f.max, step: f.step, value: v,
-          "aria-label": `${f.label} in metres`, "data-key": `cfd:${f.key}`, disabled: block || cfd.busy || null,
-          // no redraw here: change fires on blur, often in the mousedown on Save, and a new Save button would lose
-          // that click; the buttons are updated in place (cfdSync). Typing a valid value counts at once, so Save is
-          // already on when the first tap after typing lands on it; change checks the value and says what's wrong.
-          oninput: (e) => {
-            const x = Number(e.target.value);
-            if (e.target.value.trim() === "" || !Number.isFinite(x) || x < f.min || x > f.max) return;
-            if (Math.abs(x - cur[f.key]) < 1e-6) delete cfd.edits[f.key];
-            else cfd.edits[f.key] = x;
-            cfdSync();
-          },
-          onchange: (e) => {
-            const x = Number(e.target.value);
-            if (e.target.value.trim() === "" || !Number.isFinite(x) || x < f.min || x > f.max) {
-              toast(`${f.label}: ${f.min} to ${f.max} m`);
-              e.target.value = f.key in cfd.edits ? cfd.edits[f.key] : cur[f.key];
-            } else if (Math.abs(x - cur[f.key]) < 1e-6) delete cfd.edits[f.key];
-            else cfd.edits[f.key] = x;
-            cfdSync();
-          } }),
-        h("span", { class: "muted small" }, "m")));
-  });
-  const save = async () => {
-    const n = Object.keys(cfd.edits).length;
-    if (!n) return;
-    const longer = Object.entries(cfd.edits).filter(([k, x]) => x > cur[k]).length;
-    const go = await confirmDialog({
-      title: `Save ${n} limit${n === 1 ? "" : "s"} to the robot?`,
-      text: (longer ? "A longer limit lets the robot drive further on its own reckoning when RTK drops out, where it " +
-                      "can drift off its path. " : "") +
-            "The robot gets them now; the panel reads them back and puts the old ones back if they don't match.",
-      action: "Save to robot", danger: longer > 0, returnTo: '[data-key="cfd:save"]' });
-    if (!go) return;
-    cfd.busy = true;
-    drawCfd();
-    try {
-      // expect: the values the warning above compared with; the server refuses if the robot's differ by now
-      const expect = Object.fromEntries(Object.keys(cfd.edits).map((k) => [k, cur[k]]));
-      const r = await putJSON("/api/low-cfd", { changes: { ...cfd.edits }, expect });
-      if (r.ok && !r.unchanged) { toast("Saved: the robot has the new limits (read back and checked)."); cfd.edits = {}; }
-      else if (r.ok) { toast("Nothing to change: the robot already has these limits."); cfd.edits = {}; }
-      else toast(`Not saved: ${r.error}.${r.rollback_ok === false ? " The previous limits could NOT be put back; check in the app." : ""}`);
-      if (r.after) cfd.d = { ...d, settings: r.after };
-    } catch (e) { toast(`Not saved: ${e.message}`); }
-    cfd.busy = false;
-    drawCfd();
-  };
-  fill(cfd.box,
-    h("p", { class: "label" }, "Driving without RTK"),
-    h("p", { class: "muted small m-0" }, "How far the robot may drive on its own reckoning when it loses its RTK fix, " +
-      "before it stops. The Yarbo app's PPVS (Beta) page, under Yarbo Lab."),
-    rows,
-    d.areas ? h("p", { class: "muted tiny" }, `The robot also keeps its own limits for ${d.areas} area${d.areas === 1 ? "" : "s"} ` +
-      "(Map Studio shows them); those are set in the Yarbo app, and whether they win over these is not known yet.") : null,
-    block ? h("p", { class: "small m-0 warntext" }, `Read-only now: ${block}.`) : null,
-    h("div", { class: "row gap mt-8" },
-      cfd.saveBtn = btn("Save to the robot", save, "btn slim pri", { "data-key": "cfd:save" }),
-      cfd.resetBtn = btn("Reset", () => { cfd.edits = {}; drawCfd(); }, "btn slim", { "data-key": "cfd:reset" })));
-  cfdSync();
-}
-
-// The Save and Reset buttons follow the edits without being replaced (see the inputs' onchange).
-function cfdSync() {
-  const n = Object.keys(cfd.edits).length, block = cfd.d && cfd.d.blocked;
-  if (!cfd.saveBtn || !cfd.resetBtn) return;
-  cfd.saveBtn.textContent = cfd.busy ? "Saving…" : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot";
-  cfd.saveBtn.disabled = !n || !!block || !!cfd.busy;
-  cfd.resetBtn.hidden = !n;
-  cfd.resetBtn.disabled = !!cfd.busy;
-}
-
-/* ------------------------------------------------------- health: snow blower preferences */
-// The snow blower's six Work Preferences from the Yarbo app (#319, app/snowprefs.py; ADR 0022), shown while the snow
-// blower is on the robot. Read from the robot when the card opens; changes wait in the card until Send, which asks
-// first; the server saves them as the app does, reads back and puts the old record back on a mismatch.
-const prefs = { box: null, d: null, edits: {}, busy: false };
-const PREFS_TITLE = "Snow blower preferences";
-const prefsSame = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : a === b);
-
-function snowPrefsCard() {
-  // tabindex -1: the card can hold keyboard focus when the control that had it goes away (prefsRefocus)
-  prefs.box = h("div", { class: "card", "data-key": "prefs-card", tabindex: "-1" }, cardHead(PREFS_TITLE),
-                stateLine("loading", "Loading…"));
-  prefs.edits = {};
-  const load = () => getJSON("/api/snow-preferences").then((d) => { prefs.d = d; drawPrefs(); })
-    .catch((e) => fill(prefs.box, cardHead(PREFS_TITLE),
-      stateLine("error", `Could not load the preferences: ${e.message}.`, () => {
-        fill(prefs.box, cardHead(PREFS_TITLE), stateLine("loading", "Loading…"));
-        load();
-      })));
-  load();
-  return prefs.box;
-}
-
-// What a row's stored value reads as: a switch the robot stores the other way round is turned here.
-function prefsText(f, v) {
-  if (v === null || v === undefined) return "—";
-  if (f.type === "bool") return (f.invert ? !v : v) ? "on" : "off";
-  const opt = (f.options || []).find((o) => prefsSame(o[0], v));
-  return opt ? opt[1] : `${num(v)}${f.unit || ""}`;
-}
-
-function prefsRow(f, block) {
-  const v = f.key in prefs.edits ? prefs.edits[f.key] : f.value;
-  const name = h("span", { class: "muted" }, f.label, " ", tip(f.help));
-  const set = (x) => {
-    if (prefsSame(x, f.value)) delete prefs.edits[f.key];
-    else prefs.edits[f.key] = x;
-    drawPrefs();
-  };
-  if (block || f.why || prefs.busy) {
-    return h("div", { class: "kv" }, name, h("span", null, prefsText(f, v), f.why ? [" ", tip(`Read-only: ${f.why}.`)] : null));
-  }
-  let control;
-  if (f.type === "bool") {
-    control = switchCtl(f.label, f.invert ? !v : v, (on) => set(f.invert ? !on : on), `prefs:${f.key}`);
-  } else if (f.type === "int" || f.options.length > 3) {
-    const vals = f.type === "int" ? null : f.options.map((o) => o[0]);
-    control = stepper(v, { min: vals ? vals[0] : f.min, max: vals ? vals.at(-1) : f.max, step: vals ? vals[1] - vals[0] : 1,
-      show: (x) => `${num(x)}${f.unit || ""}`, onchange: set, label: f.label, key: `prefs:${f.key}` });
-  } else {
-    control = h("span", { class: "seg", role: "group", "aria-label": f.label }, f.options.map(([x, text]) =>
-      h("button", { type: "button", class: prefsSame(x, v) ? "on" : null, "aria-pressed": String(prefsSame(x, v)),
-        "data-key": `prefs:${f.key}:${x}`, onclick: () => set(x) }, text)));
-  }
-  return h("div", { class: "kv items-center" }, name, control);
-}
-
-// Read the robot's settings again after a send whose result the card does not know. false: the card keeps what it had.
-async function reloadPrefs() {
-  try { prefs.d = await getJSON("/api/snow-preferences"); return true; } catch { return false; }
-}
-
-async function sendPrefs() {
-  const d = prefs.d, n = Object.keys(prefs.edits).length;
-  if (!n || prefs.busy) return;
-  const byKey = Object.fromEntries(d.fields.map((f) => [f.key, f]));
-  const auger = prefs.edits.anti_freeze_ctl === true;
-  const go = await confirmDialog({
-    title: `Send ${n} change${n === 1 ? "" : "s"} to the robot?`,
-    text: (auger ? "Auger anti-freeze on: the auger will turn by itself for 2 seconds every 30 minutes, with nobody " +
-                   "starting it. Keep people and pets clear of the auger. " : "") +
-          "The panel reads the settings back and puts the old ones back if they don't match.",
-    items: Object.entries(prefs.edits).map(([k, x]) => `${byKey[k].label}: ${prefsText(byKey[k], byKey[k].value)} → ${prefsText(byKey[k], x)}`),
-    action: "Send to robot", danger: auger, returnTo: '[data-key="prefs:send"]' });
-  if (!go) return;
-  prefs.busy = true;
-  drawPrefs();
-  try {
-    // expect: the values the dialog listed; the server refuses if the robot's differ by now
-    const expect = Object.fromEntries(Object.keys(prefs.edits).map((k) => [k, byKey[k].value]));
-    const r = await putJSON("/api/snow-preferences", { changes: { ...prefs.edits }, expect, confirm: auger });
-    if (r.ok && !r.unchanged) { toast("Sent: the robot has the new preferences (read back and checked)."); prefs.edits = {}; }
-    else if (r.ok) { toast("Nothing to change: the robot already has these."); prefs.edits = {}; }
-    else if (r.unverified) toast(`Sent, but not checked: ${r.error}.`);
-    else toast(`Not changed: ${r.error}.${r.rollback_ok === false ? " The previous settings could not be put back: check them in the Yarbo app." : ""}`);
-    // the rows as the robot has them now: a save can change which rows are read-only
-    if (r.fields) prefs.d = { ...d, fields: r.fields };
-    else if (!r.ok) await reloadPrefs();
-  } catch (e) {
-    if (e.status === 400) toast(`Not sent: ${e.message}`);                           // bad input: nothing was sent
-    else if (e.status === 409) { toast(`Not sent: ${e.message}`); await reloadPrefs(); }   // refused before any send
-    else {
-      // No answer, or a server error part-way: the save may have reached the robot. Say so and read what it has now;
-      // never send again by itself.
-      toast(`No answer from the panel (${e.message}): the robot's settings may have changed. Check them below.`);
-      if (await reloadPrefs()) prefs.edits = {};
-    }
-  }
-  // an edit the robot already holds, or of a row that is read-only now, is no longer pending
-  for (const f of prefs.d.fields) if (f.key in prefs.edits && (f.why || prefsSame(prefs.edits[f.key], f.value))) delete prefs.edits[f.key];
-  prefs.busy = false;
-  drawPrefs();
-}
-
-// Where keyboard focus goes when a redraw removed or disabled the control that had it (web/AGENTS.md, "Redraws keep
-// keyboard focus"; fill() hands it back only to the same control): a stepper at its end → its other button, else Send,
-// else Reset, else the card itself, so the next Tab stays in the card. While a send runs the card keeps it.
-function prefsRefocus(key) {
-  const usable = (k) => k && [...prefs.box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === k && !e.disabled);
-  const end = /^(.*)-(up|down)$/.exec(key || "");
-  const to = prefs.busy ? null
-    : [end && `${end[1]}-${end[2] === "up" ? "down" : "up"}`, "prefs:send", "prefs:reset"].map(usable).find(Boolean);
-  (to || prefs.box).focus({ preventScroll: true });
-}
-
-function drawPrefs() {
-  const d = prefs.d;
-  if (!d || !prefs.box) return;
-  const n = Object.keys(prefs.edits).length;
-  const was = document.activeElement;
-  const had = was && prefs.box.contains(was) ? (was === prefs.box ? "" : was.dataset.key || null) : null;
-  fill(prefs.box,
-    cardHead(PREFS_TITLE),
-    d.fields.map((f) => prefsRow(f, d.blocked)),
-    d.blocked ? h("p", { class: "small m-0 warntext" }, `Read-only now: ${d.blocked}.`) : null,
-    h("div", { class: "row gap mt-8" },
-      btn(prefs.busy ? "Sending…" : n ? `Send ${n} change${n > 1 ? "s" : ""} to robot` : "Send to robot", sendPrefs,
-          "btn slim pri", { "data-key": "prefs:send", disabled: !n || !!d.blocked || prefs.busy || null }),
-      n && !prefs.busy ? btn("Reset", () => { prefs.edits = {}; drawPrefs(); }, "btn slim", { "data-key": "prefs:reset" }) : null));
-  if (had === null) return;                                       // focus was not in the card: never take it
-  const now = document.activeElement;
-  if (!prefs.box.contains(now) || (now === prefs.box && !prefs.busy)) prefsRefocus(had);
 }
 
 /* ------------------------------------------------------- health: network */
@@ -3540,19 +3642,28 @@ function treeNode(value, key, filter, depth = 0) {
 
 /* --------------------------------------------------------------- views */
 const VIEWS = { live: "Live", runs: "Runs", studio: "Map Studio", schedule: "Schedule", maintenance: "Maintenance", health: "Health",
-                events: "Events", settings: "Settings", help: "Help" };
-const WIDE = new Set(["health", "schedule", "maintenance", "events", "settings", "help"]);
+                events: "Events", robotsettings: "Robot settings", settings: "Settings", help: "Help" };
+const WIDE = new Set(["health", "schedule", "maintenance", "events", "robotsettings", "settings", "help"]);
 const MOVED = { insights: "runs", data: "settings/data" };            // old addresses keep working
 // Views shown as tabs under one nav item: the item is the group, the tabs are the views.
-const GROUPS = { robot: { title: "Robot", tabs: [["health", "Health"], ["maintenance", "Maintenance"], ["events", "Events"]] } };
+const GROUPS = { robot: { title: "Robot", tabs: [["health", "Health"], ["maintenance", "Maintenance"], ["events", "Events"],
+                                                  ["robotsettings", "Settings"]] } };
+// A tab's address when it is not the view's own name: Robot → Settings is #robot/settings/<section>.
+const TAB_HASH = { robotsettings: "robot/settings" };
+const tabHash = (view) => TAB_HASH[view] || view;
 const groupOf = (name) => Object.keys(GROUPS).find((g) => GROUPS[g].tabs.some(([v]) => v === name)) || null;
 const isWide = (name, sub) => WIDE.has(name) || (name === "runs" && !sub);
 
-// A hash is a view, or a view and a sub-page: #settings/cameras.
+// A hash is a view, or a view and a sub-page: #settings/cameras. Robot → Settings is #robot/settings/<section>.
 function showView(hash) {
-  let [name, sub] = String(hash || "").split("/");
+  let [name, sub, more] = String(hash || "").split("/");
   if (MOVED[name]) { const to = MOVED[name]; history.replaceState(null, "", `#${to}`); [name, sub] = to.split("/"); }
-  if (GROUPS[name]) { name = state.groupTab?.[name] || GROUPS[name].tabs[0][0]; history.replaceState(null, "", `#${name}`); }
+  if (name === "robot" && sub === "settings") [name, sub] = ["robotsettings", more];
+  else if (name === "robotsettings") history.replaceState(null, "", `#robot/settings${sub ? `/${sub}` : ""}`);
+  else if (GROUPS[name]) {
+    name = state.groupTab?.[name] || GROUPS[name].tabs[0][0];
+    history.replaceState(null, "", `#${tabHash(name)}`);
+  }
   if (!VIEWS[name]) name = "live";
   const group = groupOf(name);
   if (group) (state.groupTab ||= {})[group] = name;
@@ -3575,11 +3686,12 @@ function showView(hash) {
   const tabs = $("#subtabs");
   tabs.hidden = !group;
   fill(tabs, group ? GROUPS[group].tabs.map(([v, label]) =>
-    h("a", { class: "subtab", href: `#${v}`, "aria-current": v === name ? "page" : null }, label)) : []);
+    h("a", { class: "subtab", href: `#${tabHash(v)}`, "aria-current": v === name ? "page" : null }, label)) : []);
   if (state.status) renderChips(state.status);
   if (name === "runs") showRuns(sub);
   if (name === "events") renderEvents(sub);
   if (name === "health") renderHealth();
+  if (name === "robotsettings") renderRobotSettings(sub);
   if (name === "schedule") renderSchedule();
   if (name === "maintenance") renderMaintenance();
   if (name === "settings") renderSettings(sub);
@@ -3612,8 +3724,9 @@ function reloadIfOutdated(s) {
   try { tried = sessionStorage.getItem("yarbo.reloadedFor"); } catch { /* no storage: reload anyway, once per load */ }
   if (tried === s.ui) return;                       // reloaded for this version already and still old: do not loop
   const el = document.activeElement;
-  const busy = state.align || ops.drawing || ops.confirm || ops.editing
+  const busy = state.align || ops.drawing || ops.confirm || ops.editing || ops.runSend    // a command on its way
     || (typeof studio !== "undefined" && (studio.mode !== "select" || studio.renaming || studio.busy))
+    || (typeof robotSettingsBusy !== "undefined" && robotSettingsBusy())      // changes waiting for Save
     || (el && (el.isContentEditable || (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) && !["checkbox", "radio", "range", "button"].includes(el.type))));
   if (busy) {
     if (!state.reloadNoted) { state.reloadNoted = true; toast("The panel was updated; it reloads once you finish this."); }
@@ -3644,6 +3757,7 @@ function connectStream() {
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (healthHeadChanged(s)) renderHealth();
     else updateRestartRow(s);
+    robotSettingsStatus(s);                                // the head or the link changed: Robot → Settings follows
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();
       if (state.view === "live") renderLive(s);

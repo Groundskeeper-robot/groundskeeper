@@ -72,7 +72,7 @@ The entrypoint then skips the chown and runs directly as that user; `fsGroup` ma
 ## Notes
 
 - The panel needs outbound access to the Yarbo cloud (Yarbo's API and its MQTT broker); you sign in under
-  Settings → Robot.
+  Settings → Yarbo account.
 - `hostNetwork` is only for receiving a Tempest weather station's UDP broadcast. Leave it off otherwise; the panel
   is reachable through the Service regardless.
 - **One panel at a time.** The chart runs exactly one pod, as a StatefulSet, so a replacement (after an eviction, a

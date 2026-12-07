@@ -14,7 +14,7 @@ to read the value at that time.
     None at all (-1) is normal on the dock and doesn't count.
 - **Link:** the connection through the Yarbo cloud (messages and read requests) and HaLow over time.
   - **Cloud broker:** which of Yarbo's cloud brokers the panel is connected to, the **new** or the **legacy** one,
-    as Yarbo's SDK picks it at sign-in (the address is in Settings → Robot). Yarbo may move robots from one broker
+    as Yarbo's SDK picks it at sign-in (the address is in Settings → Yarbo account). Yarbo may move robots from one broker
     to another; naming it here lets you spot a change, for example when the cloud is connected but quiet.
 - **Network:** each link's strength now, and the robot's Wi-Fi.
   - **HaLow** in dBm: amber below −77, red at −82 (where the robot switches to 4G).
@@ -27,32 +27,8 @@ to read the value at that time.
     map writing on (Settings → Safety) and the robot on its charger with no plan. The panel then asks the robot
     which network it is on, or scans again, and says whether it worked. A forgotten network needs its password to
     join again. Changing Wi-Fi can drop the robot's connection for a moment.
-- **Driving without RTK:** how far the robot may drive on its own reckoning after it loses its RTK fix, before it
-  stops: inside an area, along a boundary or pathway, and while a map is drawn (0 to 100 m each). These are the
-  Yarbo app's PPVS (Beta) settings under Yarbo Lab, read from the robot when the card opens. Change a distance and
-  **Save**: a longer one asks with a warning, since the robot can drift off its path the further it drives without
-  RTK. The robot gets the whole set as the app sends it, the panel reads it back, and a mismatch puts the old values
-  back. The PPVS and Global apply switches, and the robot's own limits per area (Map Studio shows them), are set in
-  the Yarbo app; whether an area's own limits win over these is not known yet. Saving needs map writing on and the
-  robot on its charger with no plan.
-- **Snow blower preferences:** shown while the snow blower is on the robot. These are the six snow blower settings
-  from the Yarbo app's Work Preference page, read from the robot when the card opens:
-    - **Auger in work plan:** off means the robot does not run the auger during a plan. Yarbo recommends that only
-      when there is no snow.
-    - **Turn off auger at battery:** the battery level (10 to 15%) at which the robot stops the auger, to be sure it
-      gets back to its charger.
-    - **Snow intake effect:** the app's slider from Performance (30) to Efficiency (55), in steps of 5. Read-only on
-      a robot that does not offer it.
-    - **Auger anti-freeze:** on means the auger turns by itself for 2 seconds every 30 minutes so it does not
-      freeze. Nobody starts those turns, so keep people and pets clear of the auger while it is on.
-    - **Dock clearing passes:** how many times the robot clears the snow around its charger (0, 1 or 2).
-    - **Dock snow throw direction:** where that snow goes: left, front or right, front being the lower side of the
-      slope. Read-only while dock clearing passes is 0.
-
-    Change what you want, then **Send to robot**: the panel lists the changes and asks first, and switching
-    anti-freeze on asks with a warning. The robot gets its whole set of global settings back as the app sends it,
-    with only your changes different; the panel reads it back, and a mismatch puts the old values back. Sending
-    needs map writing on, the robot on its charger with no plan, and the snow blower on the robot.
+- **Driving without RTK** and the **Snow blower preferences** moved to
+  [Robot → Settings](#help/robot-settings), where the robot's own settings are changed.
 - **Power:** charge, voltage, cell temperatures. A charging problem the robot reports shows here, on Live's status
   card and in the top bar: **Charging failed** in red (put Yarbo at the centre of the dock) and **Charging delayed**
   in amber (the battery is overheating). A **No-charging period** you scheduled (the robot does not charge then)

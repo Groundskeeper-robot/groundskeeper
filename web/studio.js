@@ -1101,7 +1101,7 @@ function renderBar() {
     h("span", { class: "sep" }),
     studio.draft
       ? h("span", { class: "barstatus" },
-          h("button", { type: "button", class: "tool on", title: "Review and send the draft", onclick: showDraft },
+          h("button", { type: "button", class: "tool on", title: "Review the draft and save it to the robot", onclick: showDraft },
             `Draft · ${n} change${n === 1 ? "" : "s"}`, errors ? colored(CORAL, ` · ${errors} error${errors === 1 ? "" : "s"}`) : null),
           h("button", { type: "button", class: "tool", onclick: discardDraft }, "Discard"))
       : h("span", { class: "barstatus muted small" }, "No edits yet"));
@@ -1218,7 +1218,7 @@ function emptyHint() {
     "No-go and no-vision zones can be dragged whole.",
     "+ Area, + No-go, + No-vision, + Pathway, + Sidewalk and + Dead end on the map draw new shapes; Shift snaps to 15°, Alt places freely.",
     "Del deletes · Ctrl+Z undoes · Esc deselects · F2 renames.",
-    "Edits go into a draft; nothing reaches the robot until you send it."].join("\n");
+    "Edits go into a draft; nothing reaches the robot until you save it to the robot."].join("\n");
   return h("div", { class: "card" },
     h("details", { class: "hintfold" }, h("summary", { class: "muted small" }, "Pick a shape on the map or in the list. ", icon("help")),
       h("ul", { class: "small keys" }, keys.split("\n").map((k) => h("li", null, k)))));
@@ -1848,7 +1848,7 @@ function mowSettings(row) {
   const kind = row.kind;
   if (!onRobot(kind, row.id)) {
     return h("div", { class: "tidybox" }, h("p", { class: "label m-0" }, "Mow settings"),
-      h("p", { class: "muted small m-0" }, "Send the draft first: a new pathway gets its settings once it is on the robot."));
+      h("p", { class: "muted small m-0" }, "Save the draft to the robot first: a new pathway gets its settings once it is on the robot."));
   }
   const pw = studio.pw, fine = studio.advanced;
   if (!pw || pw.id !== row.id || pw.kind !== kind) { loadSettings(kind, row.id); return h("div", { class: "tidybox" }, h("p", { class: "muted small" }, "Reading the settings…")); }
@@ -2275,7 +2275,7 @@ function draftSection() {
 function sendSection(d, fresh) {
   const send = d.send, ready = d.checks.every((c) => c.ok);
   return h("div", null,
-    h("p", { class: "label", style: "margin:12px 0 6px" }, "Send to the robot ", tip(studio.data.write.reason)),
+    h("p", { class: "label", style: "margin:12px 0 6px" }, "Save to the robot ", tip(studio.data.write.reason)),
     h("p", { class: "whyline muted tiny" }, studio.data.write.reason),
     send.blocked.length ? h("div", { class: "blockedlist" },
       h("p", { class: "small", style: `color:${AMBER};margin:0 0 4px` }, "Can't be sent yet. ", h("span", { class: "muted" }, "These stay in the draft; everything else can still be sent.")),
@@ -2287,7 +2287,7 @@ function sendSection(d, fresh) {
     checkList(d.checks),
     fresh.length ? h("div", { class: "linklist" }, fresh.map(issueRow)) : null,
     h("div", { class: "row gap wrap mt-8" },
-      btn("Send to robot", sendDraft, "btn pri", { disabled: !ready || studio.busy || null, title: "Asks to confirm first; then reads the map back and undoes anything that does not match" }),
+      btn("Save to the robot", sendDraft, "btn pri", { disabled: !ready || studio.busy || null, title: "Asks to confirm first; then reads the map back and undoes anything that does not match" }),
       send.enabled ? btn("Map writing off", () => setMapWriting(false), "btn slim", { title: "Stop the panel from changing the robot's map" })
                    : btn("Map writing on…", () => setMapWriting(true), "btn slim", { title: "Let the panel change the robot's map (asks you to type ENABLE)" })));
 }
@@ -2306,7 +2306,7 @@ async function sendDraft() {
   const base = draftBase();
   const areas = d.send.steps.some((st) => st.cmd === "save_clean_area");
   const n = d.send.steps.length;
-  if (!(await confirmDialog({ title: `Send ${n} command${n === 1 ? "" : "s"} to the robot?`, action: "Send to robot",
+  if (!(await confirmDialog({ title: `Save ${n} change${n === 1 ? "" : "s"} to the robot?`, action: "Save to the robot",
                           items: d.send.steps.map((st) => st.label),
                           text: (areas ? "The map and area records are kept here first (Map Studio → History). " : "")
                                 + "Afterwards the map is read back and compared with the draft; anything that does not "
@@ -2314,12 +2314,12 @@ async function sendDraft() {
   const big = d.send.steps.filter((st) => st.big);
   const why = "These are big ones: an area's size changing by over a quarter, a no-vision zone added, switched on, "
               + "grown or moved, a sidewalk deleted (its snow settings go with it), or shapes put back from an older version.";
-  if (big.length && !(await confirmDialog({ title: "Please confirm these changes", action: "Send to robot", danger: true,
+  if (big.length && !(await confirmDialog({ title: "Please confirm these changes", action: "Save to the robot", danger: true,
                                         items: big.map((st) => st.label), text: why }))) return;
   studio.busy = true;
   setMode("select");
   selectFeature(null);
-  toast("Sending to the robot…");
+  toast("Saving to the robot…");
   try {
     const r = await sendJSON("POST", "/api/studio/draft/apply", { confirm: true, base, allow_big: big.length > 0,
                                                                  confirmed: d.send.steps.map((st) => st.label) });
@@ -2382,7 +2382,7 @@ function historyTab() {
     h("span", null, i === 0 ? h("b", null, "Current") : dated(v.fetched), h("span", { class: "muted tiny" }, ` · ${v.sha.slice(0, 7)}`)),
     i === 0 ? h("span", { class: "muted tiny" }, `read ${dated(v.fetched)}`)
       : h("span", { class: "row gap" }, btn("Compare", () => compareWith(v.ref), "btn slim", { title: "Show what changed since this version" }),
-          btn("Draft", () => startDraft(v.ref), "btn slim", { title: "Start a draft from this version (nothing reaches the robot until you send it)" }))));
+          btn("Draft", () => startDraft(v.ref), "btn slim", { title: "Start a draft from this version (nothing reaches the robot until you save it to the robot)" }))));
   const manual = s.backups.filter((b) => !b.auto).length, slots = s.backup_slots || 10, lr = s.last_restore;
   const backups = s.backups.map((b) => h("div", { class: "brow" },
     h("div", { class: "bmeta", title: `Backup id ${b.id}` },
@@ -2390,7 +2390,7 @@ function historyTab() {
       h("span", { class: "muted tiny" }, `${dated(b.timestamp)}${b.auto ? " · automatic" : ""}`)),
     h("div", { class: "bact" },
       b.fetched
-        ? [btn("Compare", () => compareWith(`backup:${b.id}`)), btn("Draft", () => startDraft(`backup:${b.id}`), "btn slim", { title: "Start a draft from this backup (nothing reaches the robot until you send it)" })]
+        ? [btn("Compare", () => compareWith(`backup:${b.id}`)), btn("Draft", () => startDraft(`backup:${b.id}`), "btn slim", { title: "Start a draft from this backup (nothing reaches the robot until you save it to the robot)" })]
         : btn("Fetch", (e) => fetchBackup(b.id, e.target), "btn slim", { title: "Read this backup from the robot (a read; it changes nothing)" }),
       btn("Restore", () => restoreBackup(b), "btn slim", { title: "Replace the robot's map with this backup (shows what changes first; plans have to be made again)", disabled: studio.busy || null }),
       ibtn("pencil", "Rename this backup on the robot", () => renameBackup(b), { disabled: studio.busy || null }),
@@ -2483,6 +2483,15 @@ function keepCaret(redraw) {
 
 const planCount = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+// A failed plan save or delete, said plainly. One that went out but could not be read back (unverified) may have
+// happened already: it must not say "Not saved" or "Not deleted", or the user tries it again blind.
+function planFailText(r, deleting) {
+  if (r.unverified) return `Sent, but not checked: ${r.error}. ${deleting ? "The plan may be deleted already"
+    : "The robot may have it already"}: reload before trying again.`;
+  return `${deleting ? "Not deleted" : "Not saved"}: ${r.error}.${r.rollback_ok === false
+    ? " The previous plan could not be put back; check it in the app." : ""}`;
+}
+
 // After a send or a delete the control that was focused may be gone or switched off: land on the next thing to do.
 function planFocus() {
   const at = document.activeElement;
@@ -2499,10 +2508,10 @@ async function savePlan() {
   const what = [e.areaIds.length > nWalk ? planCount(e.areaIds.length - nWalk, "area") : null,
                 nWalk ? planCount(nWalk, "sidewalk") : null].filter(Boolean).join(" and ");
   const yes = await confirmDialog({
-    title: `Send “${e.name.trim() || "this plan"}” to the robot?`,
+    title: `Save “${e.name.trim() || "this plan"}” to the robot?`,
     text: e.id == null ? `The robot gets the new plan with its ${what}; the panel reads the plans back to check it.`
       : `The robot gets the plan with its ${what}; the panel reads it back and puts the old plan back if it doesn't match.`,
-    action: "Send to robot", returnTo: '[data-key="plan:name"]' });
+    action: "Save to the robot", returnTo: '[data-key="plan:name"]' });
   if (!yes || pl.edit !== e) return;
   pl.saving = true;
   renderStudioPanel();
@@ -2510,14 +2519,14 @@ async function savePlan() {
     const body = { name: e.name.trim(), areaIds: e.areaIds };
     const r = await sendJSON(e.id == null ? "POST" : "PUT", e.id == null ? "/api/plans" : `/api/plans/${e.id}`, body);
     if (r.ok) {
-      toast(r.unchanged ? "Nothing to change: the robot already has this plan." : `Sent “${r.plan.name}” (read back from the robot).`);
+      toast(r.unchanged ? "Nothing to change: the robot already has this plan." : `Saved “${r.plan.name}” to the robot (read back from it).`);
       pl.edit = null;
     } else {
-      toast(`Not sent: ${r.error}.${r.rollback_ok === false ? " The previous plan could not be put back; check it in the app." : ""}`);
+      toast(planFailText(r, false));
     }
     if (r.plans) pl.plans = r.plans;
   } catch (err) {
-    toast(`Not sent: ${err.message}`);
+    toast(`Not saved: ${err.message}`);
   }
   pl.saving = false;
   renderStudioPanel();
@@ -2542,7 +2551,7 @@ async function deletePlan() {
       r = await del(true);
     }
     if (r.ok) { toast(`Deleted “${p.name}” (read back: gone from the robot).`); pl.edit = null; }
-    else toast(`Not deleted: ${r.error}.`);
+    else toast(planFailText(r, true));
     if (r.plans) pl.plans = r.plans;
   } catch (err) {
     toast(`Not deleted: ${err.message}`);
@@ -2594,10 +2603,10 @@ function planEditor(pl) {
     e.areaIds.some((id) => !known.has(id)) ? h("p", { class: "small planwarn" }, "This plan names an area or sidewalk that is no longer on the map.") : null,
     // a new plan says why only once something was picked or typed: "give the plan a name" first thing is noise
     c.ok === false && c.why && (e.touched || e.id != null)
-      ? h("p", { class: "small planwarn", role: "status" }, `Can't send: ${c.why}.`) : null,
-    pl.blocked ? h("p", { class: "muted small planwhy" }, `Sending is off: ${pl.blocked}.`) : null,
+      ? h("p", { class: "small planwarn", role: "status" }, `Can't save: ${c.why}.`) : null,
+    pl.blocked ? h("p", { class: "muted small planwhy" }, `Saving is off: ${pl.blocked}.`) : null,
     h("div", { class: "row gap wrap planbtns" },
-      btn(pl.saving ? "Sending…" : "Send to robot…", savePlan, "btn pri", { disabled: !ok || null, "data-key": "plan:send",
+      btn(pl.saving ? "Saving…" : "Save to the robot…", savePlan, "btn pri", { disabled: !ok || null, "data-key": "plan:send",
         title: "Asks first, then sends save_plan and reads the plans back; a changed plan that does not match is put back" }),
       btn("Cancel", () => { pl.edit = null; renderStudioPanel(); planFocus(); }, "btn slim", { disabled: pl.saving || null }),
       e.id != null ? btn("Delete…", deletePlan, "btn slim planend", { disabled: pl.saving || !!pl.blocked || null,
@@ -2638,7 +2647,7 @@ function plansTab() {
       btn("New plan", () => editPlan(null), "btn slim", { "data-key": "plans:new",
         disabled: pl.saving || !((pl.areas || []).length || snowWalks(pl).length) || null }),
       pl.blocked && studio.data?.write && !studio.data.write.enabled ? btn("Map writing on…", () => setMapWriting(true), "btn slim") : null),
-    pl.blocked && !pl.edit ? h("p", { class: "muted small planwhy" }, `Sending is off: ${pl.blocked}.`) : null);
+    pl.blocked && !pl.edit ? h("p", { class: "muted small planwhy" }, `Saving is off: ${pl.blocked}.`) : null);
   return [pl.edit ? planEditor(pl) : null, list];
 }
 

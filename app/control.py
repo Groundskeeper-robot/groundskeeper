@@ -402,7 +402,7 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         add("Keep awake only", type(s) is int and s == 1,
             "keep awake" if type(s) is int and s == 1 else f"state {s!r} refused: the panel only sends state 1")
         add("Robot video on", ctx.get("robot_video") is True,
-            "on" if ctx.get("robot_video") is True else "robot video is off (Settings → Robot)")
+            "on" if ctx.get("robot_video") is True else "robot video is off (Settings → Yarbo account)")
         a = ctx.get("awake_for_s")
         add("Within the time limit", a is not None and a < KEEP_AWAKE_MAX_S,
             "only the Cameras tile keeps it awake, after a press of play" if a is None else

@@ -11,7 +11,7 @@ to reload.
 Before any of this, the first visit sets the admin password. It needs the setup code from the panel's log
 (`docker logs groundskeeper`); see [Signing in](#help/settings).
 
-1. **Yarbo cloud** ([Robot](#settings/robot)): sign in to your Yarbo account. The panel reaches the robot only
+1. **Yarbo cloud** ([Yarbo account](#settings/account)): sign in to your Yarbo account. The panel reaches the robot only
    through the cloud, as the official app does. You type your own password; it goes to Yarbo's SDK and is never
    stored. Signing in usually takes under a minute. The robot's serial comes from your account; you never type it:
    one robot is used, several are listed with **Use this**. Then the map is read on its own.

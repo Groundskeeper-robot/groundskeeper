@@ -141,7 +141,7 @@ reconnecting, raise a UI banner and a notification, and never connect with an ex
 exponentially from 5 s to 5 min. Sign-in is interactive and the password is never stored; the session lives in
 `DATA_DIR` with owner-only permissions. The robot's serial is never typed in. The account's robot list (SDK
 `get_devices()`, an account lookup, nothing sent to a robot) supplies it: one robot is used, several are offered in
-Settings → Robot. The serial found is kept in the `robot_sn` setting with its source, apart from the Settings values;
+Settings → Yarbo account. The serial found is kept in the `robot_sn` setting with its source, apart from the Settings values;
 the account replaces an older one (from the robot's `heart_beat` or typed in Settings, before firmware V3.14.4x
 closed the local broker). The lookup runs under the refresh lock after a refresh, and a session the SDK refreshes on
 its own during it is saved.

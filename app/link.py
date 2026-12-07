@@ -107,7 +107,7 @@ class RobotLink:
     def _why_none(self) -> str:
         if self.cloud_up():
             return "the demo robot takes no commands"
-        return f"the Yarbo cloud is {getattr(self.cloud, 'state', 'not set up')} (Settings → Robot)"
+        return f"the Yarbo cloud is {getattr(self.cloud, 'state', 'not set up')} (Settings → Yarbo account)"
 
     def status(self) -> dict:
         return {"cloud": self.cloud_up(), "reads": self.read_route(), "commands": self.command_route(),

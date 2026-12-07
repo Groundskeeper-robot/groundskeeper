@@ -93,7 +93,8 @@ def test_runtime_reads_settings_over_the_environment(tmp_path):
 
 
 def test_there_is_no_robot_group_any_more(tmp_path):
-    """The robot is reached through the Yarbo cloud and its serial is found: nothing to set in Settings → Robot."""
+    """The robot is reached through the Yarbo cloud and its serial is found: nothing to set in Settings → Yarbo
+    account."""
     rt = Runtime(env(tmp_path), Store(str(tmp_path)))
     for values in ({"host": "192.0.2.10"}, {"port": 1883}, {"sn": "YB0000DEMO0001"}):
         with pytest.raises(KeyError):

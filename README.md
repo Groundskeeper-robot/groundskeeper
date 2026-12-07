@@ -57,7 +57,7 @@ More: [Map imagery](docs/user/imagery.md), [the catalog](catalog/SOURCES.md).
 Groundskeeper talks to the robot through Yarbo's cloud, the same way the official app does. Firmware V3.14.4x closed
 the robot's own broker on the home network, so the cloud is the only route.
 
-- **Sign in to your Yarbo account** in Settings → Robot. The robot's serial comes from the account. The cloud carries
+- **Sign in to your Yarbo account** in Settings → Yarbo account. The robot's serial comes from the account. The cloud carries
   everything: position while it mows, battery, RTK, the map, plans, map and settings writes, and the commands to
   start, pause, resume, stop and dock, each behind its checks.
 - **Works alongside the Yarbo app:** a mow started from the phone is recorded like any other, and the panel notes

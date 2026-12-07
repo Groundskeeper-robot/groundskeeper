@@ -491,7 +491,7 @@ the first needs a feature whose left-out key holds a value other than the defaul
 three 0–100 m sliders in steps of one display unit, and the save role-gated like the other settings saves). The
 reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. The app has no restore for them.
 
-**What the panel does** (Robot → Health → Driving without RTK): it reads the record fresh, changes only the three
+**What the panel does** (Robot → Settings → Driving without RTK): it reads the record fresh, changes only the three
 distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
 read, left out when empty), reads it back and compares every key and the per-area table (an empty table and none
 count as the same), and on a mismatch sends the earlier record back. The page sends the values it showed for the
