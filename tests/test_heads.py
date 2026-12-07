@@ -19,3 +19,9 @@ def test_every_head_in_a_group_has_an_area_label_and_a_window():
         if h.group:
             assert h.area_label in control.AREA_LABELS and h.window == h.group, h
     assert len(heads.BY_ID) == len(heads.HEADS)
+
+
+def test_only_the_heads_a_maintainer_has_are_not_marked_untested():
+    """ADR 0025: the mark comes off a head only once someone here can prove its writes; an unknown head is untested."""
+    assert heads.ids(owned=True) == {1, 4, 5}
+    assert [i for i in (0, 1, 2, 3, 4, 5, 10, 11, 99, 42) if heads.untested(i)] == [0, 2, 3, 10, 11, 99, 42]

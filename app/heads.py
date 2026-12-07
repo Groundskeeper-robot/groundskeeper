@@ -16,15 +16,17 @@ class Head:
     area_label: int | None = None    # the area label (an area's `labels`) a plan for it needs (control.HEAD_LABEL)
     snow_rules: bool = False     # a snow head: the cold floor applies (ADR 0016; only the Snow Blower relaxes, ADR 0009)
     window: str | None = None    # the schedule window kind it may run in (scheduler.WINDOW_HEADS)
+    owned: bool = False          # a maintainer has this head, so its writes can be proven on a robot; writes for any
+    #                              other head are marked "untested on a robot" (ADR 0025)
 
 
 HEADS = (
     Head(0, "None"),
-    Head(1, "Snow Blower", group="snow", area_label=1, snow_rules=True, window="snow"),
+    Head(1, "Snow Blower", group="snow", area_label=1, snow_rules=True, window="snow", owned=True),
     Head(2, "Blower", area_label=2),
     Head(3, "Mower", group="mower", area_label=3, window="mower"),
-    Head(4, "Smart Cover", area_label=4),
-    Head(5, "Mower Pro", group="mower", area_label=3, window="mower"),
+    Head(4, "Smart Cover", area_label=4, owned=True),
+    Head(5, "Mower Pro", group="mower", area_label=3, window="mower", owned=True),
     Head(10, "Lawn Mini", group="mower", area_label=3, window="mower"),
     # The Plower runs in a snow window and gets the cold floor (ADR 0016), by its head number alone (none seen on a
     # robot); its runs are not counted, worded or maintained as the Snow Blower's.
@@ -32,6 +34,12 @@ HEADS = (
     Head(99, "Trimmer"),
 )
 BY_ID = {h.id: h for h in HEADS}
+
+
+def untested(head_id) -> bool:
+    """Writes for this head have no robot here to prove them (ADR 0025); an unknown head counts as untested."""
+    h = BY_ID.get(head_id)
+    return not (h and h.owned)
 
 
 def ids(**match) -> frozenset:
