@@ -132,10 +132,11 @@ writes is closed to API tokens unless it is added to `TOKEN_WRITES` (`app/auth.p
 FastAPI's `TestClient`. Don't expose it to AI assistants (`app/mcp_server.py` `ROUTES`) unless the issue asks; any
 MCP change gets its own review.
 
-**Add a setting.** A panel setting gets a default in `SETTINGS_DEFAULTS` (`app/main.py`), off or the safest value.
-An integration setting (an address, a token) goes through `app/runtime.py`. In the UI, add a row with `srow(name,
-help, control)` inside the right `sec*` function of `web/settings.js`; don't make a new card. Document it in
-`docs/user/settings.md`.
+**Add a setting.** A panel setting gets a default in `SETTINGS_DEFAULTS` (`app/main.py`), off or the safest value,
+and a branch in `put_setting` (`PUT /api/settings/{key}`, `app/main.py`) that checks its value: a key with no branch
+is refused with 404. A run rule goes into `gates` instead (`GATE_DEFAULTS` in `app/control.py`). An integration
+setting (an address, a token) goes through `app/runtime.py`. In the UI, add a row with `srow(name, help, control)`
+inside the right `sec*` function of `web/settings.js`; don't make a new card. Document it in `docs/user/settings.md`.
 
 **Explain why the robot can't run.** Add a reason to `app/why.py` (`reason(code, title, fix, …)`) and use it where the
 decision is made. Titles say what is wrong; `fix` says what the user can do.
