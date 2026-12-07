@@ -193,7 +193,7 @@ def test_a_save_is_refused_when_the_robot_changed_since_the_page_read(tmp_path):
     assert r["ok"]
 
 
-# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back --------------------------------------
+# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back -------------------------------------
 class PutBackRobot(CfdRobot):
     """Mangles its first save (ignores `ignore`); the put-back is applied, then `then` is laid over it, and its reply
     says state `back_state`."""

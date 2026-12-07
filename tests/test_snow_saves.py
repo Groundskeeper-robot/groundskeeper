@@ -591,7 +591,7 @@ def test_the_view_carries_the_body_and_its_specs():
     assert [o[0] for o in row["options"]] == [1600, 1700, 1800, 1900] and row["note"] == "1600 · Quiet"
 
 
-# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back --------------------------------------
+# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back -------------------------------------
 class PutBackSnowRobot(SnowRobot):
     """Ignores `ignore` on its first save only; the put-back is applied with `then` laid over the first pass, and its
     reply says state `back_state`."""

@@ -325,7 +325,7 @@ def test_the_check_route_says_why_in_the_servers_words(check_client):
     assert check_client.sent == []                                         # a check sends nothing
 
 
-# -- the write decisions shared with the settings writers (a version first, the put-back judged by its read-back) --------
+# -- the write decisions shared with the settings writers (a version first, the put-back judged by its read-back) ------
 class PutBackPlanRobot(PlanRobot):
     """Mangles its first save; the put-back is applied with `then` laid over it, its reply says state `back_state`,
     and with `routed` it fails on the write's route and goes through without one."""

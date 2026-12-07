@@ -1259,7 +1259,8 @@ async def write_deadend_params(writer: "MapWriter", did: int, changes: dict, che
             [k for k in DEADEND_READ_KEYS if not _same(after.get(k), payload[k])]
 
     def same(after, before):
-        return after.get("id") == before.get("id") and all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS)
+        return after.get("id") == before.get("id") and all(_same(after.get(k), before.get(k))
+                                                            for k in DEADEND_READ_KEYS)
 
     rec = writeseq.Record(
         event="deadend_settings", cmd=DEADEND_PARAMS_SAVE, read=lambda: _read_deadend(writer, did),
