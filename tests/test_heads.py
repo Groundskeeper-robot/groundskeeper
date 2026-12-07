@@ -25,3 +25,5 @@ def test_only_the_heads_a_maintainer_has_are_not_marked_untested():
     """ADR 0025: the mark comes off a head only once someone here can prove its writes; an unknown head is untested."""
     assert heads.ids(owned=True) == {1, 4, 5}
     assert [i for i in (0, 1, 2, 3, 4, 5, 10, 11, 99, 42) if heads.untested(i)] == [0, 2, 3, 10, 11, 99, 42]
+    # not a plain int: untested, even where it would compare equal to an owned head (True == 1, 5.0 == 5)
+    assert all(heads.untested(x) for x in (None, True, "1", 5.0))

@@ -1,6 +1,8 @@
 """The robot's heads, in one table: what each HeadMsg.head_type is called, which group it counts in, the area label the
 app gives it, and which rules and schedule windows it falls under. telemetry, control and scheduler read their head
-sets from here, so adding a head is a change to this table.
+sets from here. Some lists still keep their own copy and are to move here: store's last-snow-clear query (1, 11),
+maintenance.FIRST_MOW_HEADS, mapstudio.AREA_HEADS, areasettings' MOWER_PRO/MOWER, and the web side's head words and
+head_type checks; adding a head means checking those too.
 
 Sources: the names follow the official HA integration's option list; 10, 11 and 99 come from the official app's head
 list (app 3.19.10, **[static read]**, docs/dev/robot-states.md). The area labels are a **[static read]** of app
@@ -37,7 +39,10 @@ BY_ID = {h.id: h for h in HEADS}
 
 
 def untested(head_id) -> bool:
-    """Writes for this head have no robot here to prove them (ADR 0025); an unknown head counts as untested."""
+    """Writes for this head have no robot here to prove them (ADR 0025); an unknown head counts as untested, and so does
+    anything that is not a plain int (True == 1 in Python: a JSON true must not pass for the Snow Blower)."""
+    if type(head_id) is not int:
+        return True
     h = BY_ID.get(head_id)
     return not (h and h.owned)
 
