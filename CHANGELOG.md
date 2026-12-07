@@ -52,7 +52,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **Delete an area from Map Studio** (part of #18, ADR 0021). Select an area and use Delete area… in its card. It is
   refused while a plan uses the area, a pathway, dead end or sidewalk links to it, a no-go zone belongs to it or a
-  draft is open; a robot backup, the map, the plans and every area's mow settings are kept first, and anything else the robot changed is put back afterwards.
+  draft is open; a robot backup, the map, the plans and every area's mow settings are kept first. Afterwards other
+  areas, their mow settings and the plans are put back if the robot changed them, and any other change is reported.
 - **Join an open Wi-Fi network** (#56). Robot → Health → Network now offers **Join** for a network with no
   password, after a confirm, sending what the Yarbo app sends (its name and an empty password).
 - **More of an area's mow settings can be changed** (#14), from a reading of the Yarbo app's code: obstacle avoidance

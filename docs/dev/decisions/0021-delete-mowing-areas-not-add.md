@@ -41,15 +41,18 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 - **Refused while a Map Studio draft is open**: the draft was drawn on the map before the delete and could not be sent
   after it. The user sends or discards it first.
 - **Before the send**: the robot backup (#230), the local map version, the plans read under the lock, and every area's
-  mow settings kept as one version (as a settings write does). The area's id is marked deleted as soon as the command
+  mow settings kept as one version (as a settings write does); an area whose settings can't be read refuses the
+  delete, since nothing could be compared or put back for it. The plans must come back as a list: a missing or null
+  list refuses, it is not "no plans". The area's id is marked deleted as soon as the command
   is sent, unless the robot answers with a refusal, so no settings copy kept for that id is sent again (an Undo could
   otherwise land on whatever gets the id next). **The confirm is `confirmDialog`'s danger kind (ADR 0020)
   and names the area**; it says the area's mow settings go with it and that the robot backup in History is the only
   way back.
 - **After it**: the map, every area's mow settings and the plans are read back and compared with what was kept before the
-  send (that area gone, everything else as before). Anything else that changed is put back, as the other writes do
-  (`AGENTS.md`): an area's record with `save_clean_area` in place, its settings with `save_mower_area_params`, a plan
-  with `save_plan`; a link the robot re-drew is reported, since the panel never writes links. When the map can't be
+  send (that area gone, everything else as before). Another area, its settings or a plan that changed is put back,
+  as the other writes do (`AGENTS.md`): an area's record with `save_clean_area` in place, its settings with
+  `save_mower_area_params`, a plan with `save_plan`, each read back again before it counts as put back. Any other
+  change (a link the robot re-drew, a zone) is reported, since the panel never writes links. When the map can't be
   read back, the areas' records and settings and the plans are still checked and put back, and the result says the
   delete is not confirmed. The deleted area itself
   is the one exception: no command puts an area back with its id. Only restoring the whole robot backup

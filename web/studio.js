@@ -1445,7 +1445,8 @@ async function deleteArea(row) {
     text: "Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that "
       + "restore also deletes every plan and resets every area's mow settings.",
     items: ["Kept first: a robot backup, the map, the plans and every area's mow settings.",
-            "Afterwards anything else the robot changed is put back."],
+            "Afterwards other areas and their mow settings, and the plans, are put back if the robot changed them; "
+              + "any other change is reported."],
     action: "Delete area", danger: true, returnTo: '[data-key="area:delete"]' });
   if (!yes) return;
   ad.busy = true;
@@ -1487,7 +1488,8 @@ function areaDoneCard() {
            `${why[0]?.toUpperCase() || ""}${why.slice(1)}.`,
            r.unknown ? " Reload Map Studio to see whether the robot still has it." : null, more ? ` ${more}` : null, histLink)
     : !r.deleted
-    ? note("bad", h("b", null, "Not deleted: "), `${r.error}.`, r.refused ? " Nothing was changed." : null)
+    ? note("bad", h("b", null, "Not deleted: "), `${r.error}.`, r.refused ? " Nothing was changed." : null,
+           !r.refused && more ? ` ${more}` : null, r.refused ? null : histLink)
     : r.ok && !back.length && !problems.length
       ? note("info", h("b", null, `Area “${done.name}” deleted. `), "The map and every other area read back as before.",
              robotBackupText(r.robot_backup), histLink)

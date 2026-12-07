@@ -31,6 +31,8 @@ class DeleteRobot(SettingsRobot):
         self.params[11] = {**copy.deepcopy(READ), "id": 11, "gap": 0.35}
         self.plans = copy.deepcopy(plans)
         self.side, self.state, self.keep = set(side), state, keep
+        self.drop_plan_saves = False                 # answers a plan save, keeps none
+        self.unreadable = set()
 
     def _apply(self, cmd, payload):
         if cmd == ad.DELETE:
@@ -50,10 +52,17 @@ class DeleteRobot(SettingsRobot):
             if "zone" in self.side:                          # another kind of feature disturbed
                 self.map["nogozones"] = []
             return {"state": 0, "msg": "deleted successfully.", "data": ""}
+        if cmd == mw.PLAN_SAVE and self.drop_plan_saves:
+            return {"state": 0, "msg": "The plan was saved successfully.", "data": ""}
         if cmd == mw.PLAN_SAVE:
             self.plans = [p for p in self.plans if p["id"] != payload["id"]] + [copy.deepcopy(payload)]
             return {"state": 0, "msg": "The plan was saved successfully.", "data": ""}
         return super()._apply(cmd, payload)
+
+    async def read(self, aid):
+        if aid in self.unreadable:
+            raise TimeoutError("no reply")
+        return await super().read(aid)
 
     async def read_plans(self):
         return copy.deepcopy(self.plans)
@@ -236,3 +245,41 @@ def test_only_a_missing_area_is_a_404(tmp_path, monkeypatch):
     with pytest.raises(ValueError) as e:
         delete(robot, tmp_path)
     assert not isinstance(e.value, ad.NoSuchArea)
+
+
+def test_an_area_whose_settings_cannot_be_read_refuses(tmp_path):
+    robot = DeleteRobot()
+    robot.unreadable = {11}
+    with pytest.raises(mw.WriteRefused, match="mow settings of area 11 could not be read first"):
+        delete(robot, tmp_path)
+    assert robot.sent == []
+
+
+def test_a_record_and_settings_both_changed_go_back_as_they_were(tmp_path):
+    robot = DeleteRobot(side={"record", "settings"})
+    _, r = delete(robot, tmp_path)
+    assert r["ok"] and all(p["ok"] for p in r["put_back"]), r
+    assert next(a for a in robot.map["areas"] if a["id"] == 11)["name"] == "back"   # not the changed record again
+    assert robot.params[11]["gap"] == 0.35
+
+
+def test_a_plan_save_the_robot_acknowledged_but_did_not_keep_is_not_put_back(tmp_path):
+    robot = DeleteRobot(side={"plan"})
+    robot.drop_plan_saves = True
+    _, r = delete(robot, tmp_path)
+    assert not r["ok"] and r["put_back"] == [{"what": "plan “All”", "ok": False}], r
+    assert "could not be put back" in r["error"]
+
+
+@pytest.mark.parametrize("reply, ok", [({"state": 0, "data": {"data": None}}, False), ({"state": 0, "data": {}}, False),
+                                       ({"state": 1, "data": {"data": []}}, False), ({"data": {"data": []}}, False),
+                                       ({"state": 0, "data": {"data": []}}, True)])
+def test_the_delete_reads_plans_strictly(reply, ok):
+    async def request(cmd):
+        return reply
+    read = main._strict_plans(SimpleNamespace(request=request))
+    if ok:
+        assert asyncio.run(read()) == []
+    else:
+        with pytest.raises(ValueError):
+            asyncio.run(read())

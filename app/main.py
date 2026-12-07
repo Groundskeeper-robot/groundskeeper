@@ -1181,6 +1181,18 @@ async def restore_area_defaults(request: Request, aid: int):
         raise HTTPException(409, str(exc))
 
 
+def _strict_plans(r):
+    """A fresh read_all_plan for a delete's check: anything but a successful reply with a list refuses (a null or
+    missing list is not "no plans"); an empty list is no plans."""
+    async def read_plans():
+        reply = await r.request("read_all_plan")
+        data = reply.get("data")
+        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise ValueError("the robot returned no plan list")
+        return data["data"]
+    return read_plans
+
+
 def _area_delete_block(request: Request) -> str | None:
     """The write gate, and an open draft: it was drawn on the map before the delete and could not be sent after it."""
     if rec(request).store.setting("map_draft"):
@@ -1217,7 +1229,7 @@ async def delete_area(request: Request, aid: int, body: dict = Body(...)):
     if why:
         raise HTTPException(409, why)
     try:
-        out = await areadelete.delete_area(ops(request).map_writer, aid, r.reload_plans, r.read_area_params,
+        out = await areadelete.delete_area(ops(request).map_writer, aid, _strict_plans(r), r.read_area_params,
                                            _gps_ref(request), check=lambda: _area_delete_block(request), name=name)
     except areadelete.NoSuchArea as exc:
         raise HTTPException(404, str(exc))
@@ -2925,12 +2937,7 @@ async def _apply_draft(request: Request, body: dict):
         return JSONResponse({"sent": False, "refused": "this draft puts areas, no-vision zones or sidewalks back from "
                              "an older version or a backup; confirm those changes to send it"}, status_code=409)
 
-    async def read_plans():          # for a sidewalk delete, under the writer's lock; anything odd refuses
-        reply = await r.request("read_all_plan")
-        data = reply.get("data")
-        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise ValueError("the robot returned no plan list")
-        return data["data"]
+    read_plans = _strict_plans(r)     # for a sidewalk delete, under the writer's lock; anything odd refuses
     try:
         # The plans the person's view showed and a fresh read: a sidewalk delete goes only if neither names it.
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),

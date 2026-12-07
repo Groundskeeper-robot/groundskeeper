@@ -68,7 +68,8 @@ trash icon and the Delete key open the same thing). It is refused while a plan u
 sidewalk links to it, a no-go zone belongs to it, or a draft is open; the card says which, with links to them. Its mow
 settings go with it, and only restoring the whole robot backup in History brings it back (that also deletes every plan
 and resets every area's settings). The panel keeps a robot backup, the map, the plans and every area's mow settings
-first, and afterwards puts back anything else the robot changed; the note in the card says what happened.
+first, and afterwards puts back any other area or area's mow settings, and any plan, that the robot changed. Any other
+change (a no-go zone or pathway, say) is only reported, for you to check; the note in the card says what happened.
 
 An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
 moving speed, obstacle avoidance mode, mowing height, target height, route angle and, under Advanced settings,

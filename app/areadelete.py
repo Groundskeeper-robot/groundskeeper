@@ -137,6 +137,10 @@ async def delete_area(writer, aid: int, read_plans, read_params, gps_ref, check=
         writer.store.save_version("prewrite", {"at": time.time(), "map": m,
                                                "area_records": {str(k): v for k, v in records.items()}})
         kept = await keep_every_area(writer, read_params, records, f"before deleting {label}")
+        if kept["unread"]:      # nothing to compare or put back for those: refuse rather than delete blind
+            ids = ", ".join(sorted(kept["unread"]))
+            raise WriteRefused(f"the mow settings of area{'s' if len(kept['unread']) > 1 else ''} {ids} could not be "
+                               "read first; try again")
         every = writer.store.version(writer.store.versions_like("area_params:all")[0]["id"])["json"]["settings"]
         kept_settings = {i: every[str(i)] for i in others if str(i) in every}
         bk = await writer.backup_first(f"delete {label}", DELETE)
@@ -183,6 +187,32 @@ async def delete_area(writer, aid: int, read_plans, read_params, gps_ref, check=
         return out
 
 
+async def _confirm_put_back(writer, put_back, records, read_plans, gps_ref) -> None:
+    """An acknowledged put-back is not proof: read the areas and plans again and mark any record or plan that still
+    differs from what was kept as not put back. Settings put-backs read themselves back already."""
+    areas = [p for p in put_back if "area" in p]
+    plans = [p for p in put_back if "plan" in p]
+    if areas:
+        try:
+            now = await writer.read_areas()
+        except Exception:
+            now = None
+        for p in areas:
+            back = (now or {}).get(p["area"])
+            p["ok"] = bool(p["ok"] and back is not None and not _record_moved(records[p["area"]], back, gps_ref))
+    if plans:
+        try:
+            now = plans_list(await read_plans())
+        except Exception:
+            now = None
+        by_id = {q.get("id"): q for q in now or []}
+        for p in plans:
+            p["ok"] = bool(p["ok"] and now is not None and not _plan_differs(by_id.get(p["plan"].get("id")), p["plan"]))
+    for p in put_back:
+        p.pop("area", None)
+        p.pop("plan", None)
+
+
 async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings, plans, read_plans, read_params,
                               gps_ref) -> tuple[list[dict], list[str]]:
     """Every other area's record and settings and every plan, as they were; put back what isn't. Returns (what was put
@@ -204,7 +234,7 @@ async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings,
             continue
         if _record_moved(rec, now, gps_ref):
             r = await writer._send(AREA_SAVE, area_record(rec), rollback=True)
-            put_back.append({"what": f"area “{name}”", "ok": bool(r["ok"])})
+            put_back.append({"what": f"area “{name}”", "ok": bool(r["ok"]), "area": i})
     for i, before in kept_settings.items():
         if records_after is not None and i not in records_after:
             continue
@@ -212,9 +242,8 @@ async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings,
         if now is None:
             problems.append(f"could not read area {i}'s settings back ({err})")
             continue
-        if differs(now, before):
-            rec = (records_after or {}).get(i) or records[i]
-            ok = await _put_back_before(writer, i, before, rec, read_params)
+        if differs(now, before):     # the record as it was before the delete: the changed one must not go back
+            ok = await _put_back_before(writer, i, before, records[i], read_params)
             put_back.append({"what": f"the settings of area “{records[i].get('name') or i}”", "ok": ok})
     try:
         plans_after = plans_list(await read_plans())
@@ -227,7 +256,9 @@ async def _check_and_put_back(writer, aid, m, after_map, records, kept_settings,
         for old in plans_list(plans) or []:
             if _plan_differs(by_id.get(old.get("id")), old):
                 r = await writer._send(PLAN_SAVE, {k: copy.deepcopy(old.get(k)) for k in PLAN_KEYS}, rollback=True)
-                put_back.append({"what": f"plan “{old.get('name') or old.get('id')}”", "ok": bool(r["ok"])})
+                put_back.append({"what": f"plan “{old.get('name') or old.get('id')}”", "ok": bool(r["ok"]),
+                                 "plan": old})
+    await _confirm_put_back(writer, put_back, records, read_plans, gps_ref)
     if after_map is None:
         return put_back, problems
     d = mapstudio.diff(m, after_map, gps_ref)
