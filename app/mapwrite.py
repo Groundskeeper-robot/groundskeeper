@@ -72,6 +72,9 @@ NOVIS_NEW_M2 = 0.5        # a no-vision zone taking in more new ground than this
 PLAN_SAVE = "save_plan"
 PLAN_DELETE = "del_plan"                 # {"id": N}, captured from the app (2026-10-10)
 PLAN_KEYS = ("id", "areaIds", "name", "enable_self_order")                 # what the app sends
+# The panel's copy of the plans as read before each plan save or delete. Not "plans": that is the recorder's copy
+# of the robot's list (Recorder.plans), which a version kept here must not replace.
+PLANS_VERSION = "plan_writes"
 PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
                             DEADEND_PARAMS_SAVE,
@@ -1407,7 +1410,9 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
                      sidewalk_ids=(), labels: dict | None = None, names: dict | None = None) -> dict:
     """Create (pid None) or change a plan: read the plans fresh, save, read them back and compare. An edit the robot
     got wrong is put back as it was; a new plan cannot be taken back (no delete command), so that is only reported.
-    Every outcome is logged as an event."""
+    Every outcome is logged as an event. The plans as read are kept (PLANS_VERSION) before the send; a put-back is
+    judged by its read-back alone, and `plans` is then the last read-back (`rejected` the one that showed the
+    mismatch). A new plan the robot doesn't list is only reported: `plans` is the read-back, with no rollback_ok."""
     async with writer.lock:
         why = check() if check else None      # the gate again, now that no other write can run
         if why:
@@ -1421,6 +1426,7 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
         if old and not _plan_differs(old, payload) and old.get("areaIds") == payload["areaIds"]:
             return {"ok": True, "unchanged": True, "plan": old, "plans": before}
         what = f"plan {payload['id']} “{payload['name']}” ({'new' if old is None else 'changed'}), areas {payload['areaIds']}"
+        writer.store.save_version(PLANS_VERSION, {"at": time.time(), "for": what, "plans": before})   # before any send
         r = await writer._send(PLAN_SAVE, payload)
         if not r["sent"]:
             writer.store.event("plan_save_failed", f"{what}: not sent ({r.get('error')})")
@@ -1439,20 +1445,22 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
         if old is None:
             writer.store.event("plan_save_failed", f"{what}: not on the robot afterwards{note}")
             return {"ok": False, "error": f"the robot does not list the new plan{note}", "plans": after}
-        back = await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS})
+        await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS}, rollback=True)
         try:
-            restored = next((p for p in await read_plans() if p.get("id") == old["id"]), None)
+            again = await read_plans()
         except Exception:
-            restored = None
-        rollback_ok = back["ok"] and not _plan_differs(restored, old)
+            again = None
+        restored = next((p for p in again or [] if p.get("id") == old["id"]), None)
+        rollback_ok = again is not None and not _plan_differs(restored, old)      # the read-back alone decides
         writer.store.event("plan_save_failed", f"{what}: read back differs{note}; previous plan "
                                                f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept something else{note}", "plans": after, "rollback_ok": rollback_ok}
+        return {"ok": False, "error": f"the robot kept something else{note}",
+                "plans": again if again is not None else after, "rejected": after, "rollback_ok": rollback_ok}
 
 
 async def delete_plan(writer: "MapWriter", read_plans, pid: int, check=None) -> dict:
     """Delete a plan (del_plan) and read the plans back to confirm it is gone. The plan as it was is in the event
-    detail, so it can be made again with the same areas."""
+    detail, so it can be made again with the same areas. The plans as read are kept (PLANS_VERSION) before the send."""
     async with writer.lock:
         why = check() if check else None
         if why:
@@ -1465,6 +1473,7 @@ async def delete_plan(writer: "MapWriter", read_plans, pid: int, check=None) -> 
         if old is None:
             raise ValueError(f"plan {pid} is not on the robot")
         what = f"plan {pid} “{old.get('name')}” (areas {old.get('areaIds')})"
+        writer.store.save_version(PLANS_VERSION, {"at": time.time(), "for": f"delete {what}", "plans": before})
         r = await writer._send(PLAN_DELETE, {"id": pid})
         if not r["sent"]:
             writer.store.event("plan_delete_failed", f"{what}: not sent ({r.get('error')})")

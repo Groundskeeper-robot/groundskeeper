@@ -323,3 +323,60 @@ def test_the_check_route_says_why_in_the_servers_words(check_client):
     assert c.post("/api/plans/check", json={"id": 2, "name": "Mow Side", "areaIds": [12]}).json()["ok"] is True
     assert c.post("/api/plans/check", json={"id": "2", "name": "x", "areaIds": [12]}).status_code == 400
     assert check_client.sent == []                                         # a check sends nothing
+
+
+# -- the write decisions shared with the settings writers (a version first, the put-back judged by its read-back) --------
+class PutBackPlanRobot(PlanRobot):
+    """Mangles its first save; the put-back is applied with `then` laid over it, its reply says state `back_state`,
+    and with `routed` it fails on the write's route and goes through without one."""
+    def __init__(self, back_state=0, then=None, routed=False):
+        super().__init__(mangle=True)
+        self.back_state, self.then, self.routed = back_state, then or {}, routed
+
+    def publish(self, cmd, payload, route=None):
+        if self.sent and self.routed and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if not self.sent:
+            super().publish(cmd, payload)
+            return "cloud"
+        self.sent.append((cmd, copy.deepcopy(payload)))
+        i = next(i for i, p in enumerate(self.plans) if p["id"] == payload["id"])
+        self.plans[i] = {**copy.deepcopy(payload), **self.then}
+        for fut in self.pending.pop(cmd, []):
+            fut.set_result({"state": self.back_state, "msg": "busy" if self.back_state else "", "data": ""})
+        return "cloud"
+
+
+def _kept(store):
+    return [store.version(v["id"])["json"]["plans"] for v in store.versions(mw.PLANS_VERSION)]
+
+
+def test_the_plans_are_kept_before_a_save_and_before_a_delete(tmp_path):
+    robot = PlanRobot()
+    store, w = _writer(robot, tmp_path)
+    asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [11]}, 2))
+    assert _kept(store) == [PLANS]
+    asyncio.run(mw.delete_plan(w, robot.read_plans, 2))
+    assert _kept(store)[0][1]["areaIds"] == [11]                        # the list as read before the delete
+
+
+def test_a_plan_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackPlanRobot(back_state=-1)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert len(robot.sent) == 2 and not r["ok"] and r["rollback_ok"] is True, r
+
+
+def test_after_a_plan_put_back_the_plans_are_its_read_back(tmp_path):
+    robot = PutBackPlanRobot(then={"name": "Mow All 2"})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is False, r
+    assert r["plans"][0]["name"] == "Mow All 2" and r["rejected"][0]["areaIds"] == [11]
+
+
+def test_a_plan_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = PutBackPlanRobot(routed=True)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is True and robot.plans[0] == PLANS[0], r
