@@ -304,6 +304,8 @@ function selectFeature(sel, zoom, quiet = false) {
   if (studio.tidy && (!sel || keyOf(sel) !== studio.tidy.key)) clearTidy();
   forgetSnow(sel);
   if (!sel || !studio.sel || keyOf(sel) !== keyOf(studio.sel)) { flushNudge(); clearPicks(); }
+  if (!sel || !studio.areaDel || sel.kind !== "areas" || sel.id !== studio.areaDel.id) studio.areaDel = null;
+  if (sel) studio.areaDone = null;
   studio.sel = sel;
   const f = findGeo(sel);
   studio.edit = f && editable(sel)
@@ -902,6 +904,7 @@ async function undoEdit() {
 
 async function deleteSelected() {
   const row = findRow(studio.sel);
+  if (row && row.kind === "areas" && onRobot("areas", row.id)) return deleteArea(row);   // its own action (ADR 0021)
   if (!row || !(await confirmDialog({ title: `Delete ${featName(row)} from the draft?`, action: "Delete",
                                   danger: true }))) return;
   const sel = studio.sel;
@@ -1107,6 +1110,7 @@ function renderBar() {
 /* ------------------------------------------------------------------- panel */
 async function refreshStudio() {
   forgetPreviews();
+  forgetAreaDelete();
   try { await loadStudio(); } catch (e) { fill($("#p-studio"), h("p", { class: "muted pad" }, e.message)); return; }
   syncStudioMap();
   refreshSelection();
@@ -1139,6 +1143,7 @@ function setStudioTab(id, quiet = false) {
   const panel = $("#p-studio");
   if (studio.tab !== id) {
     studio.tab = id;
+    if (id === "yard") forgetAreaDelete();     // plans or links may have changed on another tab
     savePref("tab", id);
     if (panel) panel.scrollTop = 0;
     if (!quiet) renderStudioPanel();
@@ -1266,7 +1271,7 @@ function selectedCard() {
     canEdit && row.points > max ? h("div", { class: "mt-8" },
       btn(`Simplify to ${max} points`, () => draftEdit({ op: "simplify", kind: row.kind, id: row.id, target: max }), "btn slim pri")) : null,
     row.kind === "areas" && onRobot("areas", row.id) ? h("p", { class: "muted small m-0 mt-8" }, "Reshaping and renaming are sent in place ",
-      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), and the robot gets one backup of the panel's own; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding or deleting areas is done in the app.")) : null,
+      tip("The area keeps its id, so plans, pathway links and its settings stay attached. The map and area records are kept here first (History), and the robot gets one backup of the panel's own; afterwards the panel reads the map back and sends the old area again if the shape, the pathway links or anything else does not match. Big size changes ask first. Adding an area is done in the app; Delete area, below, deletes one.")) : null,
     row.kind === "novisionzones" && onRobot("novisionzones", row.id) ? h("p", { class: "muted small m-0 mt-8" },
       "On/off, reshaping and renaming are sent in place ",
       tip("The zone keeps its id. Afterwards the panel reads the map back and sends the old zone again if anything does not match. New zones (+ No-vision) and deletes are sent too; a new zone asks first, since the robot ignores its cameras there. Obstacle bypass is changed in the app for now."),
@@ -1281,6 +1286,7 @@ function selectedCard() {
     canEdit ? tidySection(row) : null,
     row.kind === "deadends" && onRobot(row.kind, row.id) ? mowSettings(row) : null,
     ["areas", "pathways", "sidewalks"].includes(row.kind) && onRobot(row.kind, row.id) ? headSettings(row) : null,
+    row.kind === "areas" && onRobot("areas", row.id) && !studio.compare ? areaDeleteSection(row) : null,
     studio.compare ? h("p", { class: "muted tiny m-0 mt-8" }, "Stop comparing to edit.") : null);
 }
 
@@ -1387,6 +1393,109 @@ async function restoreDefaults(id) {
   }
   pw.saving = false;
   if (studio.pw === pw) await loadSettings("areas", id);
+}
+
+/* Delete an area (#18, ADR 0021): its own action, never part of a send. The server says whether anything uses it (a
+   plan, or a pathway, dead end or sidewalk linking to it) from what the panel holds, and checks again with fresh reads
+   when it is sent; it keeps everything first and puts back anything else the robot changed. */
+// The delete check is asked again after a refresh or a return to the Yard tab; never while a delete is running.
+function forgetAreaDelete() {
+  if (!studio.areaDeleting) studio.areaDel = null;
+}
+
+async function loadAreaDelete(id) {
+  const ad = { id, loading: true, data: null, error: null, busy: false };
+  studio.areaDel = ad;
+  try { ad.data = await getJSON(`/api/areas/${id}/delete`); } catch (e) { ad.error = e.message; }
+  ad.loading = false;
+  if (studio.areaDel === ad) renderStudioPanel();
+}
+
+function areaDeleteSection(row) {
+  if (!studio.areaDel || studio.areaDel.id !== row.id) loadAreaDelete(row.id);
+  const ad = studio.areaDel;
+  const body = ad.loading ? stateLine("loading", "Checking whether anything uses it…")
+    : ad.error ? stateLine("error", `Could not check whether anything uses it: ${ad.error}`, () => loadAreaDelete(row.id))
+    : null;
+  if (body) return h("div", { class: "seldel" }, body);
+  const d = ad.data;
+  const links = [
+    (d.plans || []).length ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("plans"); } }, "Open plans") : null,
+    ...(d.links || []).map((l) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); selectFeature({ kind: l.kind, id: l.id }, true); } },
+      `Select the ${l.label.toLowerCase()}${l.name ? ` “${l.name}”` : ""}`))].filter(Boolean);
+  return h("div", { class: "seldel" },
+    btn(ad.busy ? "Deleting…" : "Delete area…", () => deleteArea(row), "btn slim",
+        { disabled: d.blocked || ad.busy || studio.areaDeleting || null, "data-key": "area:delete" }),
+    d.blocked
+      ? note("warn", h("b", null, "Not yet: "), `${d.blocked[0].toUpperCase()}${d.blocked.slice(1)}.`,
+             h("div", { class: "row" }, ...links,
+               h("a", { href: "#", onclick: (e) => { e.preventDefault(); loadAreaDelete(row.id); } }, "Check again")))
+      : h("p", { class: "muted small m-0" }, "No plan uses it and nothing links to it. Its mow settings go with it."));
+}
+
+async function deleteArea(row) {
+  const ad = studio.areaDel && studio.areaDel.id === row.id ? studio.areaDel : null;
+  if (studio.areaDeleting) { toast("A delete is still running."); return; }
+  if (!ad || ad.loading) { toast("Still checking whether anything uses it."); return; }
+  if (ad.data?.blocked) { toast(`Not yet: ${ad.data.blocked}.`); return; }
+  const name = ad.data ? ad.data.name : row.name || "";     // the robot's name: a draft may have renamed it
+  const shown = name || `area ${row.id}`;
+  const yes = await confirmDialog({
+    title: `Delete area “${shown}”?`,
+    text: "Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that "
+      + "restore also deletes every plan and resets every area's mow settings.",
+    items: ["Kept first: a robot backup, the map, the plans and every area's mow settings.",
+            "Afterwards other areas and their mow settings, and the plans, are put back if the robot changed them; "
+              + "any other change is reported."],
+    action: "Delete area", danger: true, returnTo: '[data-key="area:delete"]' });
+  if (!yes) return;
+  ad.busy = true;
+  studio.areaDeleting = row.id;
+  renderStudioPanel();
+  let r;
+  try {
+    r = await sendJSON("POST", `/api/areas/${row.id}/delete`, { name });
+  } catch (e) {
+    // A 4xx is a refusal before anything was sent; anything else (a timeout, a proxy, a server error) may have come
+    // after the robot changed, so the result is unknown.
+    const before = e.status >= 400 && e.status < 500;
+    r = { ok: false, error: e.message, refused: before, unknown: !before, robot_backup: e.data?.robot_backup };
+  }
+  ad.busy = false;
+  studio.areaDeleting = null;
+  studio.areaDel = null;
+  studio.areaDone = { name: shown, r };
+  const still = studio.sel && studio.sel.kind === "areas" && studio.sel.id === row.id;
+  if (r.deleted && still) selectFeature(null, false, true);
+  if (r.refused) renderStudioPanel();
+  else await refreshStudio();
+}
+
+// The outcome of the last delete, where the area's card was, until something else is selected.
+function areaDoneCard() {
+  const done = studio.areaDone;
+  if (!done) return null;
+  const r = done.r, back = r.put_back || [], problems = r.problems || [];
+  const close = ibtn("x", "Close", () => { studio.areaDone = null; renderStudioPanel(); });
+  const more = [back.length ? `Put back: ${back.map((p) => p.what + (p.ok ? "" : " (NOT put back)")).join(", ")}.` : null,
+                problems.length ? `Reported: ${problems.join("; ")}.` : null, robotBackupText(r.robot_backup) || null]
+    .filter(Boolean).join(" ");
+  const histLink = h("div", { class: "row" },
+    h("a", { href: "#", onclick: (e) => { e.preventDefault(); setStudioTab("history"); } }, "History"));
+  const why = String(r.error || "").replace(/^sent, but /, "");
+  const body = r.unverified || r.unknown
+    ? note("warn", h("b", null, `Area “${done.name}”: ${r.unknown ? "result not known" : "sent, but not confirmed"}. `),
+           `${why[0]?.toUpperCase() || ""}${why.slice(1)}.`,
+           r.unknown ? " Reload Map Studio to see whether the robot still has it." : null, more ? ` ${more}` : null, histLink)
+    : !r.deleted
+    ? note("bad", h("b", null, "Not deleted: "), `${r.error}.`, r.refused ? " Nothing was changed." : null,
+           !r.refused && more ? ` ${more}` : null, r.refused ? null : histLink)
+    : r.ok && !back.length && !problems.length
+      ? note("info", h("b", null, `Area “${done.name}” deleted. `), "The map and every other area read back as before.",
+             robotBackupText(r.robot_backup), histLink)
+      : note("warn", h("b", null, `Area “${done.name}” deleted; the robot changed something else. `), more,
+             r.error ? ` ${r.error}.` : null, histLink);
+  return h("div", { class: "card" }, h("div", { class: "row gap" }, h("div", { class: "grow" }, body), close));
 }
 
 /* The route preview: the robot plans the mowing route for the area (its saved settings, the robot's or the draft's
@@ -1521,19 +1630,31 @@ function settingRow(f, ctx) {
       h("input", { type: "checkbox", role: "switch", "aria-label": f.label, "data-key": `pw:${f.key}`, checked: v || null,
                    disabled: off, onchange: (e) => setEdit(f.key, e.target.checked) }),
       h("span", { class: "track", "aria-hidden": "true" }));
+    const pic = f.diagram ? settingDiagram(f.key, v) : null;
+    if (pic) { stack = true; ctl = h("span", { class: "levels" }, ctl, pic); }
   } else if ((control === "levels" || (control === "choice" && f.min !== undefined)) && fine && !ro) {
     ctl = numberBox();
   } else if (control === "levels" || control === "choice") {
     const opts = control === "levels" ? f.levels : f.options;
     const on = opts.find((o) => o[0] !== null && same(o[0], v));
+    // f.conflicts: an option the app refuses while another setting has a value (Spiral with U-Turn), checked against
+    // what is about to be saved, so picking one crosses out the other
+    const now = (k) => (k in pw.edits ? pw.edits[k] : getPath(cur, k));
+    const clash = (x) => (f.conflicts || []).find((c) => same(c.value, x) && same(now(c.key), c.other));
+    const clashes = opts.map(([x]) => clash(x)).filter((c) => c && !(on && same(on[0], c.value)));
     stack = true;
     ctl = h("span", { class: "levels" },
       h("span", { class: "seg slimseg", role: "group", "aria-label": f.label }, opts.map(([x, name]) => h("button", {
         type: "button", class: on && x !== null && same(on[0], x) ? "on" : "", "aria-pressed": String(!!on && x !== null && same(on[0], x)),
-        title: x === null ? `${name}: not matched to the robot yet` : control === "levels" ? `${name}: ${x} ${unit}` : name,
-        "data-key": `pw:${f.key}:${x}`, disabled: off || x === null || null, onclick: () => setEdit(f.key, x) }, name))),
+        title: x === null ? `${name}: not matched to the robot yet` : clash(x) ? clash(x).why
+          : control === "levels" ? `${name}: ${x} ${unit}` : name,
+        "data-key": `pw:${f.key}:${x}`, disabled: off || x === null || !!clash(x) || null, onclick: () => setEdit(f.key, x) }, name))),
       on ? (control === "levels" ? h("span", { class: "muted tiny" }, `${v} ${unit}`) : null)
-         : h("span", { class: "muted tiny" }, `stored ${tidy(shown(v))}${unit ? ` ${unit}` : ""}${known(v)}${control === "levels" ? " (set with Fine control)" : ""}`));
+         : (v === null || v === undefined) && locks[f.key] ? null          // the lock line below says why
+         : h("span", { class: "muted tiny" }, v === null || v === undefined ? "not read"
+           : `stored ${tidy(shown(v))}${unit ? ` ${unit}` : ""}${known(v)}${control === "levels" ? " (set with Fine control)" : ""}`),
+      clashes.map((c) => h("span", { class: "muted tiny", "data-key": `pw:${f.key}:clash` }, c.why)),
+      f.diagram && on ? settingDiagram(f.key, v) : null);
   } else if (control === "slider") {
     const lo = show ? f.min / show.per : f.min, hi = show ? f.max / show.per : f.max;   // unrounded: the steps start on the grid
     const label = (x) => `${Number(x).toFixed(show ? show.digits : 0)}${unit ? ` ${unit}` : ""}`;
@@ -1581,9 +1702,64 @@ function settingRow(f, ctx) {
   } else {
     ctl = numberBox();
   }
-  return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack ? " stack" : ""}`,
+  // a lock (the robot's values don't fit the app's, or could not be read) says why on screen, under the control, as
+  // docs/dev/ui-design.md asks of anything disabled: a title alone is lost on a touch screen
+  const lockWhy = locks[f.key] ? h("span", { class: "muted tiny", "data-key": `pw:${f.key}:lock` }, `Read-only: ${locks[f.key]}.`) : null;
+  return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack || lockWhy ? " stack" : ""}`,
                     title: ro ? `${f.help} ${locks[f.key] ? `Read-only: ${locks[f.key]}.` : "Read-only for now."}` : f.help },
-    h("span", { class: "small" }, f.label), ctl);
+    h("span", { class: "small" }, f.label), ctl, lockWhy);
+}
+
+/* A small drawing for a choice, under the control, as the app shows one (drawn for the panel, nothing of the app's):
+   the route patterns' lanes and boundary obstacle avoidance on and off. Green: this mow's lanes; dashed: the next
+   mow's, turned by the pattern's step; blue dot: where the robot starts; amber: an obstacle. The step turning the
+   lanes between mows and what Adaptive and boundary avoidance do on the ground are inferred (docs/dev/map-writes.md). */
+const DIA_LANES = [16, 24, 32, 40, 48, 56, 64, 72];
+const DIA_SNAKE = `M18 16 ${DIA_LANES.slice(1).map((y, i) => `${i % 2 ? "H18 A4 4 0 0 0" : "H114 A4 4 0 0 1"} ${i % 2 ? 18 : 114} ${y}`).join(" ")} H${DIA_LANES.length % 2 ? 114 : 18}`;
+const DIA_ROWS = DIA_LANES.map((y) => `M18 ${y} H114`).join(" ");
+const DIAGRAMS = {
+  "route_pattern:0": ["Parallel: straight lanes, back and forth", [["lane", DIA_SNAKE], ["start", 18, 16]]],
+  "route_pattern:1": ["Spiral: lanes run round the area, from the edge in",
+    [["lane", "M16 15 H116 V73 H24 V23 H108 V65 H32 V31 H100 V57 H40 V39 H92 V49 H50"], ["start", 16, 15]]],
+  "route_pattern:2": ["Checkerboard: this mow's lanes, and the next mow's turned 90 degrees",
+    [["lane", DIA_ROWS], ["next", [22, 34, 46, 58, 70, 82, 94, 106].map((x) => `M${x} 14 V74`).join(" ")]]],
+  "route_pattern:3": ["Diamond: this mow's lanes, and the next mow's turned 60 degrees",
+    [["lane", DIA_ROWS], ["next", Array.from({ length: 13 }, (_, i) => `M${-36 + 13 * i} 82 L${8 + 13 * i} 6`).join(" "), "inner"]]],
+  "route_pattern:4": ["Adaptive: the robot picks the lanes to suit the area's shape",
+    [["shape", "M12 62 L36 12 L120 20 L114 78 L26 80 Z"],
+     ["lane", [14, 22, 30, 38, 46, 54, 62, 70, 78].map((y) => `M0 ${y} H140`).join(" "), "adapt", "rotate(5.4 66 46)"],
+     ["start", 39, 19]]],
+  "boundary_avoidance:true": ["On: the edge pass steers round something on the boundary",
+    [["ghost", "M28 40 H104 M28 52 H104 M28 64 H104"], ["lane", "M14 74 V14 H50 C56 14 56 31 66 31 C76 31 76 14 82 14 H118 V74 Z"],
+     ["obstacle", 66, 12]]],
+  "boundary_avoidance:false": ["Off: the edge pass keeps to the boundary line",
+    [["ghost", "M28 40 H104 M28 52 H104 M28 64 H104"], ["lane", "M14 74 V14 H118 V74 Z"], ["obstacle", 66, 12]]],
+};
+const DIA_CLIP = { inner: () => svg("rect", { x: 12, y: 12, width: 108, height: 64, rx: 5 }),
+                   adapt: () => svg("path", { d: "M18 61 L39 18 L114 25 L109 73 L29 74 Z" }) };
+function settingDiagram(key, v) {
+  const d = DIAGRAMS[`${key}:${v}`];
+  if (!d) return null;
+  const [label, parts] = d;
+  const clips = [], kids = [];
+  if (!parts.some((p) => p[0] === "shape")) kids.push(svg("rect", { class: "d-area", x: 6, y: 6, width: 120, height: 76, rx: 9 }));
+  for (const [kind, a, b, c] of parts) {
+    if (kind === "start") kids.push(svg("circle", { class: "d-start", cx: a, cy: b, r: 3.2 }));
+    else if (kind === "obstacle") kids.push(svg("circle", { class: "d-obstacle", cx: a, cy: b, r: 7 }));
+    else if (kind === "shape") kids.push(svg("path", { class: "d-area", d: a }));
+    else {
+      const cls = { lane: "d-lane", next: "d-next", ghost: "d-ghost" }[kind];
+      let el = svg("path", { class: cls, d: a, ...(c ? { transform: c } : {}) });
+      if (b) {
+        const id = `dia-clip-${b}`;
+        clips.push(svg("clipPath", { id }, DIA_CLIP[b]()));
+        el = svg("g", { "clip-path": `url(#${id})` }, el);
+      }
+      kids.push(el);
+    }
+  }
+  return svg("svg", { class: "dia", viewBox: "0 0 132 88", role: "img", "aria-label": label, "data-key": `pw:${key}:diagram` },
+    clips.length ? svg("defs", {}, clips) : null, kids);
 }
 
 // An area's head labels (which heads it is for, in the robot's head numbers; app/mapstudio.py AREA_HEADS): a toggle
@@ -1715,7 +1891,7 @@ function mowSettings(row) {
     pw.data.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: these were never set for this ${pw.kind === "deadends" ? "dead end" : "area"}.`) : null,
     "mower_head" in pw.data ? h("p", { class: "muted tiny m-0", "data-key": "pw:mowerhead" }, pw.data.mower_head
       ? `Mowing heights are the app's for the ${pw.data.mower_head === 5 ? "Mower Pro" : "mower"} (${pw.data.mower_head_from}).`
-      : "Mowing height is read-only until the panel sees a mower head: its heights depend on which mower it is.") : null,
+      : "Mowing height and Boundary obstacle avoidance are read-only until the panel sees a mower head: they depend on which mower it is.") : null,
     body,
     blocked ? h("p", { class: "small", style: `margin:0;color:${AMBER}` }, `Read-only now: ${blocked}.`) : null,
     h("div", { class: "row gap wrap" },
@@ -2555,7 +2731,7 @@ function renderStudioPanel() {
   const body = studio.tab === "history" ? historyTab()
     : studio.tab === "plans" ? plansTab()
     : studio.tab === "more" ? [appEditCard(), toolsCard(), capturesCard()]
-    : [draftSection(), selectedCard() || emptyHint(), shapesCard()];
+    : [draftSection(), areaDoneCard(), selectedCard() || (studio.areaDone ? null : emptyHint()), shapesCard()];
   hoverShape(null);
   panelRendering = true;
   try { fill(panel, tabsBar(), compareCard(), body); } finally { panelRendering = false; }

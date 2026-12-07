@@ -25,7 +25,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import areasettings
+from . import areadelete, areasettings
 from . import lowcfd, robotbody, snowprefs, snowsettings
 from . import startconds
 from . import auth as auth_mod
@@ -1054,6 +1054,21 @@ async def _area_labels(r, a: dict) -> tuple:
     return record.get("labels"), None
 
 
+async def _area_algorithm(r, a: dict) -> tuple:
+    """(the area's route pattern as the robot stores it, algorithm_type; why it could not be read). From the area's own
+    record, read now: the map the panel holds can be older (a pattern put back after a failed save, or changed in the
+    app). Only when that read fails, the map's value."""
+    try:
+        record = (await r.read_area_records()).get(a.get("id"))
+    except Exception as exc:
+        if a.get("algorithm_type") is not None:
+            return a["algorithm_type"], None
+        return None, f"could not read the area's route pattern from the robot ({str(exc) or type(exc).__name__})"
+    if record is None:
+        return None, "the robot has no record of this area"
+    return record.get("algorithm_type"), None
+
+
 async def _head_block(r, a: dict) -> tuple:
     """(labels or None, why the mower's settings may not be saved to this area or None)."""
     labels, err = await _area_labels(r, a)
@@ -1071,16 +1086,25 @@ def _mower_head(r) -> tuple:
     return (last, "the last one the panel saw mowing") if last is not None else (None, None)
 
 
+HEAD_KEYS = ("first_clean_params.blade_height", "blade_height", "boundary_avoidance")   # read per mower head
+
+
+def _by_head(changes) -> bool:
+    """A change whose meaning depends on the mower head: a height (its table) or Boundary obstacle avoidance (a
+    different setting on the Mower Pro)."""
+    return isinstance(changes, dict) and any(k in changes for k in HEAD_KEYS)
+
+
 def _same_heights(body: dict, head, height: bool) -> None:
-    """A height change is refused if the mower head (so its table) differs from the one the page showed: the same lift
-    position is another height on the other table."""
+    """A change that depends on the mower head is refused if the head differs from the one the page showed: the same
+    lift position is another height on the other table, and boundary avoidance is another setting."""
     if height and body.get("mower_head") != head:
-        raise HTTPException(409, "the mower head the heights are for has changed since the page read them; reload")
+        raise HTTPException(409, "the mower head the settings were read for has changed since the page read them; reload")
 
 
 def _head_still(r, head, height: bool) -> str | None:
     """Asked again under the writer's lock, right before the send: a head swapped while the write waited would put a
-    lift position from the old head's table on the new head."""
+    lift position from the old head's table on the new head, or the boundary setting in the other head's field."""
     if height and _mower_head(r)[0] != head:
         return "the mower head changed while the save waited; reload"
     return None
@@ -1099,9 +1123,12 @@ async def area_settings(request: Request, aid: int):
     shown = ([areasettings.AREA_LABELS.get(x, f"label {x}") for x in labels]       # None hides the Labels row
              if isinstance(labels, list) and all(isinstance(x, int) for x in labels) else None)
     mower, mower_from = _mower_head(r)
-    return {"id": aid, "name": a.get("name") or "", "settings": data, "defaults": data.get("id") == 0,
+    algorithm, why = await _area_algorithm(r, a)
+    return {"id": aid, "name": a.get("name") or "", "settings": areasettings.with_derived(data, algorithm, mower),
+            "defaults": data.get("id") == 0,
             "labels": shown, "fields": areasettings.fields_for(mower), "mower_head": mower, "mower_head_from": mower_from,
-            "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data)}.items() if v},
+            "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data),
+                                        "route_pattern": why or areasettings.pattern_lock(algorithm)}.items() if v},
             "blocked": head or _pathway_write_block(request) or areasettings.read_problem(data)}
 
 
@@ -1151,7 +1178,7 @@ async def put_area_settings(request: Request, aid: int, body: dict = Body(...)):
     if put_back is None and (not isinstance(changes, dict) or not changes):
         raise HTTPException(400, "send {changes: {field: value}} or {put_back: id}")
     head = _mower_head(r)[0]
-    height = put_back is None and "first_clean_params.blade_height" in changes
+    height = put_back is None and _by_head(changes)
     if put_back is None:
         _same_heights(body, head, height)
     try:
@@ -1179,6 +1206,67 @@ async def restore_area_defaults(request: Request, aid: int):
                                                    check=lambda: _pathway_write_block(request))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
+
+
+def _strict_plans(r):
+    """A fresh read_all_plan for a delete's check: anything but a successful reply with a list refuses (a null or
+    missing list is not "no plans"); an empty list is no plans."""
+    async def read_plans():
+        reply = await r.request("read_all_plan")
+        data = reply.get("data")
+        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise ValueError("the robot returned no plan list")
+        return data["data"]
+    return read_plans
+
+
+def _area_delete_block(request: Request) -> str | None:
+    """The write gate, and an open draft: it was drawn on the map before the delete and could not be sent after it."""
+    if rec(request).store.setting("map_draft"):
+        return "a Map Studio draft is open; send or discard it first"
+    return _pathway_write_block(request)
+
+
+@app.get("/api/areas/{aid}/delete")
+async def area_delete_check(request: Request, aid: int):
+    """Whether this area may be deleted (ADR 0021), from the map and plans the panel holds: the plans that use it and
+    the pathways, dead ends and sidewalks that link to it, the no-go zones that belong to it, an open draft and the
+    write gate. The delete itself checks again with
+    fresh reads."""
+    r = rec(request)
+    a = _robot_area(r, aid)
+    checked = mapwrite.plans_list(r.plans)
+    return {"id": aid, "name": a.get("name") or "", "blocked": areadelete.refusal(r.map_raw or {}, r.plans, aid)
+            or _area_delete_block(request), "plans": areadelete.plans_naming(checked, aid) if checked is not None else None,
+            "links": areadelete.links_to(r.map_raw or {}, aid) + areadelete.zones_of(r.map_raw or {}, aid)}
+
+
+@app.post("/api/areas/{aid}/delete")
+async def delete_area(request: Request, aid: int, body: dict = Body(...)):
+    """Delete this area (del_clean_area, ADR 0021): a signed-in person only, gated like every write, refused while a
+    plan or a link uses it. body: {"name": the area's name as the page showed it}. Anything else the delete changed
+    is put back; the deleted area itself only comes back by restoring the whole robot backup."""
+    _person(request)
+    r = rec(request)
+    _robot_area(r, aid)
+    name = body.get("name")
+    if not isinstance(name, str):
+        raise HTTPException(400, "send the area's name as the page showed it")
+    why = _area_delete_block(request)
+    if why:
+        raise HTTPException(409, why)
+    try:
+        out = await areadelete.delete_area(ops(request).map_writer, aid, _strict_plans(r), r.read_area_params,
+                                           _gps_ref(request), check=lambda: _area_delete_block(request), name=name)
+    except areadelete.NoSuchArea as exc:
+        raise HTTPException(404, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+    try:
+        await r.reload_map()
+    except Exception:
+        pass
+    return out
 
 
 # -- the 3D view's ground (app/elevation.py) -----------------------------------------------------------------------
@@ -1377,7 +1465,7 @@ async def put_pathway_settings(request: Request, pid: int, body: dict = Body(...
         raise HTTPException(400, "send {changes: {field: value}}")
     try:
         r = rec(request)
-        head, height, undo = _mower_head(r)[0], "blade_height" in changes, body.get("undo")
+        head, height, undo = _mower_head(r)[0], _by_head(changes), body.get("undo")
         _same_heights(body, head, height)
         fields = areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", head)
         keep_from = (lambda: areasettings.kept_values(r.store, f"pathway_params:{pid}", undo)) if undo is not None else None
@@ -2938,12 +3026,7 @@ async def _apply_draft(request: Request, body: dict):
         return JSONResponse({"sent": False, "refused": "this draft puts areas, no-vision zones or sidewalks back from "
                              "an older version or a backup; confirm those changes to send it"}, status_code=409)
 
-    async def read_plans():          # for a sidewalk delete, under the writer's lock; anything odd refuses
-        reply = await r.request("read_all_plan")
-        data = reply.get("data")
-        if reply.get("state") != 0 or not isinstance(data, dict) or not isinstance(data.get("data"), list):
-            raise ValueError("the robot returned no plan list")
-        return data["data"]
+    read_plans = _strict_plans(r)     # for a sidewalk delete, under the writer's lock; anything odd refuses
     try:
         # The plans the person's view showed and a fresh read: a sidewalk delete goes only if neither names it.
         result = await ops(request).map_writer.write(fresh, d["map"], _gps_ref(request),

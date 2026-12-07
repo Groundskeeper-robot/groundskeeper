@@ -140,7 +140,10 @@ def test_every_field_is_in_the_record_and_every_editable_one_has_a_range_or_choi
         if f["control"] == "pending":
             assert f["key"] is None
             continue
-        assert aset.get(READ, f["key"]) is not None, f["key"]
+        if f.get("derived"):                      # worked out from the record and the area's pattern (#14)
+            assert aset.derived(READ, 0, aset.MOWER_PRO)[f["key"]] is not None, f["key"]
+        else:
+            assert aset.get(READ, f["key"]) is not None, f["key"]
         if f.get("editable") and f["type"] != "bool":
             assert f.get("strict") or f["min"] < f["max"], f["key"]
 
@@ -509,7 +512,8 @@ def test_the_page_shows_the_avoidance_mode_locked_when_its_bits_disagree(tmp_pat
     got = asyncio.run(main.area_settings(_request(rec), 1))
     assert "sensor_switch" in got["locks"]["avoidance_level"]
     (tmp_path / "b").mkdir()
-    assert asyncio.run(main.area_settings(_request(LabelRec(tmp_path / "b", [3])), 1))["locks"] == {}
+    plain = LabelRec(tmp_path / "b", [3], records={1: {"id": 1, "labels": [3], "algorithm_type": 0}})
+    assert asyncio.run(main.area_settings(_request(plain), 1))["locks"] == {}
 
 
 # -- review fixes ----------------------------------------------------------------------------------------------------

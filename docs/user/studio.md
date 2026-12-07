@@ -58,17 +58,36 @@ Map writing must be on ([Safety](#help/safety)) and the robot docked and idle. N
 added, changed and deleted; areas can be reshaped, renamed and given their heads in place (the toggles under the
 selected area: lawn mower, snow blower, blower, Smart Cover, at least one); no-vision zones can be added, deleted,
 switched on or off, reshaped and renamed (adding one asks first: the robot ignores its cameras inside it); the snow
-blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding or
-deleting areas stays in the Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
+blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding areas stays in the
+Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
 for it). Every write is read back; a mismatch
 undoes everything sent.
 
+**Deleting an area** is its own action, not part of a send: select the area and use **Delete area…** in its card (the
+trash icon and the Delete key open the same thing). It is refused while a plan uses the area, a pathway, dead end or
+sidewalk links to it, a no-go zone belongs to it, or a draft is open; the card says which, with links to them. Its mow
+settings go with it, and only restoring the whole robot backup in History brings it back (that also deletes every plan
+and resets every area's settings). The panel keeps a robot backup, the map, the plans and every area's mow settings
+first, and afterwards puts back any other area or area's mow settings, and any plan, that the robot changed. Any other
+change (a no-go zone or pathway, say) is only reported, for you to check; the note in the card says what happened.
+
 An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
-moving speed, obstacle avoidance mode, mowing height, target height, route angle and, under Advanced settings,
-perimeter direction, turning mode, overlap, the transit path offset, module gap, mowing order, no-go zone edges, edges
-order, perimeter mowing and its laps, and the buffers. **Route pattern** and **Boundary obstacle avoidance** are
-shown and set in the Yarbo app. Changing the obstacle avoidance mode also changes the robot's sensor bits for the
-area, as the app does; changing the mowing height switches Target height off, as the app does.
+moving speed, obstacle avoidance mode, boundary obstacle avoidance, mowing height, target height, route pattern,
+route angle and, under Advanced settings, perimeter direction, turning mode, overlap, the transit path offset, module
+gap, mowing order, no-go zone edges, edges order, perimeter mowing and its laps, and the buffers. Changing the
+obstacle avoidance mode also changes the robot's sensor bits for the area, as the app does; changing the mowing
+height switches Target height off, as the app does.
+
+**Route pattern** is Parallel, Spiral, Checkerboard, Diamond or Adaptive, with a small drawing of the chosen one.
+Checkerboard and Diamond are Parallel with the lanes turned 90° or 60° from one mow to the next; Adaptive lets the
+robot pick the lanes for the area's shape (both as the app describes them, not yet watched on a robot). Spiral can't
+be used with the U-Turn turning mode, as in the app: while one is set the other is crossed out, with the reason.
+Picking Parallel after Checkerboard or Diamond also turns their lane rotation off; without that the robot reads it
+back as the same pattern again. Spiral keeps the route angle as it is, so save an angle change on its own.
+
+**Boundary obstacle avoidance** decides whether the robot steers round obstacles on its boundary laps. It is a
+different setting on the Mower Pro and on the other mowers, so, like the mowing height, it is read only until the
+panel has seen a mower head.
 
 **Mowing height** steps through the app's heights for your mower head, in 0.1 in: the Mower Pro's (0.8 to 4.0 in) or
 the other mowers' (1.2 to 4.0 in). The panel uses the head on the robot, or, with another head on (the snow blower

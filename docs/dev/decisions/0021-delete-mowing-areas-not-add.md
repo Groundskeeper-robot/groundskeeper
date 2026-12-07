@@ -1,6 +1,6 @@
 # 0021. Map Studio may delete an area no plan uses; adding areas stays in the app
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Links:** #18, #310; `docs/dev/map-writes.md` → Areas; ADR 0013, ADR 0014, ADR 0017, ADR 0020
 
@@ -27,22 +27,34 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 - **Delete, from Map Studio, by a person only** (no scheduler, guard, MCP tool, Home Assistant or API token), through
   `MapWriter` with the gates every write has: map writing on, the robot on its charger (ADR 0017), no plan open (a
   paused one included), the link allowing writes.
-- **Refused while any plan names the area**, in the plans Map Studio showed or in a fresh `read_all_plan` under the
-  writer's lock, as a sidewalk delete is. The panel never relies on the robot dropping plans; the user takes the area
+- **Refused while any plan names the area** in a fresh `read_all_plan` under the writer's lock (the page shows the
+  plans it holds; the send trusts only the fresh read). The panel never relies on the robot dropping plans; the user takes the area
   out of its plans first (Map Studio's plan editor). Schedule windows follow their plans, so none can lose its plan
   this way.
 - **Refused while any pathway, dead end or sidewalk links to the area**, read from a fresh `get_map` under the
   writer's lock (its `connectids`, else `start_id`/`end_id`, as the app reads links: a link is the area's own id, so 0
   and −1 never are). What the robot does to a link whose area is gone is not known, so the panel doesn't find out by
   deleting. The user deletes or reshapes that feature first, in Map Studio.
+- **Refused while any no-go zone belongs to the area** (its `area_id`), read from the same `get_map`. The zone could
+  be dropped with the area or left pointing at an id the robot later gives to something else; the user deletes it
+  first.
+- **Refused while a Map Studio draft is open**: the draft was drawn on the map before the delete and could not be sent
+  after it. The user sends or discards it first.
 - **Before the send**: the robot backup (#230), the local map version, the plans read under the lock, and every area's
-  settings kept as one version (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020)
+  mow settings kept as one version (as a settings write does); an area whose settings can't be read refuses the
+  delete, since nothing could be compared or put back for it. The plans must come back as a list: a missing or null
+  list refuses, it is not "no plans". The area's id is marked deleted as soon as the command
+  is sent, unless the robot answers with a refusal, so no settings copy kept for that id is sent again (an Undo could
+  otherwise land on whatever gets the id next). **The confirm is `confirmDialog`'s danger kind (ADR 0020)
   and names the area**; it says the area's mow settings go with it and that the robot backup in History is the only
   way back.
-- **After it**: the map, every area's settings and the plans are read back and compared with what was kept before the
-  send (that area gone, everything else as before). Anything else that changed is put back, as the other writes do
-  (`AGENTS.md`): an area's record with `save_clean_area` in place, its settings with `save_mower_area_params`, a plan
-  with `save_plan`; a link the robot re-drew is reported, since the panel never writes links. The deleted area itself
+- **After it**: the map, every area's mow settings and the plans are read back and compared with what was kept before the
+  send (that area gone, everything else as before). Another area, its settings or a plan that changed is put back,
+  as the other writes do (`AGENTS.md`): an area's record with `save_clean_area` in place, its settings with
+  `save_mower_area_params`, a plan with `save_plan`, each read back again before it counts as put back. Any other
+  change (a link the robot re-drew, a zone) is reported, since the panel never writes links. When the map can't be
+  read back, the areas' records and settings and the plans are still checked and put back, and the result says the
+  delete is not confirmed. The deleted area itself
   is the one exception: no command puts an area back with its id. Only restoring the whole robot backup
   (`map_recovery`) does, and that also deletes every plan and resets every area's settings, so the panel names that
   path and leaves the choice to the user.
@@ -63,5 +75,7 @@ would not route to it (WP005), and that state stayed on the robot until it was s
   failed route preview can leave WP005 on the robot until it is switched off and on.
 
 ## Enforced by
-Today `app/mapwrite.py` refuses both (`WHY_NOT`, `WHY_NOT_AREA_DELETE`) and `del_clean_area` is not in its
-`WRITE_COMMANDS`. The build replaces the delete refusal with the rules above and its tests; the add refusal stays.
+`app/areadelete.py` (the refusals, the keep, the delete and the put-back) and `areasettings.deleted_after` (no kept
+copy is sent to a deleted id), tested in `tests/test_area_delete.py`. The routes in `app/main.py` need a signed-in
+person: `POST /api/areas/{id}/delete` is not in `TOKEN_WRITES` or the MCP allowlist. `app/mapwrite.py` still refuses
+adding an area (`WHY_NOT`) and deleting one inside a send (`WHY_NOT_AREA_DELETE`).
