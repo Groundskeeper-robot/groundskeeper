@@ -336,7 +336,8 @@ plan since then, the scheduler has seen its conditions unmet after that clear (i
 that again), and at least `REPEAT_GAP_S` after the start. The weather is read once per tick, and a failure to read
 it leaves the snow windows waiting and the others unaffected. The app's own Auto
 Schedule switches are read (`read_global_params`, `scheduler.snow_switches`) and flagged on the Schedule page when
-both are on; the panel never writes them.
+both are on; the panel never changes them (its one save of the global settings, ADR 0022, sends both back as
+read).
 
 ### 8.4 Heads
 - Every run records the attached head (`HeadMsg.head_type`); the recorder, Runs and Health work the same for every

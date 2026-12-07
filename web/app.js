@@ -3036,6 +3036,7 @@ async function renderHealth() {
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       cfdCard(),
+      s && s.robot && s.robot.head_type === 1 ? snowPrefsCard() : null,      // as the app: only with the snow blower on
       card("Power",
         r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
         r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
@@ -3202,6 +3203,140 @@ function cfdSync() {
   cfd.saveBtn.disabled = !n || !!block || !!cfd.busy;
   cfd.resetBtn.hidden = !n;
   cfd.resetBtn.disabled = !!cfd.busy;
+}
+
+/* ------------------------------------------------------- health: snow blower preferences */
+// The snow blower's six Work Preferences from the Yarbo app (#319, app/snowprefs.py; ADR 0022), shown while the snow
+// blower is on the robot. Read from the robot when the card opens; changes wait in the card until Send, which asks
+// first; the server saves them as the app does, reads back and puts the old record back on a mismatch.
+const prefs = { box: null, d: null, edits: {}, busy: false };
+const PREFS_TITLE = "Snow blower preferences";
+const prefsSame = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : a === b);
+
+function snowPrefsCard() {
+  // tabindex -1: the card can hold keyboard focus when the control that had it goes away (prefsRefocus)
+  prefs.box = h("div", { class: "card", "data-key": "prefs-card", tabindex: "-1" }, cardHead(PREFS_TITLE),
+                stateLine("loading", "Loading…"));
+  prefs.edits = {};
+  const load = () => getJSON("/api/snow-preferences").then((d) => { prefs.d = d; drawPrefs(); })
+    .catch((e) => fill(prefs.box, cardHead(PREFS_TITLE),
+      stateLine("error", `Could not load the preferences: ${e.message}.`, () => {
+        fill(prefs.box, cardHead(PREFS_TITLE), stateLine("loading", "Loading…"));
+        load();
+      })));
+  load();
+  return prefs.box;
+}
+
+// What a row's stored value reads as: a switch the robot stores the other way round is turned here.
+function prefsText(f, v) {
+  if (v === null || v === undefined) return "—";
+  if (f.type === "bool") return (f.invert ? !v : v) ? "on" : "off";
+  const opt = (f.options || []).find((o) => prefsSame(o[0], v));
+  return opt ? opt[1] : `${num(v)}${f.unit || ""}`;
+}
+
+function prefsRow(f, block) {
+  const v = f.key in prefs.edits ? prefs.edits[f.key] : f.value;
+  const name = h("span", { class: "muted" }, f.label, " ", tip(f.help));
+  const set = (x) => {
+    if (prefsSame(x, f.value)) delete prefs.edits[f.key];
+    else prefs.edits[f.key] = x;
+    drawPrefs();
+  };
+  if (block || f.why || prefs.busy) {
+    return h("div", { class: "kv" }, name, h("span", null, prefsText(f, v), f.why ? [" ", tip(`Read-only: ${f.why}.`)] : null));
+  }
+  let control;
+  if (f.type === "bool") {
+    control = switchCtl(f.label, f.invert ? !v : v, (on) => set(f.invert ? !on : on), `prefs:${f.key}`);
+  } else if (f.type === "int" || f.options.length > 3) {
+    const vals = f.type === "int" ? null : f.options.map((o) => o[0]);
+    control = stepper(v, { min: vals ? vals[0] : f.min, max: vals ? vals.at(-1) : f.max, step: vals ? vals[1] - vals[0] : 1,
+      show: (x) => `${num(x)}${f.unit || ""}`, onchange: set, label: f.label, key: `prefs:${f.key}` });
+  } else {
+    control = h("span", { class: "seg", role: "group", "aria-label": f.label }, f.options.map(([x, text]) =>
+      h("button", { type: "button", class: prefsSame(x, v) ? "on" : null, "aria-pressed": String(prefsSame(x, v)),
+        "data-key": `prefs:${f.key}:${x}`, onclick: () => set(x) }, text)));
+  }
+  return h("div", { class: "kv items-center" }, name, control);
+}
+
+// Read the robot's settings again after a send whose result the card does not know. false: the card keeps what it had.
+async function reloadPrefs() {
+  try { prefs.d = await getJSON("/api/snow-preferences"); return true; } catch { return false; }
+}
+
+async function sendPrefs() {
+  const d = prefs.d, n = Object.keys(prefs.edits).length;
+  if (!n || prefs.busy) return;
+  const byKey = Object.fromEntries(d.fields.map((f) => [f.key, f]));
+  const auger = prefs.edits.anti_freeze_ctl === true;
+  const go = await confirmDialog({
+    title: `Send ${n} change${n === 1 ? "" : "s"} to the robot?`,
+    text: (auger ? "Auger anti-freeze on: the auger will turn by itself for 2 seconds every 30 minutes, with nobody " +
+                   "starting it. Keep people and pets clear of the auger. " : "") +
+          "The panel reads the settings back and puts the old ones back if they don't match.",
+    items: Object.entries(prefs.edits).map(([k, x]) => `${byKey[k].label}: ${prefsText(byKey[k], byKey[k].value)} → ${prefsText(byKey[k], x)}`),
+    action: "Send to robot", danger: auger, returnTo: '[data-key="prefs:send"]' });
+  if (!go) return;
+  prefs.busy = true;
+  drawPrefs();
+  try {
+    // expect: the values the dialog listed; the server refuses if the robot's differ by now
+    const expect = Object.fromEntries(Object.keys(prefs.edits).map((k) => [k, byKey[k].value]));
+    const r = await putJSON("/api/snow-preferences", { changes: { ...prefs.edits }, expect, confirm: auger });
+    if (r.ok && !r.unchanged) { toast("Sent: the robot has the new preferences (read back and checked)."); prefs.edits = {}; }
+    else if (r.ok) { toast("Nothing to change: the robot already has these."); prefs.edits = {}; }
+    else if (r.unverified) toast(`Sent, but not checked: ${r.error}.`);
+    else toast(`Not changed: ${r.error}.${r.rollback_ok === false ? " The previous settings could not be put back: check them in the Yarbo app." : ""}`);
+    // the rows as the robot has them now: a save can change which rows are read-only
+    if (r.fields) prefs.d = { ...d, fields: r.fields };
+    else if (!r.ok) await reloadPrefs();
+  } catch (e) {
+    if (e.status === 400) toast(`Not sent: ${e.message}`);                           // bad input: nothing was sent
+    else if (e.status === 409) { toast(`Not sent: ${e.message}`); await reloadPrefs(); }   // refused before any send
+    else {
+      // No answer, or a server error part-way: the save may have reached the robot. Say so and read what it has now;
+      // never send again by itself.
+      toast(`No answer from the panel (${e.message}): the robot's settings may have changed. Check them below.`);
+      if (await reloadPrefs()) prefs.edits = {};
+    }
+  }
+  // an edit the robot already holds, or of a row that is read-only now, is no longer pending
+  for (const f of prefs.d.fields) if (f.key in prefs.edits && (f.why || prefsSame(prefs.edits[f.key], f.value))) delete prefs.edits[f.key];
+  prefs.busy = false;
+  drawPrefs();
+}
+
+// Where keyboard focus goes when a redraw removed or disabled the control that had it (web/AGENTS.md, "Redraws keep
+// keyboard focus"; fill() hands it back only to the same control): a stepper at its end → its other button, else Send,
+// else Reset, else the card itself, so the next Tab stays in the card. While a send runs the card keeps it.
+function prefsRefocus(key) {
+  const usable = (k) => k && [...prefs.box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === k && !e.disabled);
+  const end = /^(.*)-(up|down)$/.exec(key || "");
+  const to = prefs.busy ? null
+    : [end && `${end[1]}-${end[2] === "up" ? "down" : "up"}`, "prefs:send", "prefs:reset"].map(usable).find(Boolean);
+  (to || prefs.box).focus({ preventScroll: true });
+}
+
+function drawPrefs() {
+  const d = prefs.d;
+  if (!d || !prefs.box) return;
+  const n = Object.keys(prefs.edits).length;
+  const was = document.activeElement;
+  const had = was && prefs.box.contains(was) ? (was === prefs.box ? "" : was.dataset.key || null) : null;
+  fill(prefs.box,
+    cardHead(PREFS_TITLE),
+    d.fields.map((f) => prefsRow(f, d.blocked)),
+    d.blocked ? h("p", { class: "small m-0 warntext" }, `Read-only now: ${d.blocked}.`) : null,
+    h("div", { class: "row gap mt-8" },
+      btn(prefs.busy ? "Sending…" : n ? `Send ${n} change${n > 1 ? "s" : ""} to robot` : "Send to robot", sendPrefs,
+          "btn slim pri", { "data-key": "prefs:send", disabled: !n || !!d.blocked || prefs.busy || null }),
+      n && !prefs.busy ? btn("Reset", () => { prefs.edits = {}; drawPrefs(); }, "btn slim", { "data-key": "prefs:reset" }) : null));
+  if (had === null) return;                                       // focus was not in the card: never take it
+  const now = document.activeElement;
+  if (!prefs.box.contains(now) || (now === prefs.box && !prefs.busy)) prefsRefocus(had);
 }
 
 /* ------------------------------------------------------- health: network */

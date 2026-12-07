@@ -41,7 +41,7 @@ const box = {
   // Health's own needs: every series answers a tick later with one reading, and the server's summary is not there.
   getJSON: () => Promise.resolve(null),
   series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
-  mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, cfdCard: () => null, brokerText: (b) => b,
+  mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, cfdCard: () => null, snowPrefsCard: () => null, brokerText: (b) => b,
   chargingNote: () => null, noChargeRows: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
   stopText: () => null, restartRow: () => null,     // Health's restart row (#55): not what these tests check
 };

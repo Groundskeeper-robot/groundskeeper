@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
-from . import lowcfd, robotbody, snowsettings
+from . import lowcfd, robotbody, snowprefs, snowsettings
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -2722,6 +2722,68 @@ async def put_low_cfd(request: Request, body: dict = Body(...)):
     try:
         return await lowcfd.write(ops(request).map_writer, changes, lambda: _read_cfd(r),
                                   check=lambda: _pathway_write_block(request), expect=expect)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+
+
+# -- the snow blower's Work Preferences (#319, app/snowprefs.py; ADR 0022) ---------------------------------------------
+async def _read_global(r) -> dict:
+    return await r.request(snowprefs.READ, timeout=15, payload={"id": 1})
+
+
+def _snow_prefs_block(request: Request) -> str | None:
+    """Why the snow blower's preferences may not be saved now: the settings gate, and the snow blower must be the
+    head on the robot by a fresh report (the app offers them only then; an unknown or stale head blocks)."""
+    why = _pathway_write_block(request)
+    if why:
+        return why
+    r = rec(request)
+    if not control.snow_blower(getattr(r, "head_type", None), time.time() - (getattr(r, "head_at", 0) or 0)):
+        return "the snow blower must be on the robot"
+    return None
+
+
+@app.get("/api/snow-preferences")
+async def snow_preferences(request: Request):
+    """The snow blower's six Work Preferences as the robot has them now, how each may be changed and why saving is
+    off (if it is)."""
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        record = snowprefs.record_of(await _read_global(r))
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    # the body picks the dock throw direction's values; only the rows leave, never the serial
+    return {"fields": snowprefs.fields(record, robotbody.body_of(getattr(r, "sn", None))),
+            "blocked": _snow_prefs_block(request) or snowprefs.read_problem(record)}
+
+
+@app.put("/api/snow-preferences")
+async def put_snow_preferences(request: Request, body: dict = Body(...)):
+    """{changes: {"close_roller_battery": 12}, expect: {"close_roller_battery": 15}, confirm: true}: saved as the app
+    saves the robot's global settings, with only these keys changed, read back, put back on a mismatch
+    (app.snowprefs.write). expect: what the page showed, refused if the robot's differ now. confirm: needed to
+    switch the auger's anti-freeze on. Gated as the settings saves are, with the snow blower on the robot."""
+    r = rec(request)
+    why = _snow_prefs_block(request)
+    if why:
+        raise HTTPException(409, why)
+    changes, expect = body.get("changes"), body.get("expect")
+    if not isinstance(changes, dict) or not changes:
+        raise HTTPException(400, "send {changes: {key: value}}")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+    robot_body = robotbody.body_of(getattr(r, "sn", None))
+    try:
+        res = await snowprefs.write(ops(request).map_writer, changes, lambda: _read_global(r),
+                                    check=lambda: _snow_prefs_block(request), expect=expect, body=robot_body,
+                                    confirmed=body.get("confirm") is True)
+        if res.get("after"):                        # the rows as the robot has them now (which rows are read-only too)
+            res["fields"] = snowprefs.fields(res["after"], robot_body)
+        return res
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
