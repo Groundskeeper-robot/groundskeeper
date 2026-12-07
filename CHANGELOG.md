@@ -62,7 +62,15 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   steps through the app's heights for your mower head in 0.1 in (the Mower Pro's or the other mowers'), from the head
   on the robot or, with the snow blower on, the last mower head the panel saw; below 2.7 in it shows Yarbo's advice.
   As in the app, the avoidance mode carries the area's sensor bits with it and a new height switches Target height
-  off. Route pattern and boundary obstacle avoidance stay in the Yarbo app.
+  off.
+- **Route pattern and boundary obstacle avoidance** (#14), the last two of an area's mow settings, from a reading of
+  the Yarbo app's code. Route pattern offers Parallel, Spiral, Checkerboard, Diamond and Adaptive, each with a small
+  drawing of its lanes; it is saved on the area's own record as well as its settings, and both are read back. Spiral
+  and U-Turn rule each other out, as in the app, so the other is crossed out with the reason. Picking Parallel after
+  Checkerboard or Diamond also switches their lane rotation off, which the app's Parallel leaves on (the robot would
+  read it back as Checkerboard again). Boundary obstacle avoidance is a switch with a drawing of on and off; it is the
+  edge sensor bits on the Mower Pro and a switch of its own on the other mowers, so it stays read only until the
+  panel has seen a mower head. A pattern the app doesn't list is shown and left alone.
 - **A pathway's blade height, turning mode and module gap** (#15), with the same heights as an area's.
 - **Restore an area's mow settings to the robot's defaults** (#235), as the app's restore does, with **Undo restore**
   to put them back. Before any area settings save or restore, the panel now reads and keeps every area's settings.

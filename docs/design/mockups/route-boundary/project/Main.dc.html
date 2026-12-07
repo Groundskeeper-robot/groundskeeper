@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Route pattern and boundary avoidance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1311}
+a{color:#9DD5A8}a:hover{color:#E6ECE8}
+button:focus-visible,a:focus-visible,input:focus-visible+span{outline:2px solid #79B8F0;outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.stack{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.seg{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:3px;border-radius:10px;background:#0F1512;border:1px solid #222C27}
+.seg button{min-height:32px;padding:0 9px;border-radius:7px;border:0;background:transparent;color:#B7C4BD;font:500 13px 'IBM Plex Sans',sans-serif}
+.seg button.on{background:#1E2924;color:#E6ECE8}
+.seg button:disabled{color:#5C6963;text-decoration:line-through}
+.sw{display:inline-flex;width:40px;height:22px;border-radius:999px;background:#2E3A34;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#C9D4CE}
+.sw.on{background:#8BD49A}.sw.on::after{left:21px;background:#0E1311}
+.sw.off{opacity:.4}
+.tall{flex-direction:column;align-items:flex-start;gap:6px}
+.tall .stack{align-items:flex-start}
+.tall .seg{justify-content:flex-start}
+.tall .stack>span{text-align:left!important}
+.dia{display:block;width:132px;height:88px}
+.fig{margin:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:#141B18;border:1px solid #222C27}
+.fig svg{display:block;width:100%;height:auto;aspect-ratio:3/2}
+.fig figcaption{font-size:12px;color:#A3B1AA}
+.fig b{display:block;font-size:13px;font-weight:600;color:#E6ECE8;margin-bottom:2px}
+</style>
+</helmet>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+<defs>
+<clipPath id="cp-inner"><rect x="12" y="12" width="108" height="64" rx="5"/></clipPath>
+<clipPath id="cp-adapt"><path d="M18 61 L39 18 L114 25 L109 73 L29 74 Z"/></clipPath>
+<symbol id="d-area" viewBox="0 0 132 88"><rect x="6" y="6" width="120" height="76" rx="9" fill="#18221D" stroke="#5C6963" stroke-width="1.5"/></symbol>
+<symbol id="d-parallel" viewBox="0 0 132 88"><use href="#d-area"/><path d="M18 16 H114 A4 4 0 0 1 114 24 H18 A4 4 0 0 0 18 32 H114 A4 4 0 0 1 114 40 H18 A4 4 0 0 0 18 48 H114 A4 4 0 0 1 114 56 H18 A4 4 0 0 0 18 64 H114 A4 4 0 0 1 114 72 H18" fill="none" stroke="#8BD49A" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="16" r="3.2" fill="#79B8F0"/></symbol>
+<symbol id="d-spiral" viewBox="0 0 132 88"><use href="#d-area"/><path d="M16 15 H116 V73 H24 V23 H108 V65 H32 V31 H100 V57 H40 V39 H92 V49 H50" fill="none" stroke="#8BD49A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="15" r="3.2" fill="#79B8F0"/></symbol>
+<symbol id="d-checker" viewBox="0 0 132 88"><use href="#d-area"/><path d="M18 16 H114 M18 24 H114 M18 32 H114 M18 40 H114 M18 48 H114 M18 56 H114 M18 64 H114 M18 72 H114" stroke="#8BD49A" stroke-width="2" stroke-linecap="round"/><path d="M22 14 V74 M34 14 V74 M46 14 V74 M58 14 V74 M70 14 V74 M82 14 V74 M94 14 V74 M106 14 V74" stroke="#C9D4CE" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/></symbol>
+<symbol id="d-diamond" viewBox="0 0 132 88"><use href="#d-area"/><path d="M18 16 H114 M18 24 H114 M18 32 H114 M18 40 H114 M18 48 H114 M18 56 H114 M18 64 H114 M18 72 H114" stroke="#8BD49A" stroke-width="2" stroke-linecap="round"/><g clip-path="url(#cp-inner)"><path d="M-36 82 L8 6 M-23 82 L21 6 M-10 82 L34 6 M3 82 L47 6 M16 82 L60 6 M29 82 L73 6 M42 82 L86 6 M55 82 L99 6 M68 82 L112 6 M81 82 L125 6 M94 82 L138 6 M107 82 L151 6 M120 82 L164 6" stroke="#C9D4CE" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round" opacity=".85"/></g></symbol>
+<symbol id="d-adaptive" viewBox="0 0 132 88"><path d="M12 62 L36 12 L120 20 L114 78 L26 80 Z" fill="#18221D" stroke="#5C6963" stroke-width="1.5" stroke-linejoin="round"/><g clip-path="url(#cp-adapt)"><g transform="rotate(5.4 66 46)"><path d="M0 14 H140 M0 22 H140 M0 30 H140 M0 38 H140 M0 46 H140 M0 54 H140 M0 62 H140 M0 70 H140 M0 78 H140" stroke="#8BD49A" stroke-width="2" stroke-linecap="round"/></g></g><circle cx="39" cy="19" r="3.2" fill="#79B8F0"/></symbol>
+<symbol id="d-edge-on" viewBox="0 0 132 88"><use href="#d-area"/><path d="M28 40 H104 M28 52 H104 M28 64 H104" stroke="#2E3A34" stroke-width="2" stroke-linecap="round"/><path d="M14 74 V14 H50 C56 14 56 31 66 31 C76 31 76 14 82 14 H118 V74 Z" fill="none" stroke="#8BD49A" stroke-width="2" stroke-linejoin="round"/><circle cx="66" cy="12" r="7" fill="#2A2416" stroke="#F0B955" stroke-width="1.5"/></symbol>
+<symbol id="d-edge-off" viewBox="0 0 132 88"><use href="#d-area"/><path d="M28 40 H104 M28 52 H104 M28 64 H104" stroke="#2E3A34" stroke-width="2" stroke-linecap="round"/><path d="M14 74 V14 H118 V74 Z" fill="none" stroke="#8BD49A" stroke-width="2" stroke-linejoin="round"/><circle cx="66" cy="12" r="7" fill="#2A2416" stroke="#F0B955" stroke-width="1.5"/></symbol>
+</defs>
+</svg>
+<div style="width: 1440px; box-sizing: border-box; padding: 40px 48px 48px; display: flex; flex-direction: column; gap: 24px; background: #0E1311; color: #E6ECE8; font: 14px/1.45 'IBM Plex Sans', system-ui, sans-serif">
+<header style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.2px">Route pattern and boundary obstacle avoidance</h1>
+<p style="margin: 0; max-width: 1080px; color: #A3B1AA">Map Studio → a mowing area → Mow settings. The two rows that read “set in the app” today become a choice and a switch, built from a static read of the Yarbo app (3.20.2). Saving works as for every other row: confirm, write, read back, put back on a mismatch. Four moments, left to right; only the rows that matter are drawn.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: start">
+
+<!-- 1. As read -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="As read from the robot">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">1 · As read from the robot</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 11px; color: #A3B1AA">Mowing heights are the app's for the Mower Pro (on the robot).</p>
+<p style="margin: 6px 0 0; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: #93A29A">Area settings</p>
+<div class="row"><span style="font-size: 13px">Obstacle avoidance mode</span><span style="font-size: 13px; color: #B7C4BD">Moderate bypass</span></div>
+<div class="row" style="align-items: flex-start"><span style="font-size: 13px; padding-top: 3px">Boundary obstacle avoidance</span>
+<div class="stack"><label style="display: inline-flex; align-items: center; gap: 8px"><input type="checkbox" checked aria-label="Boundary obstacle avoidance" style="position: absolute; opacity: 0"><span class="sw on" aria-hidden="true"></span></label>
+<svg class="dia" role="img" aria-label="On: the edge pass steers round something on the boundary"><use href="#d-edge-on"/></svg></div></div>
+<div class="row"><span style="font-size: 13px">Mowing height</span><span style="font: 13px 'IBM Plex Mono', monospace; color: #C9D4CE">3.3 in</span></div>
+<div class="row tall"><span style="font-size: 13px">Route pattern</span>
+<div class="stack"><div class="seg" role="group" aria-label="Route pattern"><button type="button">Parallel</button><button type="button">Spiral</button><button type="button" class="on" aria-pressed="true">Checkerboard</button><button type="button">Diamond</button><button type="button">Adaptive</button></div>
+<svg class="dia" role="img" aria-label="Checkerboard: lanes this mow, and the next mow turned 90 degrees"><use href="#d-checker"/></svg></div></div>
+<div class="row"><span style="font-size: 13px">Route angle</span><span style="font: 13px 'IBM Plex Mono', monospace; color: #C9D4CE">30°</span></div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">Route pattern is worked out as the app does: the area's own pattern, and on a parallel one the angle step and offset mode (90 and 2 = Checkerboard, 60 and 2 = Diamond). Boundary avoidance on the Mower Pro is its edge sensor bit; on the other mowers its own switch.</p>
+</section>
+
+<!-- 2. Parallel after Checkerboard -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="Back to Parallel">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">2 · Back to Parallel</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 6px">
+<div class="row tall"><span style="font-size: 13px; color: #F0B955">Route pattern</span>
+<div class="stack"><div class="seg" role="group" aria-label="Route pattern"><button type="button" class="on" aria-pressed="true">Parallel</button><button type="button">Spiral</button><button type="button">Checkerboard</button><button type="button">Diamond</button><button type="button">Adaptive</button></div>
+<svg class="dia" role="img" aria-label="Parallel: straight lanes, back and forth"><use href="#d-parallel"/></svg>
+<span style="font-size: 11.5px; color: #A3B1AA; text-align: right; max-width: 280px">Also turns the route rotation off (angle step 90 → 0), as the app's rotation switch does; otherwise the robot reads it back as Checkerboard.</span></div></div>
+<div style="display: flex; gap: 8px; margin-top: 6px"><button type="button" style="min-height: 36px; padding: 0 12px; border-radius: 9px; border: 0; background: #8BD49A; color: #0E1311; font: 600 13px 'IBM Plex Sans', sans-serif">Save 1 change to the robot</button><button type="button" style="min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid #2E3A34; background: #1A2420; color: #E6ECE8; font: 500 13px 'IBM Plex Sans', sans-serif">Reset</button></div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">The app's own Parallel leaves the step at 90, so it snaps back to Checkerboard. The panel sends what the app sends when you switch its rotation off. From any other pattern, Parallel keeps the rotation you have.</p>
+</section>
+
+<!-- 3. Spiral and U-Turn -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="Spiral and U-Turn">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">3 · Spiral and U-Turn</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 6px">
+<div class="row tall"><span style="font-size: 13px">Route pattern</span>
+<div class="stack"><div class="seg" role="group" aria-label="Route pattern"><button type="button" class="on" aria-pressed="true">Parallel</button><button type="button" disabled title="Not with U-Turn">Spiral</button><button type="button">Checkerboard</button><button type="button">Diamond</button><button type="button">Adaptive</button></div>
+<svg class="dia" role="img" aria-label="Parallel: straight lanes, back and forth"><use href="#d-parallel"/></svg>
+<span style="font-size: 11.5px; color: #A3B1AA; text-align: right">Spiral: not with U-Turn. Change Turning mode first.</span></div></div>
+<p style="margin: 8px 0 0; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: #93A29A">Advanced settings</p>
+<div class="row tall"><span style="font-size: 13px">Turning mode</span>
+<div class="stack"><div class="seg" role="group" aria-label="Turning mode"><button type="button">Smart Turn</button><button type="button" class="on" aria-pressed="true">U-Turn</button><button type="button">Zero Turn</button><button type="button">Curve Turn</button></div></div></div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">The app refuses each while the other is set, and so does the panel: with Spiral chosen, U-Turn is the button that is crossed out, with the same kind of line. Checked against the values being saved, not only what was read.</p>
+</section>
+
+<!-- 4. No mower head seen -->
+<section style="display: flex; flex-direction: column; gap: 10px" aria-label="No mower head seen">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">4 · No mower head seen yet</p>
+<div style="padding: 14px; border-radius: 12px; background: #141B18; border: 1px solid #222C27; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 11px; color: #A3B1AA">Mowing height is read-only until the panel sees a mower head: its heights depend on which mower it is.</p>
+<div class="row" style="align-items: flex-start"><span style="font-size: 13px; padding-top: 3px; color: #A3B1AA">Boundary obstacle avoidance</span>
+<div class="stack"><label style="display: inline-flex"><input type="checkbox" disabled aria-label="Boundary obstacle avoidance" style="position: absolute; opacity: 0"><span class="sw off" aria-hidden="true"></span></label>
+<span style="font-size: 11.5px; color: #A3B1AA; text-align: right; max-width: 260px">Read-only until the panel sees a mower head: it is a different setting on the Mower Pro.</span></div></div>
+<div class="row tall"><span style="font-size: 13px">Route pattern</span>
+<div class="stack"><div class="seg" role="group" aria-label="Route pattern"><button type="button">Parallel</button><button type="button">Spiral</button><button type="button">Checkerboard</button><button type="button">Diamond</button><button type="button" class="on" aria-pressed="true">Adaptive</button></div>
+<svg class="dia" role="img" aria-label="Adaptive: the robot picks lanes to suit the area shape"><use href="#d-adaptive"/></svg></div></div>
+</div>
+<p style="margin: 0; font-size: 12.5px; color: #A3B1AA">Route pattern doesn't depend on the head, so it stays editable. A pattern the app doesn't list shows its stored number and is read-only, like any other unmatched value.</p>
+</section>
+
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 12px" aria-label="The diagrams">
+<p style="margin: 0; font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; color: #93A29A; font-weight: 600">5 · The diagrams</p>
+<p style="margin: 0; max-width: 1080px; font-size: 12.5px; color: #A3B1AA">One small diagram per choice, drawn for the panel (inline SVG in the panel's colours, nothing taken from the app). The row shows the one for the choice on screen and swaps it as you pick, before you save. Green: the lanes; dashed: the next mow's lanes; blue dot: where the robot starts; amber: an obstacle.</p>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px">
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Parallel: straight lanes, back and forth"><use href="#d-parallel"/></svg><figcaption><b>Parallel</b>Straight lanes, back and forth, at the route angle.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Spiral: lanes run round the area from the edge in"><use href="#d-spiral"/></svg><figcaption><b>Spiral</b>Lanes run round the area, from the edge in.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Checkerboard: lanes this mow, and the next mow turned 90 degrees"><use href="#d-checker"/></svg><figcaption><b>Checkerboard</b>Each mow turns the lanes 90°, so the stripes cross in squares.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Diamond: lanes this mow, and the next mow turned 60 degrees"><use href="#d-diamond"/></svg><figcaption><b>Diamond</b>Each mow turns the lanes 60°, so the stripes cross in diamonds.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Adaptive: the robot picks lanes to suit the area shape"><use href="#d-adaptive"/></svg><figcaption><b>Adaptive</b>The robot picks the lanes to suit the area’s shape.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Boundary avoidance on: the edge pass steers round an obstacle"><use href="#d-edge-on"/></svg><figcaption><b>Boundary avoidance on</b>The edge pass steers round something it sees on the boundary.</figcaption></figure>
+<figure class="fig"><svg viewBox="0 0 132 88" role="img" aria-label="Boundary avoidance off: the edge pass keeps to the line"><use href="#d-edge-off"/></svg><figcaption><b>Boundary avoidance off</b>The edge pass keeps to the boundary line.</figcaption></figure>
+</div>
+<p style="margin: 0; font-size: 12px; color: #93A29A">The angle steps (90 and 60) are a static read; that the step turns the lanes from one mow to the next, the spiral running from the edge in, and what Adaptive and boundary avoidance do on the ground are inferred from the app's wording and pictures, so the help text says so until a robot test confirms them.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -181,6 +181,24 @@ area vision level (bits 2–3) of both `sensor_switch` and `m1pro_sensor_switch`
 setting is never reset). It refuses when the bits read don't match the level as the app pairs them. A new mowing
 height sets `current_index` to 0 (Target height off), unless Target height is changed in the same save.
 
+**Route pattern and Boundary obstacle avoidance** (#14) are shown and saved as two keys of the panel's own,
+`route_pattern` (the app's index, 0–4) and `boundary_avoidance`, worked out from the robot's values as above and never
+stored or sent as such. A new pattern sends the settings save (Checkerboard: step 90 and mode 2; Diamond: 60 and 2;
+Parallel from a step and mode that would read back as one of those two: 0 and 0, what the app's rotation switch sends
+when switched off, since the app's own Parallel leaves them and the robot would read the same pattern again, except that an Undo, back
+to any pattern, puts back the step and mode kept before the save it undoes when they read as that pattern; Spiral
+and Adaptive: as read), then the area's record with the new `algorithm_type`; the panel reads both back, and a
+mismatch puts both back. Spiral is refused with U-Turn and U-Turn with Spiral (on the values being saved, as the app
+does), and so is a route angle change in the same save as Spiral (the app puts the angles back as read), except an
+Undo sending back the angle kept before the save it undoes. The page reads the pattern from the area's own record,
+not the map the panel holds, which can be older after a pattern was put back. A pattern
+the app doesn't list (`algorithm_type` other than 0, 1, 4) leaves the row read only. Boundary avoidance uses the
+mower head as the heights do (the head on the robot, else the last mower head seen mowing) and is read only without
+one; on the Mower Pro a new avoidance level with it on moves bits 6–7 too, and an Undo of either puts bits 6–7 back
+as they were before the save. The two drawings in Map Studio are the
+panel's own; what the lanes look like on the ground (the step turning them between mows, Adaptive, the boundary
+laps) is **inferred** from the app's wording.
+
 ### App setting ↔ robot field
 
 Matched by changing one setting in the app per save.
@@ -204,8 +222,8 @@ Matched by changing one setting in the app per save.
 | Extend Area Boundary 0–3.3 ft | `buffer_dis` | probable |
 | Mowing Height (in) | `first_clean_params.blade_height` = the deck lift position, not mm | 25 matched; tables below **[static read]** |
 | Module Gap: Loose/Medium/Tight | `first_clean_params.land_push_pod_place`: 50 / 30 / 10 | 50 and 30 seen; table **[static read]** |
-| Route Pattern: Parallel/Spiral/Checkerboard/Diamond/Adaptive | the area record's `algorithm_type`, with `auto_step_angle` and `parallel_offset_mode` | **[static read]**, below; not built |
-| Boundary Obstacle Avoidance | Mower Pro: bits 4–7 of `m1pro_sensor_switch`; other heads: `edge_bypass_sw` | **[static read]**, below; not built |
+| Route Pattern: Parallel/Spiral/Checkerboard/Diamond/Adaptive | the area record's `algorithm_type`, with `auto_step_angle` and `parallel_offset_mode` | **[static read]**, below |
+| Boundary Obstacle Avoidance | Mower Pro: bits 4–7 of `m1pro_sensor_switch`; other heads: `edge_bypass_sw` | **[static read]**, below |
 | Target Height (max → mowing height over 5 mows) | `current_index`: 1 on, 0 off | **[static read]** |
 | Perimeter Mowing (laps on/off) | `side_enable` | **[static read]** |
 | Path Offset (shifts the second pass) | `enable_clean_times_dis` | **[static read]**; not built |
@@ -242,8 +260,11 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
   told apart from the robot's values alone. Spiral also puts back both passes' `route_angle` and `auto_step_angle`
   from the last read, and is refused while the turning mode is U-turn ("Cannot switch to Spiral pattern while in
   U-Turn mode"). `auto_step_angle` is the app's Route Rotation Degree slider; any non-zero value also sets
-  `parallel_offset_mode` 2. No head or firmware gate on the list; `route_order` is only sent back as read. The panel
-  doesn't change it yet (app 3.20.2).
+  `parallel_offset_mode` 2. No head or firmware gate on the list; `route_order` is only sent back as read. Reading
+  it back, the app takes `algorithm_type` 1 or 4 as Spiral or Adaptive, and 0 as Checkerboard with step 90 and mode
+  2, Diamond with 60 and 2, else Parallel. The rotation slider shows only on Parallel with `parallel_offset_mode` other
+  than 1 (10–170°); its switch off sends step 0 and mode 0 (app 3.20.2). The app saves the settings first, then the
+  area record with the new `algorithm_type`.
 - **Perimeter Mowing**: `side_enable` is the switch for the boundary laps; `edge_circles` the number (2, 3 or 4).
   `enable_clean_times_dis` is the app's **Path Offset** switch, which shifts the second pass, not Target Height.
   `slope_compensate_switch` is the Work Preferences page's **Adaptive Slope** (global settings), only sent back as
@@ -256,8 +277,8 @@ What the app's settings screens send **[static read]** (Yarbo app 3.19.10):
   the switch reads bit 4 of `m1pro_sensor_switch` (edge ultrasonic). Switching it on sets bits 4 and 5 and, when the
   area vision level (bits 2–3) is above 0, copies that level into bits 6–7; switching it off clears bits 4 and 5 and
   leaves 6–7 alone. With any other head the switch is `edge_bypass_sw` (absent = off) and the sensor bits are not
-  touched. That explains the area the app showed off with 139: bit 4 is 0, whatever bits 6–7 hold. The panel
-  doesn't change it yet.
+  touched. That explains the area the app showed off with 139: bit 4 is 0, whatever bits 6–7 hold. With the switch
+  on, the app's avoidance-level sheet also writes the level into bits 6–7.
 - **`blade_height`** is the deck lift position, 0–100: 100 is the lowest cut and 0 is listed as 4.0 in, the top
   of the scale (whether the robot treats 0 as a separate "up" position is not shown). The app has one table per
   mower, in 0.1 in steps:
