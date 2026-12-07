@@ -88,6 +88,12 @@ it, dock it, or just notify ([Settings → Run rules](#settings/rules)). With co
 (During a run) acts on a run that is already going. Switching one off leaves the other as it is; Run rules says
 so when only one is on, and a guard's alert and notice name the rule that acted.
 
+**When the cameras can't be asked:** if Frigate is set up but stops answering during a run, the person guard can't
+see the yard, so it does nothing; you get one notification per run saying so. Nothing is sent to the robot: the
+cameras are a second opinion, and the robot's own person detection still works. An automatic start from a schedule
+window also goes ahead without the cameras, as a start of yours would, and its notification says they couldn't be
+asked.
+
 **Your resume wins:** when you resume (from the panel or the app) while a guard is holding the robot for a person,
 that guard leaves it alone until the detection ends; it applies again the next time someone appears.
 

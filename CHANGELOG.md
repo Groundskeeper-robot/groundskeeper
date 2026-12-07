@@ -50,6 +50,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **You hear when the yard cameras can't be asked.** If Frigate is set up but stops answering during a run, one
+  notification per run says the person guard can't see the yard (it sends nothing to the robot, whose own person
+  detection still works). An automatic start that went while the cameras couldn't be asked says so in its
+  notification.
+
 - **Delete an area from Map Studio** (part of #18, ADR 0021). Select an area and use Delete area… in its card. It is
   refused while a plan uses the area, a pathway, dead end or sidewalk links to it, a no-go zone belongs to it or a
   draft is open; a robot backup, the map, the plans and every area's mow settings are kept first. Afterwards other
