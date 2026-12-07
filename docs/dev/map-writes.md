@@ -58,18 +58,20 @@ settings (`app/snowsettings.py`), and a dead end's and a pathway's mow settings 
    not applied and nothing is sent back. A good save keeps its read-back as a version too (the limits' is the
    recorder's copy);
 7. on any other mismatch, a second look showing neither the old record nor the save included, the previous record
-   is sent back (`rollback=True`: by another route if the write's is gone) and read back. **Only that read-back
-   decides** whether it was put back, not the robot's reply to the put-back. The result's `after` is the **last
-   read-back**: the restored record when it could be read, otherwise the read that showed the mismatch, which is also
-   in `rejected`.
+   is sent back (`rollback=True`: by another route if the write's is gone) and read back. **The read-back decides**
+   whether it was put back, not the robot's reply: one read matching the old record when the put-back's reply was
+   good, **two** when that reply failed or timed out (a late reply could hand back a stale read), both matching.
+   The result's `after` is the **last read-back**: the restored record when it could be read, otherwise the read
+   that showed the mismatch, which is also in `rejected`.
 
 Every outcome after the send is an event, `<x>_written`, `<x>_failed` or `<x>_unverified`. A pathway's good save
 returns `undo`, the id of the version kept before it. Area mow settings (`app/areasettings.py`) and an area's delete
 (`app/areadelete.py`) send more than one command and keep their own sequences. Plans (`write_plan`, `delete_plan`)
 save a list and keep theirs, under the same rules: the plans as read kept (`plan_writes`) before a save or a delete,
-an edit's put-back sent with `rollback=True` and judged by its read-back alone, and the result's `plans` the last
-read-back (`rejected` the one that showed the mismatch). A new plan that doesn't read back as sent is not taken
-back: it is only reported, with `plans` as the read-back and no `rollback_ok`.
+a read-back still showing the old plan read once more and, if it still does, reported as not applied with nothing
+sent back, an edit's put-back sent with `rollback=True` and judged by its read-backs as above, and the result's
+`plans` the last read-back (`rejected` the one that showed the mismatch). A new plan that doesn't read back as sent
+is not taken back: it is only reported, with `plans` as the read-back and no `rollback_ok`.
 
 ## Areas
 

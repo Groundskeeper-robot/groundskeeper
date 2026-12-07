@@ -225,10 +225,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 - **Settings and plan saves put things back the same way.** When Driving without RTK, the snow blower settings or
   preferences, a dead end's or pathway's settings or a plan edit didn't read back as sent, the panel sends the old
-  values back; if the robot's reply to that was lost but it reads back with the old values, the save now says they
-  were put back instead of "could NOT be put back", and the page shows what the robot read back last. A save the
-  robot didn't take at all is reported as not applied, with nothing sent back (Driving without RTK and dead ends used
-  to send the old values again). A dead end or pathway save refused at the last moment, after its robot backup (the
+  values back; if the robot's reply to that was lost but two read-backs in a row show the old values, the save now
+  says they were put back instead of "could NOT be put back" (with a good reply, one is enough), and the page shows
+  what the robot read back last. A save the
+  robot didn't take at all is reported as not applied, with nothing sent back (Driving without RTK, dead ends and plan
+  edits used to send the old values again). A dead end or pathway save refused at the last moment, after its robot backup (the
   robot left the charger), now says so and names the backup. Every one of these saves, plans and deletes of plans
   included, keeps what it read in the panel's history before it sends. The single-record saves share one sequence
   (`app/writeseq.py`).
