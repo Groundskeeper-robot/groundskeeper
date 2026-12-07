@@ -23,6 +23,7 @@ const box = {
   switchCtl: (name, on, onchange, key) => ({ tag: "switch", attrs: { "data-key": key, on, onchange }, kids: [] }),
   stepper: (value, o) => ({ tag: "stepper", attrs: { "data-key": o.key, value, ...o }, kids: [] }),
   confirmDialog: (o) => { asked.push(o); return Promise.resolve(yes); },
+  document: { activeElement: null },                               // no focus in the card: drawPrefs leaves focus alone
   getJSON: (url) => { calls.push(["GET", url]); return answer("GET"); },
   putJSON: (url, body) => { calls.push(["PUT", url, body]); return Promise.resolve(answer("PUT", body)); },
 };

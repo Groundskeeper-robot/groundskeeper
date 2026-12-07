@@ -3214,7 +3214,9 @@ const PREFS_TITLE = "Snow blower preferences";
 const prefsSame = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : a === b);
 
 function snowPrefsCard() {
-  prefs.box = h("div", { class: "card", "data-key": "prefs-card" }, cardHead(PREFS_TITLE), stateLine("loading", "Loading…"));
+  // tabindex -1: the card can hold keyboard focus when the control that had it goes away (prefsRefocus)
+  prefs.box = h("div", { class: "card", "data-key": "prefs-card", tabindex: "-1" }, cardHead(PREFS_TITLE),
+                stateLine("loading", "Loading…"));
   prefs.edits = {};
   const load = () => getJSON("/api/snow-preferences").then((d) => { prefs.d = d; drawPrefs(); })
     .catch((e) => fill(prefs.box, cardHead(PREFS_TITLE),
@@ -3307,10 +3309,23 @@ async function sendPrefs() {
   drawPrefs();
 }
 
+// Where keyboard focus goes when a redraw removed or disabled the control that had it (web/AGENTS.md, "Redraws keep
+// keyboard focus"; fill() hands it back only to the same control): a stepper at its end → its other button, else Send,
+// else Reset, else the card itself, so the next Tab stays in the card. While a send runs the card keeps it.
+function prefsRefocus(key) {
+  const usable = (k) => k && [...prefs.box.querySelectorAll("[data-key]")].find((e) => e.dataset.key === k && !e.disabled);
+  const end = /^(.*)-(up|down)$/.exec(key || "");
+  const to = prefs.busy ? null
+    : [end && `${end[1]}-${end[2] === "up" ? "down" : "up"}`, "prefs:send", "prefs:reset"].map(usable).find(Boolean);
+  (to || prefs.box).focus({ preventScroll: true });
+}
+
 function drawPrefs() {
   const d = prefs.d;
   if (!d || !prefs.box) return;
   const n = Object.keys(prefs.edits).length;
+  const was = document.activeElement;
+  const had = was && prefs.box.contains(was) ? (was === prefs.box ? "" : was.dataset.key || null) : null;
   fill(prefs.box,
     cardHead(PREFS_TITLE),
     d.fields.map((f) => prefsRow(f, d.blocked)),
@@ -3319,6 +3334,9 @@ function drawPrefs() {
       btn(prefs.busy ? "Sending…" : n ? `Send ${n} change${n > 1 ? "s" : ""} to robot` : "Send to robot", sendPrefs,
           "btn slim pri", { "data-key": "prefs:send", disabled: !n || !!d.blocked || prefs.busy || null }),
       n && !prefs.busy ? btn("Reset", () => { prefs.edits = {}; drawPrefs(); }, "btn slim", { "data-key": "prefs:reset" }) : null));
+  if (had === null) return;                                       // focus was not in the card: never take it
+  const now = document.activeElement;
+  if (!prefs.box.contains(now) || (now === prefs.box && !prefs.busy)) prefsRefocus(had);
 }
 
 /* ------------------------------------------------------- health: network */
