@@ -731,6 +731,14 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .routebox { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .pwrow.stack { flex-direction: column; align-items: stretch; gap: var(--space-4); padding: 3px 0; }
 .pwrow.stack .levels { align-items: flex-start; }
+/* a setting's drawing (studio.js settingDiagram): the area, this mow's lanes, the next mow's, start and obstacle */
+.dia { display: block; width: 132px; height: 88px; }
+.dia .d-area { fill: var(--card2); stroke: var(--line3); stroke-width: 1.5; stroke-linejoin: round; }
+.dia .d-lane { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dia .d-next { fill: none; stroke: var(--text3); stroke-width: 1.5; stroke-dasharray: 3 4; stroke-linecap: round; opacity: .85; }
+.dia .d-ghost { fill: none; stroke: var(--line2); stroke-width: 2; stroke-linecap: round; }
+.dia .d-start { fill: var(--robot); }
+.dia .d-obstacle { fill: var(--hit-bg); stroke: var(--warn); stroke-width: 1.5; }
 .pwrow.stack .seg { align-self: stretch; display: flex; }
 .pwrow.stack .seg button { flex: 1; }
 .snowwarn, .warntext { color: var(--warn); }

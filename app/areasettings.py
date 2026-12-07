@@ -55,9 +55,10 @@ AREA_FIELDS = [
      "help": "How the robot handles an obstacle its cameras see: Moderate bypass (1) goes round it, Sensitive bypass (0) "
              "keeps further off, Gentle contact (2) may touch it. The robot's sensor bits for the area change with it, "
              "as the app's do."},
-    {"key": None, "section": "Area settings", "label": "Boundary obstacle avoidance", "control": "pending",
-     "help": "A switch in the app (off on All Yard); which robot field it sets is not settled yet (the edge sensor bits "
-             "read Moderate on that area while the app showed it off)."},
+    {"key": "boundary_avoidance", "section": "Area settings", "label": "Boundary obstacle avoidance", "control": "bool",
+     "type": "bool", "editable": False, "derived": True, "diagram": True,
+     "help": "Whether the robot steers round obstacles on its boundary laps. On the Mower Pro it is the edge sensor bits; "
+             "on the other mowers a switch of its own, so it is read-only until the panel sees a mower head."},
     {"key": "first_clean_params.blade_height", "section": "Area settings", "label": "Mowing height", "control": "table",
      "type": "number", "editable": False, "known": {"0": "all the way up, 4.0 in", "25": "3.3 in"},
      "help": "The deck's lift position, in the app's 0.1 in steps for this mower head. Yarbo advises not cutting below "
@@ -65,10 +66,12 @@ AREA_FIELDS = [
     {"key": "current_index", "section": "Area settings", "label": "Target height", "control": "choice", "type": "number",
      "options": [[1, "On"], [0, "Off"]], "strict": True, "editable": True,
      "help": "Starts at 4 in and steps down to the mowing height over 5 mows, as the app describes it."},
-    {"key": None, "section": "Area settings", "label": "Route pattern", "control": "pending", "pending": "set in the app",
-     "options": [[None, "Parallel"], [None, "Spiral"], [None, "Checkerboard"], [None, "Diamond"], [None, "Adaptive"]],
-     "help": "Set in the Yarbo app for now: the pattern lives on the area's own record (algorithm_type), with the "
-             "direction step and offset mode here."},
+    {"key": "route_pattern", "section": "Area settings", "label": "Route pattern", "control": "choice", "type": "number",
+     "options": None, "strict": True, "editable": True, "derived": True, "diagram": True,
+     "conflicts": [{"value": 1, "key": "first_clean_params.turn_type", "other": 2,
+                    "why": "Spiral: not with U-Turn. Change Turning mode first."}],
+     "help": "How the robot lays its lanes. The pattern is on the area's own record; Checkerboard and Diamond are "
+             "Parallel with the lanes turned 90° or 60° from one mow to the next, as the app stores them."},
     {"key": "first_clean_params.route_angle", "section": "Area settings", "label": "Route angle", "control": "stepper",
      "type": "number", "unit": "°", "min": 0, "max": 179, "step": 1, "integer": True, "editable": True,
      "help": "The direction of the mowing lines."},
@@ -80,6 +83,8 @@ AREA_FIELDS = [
     {"key": "first_clean_params.turn_type", "section": "Advanced settings", "label": "Turning mode", "control": "choice",
      "type": "number", "options": [[1, "Smart Turn"], [2, "U-Turn"], [0, "Zero Turn"], [3, "Curve Turn"]],
      "strict": True, "editable": True,
+     "conflicts": [{"value": 2, "key": "route_pattern", "other": 1,
+                    "why": "U-Turn: not with Spiral. Change Route pattern first."}],
      "help": "Smart Turn, the app's three-point turn, is gentlest and slowest; U-Turn is wide and quicker; Zero Turn "
              "turns on the spot (quickest, hardest on grass); Curve Turn turns in an arc."},
     {"key": "gap", "section": "Advanced settings", "label": "Overlap", "control": "choice", "type": "number",
@@ -128,7 +133,9 @@ AREA_FIELDS = [
     {"key": "en_trimmer", "section": "Not in the app", "label": "Trimmer", "control": "bool", "type": "bool", "editable": True,
      "help": "The trimmer switch in the robot's record (on everywhere)."},
     {"key": "auto_step_angle", "section": "Not in the app", "label": "Direction step", "control": "value", "type": "number",
-     "unit": "°", "editable": False, "help": "Part of the route pattern: 90 for Checkerboard, 60 for Diamond."},
+     "unit": "°", "editable": False, "help": "Part of the route pattern: 90 for Checkerboard, 60 for Diamond. Route "
+                                              "pattern Parallel sets it to 0 from those two, as the app's rotation "
+                                              "switch does."},
     {"key": "parallel_offset_mode", "section": "Not in the app", "label": "Parallel offset mode", "control": "value",
      "type": "number", "editable": False, "help": "Part of the route pattern: 2 for Checkerboard and Diamond."},
     {"key": "m1pro_sensor_switch", "section": "Not in the app", "label": "Sensor switches", "control": "value",
@@ -146,6 +153,56 @@ AREA_FIELDS = [
     {"key": "double_clean_params.route_angle", "section": "Not in the app", "label": "Second pass angle", "control": "value",
      "type": "number", "unit": "°", "editable": False, "help": "90 everywhere."},
 ]
+# Route pattern [static read] (app 3.20.2): the option's index is the app's routeMode. Spiral (1) and Adaptive (4) are
+# the area record's algorithm_type; Parallel, Checkerboard and Diamond all store 0, Checkerboard and Diamond with the
+# direction step (auto_step_angle, the app's Route Rotation Degree) 90 or 60 and parallel_offset_mode 2.
+ROUTE_PATTERNS = [[0, "Parallel"], [1, "Spiral"], [2, "Checkerboard"], [3, "Diamond"], [4, "Adaptive"]]
+PATTERN_ALGORITHM = {0: 0, 1: 1, 2: 0, 3: 0, 4: 4}
+PATTERN_STEP = {2: 90, 3: 60}                   # with parallel_offset_mode 2
+SPIRAL, U_TURN = 1, 2
+next(f for f in AREA_FIELDS if f["key"] == "route_pattern")["options"] = ROUTE_PATTERNS
+DERIVED = ("route_pattern", "boundary_avoidance")
+EDGE_BITS, EDGE_VISION = 0b110000, 0b11000000     # bits 4-5 edge ultrasonic, 6-7 edge vision level
+
+
+def route_pattern(algorithm, settings: dict):
+    """The app's pattern for an area record's algorithm_type and its settings, or None for one the app doesn't list.
+    algorithm_type 0 reads as Checkerboard or Diamond only with their step and offset mode, as in the app."""
+    if isinstance(algorithm, bool) or not isinstance(algorithm, int):
+        return None
+    if algorithm == 0:
+        step, mode = settings.get("auto_step_angle"), settings.get("parallel_offset_mode")
+        return next((p for p, s in PATTERN_STEP.items() if _same(step, s) and _same(mode, 2)), 0)
+    return algorithm if algorithm in (1, 4) else None
+
+
+def boundary_avoidance(settings: dict, head):
+    """The app's Boundary obstacle avoidance switch for this mower head [static read]: bit 4 of m1pro_sensor_switch on
+    the Mower Pro, edge_bypass_sw on any other head (absent = off); None with no mower head known."""
+    if head == MOWER_PRO:
+        v = settings.get("m1pro_sensor_switch")
+        return bool(v & 0b10000) if isinstance(v, int) and not isinstance(v, bool) else None
+    if head == MOWER:
+        return bool(settings.get("edge_bypass_sw"))
+    return None
+
+
+def derived(settings: dict, algorithm, head) -> dict:
+    """The two settings the app shows that are worked out from others: shown and saved through these keys."""
+    return {"route_pattern": route_pattern(algorithm, settings), "boundary_avoidance": boundary_avoidance(settings, head)}
+
+
+def with_derived(settings, algorithm, head):
+    """A copy of a settings read with the derived settings added, for the page (never stored or sent)."""
+    return {**settings, **derived(settings, algorithm, head)} if isinstance(settings, dict) else settings
+
+
+def pattern_lock(algorithm) -> str | None:
+    if route_pattern(algorithm, {}) is None:
+        return f"the area's route pattern ({algorithm}) is not one the app lists; change it in the app"
+    return None
+
+
 # The app's mowing-height tables: lift position -> inches, one per mower head, 0.1 in steps ([static read] app 3.19.10;
 # the app picks the Mower Pro's when the head on the robot is the Mower Pro, head_type 5, and the other otherwise).
 # 100 is the lowest cut and 0 the highest. The captured 25 = 3.3 in is on the Mower Pro's.
@@ -163,8 +220,12 @@ def height_table(head) -> dict | None:
 
 
 def fields_for(head) -> list:
-    """AREA_FIELDS with mowing height filled in for this mower head (with_heights)."""
-    return with_heights(AREA_FIELDS, "first_clean_params.blade_height", head)
+    """AREA_FIELDS with mowing height filled in for this mower head (with_heights), and Boundary obstacle avoidance
+    editable once a mower head is known (it is a different setting on the Mower Pro)."""
+    out = with_heights(AREA_FIELDS, "first_clean_params.blade_height", head)
+    if head in (MOWER, MOWER_PRO):
+        out = [{**f, "editable": True} if f.get("key") == "boundary_avoidance" else f for f in out]
+    return out
 
 
 def with_heights(fields: list, key: str, head) -> list:
@@ -200,7 +261,6 @@ def avoidance_lock(current: dict) -> str | None:
     return None
 
 
-EDITABLE = {f["key"]: f for f in AREA_FIELDS if f.get("editable")}
 LABELS = {f["key"]: f["label"] for f in AREA_FIELDS if f.get("key")}
 AREA_LABELS = {1: "Snow Blower", 2: "Blower", 3: "Lawn Mower", 4: "SAM"}     # the area record's labels, in the app's order
 MOWER_LABEL = 3
@@ -259,16 +319,19 @@ def read_problem(rec: dict) -> str | None:
     return None
 
 
-def payload(current: dict, changes: dict, aid: int, head=None, keep: dict | None = None) -> dict:
+def payload(current: dict, changes: dict, aid: int, head=None, keep: dict | None = None, algorithm=None) -> dict:
     """The save: everything as the robot has it now, plus the checked changes. ValueError for an unknown or read-only
     field, a bad value, or a read that cannot be saved back whole. head: the mower head whose height table applies.
     Two changes carry another with them, as in the app: the avoidance mode sets the sensor bits, and a new mowing
     height switches Target height off. keep: {field: value} the panel kept from before its own last save (Undo), whose
-    values a choice field takes back even when they are not one of the choices (a height from another head's table)."""
+    values a choice field takes back even when they are not one of the choices (a height from another head's table).
+    algorithm: the area record's algorithm_type, for Route pattern (new_algorithm gives the one to save)."""
     why = read_problem(current)
     if why:
         raise ValueError(why)
     editable = {f["key"]: f for f in fields_for(head) if f.get("editable")}
+    extra = {k: changes[k] for k in DERIVED if k in changes}
+    changes = {k: v for k, v in changes.items() if k not in DERIVED}
     if "avoidance_level" in changes:
         lock = avoidance_lock(current)
         if lock:
@@ -304,10 +367,73 @@ def payload(current: dict, changes: dict, aid: int, head=None, keep: dict | None
         code = VISION_CODE[out["avoidance_level"]]
         for k in SENSOR_KEYS:
             out[k] = (out[k] & ~0b1100) | (code << 2)
+        if head == MOWER_PRO and out["m1pro_sensor_switch"] & 0b10000:      # boundary avoidance on: its level follows
+            out["m1pro_sensor_switch"] = (out["m1pro_sensor_switch"] & ~EDGE_VISION) | (code << 6)
+    if "boundary_avoidance" in extra:
+        _boundary(out, extra["boundary_avoidance"], head, editable)
+    if "route_pattern" in extra:
+        _pattern(out, current, extra["route_pattern"], algorithm, editable, changes)
+    if "route_pattern" in extra or "first_clean_params.turn_type" in changes:
+        if (route_pattern(new_algorithm(extra, algorithm), out) == SPIRAL
+                and _same(get(out, "first_clean_params.turn_type"), U_TURN)):
+            raise ValueError("Route pattern: Spiral can't be used with the U-Turn turning mode, as in the app; "
+                             "change Turning mode first")
     if (not _same(get(out, "first_clean_params.blade_height"), get(current, "first_clean_params.blade_height"))
             and "current_index" not in changes):
         out["current_index"] = 0
     return out
+
+
+def _boundary(out: dict, on, head, editable: dict) -> None:
+    """Boundary obstacle avoidance as the app sets it [static read]: on the Mower Pro, on sets bits 4-5 of
+    m1pro_sensor_switch and copies the area vision level (bits 2-3), if any, into bits 6-7; off clears bits 4-5 and
+    leaves 6-7. On the other mowers it is edge_bypass_sw, and the sensor bits stay as they are."""
+    if "boundary_avoidance" not in editable:
+        raise ValueError("Boundary obstacle avoidance: read-only until the panel sees a mower head (it is a different "
+                         "setting on the Mower Pro)")
+    if not isinstance(on, bool):
+        raise ValueError("Boundary obstacle avoidance: true or false")
+    if head == MOWER_PRO:
+        v = out["m1pro_sensor_switch"]
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise ValueError(f"Boundary obstacle avoidance: the robot's m1pro_sensor_switch ({v}) is not a bit field")
+        if on:
+            v |= EDGE_BITS
+            level = (v >> 2) & 3
+            if level:
+                v = (v & ~EDGE_VISION) | (level << 6)
+        else:
+            v &= ~EDGE_BITS
+        out["m1pro_sensor_switch"] = v
+    else:
+        out["edge_bypass_sw"] = on
+
+
+def _pattern(out: dict, current: dict, p, algorithm, editable: dict, changes: dict) -> None:
+    """Route pattern's settings half [static read]: Checkerboard and Diamond set the direction step (90 or 60) and
+    offset mode 2. The app's Parallel leaves both as they were, so after Checkerboard or Diamond it reads back as that
+    again; the panel then also sends what the app's rotation switch sends when it is switched off (step 0, mode 0).
+    From anything else Parallel keeps the rotation. Spiral puts back the route angles as read, as the app does, so a
+    route angle change can't go with it."""
+    f = editable["route_pattern"]
+    if isinstance(p, bool) or not any(isinstance(p, int) and p == o[0] for o in f["options"]):
+        raise ValueError(f"Route pattern: one of {', '.join(o[1] for o in f['options'])}")
+    lock = pattern_lock(algorithm)
+    if lock:
+        raise ValueError(f"Route pattern: {lock}")
+    if p in PATTERN_STEP:
+        out["auto_step_angle"], out["parallel_offset_mode"] = PATTERN_STEP[p], 2
+    elif p == 0 and route_pattern(0, out) != 0:
+        out["auto_step_angle"], out["parallel_offset_mode"] = 0, 0
+    elif p == SPIRAL and "first_clean_params.route_angle" in changes and not _same(
+            changes["first_clean_params.route_angle"], get(current, "first_clean_params.route_angle")):
+        raise ValueError("Route pattern: Spiral keeps the route angle as it is, as in the app; save the angle on its own")
+
+
+def new_algorithm(changes: dict, algorithm):
+    """The area record's algorithm_type after these changes: the chosen pattern's, else as it is."""
+    p = changes.get("route_pattern")
+    return PATTERN_ALGORITHM[p] if p in PATTERN_ALGORITHM and not isinstance(p, bool) else algorithm
 
 
 def differs(read: dict, want: dict) -> list[str]:
@@ -414,25 +540,35 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
         before, err = await read_settings(read, aid)
         if before is None:
             raise WriteRefused(f"could not read the area's settings first ({err})")
-        if put_back is not None:
-            record = kept_before_restore(writer.store, aid, put_back)
+        if put_back is not None:                     # what Undo names is checked before the area is read
+            kept_record = kept_before_restore(writer.store, aid, put_back)
             if before.get("id") != 0:
                 raise WriteRefused("the area's settings changed after the restore; nothing was put back")
-            new = whole_payload(record, aid)
+        else:
+            keep = kept_values(writer.store, f"area_params:{aid}", undo) if undo is not None else None
+        record, records, map_before = await _area_first(writer, aid)    # its pattern (algorithm_type) and labels
+        algorithm = record.get("algorithm_type")
+        new_at = algorithm
+
+        def shown(rec, at=algorithm):                                   # the page's view of a read
+            return with_derived(rec, at, head)
+        if put_back is not None:
+            new = whole_payload(kept_record, aid)
             changes = {k: get(new, k) for k in differs(before, new)}
             if not changes and before.get("id") == 0:          # the defaults' values, but saved as the area's own
                 changes = {"id": aid}
             if not changes:
-                return {"ok": True, "unchanged": True, "before": before, "after": before}
+                return {"ok": True, "unchanged": True, "before": shown(before), "after": shown(before)}
         else:
-            keep = kept_values(writer.store, f"area_params:{aid}", undo) if undo is not None else None
-            new = payload(before, changes, aid, head, keep)
-            if not any(not _same(get(new, k), get(before, k)) for k in changes):
-                return {"ok": True, "unchanged": True, "before": before, "after": before}
-        area_rec, records, map_before = await _area_first(writer, aid)
-        record = area_rec
+            new = payload(before, changes, aid, head, keep, algorithm)
+            new_at = new_algorithm(changes, algorithm)
+            if not differs(before, new) and _same(new_at, algorithm):
+                return {"ok": True, "unchanged": True, "before": shown(before), "after": shown(before)}
+        pattern = not _same(new_at, algorithm)       # the area record changes too: its algorithm_type
         changed = differs(before, new)               # with what a change carries (sensor bits, Target height)
-        what = ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changed) or f"id {before.get('id')} -> {aid}"
+        what = ", ".join([f"{k} {get(before, k)} -> {get(new, k)}" for k in changed]
+                         + ([f"algorithm_type {algorithm} -> {new_at}"] if pattern else [])) \
+            or f"id {before.get('id')} -> {aid}"
         writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": before})   # kept before any send
         undo_id = writer.store.versions_like(f"area_params:{aid}")[0]["id"]          # Undo of this save sends it
         kept = await keep_every_area(writer, read, records, f"area {aid}: {what}")
@@ -440,8 +576,10 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
         sent = await writer._send(SAVE, new)
         if not sent["sent"]:
             writer.store.event("area_settings_failed", f"area {aid}: not sent ({sent.get('error')})")
-            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, "robot_backup": bk}
-        area = await writer._send(AREA_SAVE, area_record(record))          # as the app does after a settings save
+            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": shown(before), "robot_backup": bk}
+        # as the app does after a settings save; with a new route pattern, the area's record carries it
+        area = await writer._send(AREA_SAVE, {**area_record(record), **({"algorithm_type": new_at} if pattern else {})})
+
         def mismatch(rec: dict) -> list[str]:
             # Undo restore must leave the defaults (id 0) even where the kept values equal them
             return differs(rec, new) + (["id"] if put_back is not None and rec.get("id") != aid else [])
@@ -456,11 +594,17 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
         except Exception as exc:
             problems.append(f"could not read the map back to check the pathway links ({exc})")
         note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
+        got_at = algorithm
+        if after is not None and pattern:
+            try:
+                got_at = ((await writer.read_areas()).get(aid) or {}).get("algorithm_type")
+            except Exception as exc:
+                after, err = None, f"the area's own record ({exc})"
         if after is None:
             writer.store.event("area_settings_unverified", f"area {aid}: {what}; sent, but the read-back failed ({err})")
-            return {"ok": False, "unverified": True, "before": before, "problems": problems, "robot_backup": bk,
+            return {"ok": False, "unverified": True, "before": shown(before), "problems": problems, "robot_backup": bk,
                     "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        wrong = mismatch(after)
+        wrong = mismatch(after) + (["algorithm_type"] if pattern and not _same(got_at, new_at) else [])
         if not wrong:
             writer.store.save_version(f"area_params:{aid}", {"at": time.time(), "settings": after})
             writer.store.event("area_settings_written", f"area {aid}: {what}{note}"
@@ -470,31 +614,41 @@ async def write(writer, aid: int, changes: dict | None, read, gps_ref, check=Non
                 await writer._send("upload_cloud_map_backup", {"email": writer.account() or ""})
             except Exception:
                 pass
-            return {"ok": True, "before": before, "after": after, "problems": problems, "robot_backup": bk,
-                    "kept": kept, "changed": changed, "undo": undo_id}
-        rollback_ok = await _put_back_before(writer, aid, before, record, read)
+            return {"ok": True, "before": shown(before), "after": shown(after, got_at), "problems": problems,
+                    "robot_backup": bk, "kept": kept, "changed": changed, "undo": undo_id}
+        rollback_ok = await _put_back_before(writer, aid, before, record, read, area=pattern)
         writer.store.event("area_settings_failed", f"area {aid}: read back differs ({', '.join(wrong)}); previous "
                                                    f"settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "problems": problems, "robot_backup": bk}
+        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": shown(before),
+                "after": shown(after, got_at), "rollback_ok": rollback_ok, "problems": problems, "robot_backup": bk}
 
 
 RESTORE = "del_mower_area_params"       # {id}: the app's "restore defaults" for one area [static read, app 3.20.2]
 
 
-async def _put_back_before(writer, aid: int, before: dict, record: dict, read) -> bool:
+async def _put_back_before(writer, aid: int, before: dict, record: dict, read, area: bool = False) -> bool:
     """After a failed write: the area's settings as they were. An area that was on the robot's defaults (id 0) goes back
-    to them with the restore, so it doesn't get a record of its own; any other gets its record saved again. True when
-    the read-back shows it."""
+    to them with the restore, so it doesn't get a record of its own; any other gets its record saved again. area: the
+    write changed the area's own record (its route pattern), so that goes back too in either case. True when the
+    read-backs show it."""
     if before.get("id") == 0:
         back = await writer._send(RESTORE, {"id": aid}, rollback=True)
+        if area:
+            await writer._send(AREA_SAVE, area_record(record), rollback=True)
         restored, _ = await read_settings(read, aid)
-        return bool(back["ok"] and restored is not None and restored.get("id") == 0 and not differs(restored, before))
-    old = params_payload(before, aid)
-    back = await writer._send(SAVE, old, rollback=True)
-    await writer._send(AREA_SAVE, area_record(record), rollback=True)
-    restored, _ = await read_settings(read, aid)
-    return bool(back["ok"] and restored is not None and not differs(restored, old))
+        ok = bool(back["ok"] and restored is not None and restored.get("id") == 0 and not differs(restored, before))
+    else:
+        old = params_payload(before, aid)
+        back = await writer._send(SAVE, old, rollback=True)
+        await writer._send(AREA_SAVE, area_record(record), rollback=True)
+        restored, _ = await read_settings(read, aid)
+        ok = bool(back["ok"] and restored is not None and not differs(restored, old))
+    if ok and area:
+        try:
+            ok = _same(((await writer.read_areas()).get(aid) or {}).get("algorithm_type"), record.get("algorithm_type"))
+        except Exception:
+            ok = False
+    return ok
 
 
 async def restore_defaults(writer, aid: int, read, gps_ref, check=None) -> dict:

@@ -1521,19 +1521,30 @@ function settingRow(f, ctx) {
       h("input", { type: "checkbox", role: "switch", "aria-label": f.label, "data-key": `pw:${f.key}`, checked: v || null,
                    disabled: off, onchange: (e) => setEdit(f.key, e.target.checked) }),
       h("span", { class: "track", "aria-hidden": "true" }));
+    const pic = f.diagram ? settingDiagram(f.key, v) : null;
+    if (pic) { stack = true; ctl = h("span", { class: "levels" }, ctl, pic); }
   } else if ((control === "levels" || (control === "choice" && f.min !== undefined)) && fine && !ro) {
     ctl = numberBox();
   } else if (control === "levels" || control === "choice") {
     const opts = control === "levels" ? f.levels : f.options;
     const on = opts.find((o) => o[0] !== null && same(o[0], v));
+    // f.conflicts: an option the app refuses while another setting has a value (Spiral with U-Turn), checked against
+    // what is about to be saved, so picking one crosses out the other
+    const now = (k) => (k in pw.edits ? pw.edits[k] : getPath(cur, k));
+    const clash = (x) => (f.conflicts || []).find((c) => same(c.value, x) && same(now(c.key), c.other));
+    const clashes = opts.map(([x]) => clash(x)).filter((c) => c && !(on && same(on[0], c.value)));
     stack = true;
     ctl = h("span", { class: "levels" },
       h("span", { class: "seg slimseg", role: "group", "aria-label": f.label }, opts.map(([x, name]) => h("button", {
         type: "button", class: on && x !== null && same(on[0], x) ? "on" : "", "aria-pressed": String(!!on && x !== null && same(on[0], x)),
-        title: x === null ? `${name}: not matched to the robot yet` : control === "levels" ? `${name}: ${x} ${unit}` : name,
-        "data-key": `pw:${f.key}:${x}`, disabled: off || x === null || null, onclick: () => setEdit(f.key, x) }, name))),
+        title: x === null ? `${name}: not matched to the robot yet` : clash(x) ? clash(x).why
+          : control === "levels" ? `${name}: ${x} ${unit}` : name,
+        "data-key": `pw:${f.key}:${x}`, disabled: off || x === null || !!clash(x) || null, onclick: () => setEdit(f.key, x) }, name))),
       on ? (control === "levels" ? h("span", { class: "muted tiny" }, `${v} ${unit}`) : null)
-         : h("span", { class: "muted tiny" }, `stored ${tidy(shown(v))}${unit ? ` ${unit}` : ""}${known(v)}${control === "levels" ? " (set with Fine control)" : ""}`));
+         : h("span", { class: "muted tiny" }, v === null || v === undefined ? "not read"
+           : `stored ${tidy(shown(v))}${unit ? ` ${unit}` : ""}${known(v)}${control === "levels" ? " (set with Fine control)" : ""}`),
+      clashes.map((c) => h("span", { class: "muted tiny", "data-key": `pw:${f.key}:clash` }, c.why)),
+      f.diagram && on ? settingDiagram(f.key, v) : null);
   } else if (control === "slider") {
     const lo = show ? f.min / show.per : f.min, hi = show ? f.max / show.per : f.max;   // unrounded: the steps start on the grid
     const label = (x) => `${Number(x).toFixed(show ? show.digits : 0)}${unit ? ` ${unit}` : ""}`;
@@ -1584,6 +1595,58 @@ function settingRow(f, ctx) {
   return h("div", { class: `pwrow${ro ? " ro" : ""}${f.key in pw.edits ? " changed" : ""}${stack ? " stack" : ""}`,
                     title: ro ? `${f.help} ${locks[f.key] ? `Read-only: ${locks[f.key]}.` : "Read-only for now."}` : f.help },
     h("span", { class: "small" }, f.label), ctl);
+}
+
+/* A small drawing for a choice, under the control, as the app shows one (drawn for the panel, nothing of the app's):
+   the route patterns' lanes and boundary obstacle avoidance on and off. Green: this mow's lanes; dashed: the next
+   mow's, turned by the pattern's step; blue dot: where the robot starts; amber: an obstacle. The step turning the
+   lanes between mows and what Adaptive and boundary avoidance do on the ground are inferred (docs/dev/map-writes.md). */
+const DIA_LANES = [16, 24, 32, 40, 48, 56, 64, 72];
+const DIA_SNAKE = `M18 16 ${DIA_LANES.slice(1).map((y, i) => `${i % 2 ? "H18 A4 4 0 0 0" : "H114 A4 4 0 0 1"} ${i % 2 ? 18 : 114} ${y}`).join(" ")} H${DIA_LANES.length % 2 ? 114 : 18}`;
+const DIA_ROWS = DIA_LANES.map((y) => `M18 ${y} H114`).join(" ");
+const DIAGRAMS = {
+  "route_pattern:0": ["Parallel: straight lanes, back and forth", [["lane", DIA_SNAKE], ["start", 18, 16]]],
+  "route_pattern:1": ["Spiral: lanes run round the area, from the edge in",
+    [["lane", "M16 15 H116 V73 H24 V23 H108 V65 H32 V31 H100 V57 H40 V39 H92 V49 H50"], ["start", 16, 15]]],
+  "route_pattern:2": ["Checkerboard: this mow's lanes, and the next mow's turned 90 degrees",
+    [["lane", DIA_ROWS], ["next", [22, 34, 46, 58, 70, 82, 94, 106].map((x) => `M${x} 14 V74`).join(" ")]]],
+  "route_pattern:3": ["Diamond: this mow's lanes, and the next mow's turned 60 degrees",
+    [["lane", DIA_ROWS], ["next", Array.from({ length: 13 }, (_, i) => `M${-36 + 13 * i} 82 L${8 + 13 * i} 6`).join(" "), "inner"]]],
+  "route_pattern:4": ["Adaptive: the robot picks the lanes to suit the area's shape",
+    [["shape", "M12 62 L36 12 L120 20 L114 78 L26 80 Z"],
+     ["lane", [14, 22, 30, 38, 46, 54, 62, 70, 78].map((y) => `M0 ${y} H140`).join(" "), "adapt", "rotate(5.4 66 46)"],
+     ["start", 39, 19]]],
+  "boundary_avoidance:true": ["On: the edge pass steers round something on the boundary",
+    [["ghost", "M28 40 H104 M28 52 H104 M28 64 H104"], ["lane", "M14 74 V14 H50 C56 14 56 31 66 31 C76 31 76 14 82 14 H118 V74 Z"],
+     ["obstacle", 66, 12]]],
+  "boundary_avoidance:false": ["Off: the edge pass keeps to the boundary line",
+    [["ghost", "M28 40 H104 M28 52 H104 M28 64 H104"], ["lane", "M14 74 V14 H118 V74 Z"], ["obstacle", 66, 12]]],
+};
+const DIA_CLIP = { inner: () => svg("rect", { x: 12, y: 12, width: 108, height: 64, rx: 5 }),
+                   adapt: () => svg("path", { d: "M18 61 L39 18 L114 25 L109 73 L29 74 Z" }) };
+function settingDiagram(key, v) {
+  const d = DIAGRAMS[`${key}:${v}`];
+  if (!d) return null;
+  const [label, parts] = d;
+  const clips = [], kids = [];
+  if (!parts.some((p) => p[0] === "shape")) kids.push(svg("rect", { class: "d-area", x: 6, y: 6, width: 120, height: 76, rx: 9 }));
+  for (const [kind, a, b, c] of parts) {
+    if (kind === "start") kids.push(svg("circle", { class: "d-start", cx: a, cy: b, r: 3.2 }));
+    else if (kind === "obstacle") kids.push(svg("circle", { class: "d-obstacle", cx: a, cy: b, r: 7 }));
+    else if (kind === "shape") kids.push(svg("path", { class: "d-area", d: a }));
+    else {
+      const cls = { lane: "d-lane", next: "d-next", ghost: "d-ghost" }[kind];
+      let el = svg("path", { class: cls, d: a, ...(c ? { transform: c } : {}) });
+      if (b) {
+        const id = `dia-clip-${b}`;
+        clips.push(svg("clipPath", { id }, DIA_CLIP[b]()));
+        el = svg("g", { "clip-path": `url(#${id})` }, el);
+      }
+      kids.push(el);
+    }
+  }
+  return svg("svg", { class: "dia", viewBox: "0 0 132 88", role: "img", "aria-label": label, "data-key": `pw:${key}:diagram` },
+    clips.length ? svg("defs", {}, clips) : null, kids);
 }
 
 // An area's head labels (which heads it is for, in the robot's head numbers; app/mapstudio.py AREA_HEADS): a toggle
@@ -1715,7 +1778,7 @@ function mowSettings(row) {
     pw.data.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: these were never set for this ${pw.kind === "deadends" ? "dead end" : "area"}.`) : null,
     "mower_head" in pw.data ? h("p", { class: "muted tiny m-0", "data-key": "pw:mowerhead" }, pw.data.mower_head
       ? `Mowing heights are the app's for the ${pw.data.mower_head === 5 ? "Mower Pro" : "mower"} (${pw.data.mower_head_from}).`
-      : "Mowing height is read-only until the panel sees a mower head: its heights depend on which mower it is.") : null,
+      : "Mowing height and Boundary obstacle avoidance are read-only until the panel sees a mower head: they depend on which mower it is.") : null,
     body,
     blocked ? h("p", { class: "small", style: `margin:0;color:${AMBER}` }, `Read-only now: ${blocked}.`) : null,
     h("div", { class: "row gap wrap" },

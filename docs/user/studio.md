@@ -64,11 +64,22 @@ for it). Every write is read back; a mismatch
 undoes everything sent.
 
 An area's **Mow settings** (select it) are laid out as in the Yarbo app and saved to the robot once you confirm:
-moving speed, obstacle avoidance mode, mowing height, target height, route angle and, under Advanced settings,
-perimeter direction, turning mode, overlap, the transit path offset, module gap, mowing order, no-go zone edges, edges
-order, perimeter mowing and its laps, and the buffers. **Route pattern** and **Boundary obstacle avoidance** are
-shown and set in the Yarbo app. Changing the obstacle avoidance mode also changes the robot's sensor bits for the
-area, as the app does; changing the mowing height switches Target height off, as the app does.
+moving speed, obstacle avoidance mode, boundary obstacle avoidance, mowing height, target height, route pattern,
+route angle and, under Advanced settings, perimeter direction, turning mode, overlap, the transit path offset, module
+gap, mowing order, no-go zone edges, edges order, perimeter mowing and its laps, and the buffers. Changing the
+obstacle avoidance mode also changes the robot's sensor bits for the area, as the app does; changing the mowing
+height switches Target height off, as the app does.
+
+**Route pattern** is Parallel, Spiral, Checkerboard, Diamond or Adaptive, with a small drawing of the chosen one.
+Checkerboard and Diamond are Parallel with the lanes turned 90° or 60° from one mow to the next; Adaptive lets the
+robot pick the lanes for the area's shape (both as the app describes them, not yet watched on a robot). Spiral can't
+be used with the U-Turn turning mode, as in the app: while one is set the other is crossed out, with the reason.
+Picking Parallel after Checkerboard or Diamond also turns their lane rotation off; without that the robot reads it
+back as the same pattern again. Spiral keeps the route angle as it is, so save an angle change on its own.
+
+**Boundary obstacle avoidance** decides whether the robot steers round obstacles on its boundary laps. It is a
+different setting on the Mower Pro and on the other mowers, so, like the mowing height, it is read only until the
+panel has seen a mower head.
 
 **Mowing height** steps through the app's heights for your mower head, in 0.1 in: the Mower Pro's (0.8 to 4.0 in) or
 the other mowers' (1.2 to 4.0 in). The panel uses the head on the robot, or, with another head on (the snow blower

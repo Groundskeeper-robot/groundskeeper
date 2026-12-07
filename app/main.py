@@ -1054,6 +1054,18 @@ async def _area_labels(r, a: dict) -> tuple:
     return record.get("labels"), None
 
 
+async def _area_algorithm(r, a: dict) -> tuple:
+    """(the area's route pattern as the robot stores it, algorithm_type; why it could not be read). From the map, else
+    the area's own record, as for its labels."""
+    if a.get("algorithm_type") is not None:
+        return a["algorithm_type"], None
+    try:
+        record = (await r.read_area_records()).get(a.get("id"))
+    except Exception as exc:
+        return None, f"could not read the area's route pattern from the robot ({str(exc) or type(exc).__name__})"
+    return (record or {}).get("algorithm_type"), None if record else "the robot has no record of this area"
+
+
 async def _head_block(r, a: dict) -> tuple:
     """(labels or None, why the mower's settings may not be saved to this area or None)."""
     labels, err = await _area_labels(r, a)
@@ -1071,16 +1083,25 @@ def _mower_head(r) -> tuple:
     return (last, "the last one the panel saw mowing") if last is not None else (None, None)
 
 
+HEAD_KEYS = ("first_clean_params.blade_height", "blade_height", "boundary_avoidance")   # read per mower head
+
+
+def _by_head(changes) -> bool:
+    """A change whose meaning depends on the mower head: a height (its table) or Boundary obstacle avoidance (a
+    different setting on the Mower Pro)."""
+    return isinstance(changes, dict) and any(k in changes for k in HEAD_KEYS)
+
+
 def _same_heights(body: dict, head, height: bool) -> None:
-    """A height change is refused if the mower head (so its table) differs from the one the page showed: the same lift
-    position is another height on the other table."""
+    """A change that depends on the mower head is refused if the head differs from the one the page showed: the same
+    lift position is another height on the other table, and boundary avoidance is another setting."""
     if height and body.get("mower_head") != head:
-        raise HTTPException(409, "the mower head the heights are for has changed since the page read them; reload")
+        raise HTTPException(409, "the mower head the settings were read for has changed since the page read them; reload")
 
 
 def _head_still(r, head, height: bool) -> str | None:
     """Asked again under the writer's lock, right before the send: a head swapped while the write waited would put a
-    lift position from the old head's table on the new head."""
+    lift position from the old head's table on the new head, or the boundary setting in the other head's field."""
     if height and _mower_head(r)[0] != head:
         return "the mower head changed while the save waited; reload"
     return None
@@ -1099,9 +1120,12 @@ async def area_settings(request: Request, aid: int):
     shown = ([areasettings.AREA_LABELS.get(x, f"label {x}") for x in labels]       # None hides the Labels row
              if isinstance(labels, list) and all(isinstance(x, int) for x in labels) else None)
     mower, mower_from = _mower_head(r)
-    return {"id": aid, "name": a.get("name") or "", "settings": data, "defaults": data.get("id") == 0,
+    algorithm, why = await _area_algorithm(r, a)
+    return {"id": aid, "name": a.get("name") or "", "settings": areasettings.with_derived(data, algorithm, mower),
+            "defaults": data.get("id") == 0,
             "labels": shown, "fields": areasettings.fields_for(mower), "mower_head": mower, "mower_head_from": mower_from,
-            "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data)}.items() if v},
+            "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data),
+                                        "route_pattern": why or areasettings.pattern_lock(algorithm)}.items() if v},
             "blocked": head or _pathway_write_block(request) or areasettings.read_problem(data)}
 
 
@@ -1151,7 +1175,7 @@ async def put_area_settings(request: Request, aid: int, body: dict = Body(...)):
     if put_back is None and (not isinstance(changes, dict) or not changes):
         raise HTTPException(400, "send {changes: {field: value}} or {put_back: id}")
     head = _mower_head(r)[0]
-    height = put_back is None and "first_clean_params.blade_height" in changes
+    height = put_back is None and _by_head(changes)
     if put_back is None:
         _same_heights(body, head, height)
     try:
@@ -1377,7 +1401,7 @@ async def put_pathway_settings(request: Request, pid: int, body: dict = Body(...
         raise HTTPException(400, "send {changes: {field: value}}")
     try:
         r = rec(request)
-        head, height, undo = _mower_head(r)[0], "blade_height" in changes, body.get("undo")
+        head, height, undo = _mower_head(r)[0], _by_head(changes), body.get("undo")
         _same_heights(body, head, height)
         fields = areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", head)
         keep_from = (lambda: areasettings.kept_values(r.store, f"pathway_params:{pid}", undo)) if undo is not None else None
