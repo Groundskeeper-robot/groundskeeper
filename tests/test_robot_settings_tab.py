@@ -75,3 +75,6 @@ def test_a_blinking_head_reading_keeps_the_snow_editor_its_changes_and_a_save_on
     # the section links keep their data-key while the caption changes, so fill() gives focus back to the same link
     assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == ["rs:snow", "rs:security", "rs:sound", "rs:rtk"]
     assert r["navKeys"]["before"][0][1] != r["navKeys"]["after"][0][1]
+    # Sound is green only when its on/off and volume are both known
+    assert r["sound"]["known"] == ["g", "on · 60%"]
+    assert r["sound"]["noVolume"][0] == r["sound"]["noSound"][0] == "m"

@@ -200,8 +200,9 @@ function rsStatus(id) {
     return [s === "on" ? AMBER : s === "off" ? GREEN : MUTED, `Sentry ${s}`];
   }
   if (id === "sound") {
-    const on = val("enable_sound"), vol = val("volume");
-    return [GREEN, `${onOff(on)} · ${typeof vol === "number" ? `${vol}%` : "—"}`];
+    // Green only when both are known: an unknown on/off or volume is not a sound that is set.
+    const on = val("enable_sound"), vol = val("volume"), known = typeof on === "boolean" && typeof vol === "number";
+    return [known ? GREEN : MUTED, `${onOff(on)} · ${typeof vol === "number" ? `${vol}%` : "—"}`];
   }
   const editable = ed.d.rows.filter((r) => !r.why).length;
   return [GREEN, id === "snow" ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];

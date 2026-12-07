@@ -60,4 +60,11 @@ const before = links();
 ed.edits = {};
 box.drawNav();
 out.navKeys = { before, after: links() };
+// Sound's caption is green only when both sound on/off and the volume are known.
+const sound = (enable, volume) => {
+  box.rset.eds.sound = { count: () => 0, d: { rows: [{ key: "enable_sound", value: enable },
+                                                  { key: "volume", value: volume }] } };
+  return box.rsStatus("sound");
+};
+out.sound = { known: sound(true, 60), noVolume: sound(true, null), noSound: sound(null, 60) };
 process.stdout.write(JSON.stringify(out));
