@@ -337,7 +337,7 @@ def _ops(tmp_path, monkeypatch, gates):
     o.controller, o.notifier = FakeController(o.rec), FakeNotifier()
     o.guards, o._guard_cmd_at, o._resume, o.phone_app_at, o._guard_saved, o._guard_boot = {}, 0.0, None, 0.0, {}, None
     o._charged_at, o._charged_saved, o._left_at, o._night_out, o._dark_kept = 0.0, 0.0, None, None, None
-    o._blind_run, o._yard_blind = None, None
+    o._blind_run, o._yard_blind, o._blind_since = None, None, None
     o.yard = {"person": False}
 
     async def yard_status(minutes, labels):
@@ -370,6 +370,8 @@ BLIND = "Guard: the yard cameras can't be asked"
 def test_a_person_guard_whose_cameras_cant_be_asked_says_so_once_per_run_and_sends_nothing(tmp_path, monkeypatch):
     o, clock = _ops(tmp_path, monkeypatch, {})
     o.yard["person"] = None                  # Frigate set up, but not answering
+    _tick(o, clock, n=11)                    # 55 s: one slow answer is not news
+    assert not [m for m in o.notifier.msgs if m[0] == BLIND]
     _tick(o, clock, n=10)
     assert [m for m in o.notifier.msgs if m[0] == BLIND] == [(BLIND, "events: timed out. The person guard can't see "
                                                               "the yard until Frigate answers; the robot's own person "
@@ -378,7 +380,7 @@ def test_a_person_guard_whose_cameras_cant_be_asked_says_so_once_per_run_and_sen
     o.yard["person"] = False                 # back, then blind again in the same run: still once
     _tick(o, clock, n=2)
     o.yard["person"] = None
-    _tick(o, clock, n=2)
+    _tick(o, clock, n=14)
     assert sum(m[0] == BLIND for m in o.notifier.msgs) == 1
     o.rec.run_id = 8                         # the next run hears it again
     _tick(o, clock)
@@ -388,10 +390,10 @@ def test_a_person_guard_whose_cameras_cant_be_asked_says_so_once_per_run_and_sen
 def test_no_blind_camera_notice_without_frigate_or_with_the_person_guard_off(tmp_path, monkeypatch):
     o, clock = _ops(tmp_path, monkeypatch, {})
     o.yard.update(person=None, set_up=False)  # Frigate not set up: there is nothing to go blind
-    _tick(o, clock, n=3)
+    _tick(o, clock, n=20)
     o2, clock2 = _ops(tmp_path / "b", monkeypatch, {"guard_person": "ignore"})
     o2.yard["person"] = None
-    _tick(o2, clock2, n=3)
+    _tick(o2, clock2, n=20)
     assert not [m for m in o.notifier.msgs + o2.notifier.msgs if m[0] == BLIND]
 
 
@@ -399,7 +401,7 @@ def test_the_blind_camera_notice_waits_for_a_run(tmp_path, monkeypatch):
     o, clock = _ops(tmp_path, monkeypatch, {})
     o.rec.run_id, o.rec.in_plan = None, False
     o.yard["person"] = None
-    _tick(o, clock, n=3)
+    _tick(o, clock, n=20)
     assert not o.notifier.msgs
 
 

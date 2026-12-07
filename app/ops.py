@@ -37,6 +37,7 @@ RESUME_BACKOFF_S = 300    # after the resume checks fail, wait this long before 
 GUARD_RETRY_S = 20        # a protective command that was refused or not confirmed is sent again after this (doubling)
 GUARD_RETRY_MAX_S = 160
 GUARD_HYST_S = 30         # a condition must stay gone this long before the guard counts it as cleared (Frigate flaps)
+BLIND_S = 60              # the person guard's cameras unreachable this long before the owner is told (_guard_blind)
 GUARD_CARRY_S = 300       # after a restart, a detection seen this recently in the same run is the same one (no new notice)
 GUARD_SAVE_S = 30         # an active detection is written to the database at most this often
 RESUME_MAX_S = 3600       # a guard pause older than this is left for a person to resume
@@ -111,7 +112,7 @@ class Ops:
         self.guards: dict[str, dict] = {}
         # The person guard's cameras could not be asked during this run (Frigate set up, but no answer): the run it was
         # said for, so the owner hears it once per run (_guard_blind), and why, from the last look.
-        self._blind_run, self._yard_blind = None, None
+        self._blind_run, self._yard_blind, self._blind_since = None, None, None
         # The after-dark guard (_left_charger_after_dark): last seen charging mid-plan, when it left, which run is out
         self._charged_at, self._charged_saved, self._left_at, self._night_out, self._dark_kept = 0.0, 0.0, None, None, None
         self._guard_saved: dict[str, float] = {}     # when each active detection was last written (guard_detections)
@@ -792,18 +793,24 @@ class Ops:
                 self._guard_remember(key, now)
             if st["active"]:
                 await self._guard_hold(key, st, actions[key])
-        await self._guard_blind(r.run_id or "plan")
+        await self._guard_blind(r.run_id or "plan", now)
         await self._guard_confirmations()
         await self._guard_docked(g)
         await self._guard_resume(g)
 
-    async def _guard_blind(self, run) -> None:
+    async def _guard_blind(self, run, now: float) -> None:
         """Say once per run when the person guard can't ask the yard cameras (Frigate set up, but no answer). The guard
         then stays quiet, like a guard with nothing to see, so without this the owner would not know it is not
         watching. It sends nothing to the robot: the cameras are a second opinion on the robot's own person detection
         (design §11), so an outage leaves the run where a panel without Frigate always is. Not for Frigate that isn't
-        set up, or a person guard set to ignore."""
-        if not self._yard_blind or self._blind_run == run:
+        set up, or a person guard set to ignore. Only once the cameras have stayed unreachable for BLIND_S, so one
+        request that times out is not news."""
+        if not self._yard_blind:
+            self._blind_since = None
+            return
+        if self._blind_since is None:
+            self._blind_since = now
+        if now - self._blind_since < BLIND_S or self._blind_run == run:
             return
         self._blind_run = run
         await self.notifier.send("guard", "Guard: the yard cameras can't be asked",
