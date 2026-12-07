@@ -248,3 +248,49 @@ def test_the_recorder_drops_a_late_id_0_answer_after_a_timeout():
     assert got["id"] == 70 and got["plan_speed"] == 0.7
     r.answers = [{**DEFAULTS}]                             # nothing outstanding any more: id 0 means defaults
     assert asyncio.run(recmod.Recorder.read_deadend_params(r, 71))["id"] == 0
+
+
+# -- one write sequence (app/writeseq.py) ------------------------------------------------------------------------------
+class PutBackDeadEndRobot(DeadEndRobot):
+    """Keeps `keep` on its first settings save only; the put-back is applied with `then` laid over it, and its reply
+    says state `back_state`."""
+    def __init__(self, raw, keep=None, back_state=0, then=None):
+        super().__init__(raw, keep=keep)
+        self.back_state, self.then, self.n = back_state, then or {}, 0
+        self.params[70] = {**DEFAULTS, "id": 70}
+
+    def _apply(self, cmd, payload):
+        if cmd != "save_deadend_params":
+            return super()._apply(cmd, payload)
+        self.n += 1
+        if self.n > 1:
+            self.keep = dict(self.then)
+        reply = super()._apply(cmd, payload)
+        return reply if self.n == 1 else {"state": self.back_state, "msg": "busy" if self.back_state else ""}
+
+
+def _deadend_write(robot, tmp_path, changes):
+    store, w = writer(robot, tmp_path)
+    return store, asyncio.run(mw.write_deadend_params(w, 70, changes))
+
+
+def test_a_dead_ends_settings_are_kept_as_a_version_before_the_send(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"plan_speed": 0.5})
+    robot.fail.add("save_deadend_params")                      # the save is refused: nothing changes on the robot
+    store, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
+    assert not r["ok"]
+    assert store.latest_version("deadend_params:70") == {**DEFAULTS, "id": 70}
+
+
+def test_a_dead_end_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"en_trimmer": False}, back_state=-1)
+    store, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 2
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+
+
+def test_after_a_dead_end_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"en_trimmer": False}, then={"plan_speed": 0.6})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["plan_speed"] == 0.6 and r["rejected"]["plan_speed"] == 0.3

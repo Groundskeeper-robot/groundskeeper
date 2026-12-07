@@ -1239,50 +1239,33 @@ async def _deadend_exists(writer, did: int) -> str | None:
 
 async def write_deadend_params(writer: "MapWriter", did: int, changes: dict, check=None) -> dict:
     """Change a dead end's settings: read fresh, save the full set with the changes, read back and compare every
-    field; if the robot kept something else, put the previous values back. Every outcome is an event."""
-    async with writer.lock:
-        why = check() if check else None
-        if why:
-            raise WriteRefused(why)
-        gone = await _deadend_exists(writer, did)
-        if gone:
-            raise WriteRefused(gone)
-        before, err = await _read_deadend(writer, did)
-        if before is None:
-            raise WriteRefused(f"could not read dead end {did}'s settings first ({err})")
+    field; if the robot kept something else, put the previous values back. Every outcome is an event. Goes through the
+    shared sequence (app/writeseq.py)."""
+    from . import writeseq      # here: writeseq imports this module
+
+    def prepare(before):
         payload = deadend_params_payload(before, did, changes)          # ValueError on bad input
         if all(_same(payload[k], before.get(k)) for k in changes):
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        bk = await writer.backup_first(f"dead end {did}", DEADEND_PARAMS_SAVE)
-        r = await writer._send(DEADEND_PARAMS_SAVE, payload)
-        what = ", ".join(f"{k} {before.get(k)} -> {payload[k]}" for k in changes)
-        if not r["sent"]:
-            writer.store.event("deadend_settings_failed", f"dead end {did}: not sent ({r.get('error')})")
-            return {"ok": False, "error": f"not sent ({r.get('error')})", "before": before, "robot_backup": bk}
-        after, err = await _read_deadend(writer, did)
-        if after is None:
-            writer.store.event("deadend_settings_unverified", f"dead end {did}: {what}; sent, but the read-back failed "
-                                                              f"({err}) - check it in the app")
-            return {"ok": False, "unverified": True, "before": before, "robot_backup": bk,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
+            return payload, None
+        return payload, ", ".join(f"{k} {before.get(k)} -> {payload[k]}" for k in changes)
+
+    def wrong(after, before, payload):
         # After a save the robot answers with the dead end's own id; id 0 means it did not keep it (or is someone
         # else's late answer): either way not saved.
-        wrong = (["id"] if after.get("id") != did else []) + \
+        return (["id"] if after.get("id") != did else []) + \
             [k for k in DEADEND_READ_KEYS if not _same(after.get(k), payload[k])]
-        note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
-        if not wrong:
-            writer.store.save_version(f"deadend_params:{did}", before)
-            writer.store.save_version(f"deadend_params:{did}", after)
-            writer.store.event("deadend_settings_written", f"dead end {did}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
-        back = await writer._send(DEADEND_PARAMS_SAVE, deadend_params_payload(before, did))
-        restored, _ = await _read_deadend(writer, did)
-        rollback_ok = back["ok"] and restored is not None and all(_same(restored.get(k), before.get(k))
-                                                                  for k in DEADEND_READ_KEYS)
-        writer.store.event("deadend_settings_failed", f"dead end {did}: read back differs ({', '.join(wrong)}); previous "
-                                                      f"settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "robot_backup": bk}
+
+    # Kept as they were until decided (PROGRESS.md): no second look at a read-back still showing the old settings (it
+    # is put back like any mismatch), and the put-back keeps the write's route.
+    rec = writeseq.Record(
+        event="deadend_settings", cmd=DEADEND_PARAMS_SAVE, read=lambda: _read_deadend(writer, did),
+        reading=f"dead end {did}'s settings", wrong=wrong,
+        untouched=lambda after, before: all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
+        restore=lambda before: deadend_params_payload(before, did),
+        restored=lambda after, before, old: all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
+        version=f"deadend_params:{did}", subject=f"dead end {did}: ", backup=f"dead end {did}", keep_after=True,
+        check_hint=" - check it in the app", reread=False, rollback_route=False)
+    return await writeseq.write(writer, rec, prepare, check=check, first=lambda: _deadend_exists(writer, did))
 
 
 def _differs(a: dict, b: dict) -> list[str]:
