@@ -387,6 +387,21 @@ def test_a_person_guard_whose_cameras_cant_be_asked_says_so_once_per_run_and_sen
     assert sum(m[0] == BLIND for m in o.notifier.msgs) == 2
 
 
+def test_a_blind_spell_in_one_run_does_not_shorten_the_wait_in_the_next(tmp_path, monkeypatch):
+    o, clock = _ops(tmp_path, monkeypatch, {})
+    o.yard["person"] = None
+    _tick(o, clock, n=14)                    # blind for over a minute: told once
+    assert sum(m[0] == BLIND for m in o.notifier.msgs) == 1
+    run, in_plan = o.rec.run_id, o.rec.in_plan
+    o.rec.run_id, o.rec.in_plan = None, False
+    _tick(o, clock, n=3)                     # the run ends; whether Frigate came back while idle is not known
+    o.rec.run_id, o.rec.in_plan = run + 1, in_plan
+    _tick(o, clock, n=2)                     # the next run: one or two failed looks are not a minute's outage
+    assert sum(m[0] == BLIND for m in o.notifier.msgs) == 1
+    _tick(o, clock, n=12)
+    assert sum(m[0] == BLIND for m in o.notifier.msgs) == 2
+
+
 def test_no_blind_camera_notice_without_frigate_or_with_the_person_guard_off(tmp_path, monkeypatch):
     o, clock = _ops(tmp_path, monkeypatch, {})
     o.yard.update(person=None, set_up=False)  # Frigate not set up: there is nothing to go blind

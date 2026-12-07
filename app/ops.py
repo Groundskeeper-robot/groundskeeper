@@ -755,7 +755,7 @@ class Ops:
         if not (r.run_id or r.plan_active()):
             self.guards.clear()
             self._resume = None
-            self._blind_run = None
+            self._blind_run, self._blind_since = None, None      # an outage is timed afresh in the next run
             return
         if not self.controller.enabled():
             self._drop_ownership("control switched off")

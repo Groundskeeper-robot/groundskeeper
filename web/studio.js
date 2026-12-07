@@ -1444,8 +1444,8 @@ async function deleteArea(row) {
     title: `Delete area “${shown}”?`,
     text: "Its mow settings go with it. Only restoring the whole robot backup in History brings it back, and that "
       + "restore also deletes every plan and resets every area's mow settings.",
-    items: ["Kept first, here: the map, the plans and every area's mow settings. A robot backup is made too when "
-              + "the robot has room for one; the result says if it couldn't.",
+    items: ["Kept first, here: the map, the plans and every area's mow settings. The panel tries to make a robot backup "
+              + "too; the result says if it couldn't.",
             "Afterwards other areas and their mow settings, and the plans, are put back if the robot changed them; "
               + "any other change is reported."],
     action: "Delete area", danger: true, returnTo: '[data-key="area:delete"]' });

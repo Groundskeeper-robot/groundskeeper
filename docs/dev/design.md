@@ -511,6 +511,11 @@ as `cmd_roller`) are never sent.
   depend on it.
 - **Safety gate:** before a run, no `person`/`dog`/`cat` in the yard cameras for the last N minutes (default 10).
   During a run, a detection inside the robot's current area → pause, dock or notify, with the snapshot.
+- **When the cameras can't be asked** (Frigate set up, yard cameras chosen, no answer): the gate reads "not known"
+  and the guard sees no one new. That stops nothing by itself, since Frigate is the second opinion. The owner is told:
+  once per run after the cameras have been unreachable for a minute (`ops.BLIND_S`, timed afresh each run; not when
+  Frigate isn't set up or the person guard is off), and in the notification of an automatic start that went ahead
+  without them. Neither notice sends a command.
 - **Yard snapshot in the confirm notification:** "Start <plan>?" with the current frame.
 
 ---
