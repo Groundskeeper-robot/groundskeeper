@@ -25,29 +25,33 @@ would not route to it (WP005), and that state stayed on the robot until it was s
 
 ## Decision
 - **Delete, from Map Studio, by a person only** (no scheduler, guard, MCP tool, Home Assistant or API token), through
-  `MapWriter` with the gates every write has: map writing on, the robot on its charger (ADR 0017), no plan open
-  (a paused one included), the link allowing writes.
+  `MapWriter` with the gates every write has: map writing on, the robot on its charger (ADR 0017), no plan open (a
+  paused one included), the link allowing writes.
 - **Refused while any plan names the area**, in the plans Map Studio showed or in a fresh `read_all_plan` under the
   writer's lock, as a sidewalk delete is. The panel never relies on the robot dropping plans; the user takes the area
   out of its plans first (Map Studio's plan editor). Schedule windows follow their plans, so none can lose its plan
   this way.
+- **Refused while any pathway, dead end or sidewalk links to the area**, read from a fresh `get_map` under the
+  writer's lock (its `connectids`, else `start_id`/`end_id`, as the app reads links: a link is the area's own id, so 0
+  and −1 never are). What the robot does to a link whose area is gone is not known, so the panel doesn't find out by
+  deleting. The user deletes or reshapes that feature first, in Map Studio.
 - **Before the send**: the robot backup (#230), the local map version, and every area's settings kept as one version
-  (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020) and names the area**; it says the area's mow
-  settings go with it and that the robot backup in History is the only way back.
-- **After it**: the areas are read back (that one gone, every other area as before), the pathway links (those that
-  didn't name it as before; any that did are reported as they now read, since what the robot does to them is not
-  known) and the plans (unchanged). A difference is reported, not repaired: no command puts an area back with its
-  id. Only restoring the whole robot backup (`map_recovery`) does, and that also deletes every plan and resets every
-  area's settings.
+  (as a settings write does). **The confirm is `confirmDialog`'s danger kind (ADR 0020) and names the area**; it says
+  the area's mow settings go with it and that the robot backup in History is the only way back.
+- **After it**: the areas are read back (that one gone, every other area and every link as before) and the plans
+  (unchanged). A difference is reported, not repaired: no command puts an area back with its id. Only restoring the
+  whole robot backup (`map_recovery`) does, and that also deletes every plan and resets every area's settings.
 - **Adding an area is not offered**, from a drawn outline or otherwise. The app has no such path and the robot has
   refused to route an area made that way; outlines stay the robot's own, recorded in the app. Revisit only with a
   static read or capture that shows what makes an area routable.
 
 ## Consequences
-- An area some plan uses takes two steps to delete; that is the point.
-- Its settings, links and id are gone, short of restoring the whole robot backup. The robot can give that id to the next feature of any kind, so the
-  panel must never show an old record by matching its area id against a later map; a run analysed before the delete
-  keeps its result, one analysed afterwards has no row for the deleted area.
+- An area some plan uses, or a pathway, dead end or sidewalk links to, takes more than one step to delete; that is the
+  point. The robot re-links pathways on every area save (`docs/dev/map-writes.md`), so links are read at the send, not
+  from the page.
+- Its settings and id are gone, short of restoring the whole robot backup. The robot can give that id to the next
+  feature of any kind, so the panel must never show an old record by matching its area id against a later map; a run
+  analysed before the delete keeps its result, one analysed afterwards has no row for the deleted area.
 - This delete is part of #18; adding areas moves to #310 and waits on research: a static read of
   what the app's recording sends besides the save, and a comparison of an app-made area's record with a panel-made
   one. A docked robot test (add, plan, route preview, delete) follows only if that research names a cause, since a
