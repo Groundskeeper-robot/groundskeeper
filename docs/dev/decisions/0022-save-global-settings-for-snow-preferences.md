@@ -46,7 +46,9 @@ this save at all.
   save of each on a robot is checked by the read-back like any other.
 
 ## Enforced by
-`app/snowprefs.py` (`KEYS`, `MODEL_KEYS`, `LEFT_OUT`, `read_problem`, `payload`, `differs`, `write`),
+`app/snowprefs.py` (`KEYS`, `caller`, `payload`, `write`), `app/globalrecord.py` (`MODEL_KEYS`, `LEFT_OUT`,
+`Caller`, `read_problem`, `payload`, `differs`, `write`),
 `app/main.py` (`_snow_prefs_block`, `put_snow_preferences`), `app/mapwrite.py` (`WRITE_COMMANDS`, `_audit_args`),
 `app/auth.py` (`TOKEN_WRITES` does not list the route), `tests/test_snow_prefs.py`,
+`tests/test_global_record.py`,
 `tests/test_start_conditions.py` (`test_read_global_params_is_a_read_and_its_save_cannot_change_the_switches`).
