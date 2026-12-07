@@ -95,6 +95,20 @@ def test_undo_back_to_parallel_puts_back_the_rotation_it_had(tmp_path):
     assert again["ok"] and plain["ok"] and robot.params[1]["auto_step_angle"] == 0
 
 
+@pytest.mark.parametrize("pattern", [SPIRAL, ADAPTIVE])
+def test_undo_back_to_spiral_or_adaptive_puts_back_the_rotation_it_had(tmp_path, pattern):
+    robot = robot_with(pattern, auto_step_angle=45, parallel_offset_mode=2, **{"first_clean_params.turn_type": 1})
+    store, w = writer(robot, tmp_path)
+    r = asyncio.run(aset.write(w, 1, {"route_pattern": CHECKERBOARD}, robot.read, REF))
+    assert r["ok"] and robot.params[1]["auto_step_angle"] == 90, r
+    back = asyncio.run(aset.write(w, 1, {"route_pattern": pattern}, robot.read, REF, undo=r["undo"]))
+    assert back["ok"] and back["after"]["route_pattern"] == pattern, back
+    assert (robot.params[1]["auto_step_angle"], robot.params[1]["parallel_offset_mode"]) == (45, 2)
+    asyncio.run(aset.write(w, 1, {"route_pattern": CHECKERBOARD}, robot.read, REF))
+    plain = asyncio.run(aset.write(w, 1, {"route_pattern": pattern}, robot.read, REF))     # not an Undo: as the app
+    assert plain["ok"] and robot.params[1]["auto_step_angle"] == 90
+
+
 def test_undo_never_takes_back_a_rotation_that_would_read_as_another_pattern(tmp_path):
     robot = robot_with(0)                                                         # Checkerboard: 90 and 2
     store, w = writer(robot, tmp_path)

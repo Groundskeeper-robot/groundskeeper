@@ -172,8 +172,8 @@ height sets `current_index` to 0 (Target height off), unless Target height is ch
 `route_pattern` (the app's index, 0–4) and `boundary_avoidance`, worked out from the robot's values as above and never
 stored or sent as such. A new pattern sends the settings save (Checkerboard: step 90 and mode 2; Diamond: 60 and 2;
 Parallel from a step and mode that would read back as one of those two: 0 and 0, what the app's rotation switch sends
-when switched off, since the app's own Parallel leaves them and the robot would read the same pattern again, except that an Undo back
-to Parallel puts back the step and mode kept before the save it undoes; Spiral
+when switched off, since the app's own Parallel leaves them and the robot would read the same pattern again, except that an Undo, back
+to any pattern, puts back the step and mode kept before the save it undoes when they read as that pattern; Spiral
 and Adaptive: as read), then the area's record with the new `algorithm_type`; the panel reads both back, and a
 mismatch puts both back. Spiral is refused with U-Turn and U-Turn with Spiral (on the values being saved, as the app
 does), and so is a route angle change in the same save as Spiral (the app puts the angles back as read), except an
