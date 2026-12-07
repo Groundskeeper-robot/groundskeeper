@@ -5,7 +5,7 @@ What the panel cannot do today, and what would unlock it. A line goes when the f
 
 | Cannot yet | What would unlock it |
 |---|---|
-| Add or delete mowing areas | The app does this by driving the robot; a capture of that flow |
+| Add mowing areas | The app does this by driving the robot; the research is #310. Deleting one is in Map Studio |
 | Change a no-vision zone's obstacle bypass | A capture of the app changing it (the panel shows its names, from the app's code) |
 | Change fences, patrol lines or path memory (add, reshape, rename, delete) | Fences: the app adds and reshapes one fence and deletes them all at once, with no single delete or rename (#307). Patrol lines and path memory: written with the sidewalk's command but not replayed; change them in the Yarbo app. Until then those changes stay in the draft |
 | An area's route pattern and boundary obstacle avoidance | Route pattern: building it (it lives on the area's own record, with two of its settings). Boundary obstacle avoidance: building it (which field holds it depends on the head on the robot) |
