@@ -272,12 +272,24 @@ class PutBackParamRobot(ParamRobot):
             fut.set_result({"state": self.back_state, "msg": "busy" if self.back_state else ""})
 
 
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
 def test_a_pathways_settings_are_kept_as_a_version_before_the_send(tmp_path):
     robot = ParamRobot(P52, refuse=True)                         # refused: the robot keeps what it had
     store, w = _writer(robot, tmp_path)
+    seen = _versions_at_send(w, store, "save_mower_pathway_params", "pathway_params:52")
     r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
-    assert not r["ok"]
-    assert store.latest_version("pathway_params:52") == P52
+    assert not r["ok"] and seen == [P52]                       # already kept when the save went out
 
 
 def test_a_pathway_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):

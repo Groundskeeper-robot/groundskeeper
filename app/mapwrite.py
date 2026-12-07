@@ -1265,7 +1265,8 @@ async def write_deadend_params(writer: "MapWriter", did: int, changes: dict, che
         event="deadend_settings", cmd=DEADEND_PARAMS_SAVE, read=lambda: _read_deadend(writer, did),
         reading=f"dead end {did}'s settings", wrong=wrong,
         untouched=same, restore=lambda before: deadend_params_payload(before, did),
-        restored=lambda after, before, old: all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
+        restored=lambda after, before, old: after.get("id") in (did, before.get("id"))
+        and all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
         version=f"deadend_params:{did}", subject=f"dead end {did}: ", backup=f"dead end {did}",
         check_hint=" - check it in the app")
     return await writeseq.write(writer, rec, prepare, check=check, first=lambda: _deadend_exists(writer, did))
@@ -1406,13 +1407,22 @@ def _plan_differs(got: dict | None, want: dict) -> bool:
         got.get("enable_self_order", True) != want.get("enable_self_order", True)
 
 
+async def _plans_or_none(read_plans) -> list | None:
+    try:
+        return await read_plans()
+    except Exception:
+        return None
+
+
 async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid: int | None = None, check=None,
                      sidewalk_ids=(), labels: dict | None = None, names: dict | None = None) -> dict:
     """Create (pid None) or change a plan: read the plans fresh, save, read them back and compare. An edit the robot
     got wrong is put back as it was; a new plan cannot be taken back (no delete command), so that is only reported.
-    Every outcome is logged as an event. The plans as read are kept (PLANS_VERSION) before the send; a put-back is
-    judged by its read-back alone, and `plans` is then the last read-back (`rejected` the one that showed the
-    mismatch). A new plan the robot doesn't list is only reported: `plans` is the read-back, with no rollback_ok."""
+    Every outcome is logged as an event. The plans as read are kept (PLANS_VERSION) before the send. A read-back still
+    showing the old plan is read once more; if it still does, the save is reported as not applied and nothing is sent
+    back. A put-back is judged by its read-backs (two when its own reply failed), and `plans` is then the last
+    read-back (`rejected` the one that showed the mismatch). A new plan the robot doesn't list is only reported:
+    `plans` is the read-back, with no rollback_ok."""
     async with writer.lock:
         why = check() if check else None      # the gate again, now that no other write can run
         if why:
@@ -1439,19 +1449,29 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
             return {"ok": False, "unverified": True, "plans": before,
                     "error": f"sent, but could not read the plans back ({str(exc) or type(exc).__name__}); reload to see"}
         got = next((p for p in after if p.get("id") == payload["id"]), None)
+        if old is not None and _plan_differs(got, payload) and not _plan_differs(got, old):
+            again = await _plans_or_none(read_plans)     # a late reply can hand back the old plans: look again
+            if again is not None:
+                after, got = again, next((p for p in again if p.get("id") == payload["id"]), None)
         if not _plan_differs(got, payload):
             writer.store.event("plan_saved", f"{what}{note}")
             return {"ok": True, "plan": got, "plans": after, "created": old is None}
         if old is None:
             writer.store.event("plan_save_failed", f"{what}: not on the robot afterwards{note}")
             return {"ok": False, "error": f"the robot does not list the new plan{note}", "plans": after}
-        await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS}, rollback=True)
-        try:
-            again = await read_plans()
-        except Exception:
-            again = None
-        restored = next((p for p in again or [] if p.get("id") == old["id"]), None)
-        rollback_ok = again is not None and not _plan_differs(restored, old)      # the read-back alone decides
+        if not _plan_differs(got, old):                 # the robot kept the old plan: nothing to put back
+            writer.store.event("plan_save_failed", f"{what}: not applied{note}")
+            return {"ok": False, "error": f"the robot did not apply it{note}", "plans": after}
+        back = await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS}, rollback=True)
+
+        def kept_old(plans):
+            return plans is not None and not _plan_differs(next((p for p in plans if p.get("id") == old["id"]), None),
+                                                           old)
+        again = await _plans_or_none(read_plans)
+        rollback_ok = kept_old(again)                   # the read-back decides, not the robot's reply
+        if rollback_ok and not back["ok"]:              # no good reply: a late one could be the read, so look twice
+            last = await _plans_or_none(read_plans)
+            rollback_ok, again = kept_old(last), last if last is not None else again
         writer.store.event("plan_save_failed", f"{what}: read back differs{note}; previous plan "
                                                f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
         return {"ok": False, "error": f"the robot kept something else{note}",

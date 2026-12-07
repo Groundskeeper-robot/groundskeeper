@@ -274,12 +274,25 @@ def _deadend_write(robot, tmp_path, changes):
     return store, asyncio.run(mw.write_deadend_params(w, 70, changes))
 
 
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
 def test_a_dead_ends_settings_are_kept_as_a_version_before_the_send(tmp_path):
     robot = PutBackDeadEndRobot(with_deadend(), keep={"plan_speed": 0.5})
     robot.fail.add("save_deadend_params")                      # the save is refused: nothing changes on the robot
-    store, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
-    assert not r["ok"]
-    assert store.latest_version("deadend_params:70") == {**DEFAULTS, "id": 70}
+    store, w = writer(robot, tmp_path)
+    seen = _versions_at_send(w, store, "save_deadend_params", "deadend_params:70")
+    r = asyncio.run(mw.write_deadend_params(w, 70, {"plan_speed": 0.3}))
+    assert not r["ok"] and seen == [{**DEFAULTS, "id": 70}]   # already kept when the save went out
 
 
 def test_a_dead_end_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
@@ -350,3 +363,13 @@ def test_a_dead_end_save_refused_after_the_backup_says_so_with_the_backup(tmp_pa
     r = asyncio.run(mw.write_deadend_params(w, 70, {"plan_speed": 0.3}))
     assert not r["ok"] and "charger" in r["error"] and r["robot_backup"]["backup"]["id"] == 3, r
     assert not any(c == "save_deadend_params" for c, _ in robot.sent)
+
+
+def test_a_dead_end_put_back_that_reads_back_as_the_defaults_is_not_restored(tmp_path):
+    class DefaultsAfterPutBack(PutBackDeadEndRobot):
+        async def read_deadend(self, did):
+            got = await super().read_deadend(did)
+            return {**got, "id": 0} if self.n > 1 else got           # the values as before, but id 0: not its own
+    robot = DefaultsAfterPutBack(with_deadend(), keep={"en_trimmer": False})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is False, r

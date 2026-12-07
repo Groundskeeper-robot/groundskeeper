@@ -15,8 +15,9 @@ Under the map writer's lock, in this order:
    once more (a late reply can hand back the old record); if the robot still has the old record, the save is reported
    as not applied and nothing is sent back. A good save keeps its read-back as a version too;
 8. on any other mismatch (a record that is neither the old one nor the save, too) the previous record is sent back,
-   by another route if the write's is gone, and read back. Only that read-back decides whether it was put back (not
-   the robot's reply to the put-back), and the result's `after` is the last read-back: the restored record when it
+   by another route if the write's is gone, and read back. The read-back decides whether it was put back, not the
+   robot's reply: one read that matches the old record when the reply was good, two when it failed or timed out (a
+   late reply could hand back a stale read). The result's `after` is the last read-back: the restored record when it
    could be read, otherwise the read that showed the mismatch (`rejected` is always the latter).
 Every outcome after the send is an event: `<event>_written`, `<event>_failed` or `<event>_unverified`.
 
@@ -124,9 +125,13 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
         store.event(failed, f"{at}{detail}")
         return {"ok": False, "error": error, "before": before, "after": after, **extra}
     old = rec.restore(before)
-    await writer._send(rec.cmd, old, rollback=True)    # may take another route if the write's is gone
+    back = await writer._send(rec.cmd, old, rollback=True)    # may take another route if the write's is gone
     restored, _ = await rec.read()
-    rollback_ok = restored is not None and bool(rec.restored(restored, before, old))   # the read-back alone decides
+    rollback_ok = restored is not None and bool(rec.restored(restored, before, old))   # the read-back decides
+    if rollback_ok and not back["ok"]:      # no good reply to the put-back: a late reply could be the read, so two
+        again, _ = await rec.read()
+        rollback_ok = again is not None and bool(rec.restored(again, before, old))
+        restored = again if again is not None else restored
     store.event(failed, f"{at}read back differs ({', '.join(wrong)}); previous {rec.thing} "
                         f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
     return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,

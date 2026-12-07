@@ -227,11 +227,25 @@ def test_after_a_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path
     assert r["rejected"]["path_max_low_cfd_dis"] == 20.0                                 # the read that showed it
 
 
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
 def test_the_limits_are_kept_as_a_version_before_the_send(tmp_path):
     robot = CfdRobot(CFD, refuse=True)
-    store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30})
-    assert not r["ok"]
-    assert store.latest_version("cfd") == CFD
+    store = Store(str(tmp_path))
+    w = mw.MapWriter(store, robot.publish, robot.expect, _none, lambda pid: None, lambda: "")
+    seen = _versions_at_send(w, store, lowcfd.SAVE, "cfd")
+    r = asyncio.run(lowcfd.write(w, {"area_max_low_cfd_dis": 30}, robot.read))
+    assert not r["ok"] and seen == [CFD]                     # already kept when the save went out
 
 
 def test_limits_the_robot_did_not_take_are_reported_not_applied_and_nothing_goes_back(tmp_path):
@@ -240,3 +254,26 @@ def test_limits_the_robot_did_not_take_are_reported_not_applied_and_nothing_goes
     assert [c for c, _ in robot.sent] == [lowcfd.SAVE]                    # no put-back of what it already has
     assert not r["ok"] and "did not apply" in r["error"] and "rollback_ok" not in r, r
     assert r["after"] == CFD
+
+
+class ShakyPutBackRobot(PutBackRobot):
+    """The put-back's reply fails; the reads after it answer `reads` in turn (a record, or None for the robot's own)."""
+    def __init__(self, rec, reads, **kw):
+        super().__init__(rec, back_state=-1, **kw)
+        self.reads = list(reads)
+
+    async def read(self):
+        if len(self.sent) > 1 and self.reads:
+            got = self.reads.pop(0)
+            if got is not None:
+                return copy.deepcopy(got)
+        return await super().read()
+
+
+def test_a_put_back_with_no_good_reply_needs_two_good_reads(tmp_path):
+    robot = ShakyPutBackRobot(CFD, [None, {**CFD, "path_max_low_cfd_dis": 20.0}], ignore={"area_max_low_cfd_dis"})
+    _, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
+    assert r["rollback_ok"] is False and r["after"]["path_max_low_cfd_dis"] == 20.0, r    # stale-good, then not
+    robot = ShakyPutBackRobot(CFD, [None, None], ignore={"area_max_low_cfd_dis"})
+    _, r = run(robot, tmp_path / "b", {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
+    assert r["rollback_ok"] is True, r                                                    # good twice
