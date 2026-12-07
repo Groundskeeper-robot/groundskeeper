@@ -94,6 +94,18 @@ function fill(el, ...children) {
   const kids = children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
   keepFocus(el, () => el.replaceChildren(...kids));
 }
+/** fill(el, before, keep, after), but `keep` (a live region) is never taken out and put back once it is in `el`:
+ *  only the children around it are replaced, so what it is announcing is not lost to the move. */
+function fillAround(el, keep, before, after) {
+  if (keep.parentNode !== el) { fill(el, before, keep, after); return; }
+  const kids = (x) => [x].flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
+  keepFocus(el, () => {
+    while (el.firstChild !== keep) el.firstChild.remove();
+    while (keep.nextSibling) keep.nextSibling.remove();
+    keep.before(...kids(before));
+    keep.after(...kids(after));
+  });
+}
 
 /** Runs a redraw of `root` and gives keyboard focus back afterwards: a redraw replaces the focused element, which would
  *  drop focus to the page. The element is found again by its data-key (as settings.js does), else by `to` (the data-key
@@ -542,7 +554,11 @@ function settingsEditor(spec) {
       return switchCtl(row.label, row.invert ? !v : v, (on) => set(row, row.invert ? !on : on), k);
     }
     if (row.kind === "number") {
-      const ok = (t) => t.trim() !== "" && Number.isFinite(Number(t)) && Number(t) >= row.min && Number(t) <= row.max;
+      // On the row's step too (from min), so what is staged is what the dialog lists and the robot gets.
+      const onStep = (x) => !row.step || Math.abs((x - (row.min || 0)) / row.step
+                                                  - Math.round((x - (row.min || 0)) / row.step)) < 1e-6;
+      const ok = (t) => t.trim() !== "" && Number.isFinite(Number(t)) && Number(t) >= row.min && Number(t) <= row.max
+                        && onStep(Number(t));
       // Typing a valid value counts at once, so Save is already on when the first tap after typing lands on it;
       // change (on blur) checks the value and says what is wrong.
       return unitField({ value: v, min: row.min, max: row.max, step: row.step, "data-key": k,
@@ -550,7 +566,8 @@ function settingsEditor(spec) {
         oninput: (e) => { if (ok(e.target.value)) set(row, Number(e.target.value), false); },
         onchange: (e) => {
           if (ok(e.target.value)) { set(row, Number(e.target.value), false); return; }
-          toast(`${row.label}: ${row.min} to ${row.max} ${row.unit}`);
+          toast(`${row.label}: ${row.min} to ${row.max} ${row.unit}` +
+                (row.step ? `, in steps of ${row.step} ${row.unit}` : ""));
           e.target.value = shown(row);
         } }, row.unit);
     }
@@ -576,8 +593,14 @@ function settingsEditor(spec) {
       h("div", { class: "sctl" }, locked || row.why ? mono(edText(row, shown(row))) : control(row)));
   }
 
-  // The parts that follow an edit, updated in place: each row's changed mark, the Save button, Reset, the lock line.
+  // The live region holds the last result: filled again only when that changes (said once, not per redraw), and
+  // emptied when an edit clears it.
+  const announce = () => { if (ed.result !== announced) { announced = ed.result; fill(live, resultNote()); } };
+
+  // The parts that follow an edit, updated in place: each row's changed mark, the Save button, Reset, the lock line,
+  // the result.
   function sync() {
+    announce();
     const n = count(), locked = ed.busy === "saving" ? null : lock();
     for (const { mark, has, row } of Object.values(ed.rows)) {
       const on = row.key in ed.edits;
@@ -634,23 +657,24 @@ function settingsEditor(spec) {
     const had = was && ed.box.contains && ed.box.contains(was) ? (was === ed.box ? "" : was.dataset.key || null) : null;
     const head = cardHead(spec.title, spec.tags ? h("span", { class: "row gap wrap" }, spec.tags) : null);
     ed.rows = {};
+    // The live region stays where it is across redraws (fillAround): taken out and put back, a screen reader can miss
+    // what it was about to say.
     if (!ed.d) {
-      fill(ed.box, head, spec.lead || null, !ed.error ? stateLine("loading", "Loading…")
+      fillAround(ed.box, live, [head, spec.lead || null, !ed.error ? stateLine("loading", "Loading…")
         : [offline() ? offlineNote("Nothing can be read from it until it is back.") : null,
-           stateLine("error", `Could not load ${spec.what}: ${ed.error}.`, () => refresh())]);
+           stateLine("error", `Could not load ${spec.what}: ${ed.error}.`, () => refresh())]], []);
       return;
     }
     const locked = lock();
-    if (ed.result !== announced) { announced = ed.result; fill(live, resultNote()); }   // said once, not per redraw
-    fill(ed.box, head, spec.lead || null, source(),
+    fillAround(ed.box, live, [head, spec.lead || null, source(),
       !ed.error ? null : offline()
         ? offlineNote("These are the settings it last reported. Nothing can be saved to it until it is back.")
         : note("warn", h("b", null, "Could not read the robot again."),
-               ` ${edCap(ed.error)}. These are the values from before.`),
-      live, ed.d.rows.map((r) => rowEl(r, locked)), ed.d.foot || null,
-      h("div", { class: "edfoot" },
-        ed.busy === "saving" ? stateLine("loading", "Saving to the robot, then reading it back…") : null,
-        lockLine, h("div", { class: "row gap wrap" }, save, reset)));
+               ` ${edCap(ed.error)}. These are the values from before.`)],
+      [ed.d.rows.map((r) => rowEl(r, locked)), ed.d.foot || null,
+       h("div", { class: "edfoot" },
+         ed.busy === "saving" ? stateLine("loading", "Saving to the robot, then reading it back…") : null,
+         lockLine, h("div", { class: "row gap wrap" }, save, reset))]);
     sync();
     // Focus that was in the card and lost its control (a disabled Save, a stepper at its end) stays in the card.
     if (had === null) return;
@@ -664,7 +688,8 @@ function settingsEditor(spec) {
     (to || ed.box).focus({ preventScroll: true });
   }
 
-  // Read the robot: edits stay, less any it now holds. false when the read failed (the values from before stay).
+  // Read the robot: edits stay, less any it now holds. false when the read failed (the values from before stay, and
+  // so do the edits: nothing new is known about the robot).
   async function read() {
     if (!ed.busy) { ed.busy = "reading"; draw(); }
     try {
@@ -675,7 +700,7 @@ function settingsEditor(spec) {
       ed.error = e.message || String(e);
     }
     if (ed.busy === "reading") ed.busy = null;
-    if (ed.d) prune();
+    if (ed.d && !ed.error) prune();
     return !ed.error;
   }
 
@@ -717,11 +742,13 @@ function settingsEditor(spec) {
     draw();
     // expect: the values the dialog listed; the server refuses if the robot's differ by now
     const changes = { ...ed.edits }, expect = Object.fromEntries(Object.keys(changes).map((k) => [k, rows[k].value]));
-    let reload = false, lost = false;
+    let reload = false, lost = false, fresh = false;
     try {
       const r = await spec.write(changes, expect, asked);
-      const after = spec.after ? spec.after(r) : null;
-      if (after) { ed.d = { ...ed.d, rows: after }; ed.at = Date.now(); ed.error = null; }
+      // After a put-back that failed, the rows that came back are the read from before it, not what the robot has
+      // now: read it again instead (the note below stays).
+      const after = spec.after && r.rollback_ok !== false ? spec.after(r) : null;
+      if (after) { ed.d = { ...ed.d, rows: after }; ed.at = Date.now(); ed.error = null; fresh = true; }
       else reload = true;                         // no rows came back: read what the robot has now
       if (r.ok) {
         ed.edits = {};
@@ -748,8 +775,9 @@ function settingsEditor(spec) {
       }
       reload = !refused || e.status === 409;             // 409: the robot's state refused it; read what it has
     }
+    // Edits are measured only against a real read (read() prunes after one), never against values from before.
     if (reload && await read() && lost) ed.edits = {};
-    if (ed.d) prune();
+    if (fresh) prune();
     ed.busy = null;
     draw();
     changed();

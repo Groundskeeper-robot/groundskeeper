@@ -23,6 +23,9 @@ function sandbox() {
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: flat(kids), hidden: !!(attrs && attrs.hidden) }),
     append: (el, kids) => { el.kids.push(...flat(kids)); },
     fill: (el, ...kids) => { el.kids = flat(kids); },
+    // kept: the node each fillAround left in place (the live region), in order
+    kept: [],
+    fillAround: (el, keep, before, after) => { box.kept.push(keep); el.kids = flat([before, keep, after]); },
     btn: (label, onclick, cls, extra = {}) => ({ tag: "button", attrs: { class: cls, onclick, ...extra }, kids: [label],
                                                  textContent: label, disabled: false, hidden: false }),
     cardHead: (t, ...aside) => ({ tag: "head", attrs: {}, kids: flat([t, aside]) }),

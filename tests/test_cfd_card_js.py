@@ -36,6 +36,32 @@ def test_a_value_out_of_range_is_refused_and_the_box_shows_the_robots_value(r):
     assert "0 to 100 m" in r["range"]["toast"] and r["range"]["value"] == 50 and r["range"]["edits"] == {}
 
 
+def test_a_value_off_the_rows_step_is_refused_and_whole_metres_are_taken(r):
+    # 2.25 would be listed as 2.3 and saved as 2.2: never staged, typed or on blur
+    assert r["step"]["edits"] == {} and r["step"]["value"] == 50 and "in steps of 1 m" in r["step"]["toast"]
+    assert r["step"]["whole"] == {"area_max_low_cfd_dis": 3}
+
+
+def test_typing_after_a_save_empties_the_live_region_in_place(r):
+    assert r["typedAfterSave"] == {"region": True, "text": "", "result": None}
+
+
+def test_every_redraw_leaves_the_live_region_in_place(r):
+    assert r["liveKept"]
+
+
+def test_when_the_old_values_could_not_be_put_back_the_card_reads_the_robot_again(r):
+    note = "The old settings could not be put back."
+    # the answer's rows (the read from before the put-back) are not used: the robot is read again and shown, and the
+    # staged change is measured against that read
+    assert r["restoreRead"]["read"] == 1 and r["restoreRead"]["result"].startswith(note)
+    assert r["restoreRead"]["path"] == 7 and r["restoreRead"]["edits"] == {"path_max_low_cfd_dis": 5}
+    # that read fails: the values from before stay, the note stays, and the staged change is not dropped
+    assert r["restoreNoRead"]["read"] == 1 and r["restoreNoRead"]["result"].startswith(note)
+    assert r["restoreNoRead"]["path"] == 10 and r["restoreNoRead"]["edits"] == {"path_max_low_cfd_dis": 5}
+    assert r["restoreNoRead"]["readFailed"] == "no answer"
+
+
 def test_an_edit_keeps_the_same_save_button_so_the_first_press_counts(r):
     assert r["edit"] == {"same": True, "text": "Save 1 change to the robot", "disabled": False, "resetHidden": False,
                          "marked": True, "has": True}

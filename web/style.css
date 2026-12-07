@@ -621,7 +621,7 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .edcard > .cardhead { margin: 14px 0 2px; }
 .edcard > .edsrc { margin: 4px 0 6px; }
 .edcard > .edlead { margin: 0 0 6px; }
-.edresult:empty { display: none; }
+.edresult:empty { margin: 0; height: 0; }   /* kept in the accessibility tree, so its first result is announced */
 .edresult > .note, .edresult > .stateline { margin: 6px 0 8px; }
 .edfoot { display: flex; flex-direction: column; gap: var(--space-8); padding: 10px 0 14px; border-top: 1px solid var(--rule); }
 .edfoot > [hidden] { display: none; }

@@ -111,7 +111,9 @@ function drawRobotSettingsNav() {
   $(".sfoldcur", panel).textContent = `· ${RSECTIONS.find(([x]) => x === rset.section)[1]}`;
   fill($(".snav", panel), RSECTIONS.map(([id, name]) => {
     const [color, caption] = rsStatus(id), on = id === rset.section;
+    // data-key: the caption changes after the first read, so fill() finds a focused link by its key, not its text.
     return h("a", { class: `sitem${on ? " on" : ""}`, href: `#robot/settings/${id}`, "aria-current": on ? "page" : null,
+                    "data-key": `rs:${id}`,
                     onclick: () => { if (phoneNav()) $(".sfold", panel).open = false; } },
       dot(color), h("span", { class: "stitle" }, name), h("span", { class: "scap" }, caption));
   }));

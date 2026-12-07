@@ -72,3 +72,6 @@ def test_a_blinking_head_reading_keeps_the_snow_editor_its_changes_and_a_save_on
     assert r["back"] == {"same": True, "made": 1, "edits": {"close_roller_battery": 14}, "shown": True}
     assert r["saving"]["kept"] and "A save is on its way" in r["saving"]["text"]
     assert "delete rset.eds" not in RS
+    # the section links keep their data-key while the caption changes, so fill() gives focus back to the same link
+    assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == ["rs:snow", "rs:rtk"]
+    assert r["navKeys"]["before"][0][1] != r["navKeys"]["after"][0][1]

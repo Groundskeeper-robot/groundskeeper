@@ -23,14 +23,18 @@ Every section is the same card:
   different; the panel reads it back, and if the robot kept something else it puts the old values back.
 - What happened stays in the card and is read out by a screen reader: **saved**; **Saved, but not checked** (the
   robot did not answer the read-back: **Refresh** to see what it has); **The robot did not keep the change** (the
-  old values were put back; **Try again** keeps your changes); **The old settings could not be put back**; **No
-  answer from the panel** (whether it was saved is not known: the card reads the robot again); or **Not saved**
-  with the reason. "Nothing was sent" means the panel refused before sending anything.
+  old values were put back; **Try again** keeps your changes); **The old settings could not be put back** (the card
+  reads the robot again to show what it has now); **No answer from the panel** (whether it was saved is not known:
+  the card reads the robot again and, once it has, clears the changes that were waiting, so check the values it
+  shows before you change anything again); or **Not saved** with the reason. "Nothing was sent" means the panel
+  refused before sending anything.
 - **Read-only**, with the reason, when saving cannot happen now. Saving needs map writing on
   ([Settings → Safety](#settings/safety)) and the robot on its charger with no plan. A single row can be read-only
-  too, with its own reason: the panel only reads it, or it depends on another row.
-- **The robot is offline** when nothing has come from it for two minutes: the last values stay, read-only, until
-  it is back.
+  too, with its own reason: the panel only reads it, or it depends on another row. A change waiting on a row that
+  is read-only after the robot is read again (dock snow throw direction, say, once the robot no longer allows it)
+  is dropped.
+- **The robot is offline** when the panel's link to it is down, or nothing has come from it for two minutes: the
+  last values stay, read-only, until it is back.
 
 ## Snow preferences
 
@@ -56,7 +60,7 @@ section reads the robot again when it is back.
 ## Driving without RTK
 
 How far the robot may drive on its own reckoning after it loses its RTK fix, before it stops: inside an area, along
-a boundary or pathway, and while a map is drawn (0 to 100 m each). These are the Yarbo app's PPVS (Beta) settings
+a boundary or pathway, and while a map is drawn (whole metres, 0 to 100 m each). These are the Yarbo app's PPVS (Beta) settings
 under Yarbo Lab. A longer distance asks with a warning, since the robot can drift off its path the further it
 drives without RTK. The PPVS and Global apply switches are shown read-only, and the robot's own limits per area
 (Map Studio shows them) are set in the Yarbo app; whether an area's own limits win over these is not known yet.

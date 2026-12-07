@@ -9,12 +9,13 @@ const vm = require("vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "web", "robotsettings.js"), "utf8");
 const body = src.slice(src.indexOf("const RSECTIONS"), src.indexOf("// \"Read from the robot"));
 const flat = (kids) => kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false && k !== "");
-const sec = { kids: [] };
+const sec = { kids: [] }, nav = { kids: [] }, cur = {}, panel = {};
 const made = [];
 const box = {
   state: { status: { robot: { head_type: 1 }, transport: { robot: { connected: true, last_message_age_s: 1 } } },
            view: "robotsettings" },
-  $: (sel) => (sel === "#p-robotsettings .ssec" ? sec : null),
+  $: (sel) => ({ "#p-robotsettings .ssec": sec, "#p-robotsettings": panel, ".snav": nav, ".sfoldcur": cur }[sel] ?? null),
+  dot: () => null, phoneNav: () => false,
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: flat(kids) }),
   fill: (el, ...kids) => { el.kids = flat(kids); },
   cardHead: (t) => ({ tag: "head", attrs: {}, kids: [t] }),
@@ -31,7 +32,8 @@ const box = {
   drawRobotSettingsNav: () => {},
 };
 vm.createContext(box);
-vm.runInContext(`${body}\nthis.rset = rset; this.draw = drawRobotSettingsSection; this.rsStatus = rsStatus;`, box);
+vm.runInContext(`${body}\nthis.rset = rset; this.draw = drawRobotSettingsSection; this.rsStatus = rsStatus;` +
+  "this.drawNav = drawRobotSettingsNav;", box);
 const text = (n) => (typeof n === "string" ? n : ((n && n.kids) || []).map(text).join(""));
 const head = (t) => { box.state.status.robot.head_type = t; box.draw(); };
 
@@ -48,4 +50,14 @@ ed.edits = {};
 ed.busy = "saving";                                            // a save on its way
 head(0);
 out.saving = { kept: box.rset.eds.snow === ed, text: text(sec) };
+// The section links keep one data-key while their caption changes (a change waiting, then none), so a redraw hands
+// focus back to the focused link.
+const links = () => nav.kids.map((a) => [a.attrs["data-key"], text(a.kids.at(-1))]);
+ed.busy = null;
+ed.edits = { close_roller_battery: 14 };
+box.drawNav();
+const before = links();
+ed.edits = {};
+box.drawNav();
+out.navKeys = { before, after: links() };
 process.stdout.write(JSON.stringify(out));

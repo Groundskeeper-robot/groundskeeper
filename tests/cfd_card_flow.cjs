@@ -34,6 +34,16 @@ const live = () => find(ed.box, (n) => n.attrs && n.attrs.role === "status")[0];
   key("cfd:area_max_low_cfd_dis").attrs.onchange(inp);
   out.range = { toast: box.toasts.at(-1), value: inp.target.value, edits: { ...ed.edits } };
 
+  // off the row's step (whole metres): 2.25 is refused, typed or on blur, so the dialog never lists a value the
+  // server would round; 3 is taken
+  key("cfd:area_max_low_cfd_dis").attrs.oninput({ target: { value: "2.25" } });
+  const offStep = { target: { value: "2.25" } };
+  key("cfd:area_max_low_cfd_dis").attrs.onchange(offStep);
+  out.step = { toast: box.toasts.at(-1), value: offStep.target.value, edits: { ...ed.edits } };
+  key("cfd:area_max_low_cfd_dis").attrs.oninput({ target: { value: "3" } });
+  out.step.whole = { ...ed.edits };
+  key("cfd:area_max_low_cfd_dis").attrs.oninput({ target: { value: "50" } });   // back: nothing pending
+
   // typing a valid value turns Save on before the box loses focus (the first tap after typing counts)
   key("cfd:path_max_low_cfd_dis").attrs.oninput({ target: { value: "12" } });
   out.typing = { disabled: sav().disabled, edits: { ...ed.edits } };
@@ -84,6 +94,11 @@ const live = () => find(ed.box, (n) => n.attrs && n.attrs.role === "status")[0];
   box.answer = () => Promise.resolve({ settings: { ...SETTINGS, area_max_low_cfd_dis: 40 }, fields: FIELDS, areas: 0, blocked: null });
   await ed.open();
   out.announcedOnce = { region: live() === region, same: region.kids[0] === said, text: text(region) };
+  // typing a new value (which updates the card in place, no redraw) empties the region: the old "Saved" is gone
+  key("cfd:area_max_low_cfd_dis").attrs.oninput({ target: { value: "41" } });
+  out.typedAfterSave = { region: live() === region, text: text(region), result: ed.result };
+  // every redraw left that one region in place
+  out.liveKept = box.kept.length > 0 && box.kept.every((k) => k === region);
 
   // The card changed while the dialog was open: nothing is sent, and the card says why (each case)
   const putsNow = () => box.calls.filter((c) => c[0] === "PUT").length;
@@ -128,5 +143,28 @@ const live = () => find(ed.box, (n) => n.attrs && n.attrs.role === "status")[0];
                                    : Promise.resolve({ settings: { ...SETTINGS }, fields: FIELDS, areas: 0, blocked: null }));
   await sav().attrs.onclick();
   out.forbidden = { result: text(live()), edits: { ...ed.edits } };
+
+  // The old values could not be put back: what came back with the answer is the read from before the put-back (here
+  // holding the staged 5), so it is not used. The card reads the robot again; the note stays.
+  const notRestored = async (reread) => {
+    ed = box.settingsEditor(box.cfdSpec());
+    box.answer = () => Promise.resolve({ settings: { ...SETTINGS }, fields: FIELDS, areas: 0, blocked: null });
+    await ed.open();
+    edit("path_max_low_cfd_dis", 5);
+    const gets = box.calls.filter((c) => c[0] === "GET").length;
+    box.answer = (m) => (m === "PUT"
+      ? Promise.resolve({ ok: false, error: "the robot kept different values for path_max_low_cfd_dis",
+                          rollback_ok: false, after: { ...SETTINGS, path_max_low_cfd_dis: 5 } })
+      : reread());
+    await sav().attrs.onclick();
+    return { read: box.calls.filter((c) => c[0] === "GET").length - gets, result: text(live()),
+             path: ed.d.rows.find((r) => r.key === "path_max_low_cfd_dis").value, edits: { ...ed.edits },
+             readFailed: ed.error };
+  };
+  // the read again works and finds 7: the card shows 7, and the staged 5 still waits
+  out.restoreRead = await notRestored(() => Promise.resolve({ settings: { ...SETTINGS, path_max_low_cfd_dis: 7 },
+                                                              fields: FIELDS, areas: 0, blocked: null }));
+  // the read again fails: the values from before stay, and the staged 5 is not dropped against them
+  out.restoreNoRead = await notRestored(() => Promise.reject(new Error("no answer")));
   process.stdout.write(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
