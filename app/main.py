@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
-from . import lowcfd, robotbody, snowprefs, snowsettings, writegate
+from . import devicesettings, lowcfd, robotbody, snowprefs, snowsettings, writegate
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -2797,6 +2797,42 @@ async def robot_find(request: Request, body: dict = Body(...)):
     if not r.get("sent"):
         raise HTTPException(409, r.get("refused") or r.get("error") or "not sent")
     return {"sent": True, "play": play, "at": time.time()}
+
+
+@app.get("/api/robot/sound")
+async def robot_sound(request: Request):
+    """Sound on/off, volume (a percentage) and voice as the robot reports them now, the rows the page may change, and
+    why saving is off (or null): the map-writing switch and the route, not the charger (ADR 0024)."""
+    r = rec(request)
+    await _read_device(r)
+    return {"fields": devicesettings.fields(devicesettings.current(r)),
+            "blocked": writegate.why(r, ops(request), docked=False)}
+
+
+@app.put("/api/robot/sound")
+async def put_robot_sound(request: Request, body: dict = Body(...)):
+    """{changes: {"volume": 60}, expect: {"volume": 40}}: saved with set_sound_param as the app sends it (a person
+    only, through the controller), read back from the robot's state, the old values put back on a mismatch
+    (app/devicesettings.py). expect: what the page showed, refused if the robot's differ now."""
+    r = rec(request)
+    why = writegate.why(r, ops(request), docked=False)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel changes the robot's sound")
+    changes, expect = body.get("changes"), body.get("expect")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+
+    async def read():
+        if r.can_read():
+            await r.request("get_device_msg", timeout=10)
+    try:
+        return await devicesettings.save(r, ops(request).controller, ops(request).device_lock, changes, expect, read)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except devicesettings.Refused as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.get("/api/network")

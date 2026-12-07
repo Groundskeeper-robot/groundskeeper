@@ -105,6 +105,7 @@ class Ops:
         # ADR 0024: the device settings and one-shot commands go behind the map-writing switch and the route only
         # (the one write gate, without the charger: they may go wherever the robot is).
         self.controller.device_gate = lambda: writegate.why(rec, self, docked=False)
+        self.device_lock = asyncio.Lock()   # one save of the robot's own settings at a time (app/devicesettings.py)
         self.map_writer.start_block = self.write_hold
         self.phone_app_at = 0.0
         self._follow, self._follow_next = None, (None, 0.0)  # follow-cam: shown, and a new pick and since when

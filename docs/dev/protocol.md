@@ -464,6 +464,25 @@ nothing.
 **Person detection.** `set_person_detect {"state": 1|0}` (reply awaited 15 s). The panel shows
 `person_detect_status` and sends nothing.
 
+**Sound** (`control.CATALOGUE`, `app/devicesettings.py`): `set_sound_param` carries only the keys given, and the app
+sends two shapes, each awaited 15 s (reply state 0 is success):
+
+| What changes | Payload |
+|---|---|
+| Sound on/off, or the volume | `{"enable": <bool>, "vol": <0.0–1.0, rounded to 2 places>, "mode": 0}`: the one not changed as the robot has it |
+| The voice | `{"voice_locale": "en" \| "en_amanda" \| "japanese"}` alone |
+
+`mode` is always 0 from every caller in the app; other values **need a capture**, as do whether the robot clamps or
+refuses a `vol` outside 0–1, whether it takes `voice_locale` in the same message as the pair (the app never combines
+them), and whether its reply carries the new values. The app skips a send when nothing changed.
+
+The panel sends exactly those two shapes and nothing else (`control.sound_problem`: no `mode` from a caller, nothing
+rounded into range), for a person at the panel only, behind the map-writing switch and the route but not the charger
+(ADR 0024). The page shows the volume as a whole percentage. A save of both the pair and the voice sends the pair
+first. It then reads the robot's state (`get_device_msg`) until `enable_sound`, `volume` and `voice_locale` from after
+the send match, for up to 20 s; a mismatch sends the old values back the same way and reads again; no report after
+the send is "saved, not checked". A reply with a state other than 0 to the first message ends the save there.
+
 **Find my Yarbo** (`control.CATALOGUE`): `song_cmd {"song_name": "find yarbo"}` plays the robot's locating sound and
 `song_cmd {"song_name": "null"}` (the four-letter string, not JSON null) stops it. Fire and forget: the app awaits no
 reply, and keeps "playing" only on its own page. Whether the robot stops by itself, and whether it reports a playing

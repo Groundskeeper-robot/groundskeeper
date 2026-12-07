@@ -1,9 +1,10 @@
 """Robot control (spec §10). The only module that can command the robot, and it is OFF until switched on.
 
 Every request passes, in order:
-1. the catalogue (five official run commands, the cameras-on switch, the keep-awake and the robot restart; anything
-   else, including manual drive and shut down, is refused),
-2. the master switch (setting `control_enabled`, default False),
+1. the catalogue (five official run commands, the cameras-on switch, the keep-awake and the robot restart, and ADR
+   0024's device settings and one-shot commands, DEVICE; anything else, including manual drive and shut down, is
+   refused),
+2. the master switch (setting `control_enabled`, default False); for DEVICE, the map-writing switch instead,
 3. the interlocks for that command (§10.3), enforced here and not only in the UI,
 then goes out through app.link.RobotLink (the Yarbo cloud, the only route to the robot) and is written to the audit
 log with its route and result, whatever happened.
@@ -47,9 +48,33 @@ CATALOGUE = {
     # (not Control), a person's only, anywhere the robot is. Find my Yarbo ([static read] app 3.20.2, protocol.md →
     # Device settings): the robot's locating sound, on ("find yarbo") or off ("null", the string). No reply.
     "song_cmd": {"label": "Find my Yarbo", "args": ("song_name",)},
+    # The robot's sound ([static read] app 3.20.2): {enable, vol, mode 0} together, or {voice_locale} alone, as the app
+    # sends them; the robot answers. app/devicesettings.py saves, reads back and puts back on a mismatch.
+    "set_sound_param": {"label": "Save sound settings", "args": ()},
 }
-DEVICE = frozenset({"song_cmd"})
+DEVICE = frozenset({"song_cmd", "set_sound_param"})
 FIND_SONGS = {"find yarbo": "play", "null": "stop"}     # the only two song names the app sends
+# The voices the app offers, by the name it sends ([static read] app 3.20.2), as the app shows them.
+VOICES = {"en": "English", "en_amanda": "English (Amanda)", "japanese": "Japanese"}
+
+
+def sound_problem(args: dict) -> str | None:
+    """Why a set_sound_param is not one the app sends, or None: exactly {enable: bool, vol: 0.0 to 1.0 in hundredths}
+    or exactly {voice_locale: one of VOICES}. The mode is always 0 and is not the caller's; nothing is rounded or
+    clamped into range."""
+    if set(args) == {"voice_locale"}:
+        v = args["voice_locale"]
+        return None if v in VOICES else f"voice {str(v)[:20]!r} is not one the app offers"
+    if set(args) != {"enable", "vol"}:
+        return "only {enable, vol} together or {voice_locale} alone, as the Yarbo app sends them"
+    v = args["vol"]
+    if not isinstance(args["enable"], bool):
+        return "enable: true or false"
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
+        return "vol: a number from 0 to 1"
+    if abs(round(v, 2) - v) > 1e-9:
+        return "vol: in hundredths, as the app sends it"
+    return None
 RESTART = "restart_container"
 RESTART_GAP_S = 30            # this long without a word after the restart was sent = the robot went quiet (it restarted)
 RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
@@ -344,6 +369,8 @@ CONFIRM = {
     # #55: the one catalogue command the robot answers (state 0, "Container restarted successfully."), so its reply is
     # the confirmation; its state then goes quiet rather than changing. The app waits 15 s for it [static read].
     RESTART: (15, None, "the robot replied OK"),
+    # Answered as the app waits for it ([static read], 15 s); the setting itself is read back from StateMSG after.
+    "set_sound_param": (15, None, "the robot replied OK"),
 }
 
 
@@ -358,6 +385,13 @@ def payload_for(cmd: str, args: dict) -> dict:
         return {"id": int(args["plan_id"]), **({"percent": pct} if pct else {})}
     if cmd == "cmd_recharge":
         return {"cmd": 2}  # the firmware requires cmd=2 (official SDK)
+    if cmd == "set_sound_param":
+        problem = sound_problem(args)       # check() refused it already; a bad one is never built
+        if problem:
+            raise Refused(f"Sound settings: {problem}")
+        if "voice_locale" in args:
+            return {"voice_locale": args["voice_locale"]}
+        return {"enable": args["enable"], "vol": round(float(args["vol"]), 2), "mode": 0}
     if cmd == "song_cmd":
         if args.get("song_name") not in FIND_SONGS:     # check() refused it already; nothing else is ever built
             raise Refused("Find my Yarbo only: not a song name the app sends")
@@ -435,6 +469,9 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             add("Find my Yarbo only", s in FIND_SONGS,
                 f"{FIND_SONGS[s]} the locating sound" if s in FIND_SONGS
                 else f"{s!r} refused: only the Yarbo app's locating sound, on or off")
+        if cmd == "set_sound_param":
+            problem = sound_problem(args)
+            add("Sound settings", problem is None, "as the Yarbo app sends them" if problem is None else problem)
         return out
     if cmd == "smart_vision_control":
         # Allowed idle or running, like pause, stop and dock: it only starts the robot's video, so the route and
@@ -856,7 +893,7 @@ class Controller:
                 route = self.link.command(cmd, payload)
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
-                if actor != "guard" and cmd not in RUN_NEUTRAL:
+                if actor != "guard" and cmd not in RUN_NEUTRAL | DEVICE:
                     self.last_human_cmd_at = time.time()
                 result = {"sent": True, "cmd": cmd, "payload": payload, "checks": checks, "route": route}
             except Refused as r:
@@ -872,7 +909,7 @@ class Controller:
         background = result["sent"] and wait == "background"
         if background:
             last = {"cmd": cmd, "at": started, "actor": actor, "confirmed": None, "confirm": "checking", "done": False}
-            if cmd not in RUN_NEUTRAL:
+            if cmd not in RUN_NEUTRAL | DEVICE:
                 self.last = last        # else a camera-on would hide a Pause's result from the panel's toast
             result.update(confirmed=None, confirm="checking", at=started)
         elif result["sent"] and not wait:
