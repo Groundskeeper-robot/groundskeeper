@@ -37,6 +37,7 @@ RESUME_BACKOFF_S = 300    # after the resume checks fail, wait this long before 
 GUARD_RETRY_S = 20        # a protective command that was refused or not confirmed is sent again after this (doubling)
 GUARD_RETRY_MAX_S = 160
 GUARD_HYST_S = 30         # a condition must stay gone this long before the guard counts it as cleared (Frigate flaps)
+BLIND_S = 60              # the person guard's cameras unreachable this long before the owner is told (_guard_blind)
 GUARD_CARRY_S = 300       # after a restart, a detection seen this recently in the same run is the same one (no new notice)
 GUARD_SAVE_S = 30         # an active detection is written to the database at most this often
 RESUME_MAX_S = 3600       # a guard pause older than this is left for a person to resume
@@ -109,6 +110,9 @@ class Ops:
         self._connectivity_woke: deque = deque(maxlen=CONNECTIVITY_KEPT)   # (ids, map read at) a re-read was asked for
         # Guard conditions during a plan: key -> {active, since, clear_since, why, acted, acted_at, tries}
         self.guards: dict[str, dict] = {}
+        # The person guard's cameras could not be asked during this run (Frigate set up, but no answer): the run it was
+        # said for, so the owner hears it once per run (_guard_blind), and why, from the last look.
+        self._blind_run, self._yard_blind, self._blind_since = None, None, None
         # The after-dark guard (_left_charger_after_dark): last seen charging mid-plan, when it left, which run is out
         self._charged_at, self._charged_saved, self._left_at, self._night_out, self._dark_kept = 0.0, 0.0, None, None, None
         self._guard_saved: dict[str, float] = {}     # when each active detection was last written (guard_detections)
@@ -285,10 +289,10 @@ class Ops:
     async def yard_status(self, minutes: float, labels) -> dict:
         if not self.frigate.enabled or not self.yard_cameras():
             return {"ok": None, "detail": "Frigate not set up" if not self.frigate.enabled else "no yard cameras chosen",
-                    "events": []}
+                    "events": [], "set_up": False}
         d = await self.frigate.detections(self.yard_cameras(), labels, minutes * 60)
-        if not d["ok"]:
-            return {"ok": None, "detail": d.get("reason", "Frigate unreachable"), "events": []}
+        if not d["ok"]:          # set up, and no answer: the check is blind, not switched off (_guard_blind)
+            return {"ok": None, "detail": d.get("reason", "Frigate unreachable"), "events": [], "set_up": True}
         ev = d["events"]
         if not ev:
             return {"ok": True, "detail": f"nothing in the last {minutes:g} min", "events": []}
@@ -575,9 +579,24 @@ class Ops:
             return
         self.store.log_schedule(w["id"], date, "started" if result.get("sent") else "failed",
                                 {"result": result.get("refused") or result.get("error") or result.get("msg")})
+        body = reasons.lines(result.get("why") or []) or str(result.get("refused") or result.get("msg") or "")
+        blind = self._start_blind(result)
+        if blind:
+            body = "\n".join(x for x in (body, blind) if x)
         await self.notifier.send("auto_start", f"{'Started' if result.get('sent') else 'Could not start'} "
-                                 f"{self.plan_name(w['plan_id'])}",
-                                 reasons.lines(result.get("why") or []) or str(result.get("refused") or result.get("msg") or ""))
+                                 f"{self.plan_name(w['plan_id'])}", body)
+
+    def _start_blind(self, result: dict) -> str | None:
+        """An automatic start that went while the yard cameras could not be asked (Frigate set up, but no answer). The
+        check stays soft for the scheduler, as for a person: the cameras are a second opinion on the robot's own
+        detection (design §11), so an outage leaves the start where a panel without Frigate always is. Nobody is
+        watching an automatic start, so the notification says so instead."""
+        if not result.get("sent") or not self.frigate.enabled or not self.yard_cameras():
+            return None
+        yard = next((c for c in result.get("checks") or [] if c["name"] == "Yard clear (Frigate)"), None)
+        if yard is None or yard["ok"] is not None or not control.gates(self.store).get("yard_clear_required", True):
+            return None
+        return f"The yard cameras could not be asked before it started ({yard['detail']})."
 
     @staticmethod
     def _connectivity_unknown_only(result: dict) -> bool:
@@ -666,6 +685,9 @@ class Ops:
             live = [e for e in yard["events"] if e.get("in_progress")]
             out["person"] = (bool(live) if yard["ok"] is not None else None,
                              f"{live[0]['label']} on {live[0]['camera']}" if live else "someone in the yard")
+            self._yard_blind = yard["detail"] if yard["ok"] is None and yard.get("set_up") else None
+        else:
+            self._yard_blind = None
         if g["guard_rain"] != "ignore":
             raining = (self.rec.conditions or {}).get("raining")
             out["rain"] = (None if self.rec.conditions is None else bool(raining), "rain")
@@ -733,6 +755,7 @@ class Ops:
         if not (r.run_id or r.plan_active()):
             self.guards.clear()
             self._resume = None
+            self._blind_run, self._blind_since = None, None      # an outage is timed afresh in the next run
             return
         if not self.controller.enabled():
             self._drop_ownership("control switched off")
@@ -770,9 +793,29 @@ class Ops:
                 self._guard_remember(key, now)
             if st["active"]:
                 await self._guard_hold(key, st, actions[key])
+        await self._guard_blind(r.run_id or "plan", now)
         await self._guard_confirmations()
         await self._guard_docked(g)
         await self._guard_resume(g)
+
+    async def _guard_blind(self, run, now: float) -> None:
+        """Say once per run when the person guard can't ask the yard cameras (Frigate set up, but no answer). The guard
+        then stays quiet, like a guard with nothing to see, so without this the owner would not know it is not
+        watching. It sends nothing to the robot: the cameras are a second opinion on the robot's own person detection
+        (design §11), so an outage leaves the run where a panel without Frigate always is. Not for Frigate that isn't
+        set up, or a person guard set to ignore. Only once the cameras have stayed unreachable for BLIND_S, so one
+        request that times out is not news."""
+        if not self._yard_blind:
+            self._blind_since = None
+            return
+        if self._blind_since is None:
+            self._blind_since = now
+        if now - self._blind_since < BLIND_S or self._blind_run == run:
+            return
+        self._blind_run = run
+        await self.notifier.send("guard", "Guard: the yard cameras can't be asked",
+                                 f"{self._yard_blind}. The person guard can't see the yard until Frigate answers; "
+                                 "the robot's own person detection still works.")
 
     def _snow_blower(self, now: float) -> bool:
         """Is the snow blower attached, by the last message that named a head, while it is fresh?"""
