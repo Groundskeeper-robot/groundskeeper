@@ -75,7 +75,7 @@ def test_several_robots_on_the_account_are_offered_not_guessed(tmp_path):
     c._run(CountingStop(3))
     assert c.sn is None and sdk.listed == 1                      # asked once, not on every wait
     assert [d["sn"] for d in c.status()["devices"]] == [SN, SN2]
-    c.sn = SN                                                    # chosen in Settings → Robot
+    c.sn = SN                                                    # chosen in Settings → Yarbo account
     assert c.status()["devices"] == []
 
 
@@ -99,7 +99,7 @@ def test_waiting_for_the_serial_is_said_in_the_status_and_once_in_the_log(tmp_pa
     c = cloud(tmp_path, FakeSDK([]))
     with caplog.at_level(logging.INFO, logger="app.cloud"):
         c._run(CountingStop(4))
-    assert c.status()["error"] == "waiting for the robot's serial (Settings → Robot)"
+    assert c.status()["error"] == "waiting for the robot's serial (Settings → Yarbo account)"
     said = [r for r in caplog.records if "waiting for the robot's serial" in r.getMessage()]
     assert len(said) == 1
 
@@ -231,7 +231,7 @@ def test_the_account_replaces_a_serial_kept_from_the_heart_beat(tmp_path, monkey
     store.set_setting(FOUND_SN, {"sn": SN, "from": "heart_beat"})
     run(o.rec.apply_robot())
     assert o.rec.sn == SN and o.cloud.sn == SN                   # an older install still knows its robot
-    assert o.rec.use_found_sn(SN2)                                # chosen in Settings → Robot
+    assert o.rec.use_found_sn(SN2)                                # chosen in Settings → Yarbo account
     assert o.rec.sn == SN2 and _kept(store) == {"sn": SN2, "from": "account"}
 
 

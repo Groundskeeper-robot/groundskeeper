@@ -17,10 +17,10 @@ def reason(code: str, title: str, fix: str, detail: str = "", link: str | None =
 # The start checks (control.check), by name: (code, title when it fails, fix, link).
 CHECKS = {
     "Robot online": ("offline", "The robot is not reporting",
-                     "Check that it is powered on and on the network (HaLow or Wi-Fi)", "#settings/robot"),
+                     "Check that it is powered on and on the network (HaLow or Wi-Fi)", "#settings/account"),
     "Route to the robot": ("no_route", "The panel cannot reach the robot",
-                           "Check the Yarbo cloud in Settings → Robot: sign in, or wait while it reconnects",
-                           "#settings/robot"),
+                           "Check the Yarbo cloud in Settings → Yarbo account: sign in, or wait while it reconnects",
+                           "#settings/account"),
     "Plan exists": ("plan_missing", "That plan is not on the robot",
                     "Pick another plan, or make it again in the Yarbo app", "#help/not-yet"),
     "Plan is for the attached head": ("plan_head", "That plan is for another head",
@@ -48,7 +48,7 @@ CHECKS = {
     "Phone app not driving it": ("phone_app", "The Yarbo app is driving it, or the panel cannot tell",
                                  "Close the robot's screen in the Yarbo app. If the panel cannot tell, sign in to the "
                                  "Yarbo cloud (it shows the app's keep-awake) or start from the panel yourself",
-                                 "#settings/robot"),
+                                 "#settings/account"),
     "Lawn dry": ("lawn", "The lawn is not dry", "Wait for it to dry; the expected time is on Live", "#settings/lawn"),
     "Someone home (Alarmo)": ("presence", "Nobody is home, or Home Assistant cannot tell",
                               "Starts need someone home; check Home Assistant if it is down", "#settings/ha"),

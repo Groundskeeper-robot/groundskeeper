@@ -26,7 +26,7 @@ Six items: **Live · Runs · Map Studio · Schedule · Robot · Settings**.
   for an RTK fix, no data, a guard, a run waiting for the user.
 - **Switches, not status chips:** Control (and Map writing while Map Studio is open) are buttons. Off → on asks the
   user to type ENABLE, the same confirmation as Settings → Safety; on → off is one click.
-- **Status chips are links** to where the user can act: Cloud and broker → Settings → Robot; battery and RTK →
+- **Status chips are links** to where the user can act: Cloud and broker → Settings → Yarbo account; battery and RTK →
   Health; lawn → Settings → Lawn conditions.
 - Nothing is repeated elsewhere on the page (the robot card does not repeat the Control state).
 

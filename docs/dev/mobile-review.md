@@ -106,7 +106,7 @@ on `#settings` and closed on `#settings/<section>`.
 ### 10. Top bar height on a phone — fixed in #77
 
 Three rows (143 px, sticky) is 19 % of a 752 px screen above the nav bar. Fix (small PR): while every connection
-is fine, show the connections as one chip (*Links ok*, linking to Settings → Robot) and spell them out only when
+is fine, show the connections as one chip (*Links ok*, linking to Settings → Yarbo account) and spell them out only when
 one is not; the third row then holds one short chip and can join the second when there is room.
 
 ### 11. Map Studio on a phone — copy fixed

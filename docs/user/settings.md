@@ -10,7 +10,7 @@ It is open when you go to Settings and closes once you choose a section.
 | Section | What it holds |
 |---|---|
 | [Set up](#settings/setup) | The first-run guide: every step below in order, with what each is for ([more](#help/setup)) |
-| [Robot](#settings/robot) | The Yarbo cloud sign-in and the robot's serial; the Wi-Fi survey; robot video (the robot's cameras on Live) |
+| [Yarbo account](#settings/account) | The Yarbo cloud sign-in and the robot's serial; the Wi-Fi survey; robot video (the robot's cameras on Live) |
 | [Safety](#settings/safety) | The control and map writing switches ([more](#help/safety)) |
 | [Run rules](#settings/rules) | What must be true to start, and what each guard does during a run |
 | [Lawn conditions](#settings/lawn) | Weather from the Tempest and/or Home Assistant, soil moisture, snow depth (only a sensor in the yard counts as measured) and snowfall, units, the dry / damp / wet rules and the last 24 h |
@@ -25,7 +25,7 @@ It is open when you go to Settings and closes once you choose a section.
 
 ## A suggested order
 
-Robot first (nothing works without it). Then Map imagery, Cameras, Lawn conditions, Run rules, Notifications, and
+Yarbo account first (nothing works without it). Then Map imagery, Cameras, Lawn conditions, Run rules, Notifications, and
 Safety last, when you are ready to let the panel act on the robot. An [AI assistant](#settings/assistant) is
 optional at any point: once connected it can read every setting and the help, and is good at finding the most
 detailed aerial map of your yard.
@@ -141,7 +141,7 @@ access point or a mesh node would help, and whether a network the robot has join
 Run it once with **Next run only**, look at Signal → Wi-Fi, and switch it off again unless you are tracking a change
 (say, a new access point). It only reads: the robot is never asked to join or leave a network.
 
-**How it works.** Settings → Robot → **Wi-Fi survey**. While a run is driving, the panel asks the robot every 30 s which Wi-Fi
+**How it works.** Settings → Yarbo account → **Wi-Fi survey**. While a run is driving, the panel asks the robot every 30 s which Wi-Fi
 networks it hears, and stores each one's signal where the robot was; the Signal map's **Wi-Fi** shows it. It does not
 ask while the robot is parked mid-plan, and with the survey off nothing is kept. Each ask makes the robot scan for
 about 4 seconds, so **Next run only** comes first: it surveys one run, writes a report to [Events](#events) (answers,
@@ -152,7 +152,7 @@ answer that takes more than 12 seconds is counted but not put on the map: the ro
 
 ## Yarbo cloud sign-in
 
-You type your Yarbo password in Settings → Robot. It goes straight to Yarbo's own SDK and is never stored or
+You type your Yarbo password in Settings → Yarbo account. It goes straight to Yarbo's own SDK and is never stored or
 logged; only the session is kept on the server. The panel needs it: it reads and commands the robot only through
 the Yarbo cloud, as the official app does. (Firmware V3.14.4x closed the robot's own broker on your network.)
 
@@ -163,7 +163,7 @@ account the robot is on.
 
 ### Robot video
 
-Settings → Robot → **Robot video** is **off** on a new install. When you switch it on (the panel asks you
+Settings → Yarbo account → **Robot video** is **off** on a new install. When you switch it on (the panel asks you
 to confirm), a signed-in person can ask the panel for the join details of one of the robot's cameras. **Your browser
 then connects to Agora's real-time network to play the stream**; the video never passes through the panel. It uses the
 Yarbo cloud sign-in above, so that must be connected. Only a person signed in to the panel can switch it on or ask

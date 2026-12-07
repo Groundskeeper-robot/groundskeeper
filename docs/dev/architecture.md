@@ -98,7 +98,7 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   from recorded runs (or one run), with the evidence. Weak positioning names the link when it was weak there too
   (HaLow ≤ −77 dBm, corrections late or missing). Background: `docs/dev/robot-states.md`.
 - **Signal** (map tool): HaLow, RTK fixed share or satellites per 2 m cell over 30 days, and the **Wi-Fi survey**
-  (Settings → Robot: off / next run only / every run): `get_wifi_list` every 30 s while a run drives (one ask at a
+  (Settings → Yarbo account: off / next run only / every run): `get_wifi_list` every 30 s while a run drives (one ask at a
   time, none while parked), each network's signal stored mid-scan where the robot was (table `wifi_seen`, 90 days;
   an answer later than 12 s is counted, not placed: while mowing the robot often takes 30-60 s),
   one network per 4 m cell on the map. The scan takes ~4 s on the robot, so "next run only" surveys one run (10 min
@@ -146,7 +146,7 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
 
 ## Control, schedule, cameras and alerts
 
-- **Yarbo cloud** (`app/cloud.py`, Settings → Robot). You sign in in the panel; the password goes straight to
+- **Yarbo cloud** (`app/cloud.py`, Settings → Yarbo account). You sign in in the panel; the password goes straight to
   Yarbo's SDK (which RSA-encrypts it) and is never stored or logged. Only the session tokens are kept, in
   `DATA_DIR/cloud_session.json` (chmod 600), and the rotated refresh token is saved after every refresh. A failed
   refresh stops reconnecting and shows "needs login" instead of retrying with a dead JWT (the HA integration's bug).
@@ -389,7 +389,7 @@ own resolution (at most 4096 px a side), and keeps it.
 
 ## Configuration
 
-Everything site-specific is set in the panel: **Settings → Robot** (the Yarbo cloud sign-in; the serial is always found, never set),
+Everything site-specific is set in the panel: **Settings → Yarbo account** (the Yarbo cloud sign-in; the serial is always found, never set),
 **AI assistant** (optional, recommended next: a token and connect snippets so an MCP client such as Claude can do
 the rest by conversation, including finding the most detailed imagery for the yard),
 **Cameras** (Frigate), **Home Assistant** (address and token), **Lawn conditions** (the Tempest UDP port),

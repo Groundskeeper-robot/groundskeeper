@@ -10,7 +10,7 @@
   20 s) never installs its connection or writes the status, so a sign-in or restart starts the next one at once.
 * With no serial known (none found before), the account's own robot
   list (the SDK's get_devices(), an account lookup that sends the robot nothing) fills it: one robot is used, several
-  are offered in Settings → Robot. While it waits the status says so, and the log says so once.
+  are offered in Settings → Yarbo account. While it waits the status says so, and the log says so once.
 
 The SDK is used for its config, auth and per-robot broker routing; the MQTT connection is our own paho client, so
 the reconnect/refresh behaviour above is ours too.
@@ -187,7 +187,8 @@ class CloudTransport:
                 if self.username is None:   # signed out (perhaps while we waited for the lock): say just that
                     self.state = "signed out"
                 else:
-                    self.state, self.error = "needs login", "no Yarbo session: sign in again in Settings → Robot"
+                    self.state, self.error = ("needs login",
+                                              "no Yarbo session: sign in again in Settings → Yarbo account")
                 return "expired"
             try:
                 client._auth.refresh()
@@ -221,8 +222,8 @@ class CloudTransport:
 
     def _find_sn(self, stop: threading.Event | None = None) -> str | None:
         """Ask the account which robots it has (an account lookup; nothing is sent to a robot). One robot: its
-        serial. Several: none, and Settings → Robot offers them. Asked again after 10 minutes, so a robot added to
-        the account turns up."""
+        serial. Several: none, and Settings → Yarbo account offers them. Asked again after 10 minutes, so a robot
+        added to the account turns up."""
         robots = self._list_robots(stop)
         return None if robots is None else self._pick(robots)
 
@@ -233,7 +234,7 @@ class CloudTransport:
         self.devices = [{"sn": d.sn, "name": getattr(d, "name", "") or "", "model": getattr(d, "model", "") or ""}
                         for d in robots]
         if robots:
-            log.info("the Yarbo account has %d robots: choose one in Settings → Robot", len(robots))
+            log.info("the Yarbo account has %d robots: choose one in Settings → Yarbo account", len(robots))
         return None
 
     def _list_robots(self, stop: threading.Event | None = None, force: bool = False) -> list | None:
@@ -334,9 +335,9 @@ class CloudTransport:
                     if self.on_sn:
                         self.on_sn(sn)
                     continue
-                self.error = "waiting for the robot's serial (Settings → Robot)"
+                self.error = "waiting for the robot's serial (Settings → Yarbo account)"
                 if not waiting_said:
-                    log.warning("Yarbo cloud is waiting for the robot's serial (Settings → Robot)")
+                    log.warning("Yarbo cloud is waiting for the robot's serial (Settings → Yarbo account)")
                     waiting_said = True
                 stop.wait(10)
                 continue

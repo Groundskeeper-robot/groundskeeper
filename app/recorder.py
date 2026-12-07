@@ -5,9 +5,9 @@ Polling policy (read requests only):
   data_feedback and we consume them passively.
 * We only ask ourselves when the latest full snapshot is older than POLL_IDLE_S (or POLL_ACTIVE_S during a run).
 * Map, plans, GPS reference and low-confidence config are read on start and every MAP_REFRESH_S.
-* Wi-Fi survey (Settings → Robot, off by default): get_wifi_list every WIFI_POLL_S while a run is moving. It is a
-  ~4 s scan on the robot, so "next" (one run, then off by itself) comes first, to check the link stays healthy while
-  it scans.
+* Wi-Fi survey (Settings → Yarbo account, off by default): get_wifi_list every WIFI_POLL_S while a run is moving. It
+  is a ~4 s scan on the robot, so "next" (one run, then off by itself) comes first, to check the link stays healthy
+  while it scans.
 """
 import asyncio
 from collections import deque
@@ -1370,7 +1370,7 @@ class Recorder:
                 self.run_stats.last_xy = last_xy
                 self._join_survey(prev["id"], merged_from)
 
-    # -- the robot (Settings → Robot, else the environment) ---------------------------------------------------------
+    # -- the robot (Settings → Yarbo account, else the environment) ------------------------------------------------
     async def apply_robot(self) -> dict:
         """Follow the serial the panel found before, so the cloud subscribes to that robot. With none kept yet, the
         cloud finds it on the Yarbo account (app/cloud.py). DEMO=1 starts the made-up robot instead."""
@@ -1468,10 +1468,10 @@ class Recorder:
         return True
 
     def use_found_sn(self, sn: str, chosen: bool = True) -> bool:
-        """The Yarbo account gave the serial: the one a person chose in Settings → Robot (`chosen`), or the account's
-        only robot, found by the cloud's own lookup. A lookup never replaces a robot already followed: a choice made
-        while it ran wins. Never while a run is open: the new robot's telemetry would be recorded into the old
-        robot's run."""
+        """The Yarbo account gave the serial: the one a person chose in Settings → Yarbo account (`chosen`), or the
+        account's only robot, found by the cloud's own lookup. A lookup never replaces a robot already followed: a
+        choice made while it ran wins. Never while a run is open: the new robot's telemetry would be recorded into
+        the old robot's run."""
         if self.sn and self.sn != sn and (not chosen or self.run_id):
             return False
         if not self.keep_sn(sn, "account"):

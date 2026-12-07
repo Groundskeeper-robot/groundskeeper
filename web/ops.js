@@ -82,7 +82,8 @@ function cloudChip(s) {
   const c = s.ops && s.ops.cloud;
   if (!c) return null;
   const ok = c.state === "connected";
-  return titled(chipLink("#settings/robot", ok ? GREEN : c.state === "needs login" ? CORAL : MUTED, connLabel("Cloud", ok ? "" : `: ${c.state}`)),
+  return titled(chipLink("#settings/account", ok ? GREEN : c.state === "needs login" ? CORAL : MUTED,
+                         connLabel("Cloud", ok ? "" : `: ${c.state}`)),
                 `Yarbo cloud: ${c.state}`);
 }
 
@@ -239,7 +240,7 @@ function drawCamStage(d, s) {
 // The Yarbo cloud carries commands; the reason when it doesn't.
 const routeOk = (o) => (o.link ? !!o.link.commands : !!(o.cloud && o.cloud.state === "connected"));
 const noRouteWhy = (o) => [`No route to the robot: the Yarbo cloud is ${(o.cloud || {}).state || "not set up"}. `,
-  h("a", { href: "#settings/robot" }, "Settings → Robot"), "."];
+  h("a", { href: "#settings/account" }, "Settings → Yarbo account"), "."];
 
 // pinned: on a phone during a run the card sits at the bottom of the screen, its buttons in one row (style.css).
 function emergencyCard(s, pinned = false) {

@@ -7,7 +7,7 @@
 
 const SECTIONS = [
   ["setup", "Set up", "A guided first run: each setting in order, with what it is for"],
-  ["robot", "Robot", "The Yarbo cloud sign-in that connects the panel to the robot"],
+  ["account", "Yarbo account", "The Yarbo cloud sign-in that connects the panel to the robot"],
   ["safety", "Safety", "The switches that let the panel act on the robot"],
   ["rules", "Run rules", "What must be true for a run to start, and what stops one"],
   ["lawn", "Lawn conditions", "How the weather station decides whether the grass is dry"],
@@ -20,11 +20,13 @@ const SECTIONS = [
   ["panel", "This panel", "Recording cadence, retention, and how this instance runs"],
   ["data", "Raw data", "What the robot and the panel report, as JSON"],
 ];
+// Old section addresses keep working: Robot (the Yarbo sign-in) is Yarbo account now.
+const SECTION_MOVED = { robot: "account" };
 const ACTIONS = [["pause", "Pause"], ["dock", "Return to dock"], ["notify", "Notify only"], ["ignore", "Ignore"]];
 const HA_ENTITIES = ["sensor.yarbo_panel_state", "sensor.yarbo_panel_battery", "sensor.yarbo_panel_rtk", "sensor.yarbo_panel_lawn",
                      "sensor.yarbo_panel_local_link", "sensor.yarbo_panel_last_run", "binary_sensor.yarbo_panel_running"];
 const HA_DEFAULT_URL = "http://homeassistant.local:8123";
-const setUI = { section: "robot", drawn: null, data: null, ticket: 0 };
+const setUI = { section: "account", drawn: null, data: null, ticket: 0 };
 
 /* ------------------------------------------------------------- pieces */
 const srow = (name, help, ...ctl) => h("div", { class: "srow" },
@@ -173,6 +175,10 @@ async function settingsData() {
 async function renderSettings(section, auto = false) {
   const panel = $("#p-settings");
   if (!auto) setUI.dirty = false;                                  // a save or a navigation: what is shown is current again
+  if (SECTION_MOVED[section]) {                                    // an old address: the section under its new name
+    section = SECTION_MOVED[section];
+    history.replaceState(null, "", `#settings/${section}`);
+  }
   setUI.at = Date.now();
   if (section && SECTIONS.some(([id]) => id === section)) {
     if (section !== setUI.section) setUI.openSecret = null;        // a box opened elsewhere does not reopen here
@@ -205,17 +211,17 @@ async function renderSettings(section, auto = false) {
   drawSettings(d, true);
 }
 
-// While something the open page waits for is on its way (Robot / the guide's robot step: the cloud signing in and
-// the robot's serial; Map imagery and the guide's imagery step: the yard imagery; Lawn conditions and
+// While something the open page waits for is on its way (Yarbo account / the guide's robot step: the cloud signing
+// in and the robot's serial; Map imagery and the guide's imagery step: the yard imagery; Lawn conditions and
 // the guide's weather step: the first Tempest reading), the page re-reads every 3 s so nobody has to reload, backing
-// off to 15 s after 2 minutes and 60 s after 10. Robot and the guide's robot step also re-read every 15 s.
+// off to 15 s after 2 minutes and 60 s after 10. Yarbo account and the guide's robot step also re-read every 15 s.
 // A field typed in and not saved, or an open Advanced fold, is never redrawn: refreshing waits for the next save
 // or navigation.
 function settingsWaitsFor(d) {
   const t = d.s.transport?.robot || {}, cloud = d.s.ops?.cloud || {}, tp = d.s.tempest || {};
   const sec = setUI.section, step = sec === "setup" ? setUI.step : null;
   const signingIn = ["connecting", "reconnecting"].includes(cloud.state);
-  if (sec === "robot" || step === "robot") return Boolean(signingIn || (cloud.state === "connected" && !d.s.sn));
+  if (sec === "account" || step === "robot") return Boolean(signingIn || (cloud.state === "connected" && !d.s.sn));
   if (sec === "imagery" || step === "imagery") return Boolean(t.connected && d.imgs && !d.imgs.yard?.source);
   if (sec === "lawn" || step === "weather") return Boolean(tp.listening_port && (tp.last_obs_age_s === null || tp.last_obs_age_s === undefined));
   return false;
@@ -229,7 +235,7 @@ setInterval(() => {
   const waiting = settingsWaitsFor(setUI.data);
   if (!waiting) setUI.waitSince = null;
   else if (!setUI.waitSince) setUI.waitSince = Date.now();
-  const steady = setUI.section === "robot" || (setUI.section === "setup" && setUI.step === "robot");
+  const steady = setUI.section === "account" || (setUI.section === "setup" && setUI.step === "robot");
   const waited = waiting ? Date.now() - setUI.waitSince : 0;
   const every = waiting ? (waited < 120000 ? 3000 : waited < 600000 ? 15000 : 60000) : steady ? 15000 : 0;
   if (every && Date.now() - (setUI.at || 0) >= every) renderSettings(undefined, true);
@@ -273,7 +279,8 @@ function drawSettingsNav(d) {
   }));
 }
 
-const SECTION_BODY = { setup: secSetup, robot: secRobot, assistant: secAssistant, safety: secSafety, rules: secRules, lawn: secLawn, cameras: secCameras,
+const SECTION_BODY = { setup: secSetup, account: secAccount, assistant: secAssistant, safety: secSafety, rules: secRules,
+                       lawn: secLawn, cameras: secCameras,
                        imagery: secImagery, ha: secHA, alerts: secAlerts, access: secAccess, panel: secPanel, data: secData };
 
 function drawSection(d, fresh) {
@@ -294,7 +301,7 @@ function sectionStatus(id, d) {
       if (!su) return [MUTED, ""];
       return [su.required_done ? GREEN : AMBER, `${su.done} of ${su.steps.length} steps done${su.required_done ? "" : " · start here"}`];
     }
-    case "robot": {
+    case "account": {
       const cloud = o.cloud || {};
       if (cloud.demo) return [GREEN, "Demo robot (no Yarbo account)"];
       if (cloud.state === "connected") return s.sn ? [GREEN, "Connected through the Yarbo cloud"] : [AMBER, "Waiting for the robot's serial"];
@@ -563,7 +570,7 @@ function robotCards(d) {
             }, "btn"))
         : loginForm(cloud)) };
 }
-function secRobot(d) { const c = robotCards(d); return [c.cloud, c.robot]; }
+function secAccount(d) { const c = robotCards(d); return [c.cloud, c.robot]; }
 
 function loginForm(cloud) {
   return h("form", { class: "login", onsubmit: async (e) => {

@@ -43,8 +43,8 @@ on asks you to type ENABLE. Then the lawn. At the right, the connections in one 
 narrower screen just the word and its dot, with the detail when you hover) and, at the far right, the robot: its
 state and battery (the state names the head's work: *mowing* with a mower, *clearing* with the snow blower,
 *working* with another head, none, or one the panel does not know). Each part opens where you can act on it
-(battery and RTK → Health, lawn → Lawn conditions, cloud and broker → Settings → Robot). On a phone or a tablet the connections have a row of their own; while every one is fine they
-shrink to a single **Links ok** chip beside the theme button (it opens Settings → Robot), and as soon as one is not,
+(battery and RTK → Health, lawn → Lawn conditions, cloud and broker → Settings → Yarbo account). On a phone or a tablet the connections have a row of their own; while every one is fine they
+shrink to a single **Links ok** chip beside the theme button (it opens Settings → Yarbo account), and as soon as one is not,
 they are all spelled out again, and the ones that aren't fine say why. A grey RTK on the dock counts as fine: no fix there is normal.
 
 In the **Camera** layout the small map always shows the whole yard: it refits whenever its card changes size and
@@ -89,7 +89,7 @@ Zones; Map Studio and, for now, the 3D view show the areas without it.
   side and keeps it there as the robot turns; right-drag moves the camera round it, and a drag or Fit yard lets go.
 - **Signal:** HaLow strength, RTK fixed share or satellites across the yard (30 days of runs, 2 m cells), or
   **Wi-Fi (survey)**: one network's signal in 4 m cells, picked from the networks the robot heard. Wi-Fi needs the
-  survey on in [Settings → Robot](#settings/robot).
+  survey on in [Settings → Yarbo account](#settings/account).
 - **Obstacles:** the obstacles the robot detected and keeps on its map, the list the Yarbo app shows on its
   obstacle page. Each is drawn in cyan, solid when it is on in the app's list and dashed when off; tap one for its
   number, its area and its size. Switching the layer on shows the last list the panel saw, also after a restart.
@@ -100,7 +100,7 @@ Zones; Map Studio and, for now, the 3D view show the areas without it.
 - **Problem areas:** a weak-positioning spot also says when HaLow was weak there (−77 dBm or lower) or corrections
   came late. A good link there points at the sky view instead: trees, walls, the house.
 - **Cameras:** the robot's own cameras (front, left, right, back), not the yard cameras of the follow-cam. The tile
-  is there only when [Settings → Robot → Robot video](#settings/robot) is on. **Open**
+  is there only when [Settings → Yarbo account → Robot video](#settings/account) is on. **Open**
   switches the robot's cameras on (needs Control on) and shows one camera at a time: pick Front, Left, Right or
   Back (each pick switches the cameras on again: the robot stops its video when the last viewer leaves a camera).
   The state beside the title is *Connecting*, *Waiting for the robot*, *Live* or an error with **Try again**.
