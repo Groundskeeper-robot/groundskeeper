@@ -32,14 +32,15 @@ const sandbox = {
     dialog = { opts, ctl, answer: resolve };
     opts.onopen(ctl);
   }),
-  reportSend() {}, toast() {}, refreshLive() {},
+  reportSend() {}, toasts: [], toast(t) { sandbox.toasts.push(t); }, refreshLive() {},
 };
+const line = (head) => src.slice(src.indexOf(head), src.indexOf("\n", src.indexOf(head)) + 1);
 vm.createContext(sandbox);
-vm.runInContext([cut("function startPct("), cut("function startChoice("), cut("function pickStartPoint("),
+vm.runInContext([line("const SAFE_WHILE_SENDING"), line("const sendingBlocks"), cut("function startPct("), cut("function startChoice("), cut("function pickStartPoint("),
   cut("async function previewConfirm("), cut("async function openConfirm("), cut("async function sendConfirmed("),
   cut("function closeConfirm("), cut("function drawConfirm("), cut("function checksBlock("),
   cut("function startAtRow(")].join("\n")
-  + "\nObject.assign(this, { openConfirm, closeConfirm, drawConfirm, pickStartPoint });", sandbox);
+  + "\nObject.assign(this, { openConfirm, closeConfirm, drawConfirm, pickStartPoint, sendingBlocks });", sandbox);
 
 const tick = () => new Promise((r) => setImmediate(r));
 const find = (n, test) => (n && test(n) ? [n] : []).concat(...((n && n.kids) || []).map((k) => find(k, test)));
@@ -78,9 +79,16 @@ const OK = { enabled: true, would_send: true, reason: "ok", checks: [] };
   const before = posts.length;
   await sandbox.pickStartPoint(c, 45);
   out.pickedLate = { args: c.args, asked: posts.length - before };
+  // While it is on its way: no second start (Start is off on Live, and a confirm for it is refused), but Stop, Pause
+  // and Return to dock are never held up.
+  const shown = dialog;
+  await sandbox.openConfirm("start_plan", "Start Mow All", { plan_id: 1 });
+  out.whileSending = { pending: sandbox.ops.runSend === c, refused: dialog === shown, asked: posts.length - before,
+                       toast: sandbox.toasts.at(-1),
+                       blocks: ["start_plan", "resume", "stop", "pause", "cmd_recharge"].map((x) => sandbox.sendingBlocks(x)) };
   sends()[0].answer({ sent: true, confirmed: null });
   await opened;
-  out.after = { sends: sends().length, sent: sends()[0].body, closed };
+  out.after = { sends: sends().length, sent: sends()[0].body, closed, pending: sandbox.ops.runSend };
 
   // A start the checks refuse never has the action on; Cancel sends nothing.
   const refused = sandbox.openConfirm("start_plan", "Start Mow All", { plan_id: 1 });
@@ -88,6 +96,11 @@ const OK = { enabled: true, would_send: true, reason: "ok", checks: [] };
                              checks: [{ name: "Battery", ok: false, hard: true }] });
   await tick();
   out.refused = { off: action().off };
+  // The override box has a data-key, so the redraw its tick causes hands focus back to it (fill), not to Cancel.
+  sandbox.ops.confirm.preview = { enabled: true, would_send: false, reason: "soft",
+                                  checks: [{ name: "Grass", ok: false, hard: false }] };
+  sandbox.drawConfirm();
+  out.overrideKeyed = !!byKey(sandbox.ops.confirm, "confirm-override");
   dialog.answer(false);
   await refused;
   out.cancelled = { sends: sends().length, open: sandbox.ops.confirm !== null };

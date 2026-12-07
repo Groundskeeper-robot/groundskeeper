@@ -151,7 +151,12 @@ def test_the_run_confirm_sends_once_and_nothing_after_it_was_pressed():
     assert r["typedBad"] == {"off": True, "previews": 0}               # "4.5" is no start point: nothing is asked
     assert r["pressed"] == {"sends": 1, "open": False, "sending": True}  # the dialog is gone: no second press
     assert r["pickedLate"] == {"args": {"plan_id": 1, "start_percent": 40}, "asked": 0}
-    assert r["after"]["sends"] == 1
+    # on its way: a second start is refused (nothing asked), while Stop, Pause and Return to dock never wait
+    assert r["whileSending"] == {"pending": True, "refused": True, "asked": 0,
+                                 "toast": "“Start Mow All from 40%” is still on its way.",
+                                 "blocks": [True, True, False, False, False]}
+    assert r["after"]["sends"] == 1 and r["after"]["pending"] is None      # its result is in: Start is back
+    assert r["overrideKeyed"]                                              # focus comes back to the override box
     assert r["after"]["sent"] == {"cmd": "start_plan", "args": {"plan_id": 1, "start_percent": 40}, "confirm": True,
                                   "override": False}
     assert r["refused"] == {"off": True}
@@ -165,6 +170,15 @@ def test_the_run_confirm_is_the_panels_one_dialog():
     body = ops[ops.index("async function openConfirm("):ops.index("// The checks as one line:")]
     assert "confirmDialog({" in body and 'actionKey: "confirm-send"' in body
     assert "imgdialog" not in body and "addEventListener" not in body       # no overlay of its own any more
+
+
+def test_a_command_on_its_way_holds_start_and_the_page_reload():
+    ops = (ROOT / "web" / "ops.js").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'sendingBlocks("start_plan") || null' in ops                    # Live's Start is off meanwhile
+    assert "disabled: disabled || sendingBlocks(cmd) || null" in ops        # and the other run buttons but the stops
+    reload = app[app.index("function reloadIfOutdated("):]
+    assert "ops.runSend" in reload[:reload.index("if (busy)")]
 
 
 @needs_node

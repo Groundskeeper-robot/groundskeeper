@@ -3680,7 +3680,7 @@ function reloadIfOutdated(s) {
   try { tried = sessionStorage.getItem("yarbo.reloadedFor"); } catch { /* no storage: reload anyway, once per load */ }
   if (tried === s.ui) return;                       // reloaded for this version already and still old: do not loop
   const el = document.activeElement;
-  const busy = state.align || ops.drawing || ops.confirm || ops.editing
+  const busy = state.align || ops.drawing || ops.confirm || ops.editing || ops.runSend    // a command on its way
     || (typeof studio !== "undefined" && (studio.mode !== "select" || studio.renaming || studio.busy))
     || (typeof robotSettingsBusy !== "undefined" && robotSettingsBusy())      // changes waiting for Save
     || (el && (el.isContentEditable || (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) && !["checkbox", "radio", "range", "button"].includes(el.type))));

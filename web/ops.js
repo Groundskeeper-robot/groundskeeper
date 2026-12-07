@@ -9,7 +9,11 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const NOT_PAUSABLE = new Set(["paused", "charging_break", "returning", "docking", "docked", "idle"]);
 const NOT_DOCKABLE = new Set(["charging_break", "returning", "docking", "docked"]);
 const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, drawing: null, planId: null, watch: null,
-              mode: savedLiveMode(), camAway: false, arm: null, sending: null, mini: null, feed: null };
+              mode: savedLiveMode(), camAway: false, arm: null, sending: null, mini: null, feed: null, runSend: null };
+// While a confirmed command is on its way (ops.runSend, until its result is shown), no second one is offered but one
+// that only stops the robot or sends it home: those are never held up (the emergency card has its own, ops.sending).
+const SAFE_WHILE_SENDING = new Set(["stop", "pause", "cmd_recharge"]);
+const sendingBlocks = (cmd) => !!ops.runSend && !SAFE_WHILE_SENDING.has(cmd);
 
 // A view opened straight from its URL can render before the first SSE status arrives.
 async function currentStatus() {
@@ -597,7 +601,8 @@ function controlCard(s) {
   const showRun = (!known || running) && !emergencyShown(s);
   const held = known && HELD.has(act);
   const btn = (cmd, label, cls = "") => (idle[cmd] ? null : h("button", { type: "button", class: `btn ${cls}`.trim(),
-    "data-key": `ctl-${cmd}`, disabled: disabled || null, onclick: () => openConfirm(cmd, label) }, label));
+    "data-key": `ctl-${cmd}`, disabled: disabled || sendingBlocks(cmd) || null,
+    onclick: () => openConfirm(cmd, label) }, label));
   const runPlan = s.run?.plan?.plan_id != null ? (state.plansCache || []).find((p) => p.id === s.run.plan.plan_id) : null;
   const pct = s.run?.plan?.progress_pct, left = s.run?.plan?.left_s;
   const runLine = known && running ? h("div", { class: "ctlrun" },
@@ -629,7 +634,8 @@ function controlCard(s) {
       h("p", { class: "muted small", style: "margin:-4px 0 8px" }, `Covers ${planAreas(plan) || "no areas"}`,
         otherHead ? ` · ${otherHead} more for other heads (not listed)` : null),
       h("button", { type: "button", class: "btn pri wide ctlstart", "data-key": "ctl-start_plan",
-        disabled: disabled || !plan || !!idle.start_plan || null, title: idle.start_plan || null,
+        disabled: disabled || !plan || !!idle.start_plan || sendingBlocks("start_plan") || null,
+        title: idle.start_plan || (sendingBlocks("start_plan") ? "The last command is still on its way." : null),
         onclick: startPicked }, plan ? `Start ${plan.name}…` : "Start plan…"),
       readinessView(plan.id)]
       : otherHead
@@ -737,6 +743,7 @@ async function previewConfirm(c) {
 // action stays off until they allow a send. Pressing it closes the dialog at once, so nothing in it can send again or
 // change what is sent while the request is on its way (c.sending: a late start point is not taken up either).
 async function openConfirm(cmd, label, args = {}, previewOnly = false) {
+  if (!previewOnly && sendingBlocks(cmd)) { toast(`“${ops.runSend.label}” is still on its way.`); return; }
   closeConfirm();
   const start = cmd === "start_plan";
   // A start a person is about to send can begin part-way through the plan: picked here, for this one start.
@@ -758,16 +765,20 @@ async function openConfirm(cmd, label, args = {}, previewOnly = false) {
   await sendConfirmed(c, await answer);
 }
 
-// The dialog's answer: only a yes sends, once, with what the dialog showed.
+// The dialog's answer: only a yes sends, once, with what the dialog showed. Until its result is shown, ops.runSend
+// holds it: Start and the other commands are off (sendingBlocks), and the page does not reload for an update (app.js).
 async function sendConfirmed(c, yes) {
   if (ops.confirm === c) ops.confirm = null;
   if (!yes || c.previewOnly || c.sending) return;
   c.sending = true;
+  ops.runSend = c;
+  refreshLive();
   try {
     reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
                                                       override: c.override }), c.label);
   }
   catch (err) { toast(err.message); }
+  finally { if (ops.runSend === c) ops.runSend = null; }
   refreshLive();
 }
 
@@ -792,7 +803,7 @@ function drawConfirm() {
     c.startAt?.invalid ? null : p ? checksBlock(c, p) : h("p", { class: "muted small" }, "Checking interlocks…"),
     p && !p.enabled ? h("p", { class: "muted small" }, "Control is switched off; nothing will be sent.") : null,
     !c.previewOnly && softOnly && c.cmd === "start_plan" ? h("label", { class: "row gap small" },
-      h("input", { type: "checkbox", checked: c.override || null, onchange: (e) => { c.override = e.target.checked; drawConfirm(); } }),
+      h("input", { type: "checkbox", "data-key": "confirm-override", checked: c.override || null, onchange: (e) => { c.override = e.target.checked; drawConfirm(); } }),
       start ? "Start anyway" : "Override the soft checks above") : null);
   // The dialog's action: what it would send, and off until the checks allow it.
   const act = c.ctl && c.ctl.action;

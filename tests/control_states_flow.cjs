@@ -16,7 +16,7 @@ const sandbox = {
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),
   HELD: new Set(["paused", "charging_break"]),
   routeOk: () => true, noRouteWhy: () => "", planAreas: () => "Front lawn", readinessView: () => null,
-  openConfirm() {}, closeConfirm() {}, refreshLive() {},
+  openConfirm() {}, closeConfirm() {}, refreshLive() {}, sendingBlocks: () => false,
   ready: { cache: new Map() }, stateColor: () => "g", num: (v) => String(v), dur: (v) => `${v}s`,
 };
 sandbox.emergencyShown = () => sandbox.emergency;
