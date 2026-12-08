@@ -114,13 +114,54 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   await ed.open();
   out.chargingNoOffset = text(ed.box);
 
+  // A save that failed with person detection in it: the rest put back, person detection named as left on
+  box.answer = (method) => Promise.resolve(method === "GET" ? sec(false, false, false, { mini: true })
+    : { ok: false, error: "the robot kept sentry mode off", rollback_ok: true, kept_on: ["person_detect"] });
+  ed = box.settingsEditor(box.securitySpec());
+  await ed.open();
+  byKey(ed.box, "security:sentry").attrs.onchange(true);
+  byKey(ed.box, "security:person_detect").attrs.onchange(true);
+  await byKey(ed.box, "security:save").attrs.onclick();
+  out.keptOn = text(ed.box);
+
+  // Find my Yarbo waits on the Security read: off while it loads, and off with the reason when it fails
+  box.rset.find = { box: null, read: null, error: null, blocked: null, sent: null, busy: false };
+  let card = box.drawFind();
+  out.findLoading = { text: text(card), play: byKey(card, "find:play").disabled,
+                      stop: byKey(card, "find:stop").disabled };
+  box.answer = () => Promise.reject(new Error("no answer from the panel"));
+  ed = box.settingsEditor(box.securitySpec());
+  await ed.open();
+  card = box.drawFind();
+  out.findFailed = { text: text(card), play: byKey(card, "find:play").disabled, stop: byKey(card, "find:stop").disabled,
+                     retry: typeof (find(card, (n) => n.tag === "state")[0] || { attrs: {} }).attrs.retry };
+  box.answer = () => Promise.resolve(sec(false, false, false, { mini: true }));
+  ed = box.settingsEditor(box.securitySpec());
+  await ed.open();
+  card = box.drawFind();
+  out.findRead = { play: byKey(card, "find:play").disabled, text: text(card) };
+
   // Find my Yarbo: blocked says why and offers nothing; then it plays and stops
   box.rset.find.blocked = "map writing is switched off (Settings → Safety)";
-  let card = box.drawFind();
+  card = box.drawFind();
   out.findBlocked = { text: text(card), play: byKey(card, "find:play").disabled, stop: byKey(card, "find:stop").disabled };
   box.rset.find.blocked = null;
   box.answer = (method, body) => Promise.resolve({ sent: true, play: body.play, at: 1700000000 });
   card = box.drawFind();
+  // While the send is on its way the pressed button stays focusable (aria-disabled), and a second press sends nothing
+  let answer;
+  box.answer = (method, body) => new Promise((res) => {
+    answer = () => res({ sent: true, play: body.play, at: 1700000000 });
+  });
+  const going = byKey(card, "find:play").attrs.onclick();
+  const during = byKey(box.rset.find.box, "find:play");
+  out.findBusy = { disabled: during.disabled, aria: during.attrs["aria-disabled"] };
+  await byKey(box.rset.find.box, "find:stop").attrs.onclick();
+  out.findBusy.posts = box.calls.filter((c) => c[0] === "POST").length;
+  answer();
+  await going;
+  box.calls.length = 0;
+  box.answer = (method, body) => Promise.resolve({ sent: true, play: body.play, at: 1700000000 });
   await byKey(card, "find:play").attrs.onclick();
   await byKey(box.rset.find.box, "find:stop").attrs.onclick();
   out.find = { calls: box.calls.filter((c) => c[0] === "POST"), text: text(box.rset.find.box),
@@ -144,5 +185,25 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   await byKey(ed.box, "sound:save").attrs.onclick();
   out.sound = { asked: box.asked.at(-1), put: box.calls.find((c) => c[0] === "PUT"), edits: ed.edits,
                 text: text(ed.box) };
+  // The section list's line for Charging: a count only from an answered read, never "0" from an unanswered one
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const src = fs.readFileSync(path.join(__dirname, "..", "web", "robotsettings.js"), "utf8");
+  const from = src.indexOf("function rsStatus"), to = src.indexOf("function drawRobotSettingsNav");
+  Object.assign(box, { AMBER: "amber", GREEN: "green", MUTED: "muted", headNow: () => null });
+  vm.runInContext(`${src.slice(from, to)}\nthis.rsStatus = rsStatus;`, box);
+  const nav = {};
+  for (const [label, answer] of [["unanswered", { answered: false, periods: null }],
+                                 ["quietNone", { answered: false, periods: [] }],
+                                 ["none", { answered: true, periods: [] }],
+                                 ["two", { answered: true, periods: [
+                                   { id: 1, start: "22:00", end: "06:00", next_day: true, enabled: true },
+                                   { id: 2, start: "12:00", end: "14:00", next_day: false, enabled: false }] }]]) {
+    box.answer = () => Promise.resolve(answer);
+    ed = box.settingsEditor(box.chargingSpec());
+    await ed.open();
+    box.rset.eds = { charging: ed };
+    nav[label] = box.rsStatus("charging")[1];
+  }
+  out.chargingNav = nav;
   process.stdout.write(JSON.stringify(out));
 })();

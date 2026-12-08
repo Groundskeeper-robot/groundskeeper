@@ -118,3 +118,36 @@ def test_a_robot_that_did_not_answer_shows_what_it_last_reported_and_when(flow):
     assert "The robot did not answer: last reported 300 s ago" in quiet["all"]
     assert quiet["src"] == "stale" and "Could not load" not in quiet["all"]
     assert "The robot did not answer: it has reported none of these yet" in flow["quietNone"]
+
+
+def test_the_confirm_says_person_detection_is_never_put_back(flow):
+    for label in ("person", "both"):
+        assert "except person detection: it stays on" in flow["saves"][label]["text"], label
+        assert "puts the old ones back if they don't match" in flow["saves"][label]["text"]
+    assert "except person detection" not in flow["saves"]["sentryOn"]["text"]
+
+
+def test_a_failed_save_says_person_detection_stayed_on(flow):
+    t = flow["keptOn"]
+    assert "The panel put the other old values back. Person detection stayed on" in t
+    assert "The panel put the old values back." not in t
+
+
+def test_find_my_yarbo_is_off_until_the_security_read_says_it_may_play(flow):
+    loading, failed, read = flow["findLoading"], flow["findFailed"], flow["findRead"]
+    assert loading["play"] is True and loading["stop"] is True and "Loading…" in loading["text"]
+    assert failed["play"] is True and failed["stop"] is True and failed["retry"] == "function"
+    assert "Could not load whether it may play: no answer from the panel." in failed["text"]
+    assert read["play"] is False and "Not now" not in read["text"] and "Loading" not in read["text"]
+
+
+def test_find_my_yarbo_keeps_focus_while_a_send_is_on_its_way(flow):
+    """aria-disabled, not disabled: a disabled button drops keyboard focus; the busy guard stops a second send."""
+    busy = flow["findBusy"]
+    assert busy["disabled"] is False and busy["aria"] == "true" and busy["posts"] == 1
+
+
+def test_the_section_list_says_unknown_for_charging_unless_the_robot_answered(flow):
+    nav = flow["chargingNav"]
+    assert nav["unanswered"] == "unknown" and nav["quietNone"] == "unknown"
+    assert nav["none"] == "0 no-charging periods" and nav["two"] == "2 no-charging periods"

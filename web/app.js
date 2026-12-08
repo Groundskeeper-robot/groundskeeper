@@ -490,7 +490,8 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
    spec: { key, title, what (for "Could not load what"), tags: [nodes], lead: node,
            read() → { rows, blocked, foot }, write(changes, expect, asked) → the server's result,
            after(result) → rows or null,
-           ask(changes, byKey) → { title, text, danger, confirm }, offline() → bool, onchange() (the count changed),
+           ask(changes, byKey) → { title, text, danger, confirm, putBack (the put-back sentence, when it has an
+           exception) }, offline() → bool, onchange() (the count changed),
            readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
    A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
             unit, options [[value, text]], invert (a switch stored the other way round) }.
@@ -724,8 +725,8 @@ function settingsEditor(spec) {
     const listed = { ...ed.edits };
     const go = await confirmDialog({
       title: asked.title || `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
-      text: `${asked.text ? `${asked.text} ` : ""}The panel reads the settings back and puts the old ones back if ` +
-            "they don't match.",
+      text: `${asked.text ? `${asked.text} ` : ""}${asked.putBack || "The panel reads the settings back and puts " +
+            "the old ones back if they don't match."}`,
       items: Object.entries(ed.edits)
         .map(([k, x]) => `${rows[k].label}: ${edText(rows[k], rows[k].value)} → ${edText(rows[k], x)}`),
       action: "Save to the robot", danger: !!asked.danger, returnTo: `[data-key="${K}:save"]` });
@@ -753,6 +754,9 @@ function settingsEditor(spec) {
       // After a put-back that failed, the rows that came back are its read-back, which may not be what the robot has
       // by now: read it again instead (the note below stays).
       const after = spec.after && r.rollback_ok !== false ? spec.after(r) : null;
+      // kept_on: settings the server never switches off, so not put back (person detection): said by name.
+      const kept = (r.kept_on || []).map((k) => (rows[k] ? rows[k].label.toLowerCase() : k));
+      const keptText = kept.length ? ` ${edCap(kept.join(" and "))} stayed on: the panel never switches it off.` : "";
       if (after) { ed.d = { ...ed.d, rows: after }; ed.at = Date.now(); ed.error = null; fresh = true; }
       else reload = true;                         // no rows came back: read what the robot has now
       if (r.ok) {
@@ -761,9 +765,11 @@ function settingsEditor(spec) {
           : `Saved ${clock(Date.now() / 1000)} and read back: the robot has these.` };
       } else if (r.unverified) ed.result = { kind: "unverified", text: `${edCap(r.error)}.` };
       else if (r.rollback_ok === false) {
-        ed.result = { kind: "restore", text: `${edCap(r.error)}. Check them in the Yarbo app, then Refresh.` };
+        ed.result = { kind: "restore",
+                      text: `${edCap(r.error)}.${keptText} Check them in the Yarbo app, then Refresh.` };
       } else if (r.rollback_ok) {
-        ed.result = { kind: "kept", text: `${edCap(r.error)}. The panel put the old values back.` };
+        ed.result = { kind: "kept", text: `${edCap(r.error)}. The panel put the ${kept.length ? "other " : ""}old ` +
+                      `values back.${keptText}` };
       }
       else ed.result = { kind: "bad", text: `${edCap(r.error)}.` };
     } catch (e) {

@@ -18,10 +18,11 @@ const RSECTIONS = [
   ["charging", "Charging", "When the robot may not charge"],
   ["rtk", "Driving without RTK", "How far the robot may drive when it loses its RTK fix, before it stops"],
 ];
-// find: Find my Yarbo's card (kept, so its buttons keep focus), why it can't go (from the Security read), the last
-// send ({play, at}) and whether one is on its way.
+// find: Find my Yarbo's card (kept, so its buttons keep focus), the Security read it waits on (read: null or
+// "loading", "ok", "error" with its error), why it can't go (from that read), the last send ({play, at}) and whether
+// one is on its way.
 const rset = { section: "snow", eds: {}, head: undefined, offline: false,
-               find: { box: null, blocked: null, sent: null, busy: false } };
+               find: { box: null, read: null, error: null, blocked: null, sent: null, busy: false } };
 const SNOW_BLOWER = 1;
 const OFFLINE_S = 120;           // no message from the robot for this long: offline (its last values stay, read-only)
 
@@ -121,8 +122,20 @@ function securitySpec() {
   return {
     key: "security", title: "Protections", what: "the robot's protections",
     read: async () => {
-      const d = await getJSON("/api/robot/security");
-      rset.find.blocked = d.find_blocked || null;
+      // Find my Yarbo waits on this read: its buttons stay off until it says whether the sound may play.
+      const f = rset.find;
+      f.read = "loading";
+      if (f.box) drawFind();
+      let d;
+      try {
+        d = await getJSON("/api/robot/security");
+      } catch (e) {
+        f.read = "error";
+        f.error = e.message || String(e);
+        throw e;
+      }
+      f.read = "ok";
+      f.blocked = d.find_blocked || null;
       return {
         rows: d.fields.map(secRow), blocked: d.blocked, sentry: d.sentry,
         foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
@@ -130,12 +143,15 @@ function securitySpec() {
         unanswered: d.answered === false, age_s: d.age_s,
       };
     },
-    // Danger for Sentry Mode and the child lock either way; plain for a protection switched on (Jeff's Q8).
+    // Danger for Sentry Mode and the child lock either way; plain for a protection switched on (Jeff's Q8). Person
+    // detection is never switched off, not even to undo a failed save, and the dialog says so.
     ask: (edits) => {
       const keys = Object.entries(edits).map(([k, v]) => `${k}:${v}`);
       const danger = keys.some((k) => !k.startsWith("person_detect"));
       return { danger, confirm: true, title: keys.length === 1 ? SECURITY_TITLES[keys[0]] : null,
-               text: keys.map((k) => SECURITY_SAYS[k]).filter(Boolean).join(" ") };
+               text: keys.map((k) => SECURITY_SAYS[k]).filter(Boolean).join(" "),
+               putBack: "person_detect" in edits ? "The panel reads the settings back and puts the old ones back if " +
+                 "they don't match, except person detection: it stays on, as the panel never switches it off." : null };
     },
     write: (changes, expect, asked) => putJSON("/api/robot/security", { changes, expect, confirm: !!asked.confirm }),
     after: () => null,                    // read the robot again: the Sentry note and the list follow what it has now
@@ -184,7 +200,7 @@ const chargingSpec = () => ({
         : !list.length ? stateLine("empty", "No no-charging periods. The robot charges whenever it is on its charger.")
         : h("p", { class: "shelp" }, "Periods stay set when the head changes. A period made for mowing may still " +
             "hold charging with the snow blower on."),
-      unanswered: quiet, age_s: null,
+      unanswered: quiet, age_s: null, answered: d.answered === true && known,
       quiet: !known ? "nothing has been read yet" : "these are from an earlier read",
     };
   },
@@ -231,19 +247,25 @@ async function findSend(play) {
   drawFind();
 }
 
+// Off until the Security read has said the sound may play (loading and a failed read say so on screen). While a send
+// is on its way the buttons are aria-disabled, not disabled, so keyboard focus stays on the one pressed; findSend's
+// busy guard keeps a second press from sending. The server checks again either way.
 function drawFind() {
   const f = rset.find;
   if (!f.box) f.box = h("div", { class: "scard" });
-  const why = robotOffline() ? "the robot is offline" : f.blocked;
-  const off = !!why || f.busy;
+  const known = f.read === "ok", why = robotOffline() ? "the robot is offline" : known ? f.blocked : null;
+  const off = !!why || !known;
+  const retry = () => { if (rset.eds && rset.eds.security) rset.eds.security.refresh(); };
+  const button = (label, play) => disable(btn(label, () => findSend(play), "btn slim",
+    { "data-key": `find:${play ? "play" : "stop"}`, "aria-disabled": f.busy && !off ? "true" : null }), off);
   fill(f.box, cardHead("Find my Yarbo"),
     srow("Locating sound", "Plays the robot's locating sound, as the Yarbo app's Find my Yarbo does; it moves nothing.",
-      h("span", { class: "row gap wrap" },
-        disable(btn("Play sound", () => findSend(true), "btn slim", { "data-key": "find:play" }), off),
-        disable(btn("Stop sound", () => findSend(false), "btn slim", { "data-key": "find:stop" }), off))),
+      h("span", { class: "row gap wrap" }, button("Play sound", true), button("Stop sound", false))),
     f.sent ? h("p", { class: "shelp" }, `${f.sent.play ? "Play" : "Stop"} sent ${clock(f.sent.at)}. The robot does ` +
       "not say whether it played.") : null,
-    why ? h("p", { class: "shelp" }, `Not now: ${why}.`) : null);
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
+      : f.read === "error" ? stateLine("error", `Could not load whether it may play: ${f.error}.`, retry)
+      : !known ? stateLine("loading", "Loading…") : null);
   return f.box;
 }
 // A section's editor, made once and kept, so its edits wait while another section is open.
@@ -279,7 +301,9 @@ function rsStatus(id) {
     return [s === "on" ? AMBER : s === "off" ? GREEN : MUTED, `Sentry ${s}`];
   }
   if (id === "charging") {
+    // A count only from a read the robot answered: none from an unanswered one is unknown, never "0".
     const n = ed.d.rows.length;
+    if (!ed.d.answered && !n) return [MUTED, "unknown"];
     return [MUTED, `${n} no-charging period${n === 1 ? "" : "s"}`];
   }
   if (id === "sound") {
