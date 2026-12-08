@@ -17,7 +17,7 @@ TURF = "#1F3A28"        # the tile
 CLIPPING = "#8BD49A"    # the G on dark grounds (= --ok, dark theme)
 CLIPPING_DEEP = "#22703A"  # the G on light grounds (= --link, light theme)
 ROBOT = "#79B8F0"       # the robot dot on dark grounds (= --robot / --info, dark)
-ROBOT_DEEP = "#2A74B8"  # the robot dot on light grounds (= --info, light)
+ROBOT_DEEP = "#2A74B8"  # the robot dot on light grounds (brand only: light --info, once this, is now darker)
 INK_DARK_BG = "#E6ECE8" # wordmark on dark (= --text, dark)
 INK_LIGHT_BG = "#16201B"  # wordmark on light (= --text, light)
 MUTED_DARK = "#A3B1AA"  # = --muted, dark
@@ -37,7 +37,7 @@ def fmt(v):
 BOLD = str(HERE / "fonts" / "IBMPlexSansCondensed-Bold.ttf")
 GRASS = "#8BD49A"        # front blades on the tile and on dark grounds (= --ok, dark)
 GRASS_BACK = "#4F8F5E"   # back blades on the tile and on dark grounds
-GRASS_DEEP = "#2E8A4A"   # front blades on light grounds (= --ok, light)
+GRASS_DEEP = "#2E8A4A"   # front blades on light grounds (brand only: light --ok, once this, is now darker)
 GRASS_BACK_LIGHT = "#A9D3B3"  # back blades on light grounds
 MOW_X = 24               # left of this the robot has already mowed
 DOT = (26.5, 55, 4.5)
