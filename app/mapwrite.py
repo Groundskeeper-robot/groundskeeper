@@ -249,8 +249,14 @@ def pathway_params_payload(current: dict, changes: dict, pid: int, fields: list 
                 raise ValueError(f"{f['label']}: true or false")
         elif isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ValueError(f"{f['label']}: a number")
-        elif "round" in f and abs(v - round(v, f["round"])) <= 0.005:
-            v = round(float(v), f["round"])              # a slider's inch steps land ~1 mm off the 0.1 m grid
+        elif "round" in f:
+            # A slider's inch steps land ~1 mm off the 0.1 m grid: snapped. Anything further off is not a value the
+            # robot takes (the app moves these in 0.1 m), so it is refused rather than rounded to one it didn't ask for.
+            if abs(v - round(v, f["round"])) > 0.005:
+                grid = 10 ** -f["round"]
+                raise ValueError(f"{f['label']}: in steps of {grid:g} {f.get('unit', '')}".rstrip()
+                                 + f" (got {v:g})")
+            v = round(float(v), f["round"])
         if f["type"] == "number" and not f["min"] <= v <= f["max"]:
             raise ValueError(f"{f['label']}: {f['min']} to {f['max']} {f.get('unit', '')}".rstrip())
         _set_path(out, k, round(float(v), 3) + 0.0 if f["type"] == "number" else v)       # + 0.0: never -0.0

@@ -249,6 +249,9 @@ def in_units(fields: list, units: str) -> list:
         s = f.get("show")
         if s and s.get("unit") in _METRIC_SHOW:
             f["show"] = _METRIC_SHOW[s["unit"]](s)
+            if "round" in f:            # a field on the robot's own grid (offsets: 0.1 m) keeps that grid: 10 cm steps
+                g = round(10 ** -f["round"] / f["show"]["per"], 6)
+                f["show"] = {**f["show"], "step": g, "adv_step": g, "fine": g, "digits": 0 if g == int(g) else 1}
         if f.get("options"):
             f["options"] = [[o[0], _cm_words(o[1]), *o[2:]] for o in f["options"]]
         if "low_below" in f:

@@ -477,6 +477,17 @@ def test_in_metric_the_fields_show_cm_and_m_and_us_leaves_them_as_the_app_has_th
     assert all(f.get("show", {}).get("unit") != "cm" for f in fields)          # the original fields are untouched
 
 
+def test_in_metric_pathway_offsets_keep_the_robots_tenth_of_a_metre_grid():
+    fields = aset.with_heights(mw.PATHWAY_FIELDS, "blade_height", aset.MOWER_PRO)
+    metric = {f["key"]: f for f in aset.in_units(fields, "metric")}
+    for key in ("offset_range.0", "offset_range.1", "offset_step"):
+        show = metric[key]["show"]
+        assert show["unit"] == "cm" and show["per"] == 0.01
+        assert show["step"] == show["adv_step"] == show["fine"] == 10 and show["digits"] == 0, key
+    us = {f["key"]: f for f in aset.in_units(fields, "us")}
+    assert us["offset_step"]["show"]["unit"] == "in"                                  # US: the app's inch steps
+
+
 def test_the_settings_routes_follow_the_units_setting(tmp_path, monkeypatch):
     _no_write(monkeypatch)
     rec = LabelRec(tmp_path, [3])

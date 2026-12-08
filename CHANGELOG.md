@@ -49,6 +49,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **A run command the panel doesn't answer in 20 s says so.** The page says the command **may have been sent** (check
   the robot and Events before sending it again) and keeps that command, Start and Start it off until the answer comes,
   so it can't be sent twice; Stop, Pause and Return to dock keep working meanwhile.
+- **A pathway's transit path offset stays on the robot's 0.1 m steps in metric.** Its sliders move in 10 cm (they
+  moved in 1 cm, off the steps the app uses), and a value off those steps is refused with the reason.
 
 ## 0.20.5 — 2026-12-07
 

@@ -116,7 +116,7 @@ save or restore the panel reads every area's settings and keeps a copy, so the e
 
 A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
 sensing, trimmer, **blades on**, blade height (the same heights as an area's), turning mode (Smart Turn or Zero
-Turn), module gap, and the **transit path offset** with its range and step, in the same units as an area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
+Turn), module gap, and the **transit path offset** with its range and step, in the same units as an area's (the offsets move in the robot's 0.1 m steps: 10 cm in metric). Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
 and the robot on its charger with no plan running. Otherwise they are shown read-only, with the reason.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
