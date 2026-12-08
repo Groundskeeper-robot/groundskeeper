@@ -146,10 +146,10 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Danger | `.btn.danger` (`bad` fill) | Pause in the emergency card; a destructive confirm |
 | Stop | `.btn.stopbtn` (`bad` outline) | Stop, beside Pause |
 | Big | `.btn.huge` (76 px) | the emergency card only |
-| Text action | `.linkbtn` | an action inside a sentence ("check again") |
+| Text action | `.linkbtn` (`.inline` inside a line of text) | an action inside a sentence ("check again") |
 | Choice of a few | `.seg` (buttons with `.on` and `aria-pressed`) | one-of-n views and ranges |
 | Map tool | `.tool` in `.maptools` | map overlays; less used ones go behind More on a phone |
-| Tabs | `tabs(items, current, onpick, label, {wide})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs; `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
+| Tabs | `tabs(items, current, onpick, label, {wide, cls})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs (an item's `cls` `headtag hN` colours it by head); `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
 | Icon button | `.ibtn` + `aria-label` | an action with an outline icon and no word |
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |

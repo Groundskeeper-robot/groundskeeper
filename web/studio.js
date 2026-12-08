@@ -1294,7 +1294,8 @@ function emptyHint() {
     "Del deletes · Ctrl+Z undoes · Esc deselects · F2 renames.",
     "Edits go into a draft; nothing reaches the robot until you save it to the robot."].join("\n");
   return h("div", { class: "card" },
-    h("details", { class: "hintfold" }, h("summary", { class: "muted small" }, "Pick a shape on the map or in the list. ", icon("help")),
+    fold({ summary: [h("span", { class: "muted small" }, "Pick a shape on the map or in the list."), icon("help")],
+           cls: "hintfold" },
       h("ul", { class: "small keys" }, keys.split("\n").map((k) => h("li", null, k)))));
 }
 
@@ -1885,17 +1886,11 @@ function featureHeads(row) {
   const labels = Array.isArray(row.labels) ? row.labels.filter((x) => HEAD_TABS[x]) : null;
   return labels && labels.length ? TAB_ORDER.filter((x) => labels.includes(x)) : [3];
 }
-// The tabs are a tablist: one tab in the Tab order (the open one), Left/Right (and Home/End) move between them and open
-// the one moved to, as docs/dev/ui-design.md → Accessibility asks.
-function headTabKey(e, heads, picked) {
-  const i = heads.indexOf(picked), last = heads.length - 1;
-  const next = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
-  if (next === undefined) return;
-  e.preventDefault();
-  const tab = e.currentTarget.querySelector && e.currentTarget.querySelector(`[data-key="headtab-${heads[next]}"]`);
-  if (tab) tab.focus();                       // focused first, so the redraw hands focus back to the tab it opened
-  studio.headTab = heads[next];
-  if (heads[next] !== 1) studio.snow = null;      // the Snow tab closed: read again when it opens
+// The tabs are the toolkit's tabs() (web/app.js), in each head's colour: one tab in the Tab order (the open one),
+// Left/Right (and Home/End) move between them and open the one moved to (docs/dev/ui-design.md → Accessibility).
+function pickHeadTab(id) {
+  studio.headTab = id;
+  if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
   renderStudioPanel();
 }
 function headSettings(row) {
@@ -1908,16 +1903,9 @@ function headSettings(row) {
         h("p", { class: "label m-0" }, `${HEAD_TABS[picked][0]} settings`),
         h("p", { class: "muted small m-0" }, HEAD_TABS[picked][1]));
   if (heads.length === 1) return body;
-  return [h("div", { class: "row gap headtabs m-0 mt-8", role: "tablist", "aria-label": "Settings for each head",
-                     onkeydown: (e) => headTabKey(e, heads, picked) },
-    heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`, id: `headtab-${id}`,
-      "aria-selected": String(id === picked), "aria-controls": "headpanel", tabindex: id === picked ? "0" : "-1",
-      "data-key": `headtab-${id}`, onclick: () => {
-        studio.headTab = id;
-        if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
-        renderStudioPanel();
-      } }, HEAD_TABS[id][0]))),
-    h("div", { role: "tabpanel", id: "headpanel", "aria-labelledby": `headtab-${picked}` }, body)];
+  return [tabs(heads.map((id) => ({ id, label: HEAD_TABS[id][0], cls: `headtag h${id}` })), picked, pickHeadTab,
+               "Settings for each head", { key: "headtab", controls: "headpanel", cls: "headtabs mt-8" }),
+    h("div", { role: "tabpanel", id: "headpanel", "aria-label": `${HEAD_TABS[picked][0]} settings` }, body)];
 }
 
 function mowSettings(row) {
@@ -1957,9 +1945,9 @@ function mowSettings(row) {
         h("span", { class: "small" }, "Labels"), h("span", { class: "muted small" }, pw.data.labels.join(", ") || "none")));
     }
     if (sec.name === "Advanced settings") {
-      return h("details", { class: "pwsection", open: studio.appAdvOpen || null,
-                            ontoggle: (e) => { studio.appAdvOpen = e.target.open; savePref("appAdvOpen", e.target.open); } },
-        h("summary", { class: "pwgroup" }, "Advanced settings"), rows);
+      return fold({ summary: h("span", { class: "pwgroup" }, "Advanced settings"), open: studio.appAdvOpen,
+                    ontoggle: (now) => { studio.appAdvOpen = now; savePref("appAdvOpen", now); }, cls: "pwsection" },
+        rows);
     }
     return [sec.name ? h("p", { class: "muted tiny pwgroup" }, sec.name) : null, rows];
   });
@@ -2237,8 +2225,8 @@ function shapesCard() {
       h("p", { class: "small fhead" }, h("span", { class: "row gap" }, swatch(k), `${KIND_NAME[k]} · ${list.length}`,
         DRAFT_ONLY.has(k) ? [tag("draft only"), tip("Changes to these stay in the draft: they cannot be sent to the robot yet.")] : null)),
       list.map(rowEl))),
-    !studio.draft && (studio.data.issues || []).length ? h("details", { class: "issuefold" },
-      h("summary", { class: "muted small" }, `${studio.data.issues.length} issue${studio.data.issues.length === 1 ? "" : "s"} on the robot's map`),
+    !studio.draft && (studio.data.issues || []).length ? fold({ summary: h("span", { class: "muted small" },
+        `${studio.data.issues.length} issue${studio.data.issues.length === 1 ? "" : "s"} on the robot's map`), cls: "issuefold" },
       h("div", { class: "linklist" }, studio.data.issues.map(issueRow))) : null);
 }
 
@@ -2338,7 +2326,7 @@ function draftSection() {
     cardHead(`Draft · ${n} change${n === 1 ? "" : "s"}`,
       h("span", { class: "row gap" }, btn("Undo", undoEdit, "btn slim", { disabled: !m.undo || null, title: "Undo the last edit (Ctrl+Z)" }), btn("Discard", discardDraft, "btn slim", { title: "Throw the draft away" }))),
     h("p", { class: "muted tiny m-0 mb-6" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
-    m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
+    m.stale ? h("p", { class: "small warntext" }, "The robot's map has changed since this draft was started.") : null,
     changeList(d.diff, (r) => focusChange(r, d.overlay)),
     sendSection(d, fresh),
     existing.length ? fold({ summary: "Issues already on the robot", count: existing.length },
@@ -2351,10 +2339,10 @@ function draftSection() {
 function sendSection(d, fresh) {
   const send = d.send, ready = d.checks.every((c) => c.ok);
   return h("div", null,
-    h("p", { class: "label", style: "margin:12px 0 6px" }, "Save to the robot ", tip(studio.data.write.reason)),
+    h("p", { class: "label m-0 mt-12 mb-6" }, "Save to the robot ", tip(studio.data.write.reason)),
     h("p", { class: "whyline muted tiny" }, studio.data.write.reason),
     send.blocked.length ? h("div", { class: "blockedlist" },
-      h("p", { class: "small", style: `color:${AMBER};margin:0 0 4px` }, "Can't be sent yet. ", h("span", { class: "muted" }, "These stay in the draft; everything else can still be sent.")),
+      h("p", { class: "small warntext m-0 mb-4" }, "Can't be sent yet. ", h("span", { class: "muted" }, "These stay in the draft; everything else can still be sent.")),
       send.blocked.map((b) => h("div", { class: "vrow" },
         h("span", null, h("span", { class: "row gap" }, h("b", null, b.name || `${b.label} ${b.id}`), tip(capital(b.why))),
           h("span", { class: "whyline muted tiny" }, capital(b.why))),
@@ -2763,7 +2751,7 @@ function appEditCard() {
           ? ["Map changes: ", changes.map((c) => `${c.what} ${c.kind.replace(/s$/, "")} “${c.name || c.id}”${c.changes ? ` (${c.changes.join(", ")})` : ""}`).join("; ")]
           : "The map did not change.") : null,
         settingsSaves(s),
-        s.map_error ? h("p", { style: `color:${AMBER};margin:0` }, `Could not read the map afterwards: ${s.map_error}`) : null) : null,
+        s.map_error ? h("p", { class: "warntext m-0" }, `Could not read the map afterwards: ${s.map_error}`) : null) : null,
       btn("Start recording (30 min)", () => appEdit("start"), "btn slim pri", { "data-key": "appedit:start" }));
   }
   const left = Math.max(0, Math.round((s.until - Date.now() / 1000) / 60));

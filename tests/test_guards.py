@@ -308,8 +308,8 @@ def test_no_new_hard_coded_colours_in_css():
 # Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
-STYLE_BASELINE = {"web/app.js": 26, "web/cameras.js": 5, "web/imagery.js": 13, "web/ops.js": 17,
-                  "web/settings.js": 10, "web/studio.js": 19}
+STYLE_BASELINE = {"web/app.js": 23, "web/cameras.js": 2, "web/imagery.js": 4, "web/ops.js": 6,
+                  "web/settings.js": 5, "web/studio.js": 15}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
 DIALOG_BASELINE: dict[str, int] = {}   # none left: every question is confirmDialog (app.js)
 BROWSER_DIALOG = re.compile(r"(?<![\w.$])(?:window\.)?(?:confirm|prompt)\(")
@@ -352,11 +352,11 @@ def test_server_calls_go_through_send_json(p):
 # other helpers (app.js from GLYPH to popover) are left out of it.
 TOOLKIT = {
     "fold": (re.compile(r"""\bh\(\s*["']details["']"""), "fold({summary, count, open, ontoggle}, ...body)",
-             {"web/app.js": 2, "web/imagery.js": 1, "web/ops.js": 2, "web/studio.js": 3}),
+             {}),
     "secret": (re.compile(r"""\btype:\s*["']password["']"""), "secretField(name, state)",
                {"web/app.js": 1, "web/settings.js": 3}),
     "tab": (re.compile(r"""\brole:\s*["']tab["']"""), "tabs(items, current, onpick, label)",
-            {"web/studio.js": 1}),
+            {}),
     "date": (re.compile(r"""\.toLocale(?:Date|Time)?String\(\s*\[\]\s*,\s*\{"""), "clock, when, day or date",
              {"web/app.js": 4}),
     "tag": (re.compile(r"""\bclass:\s*[`"'][^`"']*\b(?:badge|tbadge|pendtag)\b"""), "tag(text, kind)",

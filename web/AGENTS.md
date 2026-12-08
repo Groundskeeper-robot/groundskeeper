@@ -33,7 +33,8 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   returns. Don't duplicate interlock logic in JS.
 - **No inline styles for a look.** Colour, font size, spacing and radius go in a class in `style.css`, with values
   from the scale variables (`var(--fs-*)`, `var(--space-*)`, `var(--radius-*)`). A margin or flex tweak uses the
-  utility classes at the end of `style.css` (`m-0`, `mt-8`, `between`, `items-center`, `grow`, …). `style:` is for
+  utility classes at the end of `style.css` (`m-0`, `mt-8`, `mb-12`, `m-12`, `pullup`, `between`, `items-center`,
+  `grow`, …); a fixed status colour on text is `warntext`, `badtext` or `oktext`. `style:` is for
   values computed at run time (a bar's width, a position). The guard tests hold today's counts of inline styles per
   file and of raw px sizes in `style.css`, and fail if either grows.
 - **No browser dialogs.** Ask with `confirmDialog()` (a yes or no, a typed word, a short text) or `askEnable()`

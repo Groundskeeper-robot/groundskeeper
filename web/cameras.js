@@ -113,7 +113,7 @@ async function camerasCard(s) {
   if (!cams.card) {
     cams.stage = h("div", { class: "camsstage", role: "img", "aria-label": "Live view from the robot's camera" });
     cams.card = h("div", { class: "card camscard" });
-    cams.statsEl = h("p", { class: "small muted camstats", style: "margin:6px 0 0",
+    cams.statsEl = h("p", { class: "small muted camstats m-0 mt-6",
       title: "Measured in this browser from the video library's own counters. Nothing is sent anywhere." });
     const demo = CAM_DEMO_STATS;
     camerasStatsShow(cams.demo ? camerasStatsLine(demo.video, demo.rtc, demo.quality) : { text: "", weak: false });
@@ -134,14 +134,13 @@ function camerasDraw() {
   const after = { "cam-open": "cam-close", "cam-retry": "cam-close", "cam-close": "cam-open" }[
     document.activeElement?.dataset?.key];
   keepFocus(cams.card, () => fill(cams.card,
-    h("div", { class: "row gap between" },
-      h("p", { class: "label m-0" }, "Cameras ",
-        h("span", { class: "tip", tabindex: "0", "data-key": "cam-tip",
-          title: "The robot's own cameras, not the yard cameras. They come " +
-          "through Yarbo's cloud and Agora's network, one at a time, and only while this is open." }, "ⓘ")),
+    cardHead(["Cameras ",
+              h("span", { class: "tip", tabindex: "0", "data-key": "cam-tip",
+                title: "The robot's own cameras, not the yard cameras. They come " +
+                "through Yarbo's cloud and Agora's network, one at a time, and only while this is open." }, "ⓘ")],
       cams.demo ? h("span", { class: "small muted" }, "Demo")
                 : h("span", { class: "small", style: `color:${colour}` }, dot(colour), " ", label)),
-    cams.demo ? [h("p", { class: "muted small", style: "margin:6px 0 0",
+    cams.demo ? [h("p", { class: "muted small m-0 mt-6",
                           title: "The demo robot has no cameras. A real robot shows its video here." },
                    "No cameras in the demo"),
                  cams.statsEl]
@@ -160,8 +159,7 @@ function camerasDraw() {
                        cams.message) : null,
       cams.hint ? h("p", { class: "muted small m-0 mt-4", title: CAM_HELP[cams.hint] || null },
                     cams.hint) : null,
-      cams.phase === "error" ? h("button", { type: "button", class: "btn slim", "data-key": "cam-retry",
-                                             style: "margin-top:6px",
+      cams.phase === "error" ? h("button", { type: "button", class: "btn slim mt-6", "data-key": "cam-retry",
                                              onclick: () => camerasStart({ on: true }) }, "Try again") : null]
     : [
       h("div", { class: "row gap mt-6" },

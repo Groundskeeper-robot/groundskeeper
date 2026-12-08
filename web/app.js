@@ -437,22 +437,24 @@ const note = (kind, ...body) =>
 /* Tabs: one look for page tabs, Map Studio's tabs and the head tabs. items are {id, label, count}; onpick(id) runs
    when another is picked and usually redraws. A count shows as a .count tag (countKind "bad" for errors; countLabel
    is what a screen reader hears). Arrow keys, Home and End move along the row (roving tabindex), and
-   focus follows to the new tab after the redraw. `wide` stretches them across the row. */
-function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null } = {}) {
+   focus follows to the new tab after the redraw. `wide` stretches them across the row; `cls` is a class for the row,
+   an item's `cls` one for its tab (Map Studio's head tabs: "headtag h3", in the head's colour). */
+function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null, cls = "" } = {}) {
   const ids = items.map((t) => t.id);
   const go = (id) => {
     if (id !== current) onpick(id);
     [...document.querySelectorAll("[data-key]")].find((e) => e.dataset.key === `${key}-${id}`)?.focus();
   };
   const onkeydown = (e) => {
-    const i = ids.indexOf(e.currentTarget.dataset.key.slice(key.length + 1));
+    const i = ids.map(String).indexOf(e.currentTarget.dataset.key.slice(key.length + 1));   // ids may be numbers
     const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
     go(ids[(to + ids.length) % ids.length]);
   };
-  return h("div", { class: wide ? "tabs fill" : "tabs", role: "tablist", "aria-label": label },
-    items.map((t) => h("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === current),
+  return h("div", { class: `tabs${wide ? " fill" : ""}${cls ? ` ${cls}` : ""}`, role: "tablist", "aria-label": label },
+    items.map((t) => h("button", { type: "button", class: t.cls ? `tab ${t.cls}` : "tab", role: "tab",
+                                    "aria-selected": String(t.id === current),
                                     tabindex: t.id === current ? "0" : "-1", "aria-controls": controls,
                                     "data-key": `${key}-${t.id}`, onclick: () => go(t.id), onkeydown },
       t.label, t.count !== null && t.count !== undefined
@@ -1844,7 +1846,7 @@ function farNote(far) {
   const what = far.map((f) => `${f.name || FAR_KIND[f.kind] || f.kind} (${f.km.toLocaleString()} km away)`).join(", ");
   const why = "A shape on the robot's map far from the rest of your yard is left out of the map's view and of where "
     + "imagery is fetched. Fix or delete it in the Yarbo app; Map Studio lists it.";
-  return h("p", { class: "small", style: `color:${AMBER}`, title: why },
+  return h("p", { class: "small warntext", title: why },
     h("b", null, "Left out, far from the yard: "), what, ". ", h("a", { href: "#studio" }, "Map Studio"));
 }
 
@@ -2438,10 +2440,9 @@ async function conditionsCard() {
   return h("div", { class: "card" },
     cardHead("Lawn conditions",
       h("span", { class: "muted small" }, `Tempest · ${dur(i.obs_age_s)} ago`)),
-    h("details", { class: "condfold", open: open || null, ontoggle: (e) => { conditionsCache.open = e.target.open; } },
-    h("summary", { class: "row gap items-baseline wrap mt-6", "data-key": "cond-summary" },
-      h("span", { class: "big", style: `color:${STATE_COLOR[c.state]}` }, c.state),
-      h("span", { class: "muted" }, summary)),
+    fold({ summary: [h("span", { class: "big", style: `color:${STATE_COLOR[c.state]}` }, c.state),
+                     h("span", { class: "muted" }, summary)],
+           open, ontoggle: (now) => { conditionsCache.open = now; }, key: "cond-summary", cls: "condfold" },
     h("ul", { class: "rules" }, c.rules.map((r) => h("li", null, dot(STATE_COLOR[r.state]),
       h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail))))),
     kv("Temperature · dew point", c.units === "us" ? `${num(i.temp_c == null ? null : i.temp_c * 9 / 5 + 32, 1)} °F · ${num(i.dew_c == null ? null : i.dew_c * 9 / 5 + 32, 1)} °F`
@@ -2662,7 +2663,7 @@ function drawRunsOverview(panel, runs, d) {
         ready ? [`${t.mows} ${t.mows === 1 ? w.run : w.runs} in the last year`, few ? ` · trends appear from the second ${w.run}` : ""]
               : `${list.length} run${list.length === 1 ? "" : "s"} recorded`,
         " · a run is one plan; pauses and charging breaks stay inside it")),
-    h("div", { class: "card", style: "margin:12px 12px 0" },
+    h("div", { class: "card m-12 mb-0" },
       h("p", { class: "label" }, "Every run"),
       runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
       : !list.length ? stateLine("empty", "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
@@ -3646,7 +3647,7 @@ function drawEvents() {
         h("input", { class: "field slim", type: "search", placeholder: "Search the log", "aria-label": "Search the log", value: state.eventsQuery || "",
                      oninput: (e) => { state.eventsQuery = e.target.value; state.eventsShown = 300; drawEventList(); } }),
         h("button", { type: "button", class: "btn slim", onclick: () => renderEvents() }, "Refresh"))),
-    state.eventsError ? h("p", { class: "small pad", style: `color:${AMBER};margin:0` }, `Partly shown: ${state.eventsError}.`) : null,
+    state.eventsError ? h("p", { class: "small pad warntext m-0" }, `Partly shown: ${state.eventsError}.`) : null,
     h("ul", { class: "evlist", id: "evlist" }));
   drawEventList();
 }
@@ -3690,8 +3691,7 @@ function treeNode(value, key, filter, depth = 0) {
     const children = entries.map(([ck, cv]) => treeNode(cv, ck, filter, depth + 1)).filter(Boolean);
     if (filter && !children.length && !matches(key, filter)) return null;
     const label = Array.isArray(value) ? `[${value.length}]` : `{${entries.length}}`;
-    return h("details", { open: depth < 1 || !!filter },
-      h("summary", null, keyEl, " ", h("span", { class: "muted" }, label)), children);
+    return fold({ summary: [keyEl, " ", h("span", { class: "muted" }, label)], open: depth < 1 || !!filter }, children);
   }
   const text = typeof value === "string" ? `"${value}"` : String(value);
   if (filter && !matches(key, filter) && !matches(text, filter)) return null;

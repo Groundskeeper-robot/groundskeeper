@@ -49,13 +49,17 @@ def test_a_snow_blower_sidewalk_shows_the_snow_settings_and_a_patrol_line_none(r
 def test_the_tabs_are_a_tablist_with_one_tab_in_the_tab_order(r):
     # Mow, Blow, Snow with the snow blower attached: Snow is open, the only tab reached with Tab, and no toggle state
     assert r["tabAttrs"] == [["false", "-1", None], ["false", "-1", None], ["true", "0", None]]
-    assert r["panel"] == "headtab-1"
+    assert r["panel"] == "Snow settings" and r["listLabel"] == "Settings for each head"
+
+
+def test_the_head_tabs_are_the_toolkits_tabs_in_each_heads_colour(r):
+    assert r["cls"] == ["tab headtag h3", "tab headtag h2", "tab headtag h1"]
 
 
 def test_arrow_keys_move_between_the_tabs_and_open_the_one_moved_to(r):
-    assert r["right"] == {"focused": '[data-key="headtab-3"]', "prevented": True}     # from the last: round to Mow
+    assert r["right"] == {"focused": "headtab-3", "prevented": True}     # from the last: round to Mow
     assert r["afterRight"] == "mow"
-    assert r["wrapRight"] == '[data-key="headtab-2"]' and r["afterWrap"] == "headnote-2"
-    assert r["left"] == '[data-key="headtab-3"]'
-    assert r["end"] == '[data-key="headtab-1"]'
+    assert r["wrapRight"] == "headtab-2" and r["afterWrap"] == "headnote-2"
+    assert r["left"] == "headtab-3"                                       # from Blow, back to Mow
+    assert r["end"] == "headtab-1"
     assert r["other"] == {"focused": None, "prevented": False}                        # other keys are left alone

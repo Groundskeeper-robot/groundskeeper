@@ -20,8 +20,8 @@ const RES_SCALE = [
 const sharpness = (m) => RES_SCALE.find(([max]) => m <= max);
 const resTitle = (m) => `${fmtRes(m)} of ground per pixel (smaller is sharper). ${sharpness(m)[3]}.`;
 function resScale() {
-  return h("details", { class: "imgnote block mt-10", open: true },
-    h("summary", { class: "small" }, h("b", null, "How sharp is sharp? "), h("span", { class: "muted" }, "The cm number on each card is how much ground one pixel covers; smaller is sharper.")),
+  return fold({ summary: h("span", { class: "small" }, h("b", null, "How sharp is sharp? "), h("span", { class: "muted" }, "The cm number on each card is how much ground one pixel covers; smaller is sharper.")),
+                open: true, cls: "imgnote block mt-10" },
     h("dl", { class: "resscale" }, RES_SCALE.map(([, name, , what]) => [h("dt", null, name), h("dd", null, what)])),
     h("p", { class: "small mt-8" }, "Where to find sharper: county and state GIS services are often at 7–15 cm where national programmes stop at 30–60 cm. ",
       "Use ", h("b", null, "Browse the catalog"), " to see every source's sharpest; a keyed service (Esri, Mapbox) can be sharper than the free ones; ",
@@ -89,8 +89,8 @@ function status(c) {
   if (!p) return colored(MUTED, "Not checked yet");
   if (p.ok === true) return h("span", null, colored(GREEN, "Has imagery at your yard"),
     p.error ? h("span", { class: "muted", title: p.error }, " · last check failed") : null);
-  if (p.error) return h("span", { style: `color:${AMBER}`, title: p.error }, "Could not check it; trying again within the hour");
-  if (p.ok === false) return h("span", { style: `color:${CORAL}`, title: p.detail || "" }, "No imagery at your yard");
+  if (p.error) return h("span", { class: "warntext", title: p.error }, "Could not check it; trying again within the hour");
+  if (p.ok === false) return h("span", { class: "badtext", title: p.detail || "" }, "No imagery at your yard");
   return colored(MUTED, p.detail || "");
 }
 
@@ -217,7 +217,7 @@ function drawPicker(el, d) {
         h("button", { type: "button", class: "btn slim pri", onclick: (e) => act(e.target, "Fetching…", () => postJSON("/api/imagery/refresh"), "Imagery fetched again.") }, "Fetch again"))),
     farNote(d.far),
     modeBox(d),
-    (d.problems || []).length ? h("p", { class: "small", style: `color:${CORAL}` }, `Skipped catalog entries: ${d.problems.join(" · ")}`) : null,
+    (d.problems || []).length ? h("p", { class: "small badtext" }, `Skipped catalog entries: ${d.problems.join(" · ")}`) : null,
     resScale(),
     h("div", { class: "imgsection" },
       h("h3", null, "Free at your yard"),
@@ -421,8 +421,8 @@ function openWizard(d, saved) {
     try { await run(); } catch (e) { st.error = e.message; }
     st.busy = ""; draw();
   };
-  const field = (label, input, hint, id) => h("div", { class: "formrow" },
-    h("label", { class: "muted small", for: id }, label), input, hint ? h("span", { class: "tiny muted" }, hint) : null);
+  // A row of the wizard: the toolkit's field() (web/app.js), its hint as the help line.
+  const wfield = (label, input, hint) => field(label, input, { help: hint || null });
   const nav = (...buttons) => h("div", { class: "row gap wrap mt-6" }, ...buttons);
   const button = (label, onclick, primary, disabled) => h("button", { type: "button", class: `btn slim${primary ? " pri" : ""}`, onclick, disabled: disabled || st.busy ? true : null }, label);
 
@@ -452,7 +452,7 @@ function openWizard(d, saved) {
       oninput: (e) => { st.url = e.target.value; go.disabled = !st.url.trim() || !!st.busy; },
       onkeydown: (e) => { if (e.key === "Enter") lookUp(); } });
     setTimeout(() => url.focus(), 0);
-    return [field("Service address", url, "An ArcGIS ImageServer or MapServer, a WMS, or a tile address with {z}, {x} and {y}. The panel asks only this address what it serves. It sends no location.", "wiz-url"),
+    return [wfield("Service address", url, "An ArcGIS ImageServer or MapServer, a WMS, or a tile address with {z}, {x} and {y}. The panel asks only this address what it serves. It sends no location."),
       nav(go)];
   }
 
@@ -488,7 +488,7 @@ function openWizard(d, saved) {
       } else {
         el = input(name, f.type === "string" ? { placeholder: f.default ?? "" } : { type: "number", step: f.type === "integer" ? 1 : "any", placeholder: f.default ?? "" });
       }
-      return field(f.label || name, el, f.help, id);
+      return wfield(f.label || name, el, f.help);
     });
     const lic = h("select", { class: "field", id: "wiz-licence", onchange: (ev) => { e.license = { ...LICENCES[ev.target.value].license }; } },
       Object.entries(LICENCES).map(([key, v]) => h("option", { value: key, selected: key === licenceKey(e.license) || null }, v.label)));
@@ -497,15 +497,15 @@ function openWizard(d, saved) {
         disc.choices?.layers?.length > 1 ? badge(`${disc.choices.layers.length} layers`) : null),
       (disc.notes || []).length ? h("ul", { class: "wiznotes" }, disc.notes.map((n) => h("li", null, n))) : null,
       h("div", { class: "formgrid" },
-        field("Name", input("name"), null, "wiz-name"),
-        field("Type", kindSelect, null, "wiz-kind"),
-        field("Metres per pixel", input("native_m", { type: "number", step: "any", min: "0.001" }),
-          guessed.has("native_m") ? "A guess: the preview will tell." : null, "wiz-native_m"),
-        field("Season and date", input("vintage", { placeholder: "e.g. spring 2024" }), null, "wiz-vintage"),
-        field("Credit shown on the map", input("attribution"), guessed.has("attribution") ? "From the address: check what the provider asks for." : null, "wiz-attribution"),
-        field("Licence", lic, "What the provider's terms say; \"not stated\" is fine for your own use.", "wiz-licence"),
+        wfield("Name", input("name"), null),
+        wfield("Type", kindSelect, null),
+        wfield("Metres per pixel", input("native_m", { type: "number", step: "any", min: "0.001" }),
+          guessed.has("native_m") ? "A guess: the preview will tell." : null),
+        wfield("Season and date", input("vintage", { placeholder: "e.g. spring 2024" }), null),
+        wfield("Credit shown on the map", input("attribution"), guessed.has("attribution") ? "From the address: check what the provider asks for." : null),
+        wfield("Licence", lic, "What the provider's terms say; \"not stated\" is fine for your own use."),
         ...kindFields),
-      field("Address", input("url", { class: "field mono" }), null, "wiz-url"),
+      wfield("Address", input("url", { class: "field mono" }), null),
       h("p", { class: "muted small m-0" }, "Coverage: wherever you use it. A source you add is asked about your yard only."),
       nav(button("Back", () => { st.step = "paste"; draw(); }),
           button("Next: try it at my yard", () => { st.step = "try"; draw(); }, true))];
@@ -537,7 +537,7 @@ function openWizard(d, saved) {
                 t.found?.max_zoom ? drow("Deepest zoom with tiles here", String(t.found.max_zoom)) : null,
                 drow("Sample", `40 m · ${t.size[0]} px · ${t.seconds} s`),
                 inUse ? drow("In use now", `${inUse.name}, ${fmtRes(inUse.native_m)}`) : null]
-            : [h("p", { style: `color:${CORAL};margin:0 0 6px` }, `It did not work: ${t.detail}`),
+            : [h("p", { class: "badtext m-0 mb-6" }, `It did not work: ${t.detail}`),
                h("p", { class: "muted small" }, "Go back to change the address, the layer or the type.")]) : null,
           button(t ? "Fetch again" : "Fetch a preview", fetchIt, !t))),
       nav(button("Back", () => { st.step = "review"; draw(); }),
@@ -547,7 +547,7 @@ function openWizard(d, saved) {
   function savedStep() {
     const s = st.saved;
     return [
-      h("p", { class: "m-0" }, h("b", { style: `color:${GREEN}` }, "Saved. "), `${s.name} is now in Map imagery, marked "added by you". It stays on this server.`),
+      h("p", { class: "m-0" }, h("b", { class: "oktext" }, "Saved. "), `${s.name} is now in Map imagery, marked "added by you". It stays on this server.`),
       nav(button("Export for sharing", () => { st.step = "export"; draw(); }), button("Done", () => close(), true))];
   }
 
@@ -576,12 +576,12 @@ function openWizard(d, saved) {
     return [
       h("p", { class: "muted m-0" }, `Turns ${s.name} into a catalog file other people can use. Keys, your yard and anything local are left out.`),
       h("div", { class: "formgrid" },
-        field("Country (two letters)", inp("country", { maxlength: 2, style: "text-transform:uppercase" }), "XX for a worldwide service.", "exp-country"),
-        field("Region, as a user reads it", inp("region", { placeholder: "Example County, Maryland" }), null, "exp-region"),
-        field("A public landmark it covers", inp("place", { placeholder: "County Courthouse" }), null, "exp-place"),
-        field("Its longitude", inp("lon", { type: "number", step: "any", placeholder: "-76.5000" }), null, "exp-lon"),
-        field("Its latitude", inp("lat", { type: "number", step: "any", placeholder: "39.0000" }), null, "exp-lat")),
-      h("p", { class: "tiny muted", style: "margin:-4px 0 0" }, "Never your house: at least 2 km from your yard. Reviewers render the source there to check it."),
+        wfield("Country (two letters)", inp("country", { maxlength: 2, class: "field upper" }), "XX for a worldwide service."),
+        wfield("Region, as a user reads it", inp("region", { placeholder: "Example County, Maryland" }), null),
+        wfield("A public landmark it covers", inp("place", { placeholder: "County Courthouse" }), null),
+        wfield("Its longitude", inp("lon", { type: "number", step: "any", placeholder: "-76.5000" }), null),
+        wfield("Its latitude", inp("lat", { type: "number", step: "any", placeholder: "39.0000" }), null)),
+      h("p", { class: "tiny muted m-0 pullup" }, "Never your house: at least 2 km from your yard. Reviewers render the source there to check it."),
       h("fieldset", { class: "wizcov" }, h("legend", { class: "muted small" }, "Where it has imagery"),
         radio("ref", "A shared outline: ", h("select", { class: "field slim", "aria-label": "Shared outline", onchange: (e) => { ex.ref = e.target.value; ex.cov = "ref"; draw(); } },
           h("option", { value: "" }, "choose…"), (st.outlines || []).map((o) => h("option", { value: o.ref, selected: o.ref === ex.ref || null }, `${o.name} (${o.ref})`)))),
@@ -616,10 +616,10 @@ function openWizard(d, saved) {
         h("button", { type: "button", class: "btn slim", onclick: () => close() }, "Close")),
       st.step === "export" && saved ? null : stepsBar(),
       h("div", { class: "wizbody" }, body),
-      st.busy ? h("p", { class: "small", style: `color:${AMBER};margin:0` }, st.busy) : null,
-      st.error ? h("p", { class: "small", style: `color:${CORAL};margin:0` }, st.error) : null);
+      st.busy ? h("p", { class: "small warntext m-0" }, st.busy) : null,
+      st.error ? h("p", { class: "small badtext m-0" }, st.error) : null);
   }
 
-  close = dialog(box, "wiz-title");
+  close = dialog(box);
   draw();
 }

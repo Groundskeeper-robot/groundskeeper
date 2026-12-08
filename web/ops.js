@@ -272,8 +272,8 @@ function drawCamStage(d, s) {
       h("span", null, h("b", { class: "mono" }, `${num(r.battery)}%`), " battery"),
       r.rtk ? h("span", null, r.rtk.label) : null,
       plan.progress_pct !== null && plan.progress_pct !== undefined ? h("span", null, `${num(plan.progress_pct)}% of the plan`) : null,
-      s.stalled ? h("span", { style: `color:${CORAL}` }, `not moving for ${dur(s.stalled_s)}`) : null,
-      s.rtk_wait ? h("span", { style: `color:${AMBER}` }, `waiting for an RTK fix for ${dur(s.stalled_s)}`) : null));
+      s.stalled ? h("span", { class: "badtext" }, `not moving for ${dur(s.stalled_s)}`) : null,
+      s.rtk_wait ? h("span", { class: "warntext" }, `waiting for an RTK fix for ${dur(s.stalled_s)}`) : null));
 }
 
 /* The emergency block: one big button that pauses a running plan or resumes a paused one (the robot's own
@@ -411,7 +411,7 @@ async function refreshReadiness(planId) {
 }
 
 function drawReadiness(el, c, full, planId) {
-  const again = h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0", onclick: () => refreshReadiness(planId) }, "check again");
+  const again = h("button", { type: "button", class: "linkbtn inline", onclick: () => refreshReadiness(planId) }, "check again");
   if (c.error) {
     fill(el, stateLine("error", `Could not check the start rules: ${c.error}`, () => refreshReadiness(planId)));
     return;
@@ -431,8 +431,8 @@ function drawReadiness(el, c, full, planId) {
   const why = (r.why || []).length && !r.would_send ? whyList(r.why) : null;
   const checks = fold({ summary: "Every check", count: (r.checks || []).length, key: "ready-checks" }, checkList(r.checks));
   if (full) fill(el, h("p", { class: "m-0" }, head), why, why ? checks : checkList(r.checks), foot);
-  else fill(el, h("details", { open: ready.open || null, ontoggle: (e) => { ready.open = e.target.open; } },
-    h("summary", { "data-key": "ready-summary" }, head), why, why ? checks : checkList(r.checks), foot));
+  else fill(el, fold({ key: "ready-summary", summary: head, open: ready.open, ontoggle: (now) => { ready.open = now; },
+                       cls: "readyfold" }, why, why ? checks : checkList(r.checks), foot));
 }
 
 function pendingCard(p, controlOn) {
@@ -663,8 +663,7 @@ function controlCard(s) {
     `“${ops.runSend.label}” is on its way…`) : null;
   const batt = s.robot?.battery;
   return h("div", { class: `card${held ? " attention" : ""}` },
-    h("div", { class: "row gap between items-baseline" },
-      h("p", { class: "label m-0" }, "Control"),
+    cardHead("Control",
       known ? h("span", { class: "small", "data-key": "control-state" },
         h("span", { style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
         typeof batt === "number" ? h("span", { class: "muted" }, ` · ${num(batt)}%`) : null) : null),
@@ -674,7 +673,7 @@ function controlCard(s) {
       h("select", { id: "ctlplan", class: "field", "data-key": "ctl-plan",
         onchange: (e) => { ops.planId = Number(e.target.value); closeConfirm(); refreshLive(); } },
         plans.map((p) => h("option", { value: p.id, selected: p.id === ops.planId || null }, planOption(p)))),
-      h("p", { class: "muted small", style: "margin:-4px 0 8px" }, `Covers ${planAreas(plan) || "no areas"}`,
+      h("p", { class: "muted small m-0 pullup mb-8" }, `Covers ${planAreas(plan) || "no areas"}`,
         otherHead ? ` · ${otherHead} more for other heads (not listed)` : null),
       h("button", { type: "button", class: "btn pri wide ctlstart", "data-key": "ctl-start_plan",
         disabled: disabled || !plan || !!idle.start_plan || sendingBlocks("start_plan") || null,
@@ -845,7 +844,7 @@ function drawConfirm() {
   const typing = document.activeElement?.dataset?.key === "confirm-from" ? document.activeElement : null;
   const caret = typing ? [typing.selectionStart, typing.selectionEnd, typing.selectionDirection] : null;
   fill(c.box,
-    c.error ? h("p", { class: "small", style: `color:${CORAL}` }, c.error) : null,
+    c.error ? h("p", { class: "small badtext" }, c.error) : null,
     c.startAt ? startAtRow(c) : null,
     c.startAt?.invalid ? null : p ? checksBlock(c, p) : h("p", { class: "muted small" }, "Checking interlocks…"),
     p && !p.enabled ? h("p", { class: "muted small" }, "Control is switched off; nothing will be sent.") : null,
@@ -976,7 +975,7 @@ async function renderSchedule() {
         h("p", { class: "label" }, checkPlan === null ? "Right now" : `Right now · ${planName(checkPlan)}`),
         readinessView(checkPlan, true)),
       upcoming.length ? upcoming : h("div", { class: "card" }, stateLine("empty", "No windows yet."))),
-    h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "History"),
+    h("div", { class: "card m-12" }, h("p", { class: "label" }, "History"),
       d.log.length ? d.log.map((l) => h("div", null,
         kv(`${when(l.ts)} · ${l.outcome}`, `${planName((d.windows.find((w) => w.id === l.window_id) || {}).plan_id)}${(l.detail.why || []).length ? "" : ` ${l.detail.reason || l.detail.result || ""}`}`),
         (l.detail.why || []).length ? whyList(l.detail.why) : null))
@@ -990,8 +989,8 @@ function robotSchedulesCard(list, planName, switches) {
   const auto = switches && switches.creates_schedules;
   if ((!list || !list.length) && !auto) return null;
   list = list || [];
-  return h("div", { class: "card", style: "margin:12px" },
-    h("p", { class: "label" }, h("span", { style: `color:${AMBER}` }, "On the robot itself")),
+  return h("div", { class: "card m-12" },
+    h("p", { class: "label" }, h("span", { class: "warntext" }, "On the robot itself")),
     auto ? h("p", { class: "small m-0 mb-6" },
       "Automatically Schedules is on in the Yarbo app: the robot may start snow runs by itself, with none of the "
       + "panel's checks. Switch it off on the app's Schedule page (shown with the snow blower attached) while the "
@@ -1003,9 +1002,8 @@ function robotSchedulesCard(list, planName, switches) {
 }
 
 function windowEditor(w, d, save) {
-  const field = (label, input) => h("label", { class: "formrow" }, h("span", { class: "muted small" }, label), input);
   const controlOn = state.status?.ops?.control_enabled;
-  return h("div", { class: "card", style: "margin:12px" },
+  return h("div", { class: "card m-12" },
     h("p", { class: "label" }, w.id ? "Edit window" : "New window"),
     h("div", { class: "formgrid" },
       field("Name (optional)", h("input", { class: "field", value: w.name || "", oninput: (e) => { w.name = e.target.value; } })),
@@ -1136,14 +1134,14 @@ async function renderMaintenance() {
     it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
       h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
       it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
-        ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
+        ? [" · ", h("button", { type: "button", class: "linkbtn inline",
             onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit } : x))) },
             `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
     it.pct !== null ? bar(Math.min(100, it.pct), 100, { kind: DUE_KIND[it.due] || "" }) : null,
     NO_COUNT.includes(it.unit) ? kv("Last done", when(it.done_at))
       : kv("Since last done",
         `${count(it, it.used)}${it.interval ? ` of ${count(it, it.interval)}` : ""} · ${when(it.done_at)}`),
-    !NO_COUNT.includes(it.unit) ? h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"),
+    !NO_COUNT.includes(it.unit) ? field("Interval",
       h("input", { class: "field", type: "number", min: "0", step: "any", value: it.interval ?? "", placeholder: "your choice", "data-key": `maint-int-${it.id}`,
         onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
     h("div", { class: "row gap" },
@@ -1163,19 +1161,18 @@ async function renderMaintenance() {
     active.length ? h("div", { class: "healthgrid" }, active.map(card))
       : stateLine("empty", paused.length ? "Every item is paused." : "No maintenance items yet. Add one below.", null,
         "pad"),
-    paused.length ? h("details", { class: "maintfold", open: maint.pausedOpen || null,
-                                   ontoggle: (e) => { maint.pausedOpen = e.target.open; } },
-      h("summary", { class: "muted small", "data-key": "maint-paused" }, `${why} (${paused.length})`),
+    paused.length ? fold({ key: "maint-paused", summary: h("span", { class: "muted small" }, why), count: paused.length,
+                           open: maint.pausedOpen, ontoggle: (now) => { maint.pausedOpen = now; }, cls: "maintfold" },
       h("div", { class: "healthgrid" }, paused.map(card))) : null,
-    h("div", { class: "card", style: "margin:12px" }, cardHead("Add an item"),
+    h("div", { class: "card m-12" }, cardHead("Add an item"),
       h("div", { class: "formgrid" },
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Name"), h("input", { class: "field", id: "mnew" })),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "For"),
+        field("Name", h("input", { class: "field", id: "mnew" })),
+        field("For",
           h("select", { class: "field", id: "mnewhead" },
             Object.entries(d.heads).map(([k, v]) => h("option", { value: k }, v)))),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Counts"),
+        field("Counts",
           h("select", { class: "field", id: "mnewunit" }, Object.entries(d.units).map(([k, v]) => h("option", { value: k }, v)))),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"), h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
+        field("Interval", h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
       btn("Add", () => {
         const name = $("#mnew").value.trim(), unit = $("#mnewunit").value, head = $("#mnewhead").value;
         if (!name) { toast("Give it a name."); return; }

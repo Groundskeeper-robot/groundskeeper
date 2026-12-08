@@ -15,6 +15,9 @@ const sandbox = {
   state: { plansCache: [{ id: 1, name: "Mow All" }, { id: 2, name: "Mow Side" }] },
   // A plain tree of tags, attributes and children, as tests/emerg_flow.cjs draws the emergency card.
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),
+  // app.js's card header, as it builds it (the card is loaded here without app.js)
+  cardHead: (title, ...aside) => ({ tag: "div", attrs: { class: "cardhead" },
+    kids: [{ tag: "p", attrs: { class: "label" }, kids: [title].flat() }, ...aside].filter((k) => k) }),
   HELD: new Set(), NOT_PAUSABLE: new Set(["docked"]), NOT_DOCKABLE: new Set(["docked"]),
   routeOk: () => true, noRouteWhy: () => "", planAreas: () => "Front lawn", readinessView: () => null,
   openConfirm: (cmd, label, args) => { opened.push([cmd, label, args]); },
