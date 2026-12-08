@@ -70,6 +70,33 @@ def save(robot, c, changes, expect=None, mini=False, plan_open=None, confirmed=T
                                             read_every_s=0.01))
 
 
+@pytest.mark.parametrize("cmd", ["set_sentry_mode", "set_child_lock"])
+@pytest.mark.parametrize("planning, ok", [(None, False), ("missing", False), ("1", False), (float("nan"), False),
+                                          (True, False), (0.5, False), (0, True), (-12, True)])
+def test_switching_on_needs_the_planning_flag_reported_as_a_whole_number(tmp_path, cmd, planning, ok):
+    """No planning flag, or one that is not a whole number, is unknown and refuses on; 0 and the last plan's error
+    code (negative) are idle."""
+    ctx = good_ctx(plan_active=False, mini=True, planning=planning)
+    if planning == "missing":
+        del ctx["planning"]
+    checks = control.check(cmd, {"state": True}, ctx, dict(control.GATE_DEFAULTS), "user")
+    assert control.verdict(checks, False)[0] is ok
+    row = next(c for c in checks if c["name"] == "No plan")
+    assert row["detail"] == ("no plan" if ok else "unknown")
+
+
+@pytest.mark.parametrize("planning, ok", [(None, False), ("missing", False), (0, True), (-12, True)])
+def test_the_security_rows_read_the_planning_flag_as_the_controller_does(planning, ok):
+    """The Security card's why (main._plan_busy) uses writegate's strict path: it agrees with control.check."""
+    from app import writegate
+    rec = SimpleNamespace(run_id=None, plan_active=lambda: False, t={"charging": 2})
+    if planning != "missing":
+        rec.t["planning"] = planning
+    busy = writegate.plan_busy(rec, planning_flag=True, flag_known=True)
+    assert (busy is None) is ok and (ok or busy == "the robot's planning flag is unknown")
+    assert writegate.plan_busy(rec, planning_flag=True) is None        # the writer's hold reads it as before
+
+
 # -- Sentry Mode both ways ----------------------------------------------------------------------------------------
 @pytest.mark.parametrize("was, now", [(False, True), (True, False)])
 def test_sentry_goes_both_ways_and_is_read_back(tmp_path, was, now):
@@ -175,8 +202,26 @@ def test_a_refusal_after_one_took_puts_that_one_back_but_never_person_detection_
     robot2.keep_off = {"set_sentry_mode"}                           # answered OK, but Sentry stays off
     robot2, store2, c2 = setup(tmp_path / "b", robot2)
     r = save(robot2, c2, {"sentry": True, "person_detect": True})
-    assert not r["ok"] and "kept sentry mode off" in r["error"] and "person detection stays on" in r["error"]
+    assert not r["ok"] and "kept sentry mode off" in r["error"]
     assert ("set_person_detect", {"state": 0}) not in robot2.sent and robot2.values["person_detect"] == 1
+    # The put-back is partial and the result says so: person detection is named as left on.
+    assert r["rollback_ok"] is True and r["kept_on"] == ["person_detect"]
+    assert "person detection stays on" in store2.events(1)[0]["detail"]
+
+
+def test_a_read_back_the_recorder_could_not_read_is_unverified_not_put_back(tmp_path):
+    """A report stored as None after the save says nothing: not a mismatch, and never called put back."""
+    robot = Robot()
+
+    def garbled(cmd, payload):                          # takes it, then reports a value the panel can't read
+        Robot.publish(robot, cmd, payload)
+        robot.values["sentry"] = None
+    robot.publish = garbled
+    robot, store, c = setup(tmp_path, robot)
+    r = save(robot, c, {"sentry": True})
+    assert not r["ok"] and r["unverified"] and r["rollback_ok"] is False and r["fields"] is None
+    assert robot.sent == [("set_sentry_mode", {"state": True})]
+    assert store.events(1)[0]["kind"] == "protections_unverified"
 
 
 def test_nothing_reported_after_the_save_is_unverified_and_nothing_is_called_put_back(tmp_path):
@@ -368,6 +413,18 @@ def test_sentry_on_sent_and_not_yet_reported_refuses_every_start(tmp_path, monke
     o.rec._ingest({"StateMSG": {"sentry_mode_status": False}}, time.time() + 0.05, full=True)    # reported after it
     time.sleep(0.1)                             # past that report's stamp (Windows' clock steps 15.6 ms)
     assert _start_sentry(o, "scheduler")["ok"] is True and o.controller.sentry_on_at is None
+
+
+@pytest.mark.parametrize("bad", [None, "on", 1])
+def test_a_report_that_is_not_true_or_false_does_not_end_the_hold(tmp_path, monkeypatch, bad):
+    """The recorder stores an unreadable Sentry report as None, with its time: that says nothing about the robot."""
+    o, _ = _held_ops(tmp_path, monkeypatch)
+    assert _sentry_on(o)["sent"]
+    o.rec._ingest({"StateMSG": {"sentry_mode_status": bad}}, time.time() + 0.05, full=True)
+    time.sleep(0.1)
+    assert o.rec.device["sentry"][0] is None                # stored, as an unknown value
+    c = _start_sentry(o, "scheduler")
+    assert c["ok"] is False and c["detail"] == control.SENTRY_ON and o.controller.sentry_on_at is not None
 
 
 def test_a_robot_refusal_or_a_send_that_never_went_ends_the_hold(tmp_path, monkeypatch):

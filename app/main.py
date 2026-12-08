@@ -2799,10 +2799,11 @@ async def robot_security(request: Request):
 
 
 def _plan_busy(request: Request) -> str | None:
-    """Why a plan may be under way, as the writer's hold sees it (a plan open, the robot's planning flag, its state
-    unknown, or a start of this panel's still settling), or None when it is idle. Sentry Mode and the child lock
-    switch on only then."""
-    return writegate.plan_busy(rec(request), planning_flag=True) or ops(request).controller.start_settling()
+    """Why a plan may be under way, as control.check's No plan row sees it (a plan open, the robot's planning flag up
+    or not reported, its state unknown, or a start of this panel's still settling), or None when it is idle. Sentry
+    Mode and the child lock switch on only then."""
+    return (writegate.plan_busy(rec(request), planning_flag=True, flag_known=True)
+            or ops(request).controller.start_settling())
 
 
 @app.put("/api/robot/security")

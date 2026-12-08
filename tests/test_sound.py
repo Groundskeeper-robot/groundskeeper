@@ -15,11 +15,12 @@ from tests.test_phase2 import good_ctx, make_controller, run
 class Robot:
     """The robot's sound and its state reports. keep: what it does with a pair: "keep" it, "ignore" it, or keep this
     volume instead (once; it keeps the next). quiet_after: it reports nothing more once it has had this many.
-    late_poll: the answer to a read sent before the save lands while the save goes out, carrying the old values."""
+    late_poll: the answer to a read sent before the save lands while the save goes out, carrying the old values.
+    refuse: it applies nothing it is sent (the test's reply says it refused)."""
     def __init__(self, enable=True, volume=0.4, voice="en_amanda", keep="keep"):
         self.values = {"enable_sound": enable, "volume": volume, "voice_locale": voice}
         self.keep, self.quiet, self.quiet_after, self.voice_refused = keep, False, None, False
-        self.late_poll = False
+        self.late_poll, self.refuse = False, False
         self.device: dict = {}
         self.sent: list = []
         self.report()
@@ -44,7 +45,9 @@ class Robot:
         if self.late_poll:
             self.report(dict(self.values), late=0.05)   # the old values, landing after the send went
             self.late_poll = False
-        if "voice_locale" in payload:
+        if self.refuse:
+            pass
+        elif "voice_locale" in payload:
             if not self.voice_refused:
                 self.values["voice_locale"] = payload["voice_locale"]
         elif self.keep == "keep":
@@ -121,7 +124,8 @@ def test_the_robot_changed_since_the_page_read_it_sends_nothing(tmp_path):
 
 @pytest.mark.parametrize("changes", [{"volume": 101}, {"volume": -1}, {"volume": 50.5}, {"volume": True},
                                      {"volume": "60"}, {"enable_sound": 1}, {"voice_locale": "auto"},
-                                     {"voice_locale": "English"}, {"mode": 1}, {}, None, {"vol": 0.5}])
+                                     {"voice_locale": "English"}, {"voice_locale": []}, {"voice_locale": {}},
+                                     {"voice_locale": None}, {"mode": 1}, {}, None, {"vol": 0.5}])
 def test_anything_the_app_would_not_send_is_refused_before_anything_goes(tmp_path, changes):
     robot, store, c = setup(tmp_path)
     with pytest.raises(ValueError):
@@ -182,9 +186,11 @@ def test_a_robot_that_reports_nothing_after_the_save_is_not_checked(tmp_path):
 
 def test_a_robot_that_refuses_changes_nothing_and_nothing_more_is_sent(tmp_path):
     robot, store, c = setup(tmp_path)
+    robot.refuse = True                                 # a refused message changes nothing on the robot
     c._expect = lambda cmd: _done({"topic": cmd, "state": 1, "msg": "busy"})
     r = save(robot, c, {"volume": 60, "voice_locale": "en"})
     assert not r["ok"] and "refused" in r["error"] and len(robot.sent) == 1
+    assert robot.values == {"enable_sound": True, "volume": 0.4, "voice_locale": "en_amanda"}
 
 
 def test_a_voice_refused_after_the_pair_puts_the_pair_back(tmp_path):

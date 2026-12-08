@@ -514,12 +514,14 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if cmd in LOCKS_ON and args.get("state") is True:
             # What the robot does with Sentry Mode or its child lock switched on mid-plan isn't known (needs a capture):
             # on only with no plan open, a paused one included, no start of this panel's still settling and the robot's
-            # planning flag down (as the writer's hold, ops.write_hold). Unknown fails closed. Off always goes.
-            active, planning, settling = ctx.get("plan_active"), ctx.get("planning"), ctx.get("start_settling")
-            flag = isinstance(planning, (int, float)) and not isinstance(planning, bool) and planning > 0
-            ok = active is False and not ctx.get("running") and not settling and not flag
+            # planning flag down (as the writer's hold, ops.write_hold). Unknown fails closed, a planning flag missing
+            # or not a whole number too; 0 and a negative one (the last plan's error code) are idle. Off always goes.
+            active, settling = ctx.get("plan_active"), ctx.get("start_settling")
+            planning = telemetry.whole_number(ctx.get("planning"))
+            flag = planning is not None and planning > 0
+            ok = active is False and planning is not None and not ctx.get("running") and not settling and not flag
             add("No plan", ok, "no plan" if ok else settling or ("the robot reports a plan under way" if flag
-                else "unknown" if active is None else "a plan is open (running or paused)"))
+                else "unknown" if active is None or planning is None else "a plan is open (running or paused)"))
         if cmd == "set_person_detect":
             st = args.get("state")
             add("Person detection on only", set(args) == {"state"} and type(st) is int and st == 1,
@@ -879,16 +881,20 @@ class Controller:
             return "the robot is restarting; wait until it reports again"
         return self.start_showing()
 
-    def sentry_held(self, report_at: float | None) -> bool:
+    def sentry_held(self, report) -> bool:
         """Sentry Mode on was sent from here and no report of it has come since: starts and resumes treat it as on,
-        for everyone, until a report stored after the send says what the robot has (report_at: when the recorder
-        stored its last report of Sentry Mode). A refusal from the robot, or a send that never went out, ends it at
-        once (send). If the robot never reports again it ends after the Robot online limit: by then the last report
-        from before the send is stale too, so Sentry Mode is unknown and the unknown rule holds the start instead."""
+        for everyone, until a report stored after the send says what the robot has (report: the recorder's last
+        report of Sentry Mode, (value, when it was stored), or None). Only a report whose value is true or false ends
+        it: one the recorder could not read (stored as None) says nothing. A refusal from the robot, or a send that
+        never went out, ends it at once (send). If the robot never reports again it ends after the Robot online limit:
+        by then the last report from before the send is stale too, so Sentry Mode is unknown and the unknown rule
+        holds the start instead."""
         at = self.sentry_on_at
         if at is None:
             return False
-        if (report_at is not None and report_at > at) or time.time() - at >= ONLINE_S:
+        value, report_at = report if isinstance(report, tuple) and len(report) == 2 else (None, None)
+        reported = isinstance(value, bool) and isinstance(report_at, (int, float)) and report_at > at
+        if reported or time.time() - at >= ONLINE_S:
             self.sentry_on_at = None
             return False
         return True

@@ -87,7 +87,7 @@ def _check(changes: dict, now: dict) -> dict:
             raise ValueError("Sound: true or false")
         if key == "volume" and (type(v) is not int or not 0 <= v <= 100):
             raise ValueError("Volume: a whole number from 0 to 100")
-        if key == "voice_locale" and v not in control.VOICES:
+        if key == "voice_locale" and (not isinstance(v, str) or v not in control.VOICES):     # [] is unhashable
             raise ValueError(f"Voice: one of {', '.join(control.VOICES)}")
     return dict(changes)
 
@@ -288,7 +288,8 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
     None (switch_fields). confirmed: the page asked with its confirm, needed for every change (ADR 0024).
     Raises Refused before anything is sent and ValueError for bad input. Sent in SWITCHES' order; each must be reported
     after the save. On a refusal or a mismatch the ones that took are put back, except person detection, which is
-    never switched off from here. Every outcome is an event."""
+    never switched off from here: the result's `kept_on` names it, and rollback_ok then speaks for the rest only.
+    Every outcome is an event."""
     store = controller.store
     if not isinstance(changes, dict) or not changes or not set(changes) <= set(SWITCHES):
         raise ValueError(f"changes: some of {', '.join(SWITCHES)}")
@@ -332,8 +333,9 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
             return {"ok": False, "error": problem, "fields": None}
         seen = await _read_back(rec, read, {k: want[k] for k in sent}, readback_s, read_every_s,
                                 shown=_switch_shown) or {}
-        unreported = [k for k in sent if k not in seen]
-        bad = [k for k in sent if k in seen and seen[k] != want[k]]
+        # A report the recorder could not read (None) says nothing about the switch: unreported, not a mismatch.
+        unreported = [k for k in sent if seen.get(k) is None]
+        bad = [k for k in sent if seen.get(k) is not None and seen[k] != want[k]]
         what = ", ".join(f"{SWITCHES[k][1]} {'on' if want[k] else 'off'}" for k in sent)
         if not problem and not bad and not unreported and len(sent) == len(order):
             store.event("protections_written", what)
@@ -360,10 +362,10 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
         seen_back = (await _read_back(rec, read, {k: before[k] for k in back}, readback_s, read_every_s,
                                       shown=_switch_shown) or {}) if back else {}
         ok_back = problem_back is None and all(seen_back.get(k) == before[k] for k in back)
-        if kept_on:
-            error += "; person detection stays on (the panel never switches it off)"
+        # kept_on: switched on by this save and left on (person detection): the put-back is partial, and says so.
+        stays = "; person detection stays on (the panel never switches it off)" if kept_on else ""
         store.event("protections_failed", f"{error}; " + ("the old settings were put back" if ok_back
-                                                          else "the old settings could not be put back"))
+                                                          else "the old settings could not be put back") + stays)
         now = {**before, **seen, **seen_back}
-        return {"ok": False, "error": error, "rollback_ok": ok_back,
+        return {"ok": False, "error": error, "rollback_ok": ok_back, "kept_on": kept_on,
                 "fields": switch_fields(now, mini, plan_busy()) if ok_back else None}

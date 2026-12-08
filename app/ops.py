@@ -306,7 +306,10 @@ class Ops:
     def write_hold(self, cmd: str) -> str | None:
         """The writer asks this at a write's first send (#69): a start still settling holds every write back, and
         anything but backup bookkeeping needs the plan state known to be idle and the robot on its charger
-        (ADR 0017). Fails closed."""
+        (ADR 0017). Fails closed. The map-writing switch is asked again for every command, bookkeeping too: it can
+        be switched off while a writer reads the record after the route's gate."""
+        if not writegate.switched_on(self.rec):
+            return f"{writegate.SWITCH_OFF}; nothing was sent"
         why = self.controller.start_settling()
         if why or cmd in BOOKKEEPING:
             return why
@@ -357,7 +360,7 @@ class Ops:
         quiet = g["phone_app_quiet_s"]
         sentry, sentry_age = r.device_setting("sentry")
         # Sentry Mode on sent from here and not reported since: on, whatever the last report said (sentry_held)
-        if self.controller.sentry_held((r.device.get("sentry") or (None, None))[1]):
+        if self.controller.sentry_held(r.device.get("sentry")):
             sentry, sentry_age = True, 0.0
         return {
             "snapshot_age_s": snap_age,

@@ -26,6 +26,7 @@ def good_ctx(**over):
            "connectivity": {"disconnected": [], "invalid": []}}    # the robot's answer: every area connected (#229)
     ctx.update(stop_button=0, stop_age_s=5.0)         # ...and of the emergency stop, off (#236)
     ctx.update(sentry=False, sentry_age_s=5.0)        # ...and of Sentry Mode, off (ADR 0024)
+    ctx.update(planning=0)                            # ...and the robot's planning flag, down
     ctx.update(over)
     return ctx
 
@@ -577,6 +578,7 @@ def test_the_start_checks_get_the_head_and_the_age_of_the_message_that_named_it(
 def test_ops_wires_the_start_and_the_writer_to_each_other(tmp_path, monkeypatch):
     import time
     o = _ops(tmp_path, monkeypatch)
+    o.rec.store.set_setting("map_write_enabled", True)
     o.rec.plan_active = lambda ts=None: False
     o.rec.t = {"charging": 2}
     assert o.map_writer.start_block("save_nogozone") is None
@@ -652,6 +654,7 @@ def test_the_writer_asks_the_plan_state_again_before_it_sends(tmp_path, monkeypa
     """Map Studio apply and backup restore read for many seconds after their gates: a plan shown by then stops them."""
     from app import mapwrite
     o = _ops(tmp_path, monkeypatch)
+    o.rec.store.set_setting("map_write_enabled", True)
     for active, word in ((True, "running"), (None, "unknown")):
         o.rec.plan_active = lambda ts=None, a=active: a
         assert word in o.write_hold("map_recovery") and word in o.write_hold("change_to_wifi")
@@ -669,6 +672,7 @@ def test_the_writer_asks_that_the_robot_is_on_its_charger_before_it_sends(tmp_pa
     """ADR 0017: every write but backup bookkeeping, whichever route asked for it. No charging state refuses."""
     from app import mapwrite
     o = _ops(tmp_path, monkeypatch)
+    o.rec.store.set_setting("map_write_enabled", True)
     o.rec.plan_active = lambda ts=None: False
     for cmd in sorted(mapwrite.WRITE_COMMANDS - mapwrite.BOOKKEEPING):
         for t in ({"charging": 0}, {}, {"charging": None}):                       # idle in the yard; not known
@@ -678,6 +682,52 @@ def test_the_writer_asks_that_the_robot_is_on_its_charger_before_it_sends(tmp_pa
         assert o.write_hold(cmd) is None, cmd
     o.rec.t = {"charging": 0}
     assert all(o.write_hold(cmd) is None for cmd in mapwrite.BOOKKEEPING)        # as during a plan
+
+
+def test_the_writer_asks_the_map_writing_switch_again_before_it_sends(tmp_path, monkeypatch):
+    """Every command, bookkeeping too: the switch can be turned off while a writer reads after the route's gate."""
+    from app import mapwrite
+    o = _ops(tmp_path, monkeypatch)
+    o.rec.plan_active = lambda ts=None: False
+    o.rec.t = {"charging": 2, "planning": 0}
+    for cmd in sorted(mapwrite.WRITE_COMMANDS):
+        assert o.write_hold(cmd) == "map writing is switched off (Settings → Safety); nothing was sent", cmd
+    o.rec.store.set_setting("map_write_enabled", True)
+    assert all(o.write_hold(cmd) is None for cmd in mapwrite.WRITE_COMMANDS)
+
+
+def test_map_writing_switched_off_during_the_read_sends_nothing_but_a_put_back_still_goes(tmp_path, monkeypatch):
+    """One write sequence (app/writeseq.py): the gate passes, the record is read, and the switch goes off meanwhile.
+    The first send refuses; putting things back after a failed write never waits on the switch."""
+    from app import mapwrite, writeseq
+    o = _ops(tmp_path, monkeypatch)
+    store = o.rec.store
+    store.set_setting("map_write_enabled", True)
+    o.rec.plan_active = lambda ts=None: False
+    o.rec.t = {"charging": 2, "planning": 0}
+    sent = []
+
+    def expect(cmd):
+        fut = asyncio.get_running_loop().create_future()
+        fut.set_result({"topic": cmd, "state": 0, "msg": "ok"})
+        return fut
+    w = mapwrite.MapWriter(store, lambda cmd, payload: sent.append(cmd), expect, None, None, lambda: "")
+    w.start_block = o.write_hold
+
+    async def read():
+        store.set_setting("map_write_enabled", False)                   # switched off in Settings during the read
+        return {"name": "Mow All"}, None
+    record = writeseq.Record(event="plan", cmd=mapwrite.PLAN_SAVE, read=read, reading="the plan",
+                             wrong=lambda got, before, new: [], untouched=lambda got, before: False,
+                             restore=lambda before: before, restored=lambda got, before, back: True, version="plan")
+    with pytest.raises(mapwrite.WriteRefused, match="map writing is switched off"):
+        run(writeseq.write(w, record, lambda before: ({"name": "Front"}, "name"), check=lambda: None))
+    assert sent == []
+
+    async def put_back():
+        async with w.lock:
+            return await w._send(mapwrite.PLAN_SAVE, {"name": "Mow All"}, rollback=True)
+    assert run(put_back())["ok"] and sent == [mapwrite.PLAN_SAVE]
 
 
 def test_a_saved_serial_reaches_the_cloud_client_with_no_robot_address(tmp_path, monkeypatch):
