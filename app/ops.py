@@ -10,7 +10,7 @@ import time
 from collections import deque
 from datetime import datetime
 
-from . import conditions, control, maintenance, telemetry, writegate
+from . import conditions, control, maintenance, robotbody, telemetry, writegate
 from . import why as reasons
 from . import demo_robot
 from .cloud import CloudTransport
@@ -385,6 +385,7 @@ class Ops:
             # ADR 0024: Sentry Mode and the age of the message that carried it, the same way
             "sentry": sentry,
             "sentry_age_s": sentry_age,
+            "mini": robotbody.is_mini(getattr(r, "sn", None)),   # the child lock goes to a Yarbo Mini only
             "connectivity": connectivity,       # the robot's answer for the plan's areas (Areas connected, #229)
             "area_names": control.feature_names(r.map_raw),
         }

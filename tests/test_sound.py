@@ -66,12 +66,12 @@ def setup(tmp_path, robot=None, ctx=None, gate=None):
 
 
 def in_save(coro):
-    """Run a direct controller send as the sound save sends it (control.IN_SOUND_SAVE)."""
-    token = control.IN_SOUND_SAVE.set(True)
+    """Run a direct controller send as the sound save sends it (control.IN_DEVICE_SAVE)."""
+    token = control.IN_DEVICE_SAVE.set(True)
     try:
         return run(coro)
     finally:
-        control.IN_SOUND_SAVE.reset(token)
+        control.IN_DEVICE_SAVE.reset(token)
 
 
 def save(robot, c, changes, expect=None):
@@ -322,7 +322,7 @@ def test_control_send_refuses_sound_which_only_the_save_sends(tmp_path, monkeypa
     o.store.set_setting("control_enabled", True)
     got = asyncio.run(main.control_send(req, {"confirm": True, "cmd": "set_sound_param",
                                               "args": {"enable": True, "vol": 0.5}}))
-    assert not got["sent"] and got["refused"] == control.SOUND_ELSEWHERE and o.link.cloud.sent == []
+    assert not got["sent"] and got["refused"] == control.saved_elsewhere("set_sound_param") and o.link.cloud.sent == []
     robot, store, c = setup(tmp_path / "b")
     r = run(c.send("set_sound_param", {"voice_locale": "en"}))
     assert not r["sent"] and "Robot → Settings → Sound" in r["refused"] and robot.sent == []

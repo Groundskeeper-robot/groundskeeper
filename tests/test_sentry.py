@@ -43,7 +43,7 @@ def _check(cmd, actor, sentry, age=5.0, head=MOWER, **over):
 def test_sentry_on_refuses_a_start_or_resume_from_anyone_with_any_head_and_no_override(cmd, actor, head):
     c, (ok, reason) = _check(cmd, actor, True, head=head)
     assert c == {"name": "Sentry Mode off", "ok": False, "hard": True, "detail": control.SENTRY_ON}
-    assert not ok and "Sentry Mode is on: turn it off in the Yarbo app" in reason
+    assert not ok and control.SENTRY_ON in reason
 
 
 @pytest.mark.parametrize("cmd", ["start_plan", "resume"])

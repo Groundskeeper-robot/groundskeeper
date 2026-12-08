@@ -37,9 +37,10 @@ CHECKS = {
     "Emergency stop off": ("estop_on", "The robot's emergency stop is on",
                            "Pressed: pull the stop button on the robot back up. Locked: check around the robot, then "
                            "unlock it in the Yarbo app", "#help/live"),
-    # ADR 0024: the panel's own hold while the robot reports Sentry Mode on; the app switches it off.
+    # ADR 0024: the panel's own hold while the robot reports Sentry Mode on; a person switches it off.
     "Sentry Mode off": ("sentry_on", "Sentry Mode is on",
-                        "Turn it off in the Yarbo app. Stop, Pause and Return to dock still work",
+                        "Turn it off in Robot → Settings → Security or the Yarbo app. Stop, Pause and Return to dock "
+                        "still work",
                         "#robot/settings/security"),
     "Battery": ("battery", "The battery is too low", "Let it charge on the dock", "#settings/rules"),
     "Not already running": ("running", "A run is already going", "Wait for it to finish, or stop it", "#live"),

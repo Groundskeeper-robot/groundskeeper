@@ -51,8 +51,18 @@ CATALOGUE = {
     # The robot's sound ([static read] app 3.20.2): {enable, vol, mode 0} together, or {voice_locale} alone, as the app
     # sends them; the robot answers. app/devicesettings.py saves, reads back and puts back on a mismatch.
     "set_sound_param": {"label": "Save sound settings", "args": ()},
+    # The robot's protections ([static read] app 3.20.2; ADR 0024): {"state": ...}, answered, read back from StateMSG.
+    # Sentry Mode both ways; the child lock both ways, on a Yarbo Mini only (the app sends it to no other model); the
+    # robot's person detection on only (off stays in the Yarbo app). app/devicesettings.py saves and reads back.
+    "set_sentry_mode": {"label": "Sentry Mode", "args": ("state",)},
+    "set_child_lock": {"label": "Child lock", "args": ("state",)},
+    "set_person_detect": {"label": "Person detection on", "args": ("state",)},
 }
-DEVICE = frozenset({"song_cmd", "set_sound_param"})
+DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect"})
+# The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
+SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
+         "set_person_detect": "Security"}
+LOCKS_ON = ("set_sentry_mode", "set_child_lock")         # switched on only with no plan open (see check)
 FIND_SONGS = {"find yarbo": "play", "null": "stop"}     # the only two song names the app sends
 # The voices the app offers, by the name it sends ([static read] app 3.20.2), as the app shows them.
 VOICES = {"en": "English", "en_amanda": "English (Amanda)", "japanese": "Japanese"}
@@ -93,12 +103,15 @@ _IN_BEAT = contextvars.ContextVar("keep_awake_beat", default=False)
 # Set while Controller.send reads the context for a start: the plan's head labels are then read from the robot's area
 # records, not only from the map the panel last read, so a relabel in the app counts at once (ADR 0015).
 FRESH_LABELS = contextvars.ContextVar("fresh_labels", default=False)
-# Set only while app.devicesettings.save is sending (per task): set_sound_param from anywhere else (/api/control/send,
-# say) would skip the save's read first, its check of what the page saw, its read-back, its put-back and its lock, so
-# it is refused. Find my Yarbo (song_cmd) has none of those and goes from its own route.
-IN_SOUND_SAVE = contextvars.ContextVar("sound_save", default=False)
-SOUND_ELSEWHERE = ("sound settings are saved from Robot → Settings → Sound, which reads them back and puts them back "
-                   "on a mismatch")
+# Set only while app.devicesettings is saving (per task): a SAVED command from anywhere else (/api/control/send, say)
+# would skip the save's read first, its check of what the page saw, its read-back, its put-back and its lock, so it is
+# refused. Find my Yarbo (song_cmd) has none of those and goes from its own route.
+IN_DEVICE_SAVE = contextvars.ContextVar("device_save", default=False)
+
+
+def saved_elsewhere(cmd: str) -> str:
+    return (f"{CATALOGUE[cmd]['label'].lower()} is saved from Robot → Settings → {SAVED[cmd]}, which reads it back and "
+            "puts it back on a mismatch")
 
 GATE_DEFAULTS = {
     "min_battery_pct": 30,
@@ -295,7 +308,7 @@ def stop_check(ctx: dict, strict: bool) -> tuple:
 
 # ADR 0024: while the panel reads Sentry Mode on it refuses runs itself. The Yarbo app only hides its own controls
 # while Sentry is on; whether the robot refuses anything is not known ([static read] app 3.20.2, protocol.md).
-SENTRY_ON = "Sentry Mode is on: turn it off in the Yarbo app"
+SENTRY_ON = "Sentry Mode is on: turn it off in Robot → Settings → Security or the Yarbo app"
 
 
 def sentry_known(value, age_s) -> bool | None:
@@ -377,6 +390,9 @@ CONFIRM = {
     RESTART: (15, None, "the robot replied OK"),
     # Answered as the app waits for it ([static read], 15 s); the setting itself is read back from StateMSG after.
     "set_sound_param": (15, None, "the robot replied OK"),
+    "set_sentry_mode": (15, None, "the robot replied OK"),
+    "set_child_lock": (15, None, "the robot replied OK"),
+    "set_person_detect": (15, None, "the robot replied OK"),
 }
 
 
@@ -398,6 +414,14 @@ def payload_for(cmd: str, args: dict) -> dict:
         if "voice_locale" in args:
             return {"voice_locale": args["voice_locale"]}
         return {"enable": args["enable"], "vol": round(float(args["vol"]), 2), "mode": 0}
+    if cmd in ("set_sentry_mode", "set_child_lock"):
+        if set(args) != {"state"} or not isinstance(args["state"], bool):    # check() refused it already
+            raise Refused(f"{CATALOGUE[cmd]['label']}: state true or false")
+        return {"state": args["state"]}
+    if cmd == "set_person_detect":
+        if set(args) != {"state"} or type(args["state"]) is not int or args["state"] != 1:
+            raise Refused("Person detection: on only")                      # never an off, whoever built it
+        return {"state": 1}
     if cmd == "song_cmd":
         if args.get("song_name") not in FIND_SONGS:     # check() refused it already; nothing else is ever built
             raise Refused("Find my Yarbo only: not a song name the app sends")
@@ -478,6 +502,27 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if cmd == "set_sound_param":
             problem = sound_problem(args)
             add("Sound settings", problem is None, "as the Yarbo app sends them" if problem is None else problem)
+        if cmd in ("set_sentry_mode", "set_child_lock"):
+            st = args.get("state")
+            add("On or off", set(args) == {"state"} and isinstance(st, bool),
+                "on" if st is True else "off" if st is False else f"state {st!r} refused: true or false, as the app sends it")
+        if cmd == "set_child_lock":
+            # [static read]: the app sends it only to a Yarbo Mini; on any other model its child lock is in the phone.
+            mini = ctx.get("mini")
+            add("Yarbo Mini only", mini is True, "a Yarbo Mini" if mini is True else
+                "the robot takes the child lock only on a Yarbo Mini" if mini is False else "the robot's model is unknown")
+        if cmd in LOCKS_ON and args.get("state") is True:
+            # What the robot does with Sentry Mode or its child lock switched on mid-plan isn't known (needs a capture):
+            # on only with no plan open, a paused one included. Unknown fails closed. Off always goes.
+            active = ctx.get("plan_active")
+            add("No plan", active is False and not ctx.get("running"),
+                "no plan" if active is False and not ctx.get("running")
+                else "unknown" if active is None else "a plan is open (running or paused)")
+        if cmd == "set_person_detect":
+            st = args.get("state")
+            add("Person detection on only", set(args) == {"state"} and type(st) is int and st == 1,
+                "switching on" if type(st) is int and st == 1
+                else f"state {st!r} refused: the panel only switches it on; off stays in the Yarbo app")
         return out
     if cmd == "smart_vision_control":
         # Allowed idle or running, like pause, stop and dock: it only starts the robot's video, so the route and
@@ -868,8 +913,8 @@ class Controller:
                     gate = self.device_gate()
                     if gate:
                         raise Refused(gate)
-                    if cmd == "set_sound_param" and not IN_SOUND_SAVE.get():
-                        raise Refused(SOUND_ELSEWHERE)
+                    if cmd in SAVED and not IN_DEVICE_SAVE.get():
+                        raise Refused(saved_elsewhere(cmd))
                 elif not self.enabled():
                     raise Refused("control is switched off (Settings → Safety)")
                 if cmd == KEEP_AWAKE and self.light_context is not None:

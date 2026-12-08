@@ -1,14 +1,18 @@
-"""The robot's sound (ADR 0024; docs/dev/protocol.md → Device settings): read from its state, saved with
-`set_sound_param` as the Yarbo app sends it, read back from its state, and put back on a mismatch.
+"""The robot's sound and its protections (ADR 0024; docs/dev/protocol.md → Device settings): read from its state,
+saved as the Yarbo app saves them, read back from its state, and put back on a mismatch.
 
-What the app does ([static read] app 3.20.2): sound on/off and the volume go together, `{enable, vol, mode: 0}`, with
-the one not changed sent as the robot has it; the voice goes alone, `{voice_locale}`. The robot answers each (state 0
-is success) and reports the settings in StateMSG (`enable_sound`, `volume` 0.0 to 1.0, `voice_locale`). Whether the
-reply carries the new values is not known, so the panel reads them back from the robot's state, as ADR 0024 says.
+Sound ([static read] app 3.20.2): sound on/off and the volume go together, `{enable, vol, mode: 0}`, with the one not
+changed sent as the robot has it; the voice goes alone, `{voice_locale}`. The robot answers each (state 0 is success)
+and reports the settings in StateMSG (`enable_sound`, `volume` 0.0 to 1.0, `voice_locale`). Whether the reply carries
+the new values is not known, so the panel reads them back from the robot's state, as ADR 0024 says.
+
+Protections ([static read] app 3.20.2): `set_sentry_mode {state: bool}`, `set_child_lock {state: bool}` (sent only to
+a Yarbo Mini) and `set_person_detect {state: 1}`, each answered, read back from StateMSG (`sentry_mode_status`,
+`child_lock_status`, `person_detect_status`). Sentry Mode and the child lock go both ways; person detection only on.
 
 Everything goes out through the controller (control.DEVICE: a person only, the map-writing switch and the route,
-anywhere the robot is) and so into the control log; one sound save at a time. The page shows the volume as a whole
-percentage, as the app does (it sends hundredths)."""
+anywhere the robot is; control.SAVED: only from here) and so into the control log; one save at a time. The page shows
+the volume as a whole percentage, as the app does (it sends hundredths)."""
 import asyncio
 import time
 
@@ -104,18 +108,18 @@ def _differs(want: dict, have: dict) -> list[str]:
     return [k for k, v in want.items() if have.get(k) != v]
 
 
-async def _send(controller, msgs: list[dict]) -> tuple[str | None, int, int]:
+async def _send(controller, msgs: list[dict], cmd: str = "set_sound_param") -> tuple[str | None, int, int]:
     """Send each message and wait for its reply: (the first problem or None, how many went out, how many of those the
     robot did not refuse). Stops at the first that was refused before it went, or that the robot refused (a reply
     with a state other than 0: the app takes that as nothing changed). No reply is not a refusal: the read-back
     decides."""
     went = taken = 0
     for args in msgs:
-        token = control.IN_SOUND_SAVE.set(True)     # the controller sends set_sound_param only from here
+        token = control.IN_DEVICE_SAVE.set(True)    # the controller sends these settings only from here
         try:
-            r = await controller.send("set_sound_param", args, actor="user")
+            r = await controller.send(cmd, args, actor="user")
         finally:
-            control.IN_SOUND_SAVE.reset(token)
+            control.IN_DEVICE_SAVE.reset(token)
         if not r.get("sent"):
             return r.get("refused") or r.get("error") or "not sent", went, taken
         went += 1
@@ -125,7 +129,11 @@ async def _send(controller, msgs: list[dict]) -> tuple[str | None, int, int]:
     return None, went, taken
 
 
-async def _read_back(rec, read, want: dict, timeout: float, every: float) -> dict | None:
+def _sound_shown(key: str, raw):
+    return percent(raw) if key == "volume" else raw
+
+
+async def _read_back(rec, read, want: dict, timeout: float, every: float, shown=_sound_shown) -> dict | None:
     """What the robot reports of `want`'s keys (the volume as a percentage) in reports that came after this read-back
     asked for the first time, once it all matches `want` or the time is up; None when none came. Called once the
     save's own reply is in, so a read sent before it (a routine poll) whose answer lands during the send doesn't
@@ -139,11 +147,10 @@ async def _read_back(rec, read, want: dict, timeout: float, every: float) -> dic
             await read()
         except Exception:
             pass                                    # no answer to this read: the next one, or the time, decides
-        fresh = {k: rec.device[k][0] for k in want if rec.device.get(k) is not None and rec.device[k] is not mark[k]}
+        fresh = {k: shown(k, rec.device[k][0]) for k in want
+                 if rec.device.get(k) is not None and rec.device[k] is not mark[k]}
         if fresh:
             seen = {**(seen or {}), **fresh}
-            if "volume" in fresh:
-                seen["volume"] = percent(fresh["volume"])
             if seen.keys() >= want.keys() and not _differs(want, seen):
                 return seen
         if time.time() + every > end:
@@ -213,3 +220,149 @@ async def save(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict 
         store.event("sound_failed", f"{error}; " + ("the old settings were put back" if ok_back
                                                      else "the old settings could not be put back"))
         return {"ok": False, "error": error, "rollback_ok": ok_back, "fields": fields(now) if ok_back else None}
+
+
+# -- the robot's protections ---------------------------------------------------------------------------------------
+# key (the recorder's name for it) -> (command, label, help, both ways). The order is the order they are sent in.
+SWITCHES = {
+    "sentry": ("set_sentry_mode", "Sentry Mode",
+               "Keeps the robot locked, connected and monitored while using little power.", True),
+    "child_lock": ("set_child_lock", "Child lock", "The robot's own lock of its controls.", True),
+    "person_detect": ("set_person_detect", "Person detection", "The robot's own person detection.", False),
+}
+OFF_IN_APP = "the panel only switches it on; switch it off in the Yarbo app"
+NOT_MINI = "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini"
+MODEL_UNKNOWN = "the panel can't tell this robot's model, and the robot takes it only on a Yarbo Mini"
+PLAN_OPEN = "a plan is open: switch it on once the robot is idle"
+
+
+def _switch_shown(key: str, raw):
+    """A protection as the page shows it: True, False or None (not known). Person detection is on at 1 and off at 0
+    ([static read]); any other value is not known."""
+    if key == "person_detect":
+        return True if raw == 1 and type(raw) is int else False if raw == 0 and type(raw) is int else None
+    return raw if isinstance(raw, bool) else None
+
+
+def switches_now(rec, now: float | None = None) -> dict:
+    """{key: True / False / None} as the robot last reported them within the Robot online limit."""
+    now = now or time.time()
+    out = {}
+    for key in SWITCHES:
+        value, age = rec.device_setting(key, now)
+        out[key] = _switch_shown(key, value) if age is not None and 0 <= age < control.ONLINE_S else None
+    return out
+
+
+def switch_fields(values: dict, mini: bool | None, plan_open: bool | None) -> list[dict]:
+    """The rows for the Protections card, each with why it can't be changed now (`why`) or None."""
+    rows = []
+    for key, (cmd, label, help_, both) in SWITCHES.items():
+        v = values.get(key)
+        why = None
+        if v is None:
+            why = "the robot has not reported it"
+        elif key == "child_lock" and mini is not True:
+            why = NOT_MINI if mini is False else MODEL_UNKNOWN
+        elif not both and v is True:
+            why = OFF_IN_APP
+        elif cmd in control.LOCKS_ON and v is False and plan_open is not False:
+            why = PLAN_OPEN if plan_open else "the robot's plan state is unknown"
+        rows.append({"key": key, "label": label, "help": help_, "value": v, "why": why, "type": "bool",
+                     "both_ways": both, "untested": key == "child_lock"})
+    return rows
+
+
+_ONOFF = {True: "on", False: "off", None: "at a value the panel doesn't know"}
+
+
+def _wire(key: str, on: bool) -> dict:
+    return {"state": 1} if key == "person_detect" else {"state": on}
+
+
+async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict | None, read, *,
+                        mini: bool | None, plan_open, confirmed: bool,
+                        readback_s: float = READBACK_S, read_every_s: float = READ_EVERY_S) -> dict:
+    """Switch the robot's protections. changes: {key: True/False}. plan_open: () -> whether a plan is open (None: not
+    known). confirmed: the page asked with its danger confirm, needed for Sentry Mode and the child lock either way.
+    Raises Refused before anything is sent and ValueError for bad input. Sent in SWITCHES' order; each must be reported
+    after the save. On a refusal or a mismatch the ones that took are put back, except person detection, which is
+    never switched off from here. Every outcome is an event."""
+    store = controller.store
+    if not isinstance(changes, dict) or not changes or not set(changes) <= set(SWITCHES):
+        raise ValueError(f"changes: some of {', '.join(SWITCHES)}")
+    if any(not isinstance(v, bool) for v in changes.values()):
+        raise ValueError("each change: true or false")
+    async with lock:
+        try:
+            await read()
+        except Exception:
+            pass                                    # the last report, if it is recent enough, will do
+        before = switches_now(rec)
+        rows = {f["key"]: f for f in switch_fields(before, mini, plan_open())}
+        for k, v in (expect or {}).items():
+            if k in changes and before.get(k) != v:
+                raise Refused("the robot's protections changed since the page read them; check them and save again")
+        want = {k: v for k, v in changes.items() if before[k] != v}
+        if not want:
+            return {"ok": True, "unchanged": True, "fields": list(rows.values())}
+        for k, v in want.items():
+            if rows[k]["why"]:
+                raise Refused(f"{rows[k]['label']}: {rows[k]['why']}")
+            if not SWITCHES[k][3] and v is False:
+                raise Refused(f"{rows[k]['label']}: {OFF_IN_APP}")
+        if any(k in want for k in ("sentry", "child_lock")) and not confirmed:
+            raise ValueError("Sentry Mode and the child lock are switched only after the danger confirm (confirm: true)")
+        order = [k for k in SWITCHES if k in want]
+        problem, sent = None, []
+        for k in order:
+            p, went, taken = await _send(controller, [_wire(k, want[k])], SWITCHES[k][0])
+            if not went:
+                if not sent:
+                    raise Refused(p)                # refused before anything went out
+                problem = p
+                break
+            if not taken:
+                problem = p
+                break
+            sent.append(k)
+        if not sent:
+            store.event("protections_failed", problem)
+            return {"ok": False, "error": problem, "fields": None}
+        seen = await _read_back(rec, read, {k: want[k] for k in sent}, readback_s, read_every_s,
+                                shown=_switch_shown) or {}
+        unreported = [k for k in sent if k not in seen]
+        bad = [k for k in sent if k in seen and seen[k] != want[k]]
+        what = ", ".join(f"{SWITCHES[k][1]} {'on' if want[k] else 'off'}" for k in sent)
+        if not problem and not bad and not unreported and len(sent) == len(order):
+            store.event("protections_written", what)
+            return {"ok": True, "fields": switch_fields({**before, **seen}, mini, plan_open())}
+        error = problem
+        if bad:
+            kept = "the robot kept " + ", ".join(f"{SWITCHES[k][1].lower()} {_ONOFF[seen[k]]}" for k in bad)
+            error = f"{error}; {kept}" if error else kept
+        if unreported:
+            error = ((error + "; ") if error else "") + "the robot did not report " + ", ".join(
+                SWITCHES[k][1].lower() for k in unreported) + " after the save, so what it has is not known"
+            store.event("protections_unverified", error)
+            return {"ok": False, "unverified": True, "rollback_ok": False, "error": error, "fields": None}
+        # Put back the ones the robot took, in reverse; never person detection off.
+        took = [k for k in sent if seen.get(k) == want[k]]
+        back = [k for k in reversed(took) if SWITCHES[k][3]]
+        kept_on = [k for k in took if not SWITCHES[k][3]]
+        problem_back = None
+        for k in back:
+            p, went, taken = await _send(controller, [_wire(k, before[k])], SWITCHES[k][0])
+            if p:
+                problem_back = p
+                break
+        seen_back = (await _read_back(rec, read, {k: before[k] for k in back}, readback_s, read_every_s,
+                                      shown=_switch_shown) or {}) if back else {}
+        ok_back = problem_back is None and all(seen_back.get(k) == before[k] for k in back)
+        if kept_on:
+            error += "; person detection stays on (the panel never switches it off)"
+        store.event("protections_failed", f"{error}; " + ("the old settings were put back" if ok_back
+                                                          else "the old settings could not be put back"))
+        now = {**before, **seen, **seen_back}
+        return {"ok": False, "error": error, "rollback_ok": ok_back,
+                "fields": switch_fields(now, mini, plan_open()) if ok_back else None}
