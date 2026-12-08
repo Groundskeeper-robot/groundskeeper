@@ -330,13 +330,13 @@ a { color: var(--link); }
 .gaplist li { display: flex; align-items: center; gap: var(--space-10); }
 .runlist .label { margin: 8px 4px; }
 .chart { margin-top: 10px; }
-.axis { display: flex; justify-content: space-between; font-size: var(--fs-tiny); color: var(--label); margin-top: 2px; }
 .chartlegend { display: flex; gap: var(--space-12); font-size: var(--fs-small); color: var(--text3); margin-top: 4px; }
 .chartlegend span { display: inline-flex; align-items: center; gap: var(--space-6); }
 .chartlegend i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 .healthbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-10); padding: 14px 16px 0; }
 .healthgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--space-12); padding: 0 12px 12px; align-items: start; }
 .healthgrid .card { margin: 12px 0 0; }
+.healthgrid .card.span { grid-column: 1 / -1; }   /* the range at a glance, across the whole grid */
 .sharerow { display: grid; grid-template-columns: 110px 1fr 54px; align-items: center; gap: var(--space-8); font-size: var(--fs-control); padding: 3px 0; }
 .sharerow.netrow { grid-template-columns: minmax(0, 1.3fr) minmax(36px, 1fr) 40px 132px; }
 .sharerow.netrow > span:last-child { justify-content: flex-end; }
@@ -955,18 +955,43 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
   .subtabs { order: 3; flex: 1 0 100%; overflow-x: auto; }
 }
 
-/* ------------------------------------------------------- charts */
-.chart .plot { position: relative; margin: 2px 0 0 34px; touch-action: pan-y; }
-.chart .plot .spark { height: 100%; }
-.chart .gridline { stroke: var(--rule); stroke-width: 1; }
-.chart .crosshair { stroke: var(--text3); stroke-width: 1; stroke-dasharray: 3 3; }
-.chart .yticks { position: absolute; left: -34px; top: 0; bottom: 0; width: 30px; pointer-events: none; }
-.chart .yticks span { position: absolute; right: 0; transform: translateY(-50%); font: var(--fs-cell) var(--mono); color: var(--label); }
-.chart .axis { margin-left: 34px; }
-.charttip { position: absolute; top: 0; z-index: 2; padding: 6px 8px; border-radius: var(--radius-8); background: var(--card); border: 1px solid var(--line2);
-  font-size: var(--fs-small); pointer-events: none; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
-.charttip div { display: flex; align-items: center; gap: var(--space-6); }
-.charttip i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+/* ------------------------------------------------------- charts (web/charts.js, ADR 0034) */
+/* ApexCharts draws the plot; the rest of a chart is the panel's own. Its stylesheet arrives with the first chart,
+   after this one, so each rule here names the canvas to stay ahead of it. */
+.chartplot { margin-top: 2px; touch-action: pan-y; }
+.chart .kv .linkbtn { margin-left: var(--space-8); font-size: var(--fs-small); }   /* Reset zoom: still 32 px to hit */
+.chartlegend i.sw { width: 14px; height: 10px; }
+.chartlegend b { margin-left: var(--space-2); font-weight: 500; color: var(--text); }
+/* the readout under the pointer: a small card, a short bar for each series */
+.apexcharts-canvas .apexcharts-tooltip, .apexcharts-canvas .apexcharts-tooltip.apexcharts-theme-dark,
+.apexcharts-canvas .apexcharts-tooltip.apexcharts-theme-light { padding: 6px 8px; border-radius: var(--radius-8);
+  background: var(--card); border: 1px solid var(--line2); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); color: var(--text);
+  font-family: var(--sans); font-size: var(--fs-small); transition: none; }   /* nothing fades (Accessibility) */
+.apexcharts-canvas .apexcharts-tooltip .apexcharts-tooltip-title { margin: 0; padding: 0 0 2px; background: none; border: 0;
+  color: var(--muted); font-family: inherit; font-size: inherit; }
+.apexcharts-canvas .apexcharts-tooltip-series-group, .apexcharts-canvas .apexcharts-tooltip-series-group.apexcharts-active { padding: 0; }
+.apexcharts-canvas .apexcharts-tooltip-marker { flex: none; width: 10px; height: 3px; margin-right: var(--space-6); border-radius: 2px;
+  background: currentColor; }
+.apexcharts-canvas .apexcharts-tooltip-marker svg { display: none; }
+.apexcharts-canvas .apexcharts-tooltip-y-group { padding: 1px 0; }
+.apexcharts-canvas .apexcharts-tooltip-text { font-family: inherit; font-size: inherit; }
+.apexcharts-canvas .apexcharts-tooltip-text-y-value { margin-left: var(--space-4); font-weight: 700; }
+/* a reading with its trend */
+.trendstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-10); margin-bottom: var(--space-10); }
+.stat.trend { min-width: 0; padding-bottom: 0; overflow: hidden; }
+.stat.trend b { font-size: var(--fs-big); font-weight: 600; line-height: 1.15; }
+.stat.trend span, .stat.trend b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trendline { height: 46px; margin: 4px -10px 0; }
+.trendline .apexcharts-tooltip { display: none !important; }   /* the stat itself reads the value back */
+/* shares and levels, with their rows beside them */
+.besides { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10) var(--space-16); margin: var(--space-6) 0; }
+.besides .donut { flex: none; width: 150px; height: 150px; }
+.besides .ring { flex: none; width: 170px; height: 170px; }
+.keyrows { flex: 1 1 160px; min-width: 0; }
+.keyrows .sw { margin-right: var(--space-6); }
+/* a stretch of time as one row of blocks */
+.timeline { height: 78px; }
+.timeline + .chartlegend { gap: var(--space-4) var(--space-16); margin: var(--space-6) 0; }
 
 /* ------------------------------------------------------- phones (mobile pass, 2026-10-10) */
 @media (max-width: 700px) {

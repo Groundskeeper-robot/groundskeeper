@@ -29,6 +29,7 @@ curl -sSfL -o web/vendor/maplibre-gl.css https://cdn.jsdelivr.net/npm/maplibre-g
 curl -sSfL -o web/vendor/three.module.min.js https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js
 curl -sSfL -o web/vendor/AgoraRTC_N-production.js \
   https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.9/AgoraRTC_N-production.js
+curl -sSfL -o web/vendor/apexcharts.min.js https://cdn.jsdelivr.net/npm/apexcharts@8.10.0/dist/apexcharts.min.js
 ```
 
 ### Run it without a robot

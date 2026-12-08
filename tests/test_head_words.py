@@ -200,6 +200,19 @@ def test_good_to_mow_is_said_to_a_mower_only():
 
 
 @needs_node
+def test_health_words_and_colours_each_heads_work():
+    a = flow()["activity"]
+    assert a["kinds"] == ["work-mower", "driving", "work-snow", "work-blower", "work-other", "charger"]
+    # The server's work per head type, summed by kind of head: the Mower Pro and the Mower are both mowing.
+    assert a["totals"] == {"work-mower": 600, "work-snow": 200, "work-blower": 100, "work-other": 150,
+                           "driving": 100, "paused": 0, "charger": 900, "idle": 0}
+    # Work is shaded behind the charts in the colour of the head that did it, as on the map.
+    assert a["bands"] == [[0, 600, "hm"], [700, 900, "hs"], [900, 1000, "hb"], [1000, 1100, "s0"]]
+    assert a["doing"] == "working"                                            # mowing and clearing in one range
+    assert flow()["empty"] == {"spans": [], "totals": {"driving": 0, "paused": 0, "charger": 0, "idle": 0}, "bands": [],
+                             "doing": "working"}
+
+
 def test_health_shows_the_blade_tiles_for_a_mower_only():
     tiles = flow()["tiles"]
     assert tiles["mower"] == {"cls": "chart", "text": "Blade motors"}

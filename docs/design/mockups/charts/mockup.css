@@ -1,0 +1,63 @@
+/* Mockup: Health charts, today next to ApexCharts. style.css is GitHub main's web/style.css, unchanged.
+   Part 1 is the mockup's own frame. Part 2 is the CSS the real change would add to web/style.css. */
+
+/* ---------------------------------------------------------------- 1. the mockup's frame */
+body { display: flex; flex-direction: column; }
+.shell { flex: 1; min-height: 0; height: auto; }
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); padding: 6px 16px;
+  background: var(--side); border-bottom: 1px dashed var(--line3); font-size: var(--fs-small); color: var(--text2); }
+.mocktag { padding: 1px 8px; border-radius: var(--radius-6); border: 1px dashed var(--line3); color: var(--label);
+  font-size: var(--fs-tiny); font-weight: 600; letter-spacing: .6px; text-transform: uppercase; }
+.mockbar .seg { margin-left: auto; }
+.mockbar .seg + .seg { margin-left: 0; }
+.dot-ok { background: var(--ok); }
+
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.cmp.single { grid-template-columns: minmax(0, 1fr); }
+.cmpcol { min-width: 0; }
+.cmpcol + .cmpcol { border-left: 1px dashed var(--line3); }
+.cmphead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-10); min-height: 46px; padding: 14px 16px 0; }   /* a slim button's height, so the cards line up */
+.cmphead h2 { margin: 0; font-size: var(--fs-stat); font-weight: 600; }
+.cmphead .btn { margin-left: auto; }
+
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  body { display: block; }
+  .cmp { grid-template-columns: minmax(0, 1fr); }
+  .cmpcol + .cmpcol { border-left: 0; border-top: 1px dashed var(--line3); margin-top: 12px; }
+}
+
+/* ---------------------------------------------------------------- 2. ApexCharts in the panel's tokens */
+.chart .apexplot { margin-top: 2px; touch-action: pan-y; }
+.chart .apexplot .apexcharts-canvas { margin: 0; }
+/* the hover readout: the same card as .charttip */
+.view .apexcharts-tooltip, .view .apexcharts-tooltip.apexcharts-theme-dark, .view .apexcharts-tooltip.apexcharts-theme-light {
+  padding: 6px 8px; border-radius: var(--radius-8); background: var(--card); border: 1px solid var(--line2);
+  box-shadow: none; color: var(--text); font: var(--fs-small) var(--sans); }
+.view .apexcharts-tooltip .apexcharts-tooltip-title { margin: 0; padding: 0 0 2px; background: none; border: 0;
+  color: var(--muted); font: inherit; }
+.view .apexcharts-tooltip-series-group { padding: 0; }
+.view .apexcharts-tooltip-series-group.apexcharts-active { padding-bottom: 0; }
+.view .apexcharts-tooltip-marker { flex: none; width: 10px; height: 3px; margin-right: var(--space-6); border-radius: 2px; background: currentColor; }
+.view .apexcharts-tooltip-marker svg { display: none; }   /* its dot; the panel's readout marks a series with a short bar */
+.view .apexcharts-tooltip-y-group { padding: 1px 0; }
+.view .apexcharts-tooltip-text { font: inherit; }
+.view .apexcharts-tooltip-text-y-value { margin-left: var(--space-4); font-weight: 700; }
+
+/* ---------------------------------------------------------------- 3. the new look's parts */
+.healthgrid .card.span { grid-column: 1 / -1; }
+.nowtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-10); margin-bottom: var(--space-10); }
+.nowtile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-bottom: 0; overflow: hidden; }
+.nowtile b { font-size: 24px; font-weight: 600; line-height: 1.15; }
+.nowtile span, .nowtile b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowtile .sparkmount { margin: 4px -10px 0; height: 46px; }
+.nowtile .apexcharts-tooltip { display: none !important; }   /* the tile itself reads the value back */
+.timeline { height: 78px; }
+.besides { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10) 16px; margin: var(--space-6) 0; }
+.besides .donut { flex: none; width: 150px; height: 150px; }
+.besides .gauge { flex: none; width: 170px; height: 150px; }
+.besides .grow { flex: 1 1 160px; min-width: 0; }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-6); border-radius: 3px; vertical-align: baseline; }
+.card.span .chartlegend { gap: var(--space-4) 16px; margin-top: var(--space-6); }
+.card.span .chartlegend .mono { margin-left: var(--space-6); color: var(--text); }
+.chart .apexplot .apexcharts-xaxis-annotations rect { rx: 3px; }

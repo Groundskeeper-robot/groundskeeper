@@ -81,6 +81,8 @@ theme; light follows the device or Settings → This panel → Theme.
   `info` are darker than the logo's `brand-grass` and `brand-dot`.
 - **Charts:** neutral data uses `series-1` to `series-4`; a track coloured by a measured value uses the map ramp
   `ramp-1` to `ramp-4` (the same in both themes). Never draw a neutral measurement (satellites, voltage, temperature) in status colours.
+  A head's work is drawn in its `head-*` colour, as on the map (Health's timeline, and the stretches shaded behind
+  its charts).
 - **The map:** `area`, `nogo`, `novis`, `fence`, `road`, the `head-*` colours, the `trk-*` track colours, `gap`,
   `offplan`, `edge` and the `robot*` colours are fixed in both themes because they sit on the aerial photo.
   One colour, one meaning: a shape never shares a colour with a measurement, and Live and Map Studio draw the same

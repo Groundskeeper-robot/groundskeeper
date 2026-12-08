@@ -33,11 +33,18 @@ const box = {
   cardHead: (title, ...aside) => h("div", null, title, ...aside),
   stateLine: (kind, words) => h("p", { class: `stateline ${kind}` }, words),
   chart: (title) => h("div", { class: "chart" }, title),
+  // web/charts.js's other helpers (ADR 0034): a node naming what was drawn, as chart() above.
+  trendStat: (label, points) => (points && points.length ? h("div", { class: "stat trend" }, label) : null),
+  timeline: (spans) => (spans.length ? [h("div", { class: "timeline" }, "timeline")] : null),
+  donut: (rows) => (rows.length ? h("div", { class: "besides" }, rows.map((r) => r.label)) : null),
+  ring: (rows) => (rows.length ? h("div", { class: "besides" }, rows.map((r) => r.label)) : null),
+  batteryColor: () => "g", tok: (name, fallback) => fallback || name,
+  HEAD_COLOURS: { mower: { line: "hm" }, snow: { line: "hs" }, blower: { line: "hb" }, cover: { line: "hc" } },
   btn: (label) => h("button", null, label), colored: (c, t) => h("span", null, t),
   whyList: () => null, joinBar: () => null, playButton: () => null, runProblems: () => [],
   openRun() {}, showOnLiveMap() {}, comparePlanned() {}, fitTo() {}, togglePlay() {}, stopPlay() {}, setReplay() {},
   rtkColorExpr: null, edgeColorExpr: null, MAP: {}, MUTED: "m", EDGE: "e", GREEN: "g", CORAL: "c", AMBER: "a", OFFPLAN: "o",
-  SERIES: ["s0", "s1", "s2", "s3"], PROBLEM: { stuck: { color: "c", label: "Stuck" } },
+  SERIES: ["s0", "s1", "s2", "s3"], PER_RUN: { perRun: true }, PROBLEM: { stuck: { color: "c", label: "Stuck" } },
   // Health's own needs: every series answers a tick later with one reading, and the server's summary is not there.
   getJSON: () => Promise.resolve(null),
   series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
@@ -51,9 +58,10 @@ vm.runInContext([
   cut("const METRICS", "\n};\n"), cut("const OPT_COLS", ";\n"), cut("const kmOrM", ";\n"),
   fn("renderColourControl"), fn("lawnSummary"), fn("drawRunsOverview"), fn("pausedFor"), fn("runDuration"), fn("stat"),
   fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"), fn("runMetric"),
-  cut("const healthHeadChanged", ";\n"), cut("async function renderHealth(", "\n}\n"),
+  cut("const healthHeadChanged", ";\n"), cut("const HEALTH_RANGE", ".doing };\n}\n"),
+  cut("async function renderHealth(", "\n}\n"),
   "this.api = { HEAD_KIND, headKind, headWords, runHasBlades, renderColourControl, lawnSummary, drawRunsOverview, runDetail,",
-  "             headTiles, runMetric, healthHeadChanged, renderHealth };",
+  "             headTiles, runMetric, healthHeadChanged, renderHealth, healthActivity };",
 ].join("\n"), box);
 const api = box.api;
 
@@ -172,7 +180,21 @@ const swap = async () => {
   return out;
 };
 
+// --- Health's activity: /api/health's spans and totals, worded and coloured by the head that did the work
+const activity = () => {
+  const work = (start, end, head) => ({ kind: "work", start, end, head });
+  const got = api.healthActivity({
+    spans: [work(0, 600, 5), { kind: "driving", start: 600, end: 700, head: 5 }, work(700, 900, 1), work(900, 1000, 2),
+            work(1000, 1100, null), { kind: "charger", start: 1100, end: 2000, head: null }],
+    totals: { work: 1050, driving: 100, charger: 900 },
+    work_by_head: { 5: 550, 3: 50, 1: 200, 2: 100, none: 150 },
+  });
+  return { kinds: got.spans.map((s) => s.kind), totals: got.totals,
+           bands: got.bands.map((b) => [b.start, b.end, b.color]), doing: got.doing };
+};
+
 (async () => process.stdout.write(JSON.stringify({
+  activity: activity(), empty: api.healthActivity(null),
   words, shared, headKindTable: api.HEAD_KIND,
   overview: { mows: overview([5, 5, 3]), snow: overview([1, 1, 1]), both: overview([5, 1, 5]), unknown: overview([0, 7, 0]),
               mowsAndNotHeard: overview([5, null, 5]) },

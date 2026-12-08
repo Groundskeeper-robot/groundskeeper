@@ -123,12 +123,25 @@ ground only within the one tile it places it in, so it was cut off at a tile edg
 
 ## Charts
 
-One chart component draws everything on Health, Runs and Lawn conditions:
+ApexCharts draws every chart (ADR 0034), only through the helpers in `web/charts.js`: a page calls them and never
+the library (`tests/test_guards.py` checks). The helper keeps the title, the latest value, the legend and the states;
+the library draws the plot.
 
-- a y-axis with min, mid and max ticks, and a time axis;
-- a hover (or touch) readout of value and time, with a crosshair;
+- `chart()` for values over time; `trendStat()` for a reading with its trend; `donut()` for shares of a whole;
+  `ring()` for levels out of 100; `timeline()` for what was going on over a stretch of time. Each has a row in
+  Components. A new kind of chart is a new helper there, never a call to the library from a page.
+- a value axis with light gridlines, and a time axis at round times in the browser's own 12 or 24 hour form
+  (times within two days, dates beyond, at most one a day);
+- a hover (or touch) readout of value and time, with a crosshair, shown on every chart of the page at once;
+- with a mouse, a drag zooms every chart of the page into that stretch, and **Reset zoom** beside the chart's name
+  goes back; on a touch screen a drag scrolls the page;
+- a stretch with no samples is left open, not drawn across; a value per run (`chart(…, { perRun: true })`) gets a dot;
+- a stretch of time that matters (a mow on Health) is shaded behind the lines in its own colour;
+- a donut or a ring always has its rows beside it with the same numbers, so nothing is told by the picture alone;
 - neutral series in the data colours; status colours only where the value itself is good or bad;
 - no two series with different units on one axis;
+- only the panel's own words and numbers go into a chart: the library writes markup, so never a name a person typed;
+- nothing moves: animations are off (Accessibility);
 - long tables (such as firmware history) folded behind a `fold()` that gives the count ("History (5)") so they do not
   push the useful cards down;
 - one set of time ranges, **24 h · 7 days · 30 days** (a `.seg`), wherever a chart can change its range;
@@ -162,6 +175,11 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | State | `stateLine(kind, text, retry)` | a card's loading, empty, error or stale line (States below) |
 | Server call | `sendJSON`, `getJSON`, `putJSON`, `postJSON` | every request; a refusal throws the reason |
 | Stat | `.stat` | a value with its name, in a grid |
+| Chart | `chart(title, series, unit, digits, height, {bands})`, `.chart` | values over time (Charts above) |
+| Trend stat | `trendStat(label, points, {color, unit, digits})`, `.stat.trend` in `.trendstats` | a reading now with its trend under it; moving over the trend reads a past value in its place |
+| Donut | `donut(rows, {title})`, `.besides` | shares of a whole, its rows beside it |
+| Ring | `ring(rows)`, `.besides` | levels out of 100 (charge, battery health), its rows beside it |
+| Timeline | `timeline(spans, kinds, {from, to, totals, label})`, `.timeline` | what was going on over a stretch of time, one row of blocks, each kind's time in the key |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
 | Live region | `announce(text, {urgent})`, `liveRegion(attrs, {urgent, tag})` | what a screen reader is told without moving focus (Accessibility below); never `aria-live` by hand |
@@ -304,7 +322,9 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 - Tabs that switch content are `role="tab"` with `aria-selected` and arrow keys, or links with `aria-current`.
 - Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
 - Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No
-  smooth scrolling, nothing slides in.
+  smooth scrolling, nothing slides in, and charts draw without animation.
+- A chart is a picture with a name (`role="img"` and an `aria-label` with its range); the numbers it shows are also
+  in words next to it (the latest value, the rows beside a donut or ring, each kind's time under a timeline).
 
 ## Changing these rules
 

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health charts: today next to ApexCharts</title>
+<meta name="claude:search" content="A mockup of the Groundskeeper panel's Robot Health page that draws the same made-up readings twice: with the panel's own hand-built SVG charts and with ApexCharts. Switch between side by side, today only and ApexCharts only, change the time range, hover a chart for its readout, drag across an ApexCharts chart to zoom, and switch light and dark. A chart library comparison in the panel's own dark green look.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../../../web/style.css">
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<div class="mockbar" role="region" aria-label="Mockup controls">
+  <span class="mocktag">Mockup</span>
+  <span class="mocktitle">Health charts: today next to ApexCharts <span class="muted">· made-up readings</span></span>
+  <div class="seg slimseg" role="group" aria-label="What to show" id="viewseg"></div>
+  <div class="seg slimseg" role="group" aria-label="ApexCharts look" id="lookseg"></div>
+</div>
+
+<div class="shell wide" data-view="robot">
+  <nav class="side" aria-label="Sections">
+    <div class="brand">
+      <img class="brandmark" src="mark.svg" width="28" height="28" alt="">
+      <span class="brandname">Groundskeeper<small class="brandsub">for Yarbo</small></span>
+    </div>
+    <a class="nav" href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle><path d="M12 1v3M12 20v3M1 12h3M20 12h3"></path></svg>Live</a>
+    <a class="nav" href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path><path d="M12 7v5l3 2"></path></svg>Runs</a>
+    <a class="nav" href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"></path><path d="M9 4v14M15 6v14"></path></svg>Map Studio</a>
+    <a class="nav" href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Schedule</a>
+    <a class="nav" href="#" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="3"></rect><circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="18" r="2"></circle><path d="M8 7V5h8v2"></path></svg>Robot</a>
+    <a class="nav" href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg>Settings</a>
+    <div class="robotcard" aria-label="Robot">
+      <p class="label">Robot</p>
+      <div class="mono small">MOCK-0001</div>
+      <div class="muted small">Lawn Mower Pro</div>
+    </div>
+    <div class="navfoot"><a href="#">Help</a><span class="navver mono tiny">0.20.x</span></div>
+  </nav>
+
+  <div class="mainarea">
+    <header class="top">
+      <h1 class="h1"><span>Robot</span><a class="helplink" href="#" aria-label="Help for this page">?</a></h1>
+      <nav class="subtabs" aria-label="Robot">
+        <a class="subtab" href="#" aria-current="page">Health</a>
+        <a class="subtab" href="#">Maintenance</a>
+        <a class="subtab" href="#">Events</a>
+        <a class="subtab" href="#">Settings</a>
+      </nav>
+      <div class="chips"></div>
+      <div class="battslot"><span class="chipgroup">
+        <span class="chip"><span class="dot dot-ok"></span>Docked</span>
+        <span class="chip battchip"><b class="mono" id="battnow">—</b></span>
+      </span></div>
+      <button type="button" id="themebtn" class="themebtn" aria-label="Switch between light and dark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+      </button>
+    </header>
+    <main class="layout">
+      <aside class="panel" aria-label="Health">
+        <div class="view" id="p-health"><p class="stateline loading pad">Loading…</p></div>
+      </aside>
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/apexcharts@8.10.0/dist/apexcharts.min.js" integrity="sha384-cJlvWpbmoXz6e0KOjuGvRvPAmpbT2/pv/487Wnp9XYCilJSYY343+MEW4+Ivil2k" crossorigin="anonymous"></script>
+<script src="mockup.js"></script>
+</body>
+</html>

@@ -2388,68 +2388,8 @@ function batteryChip(level) {
 }
 
 /* -------------------------------------------------------------- charts */
-/** series: [{points: [[ts, v]], color, label}]. One chart for the whole panel: the latest value in the header, a value
- *  scale (low, middle, high) with light gridlines, times along the foot, and a hover / touch readout of every series
- *  at that time. Neutral data uses SERIES colours; status colours only where the value is good or bad. */
-function chart(title, series, unit = "", digits = 1, height = 90) {
-  const live = series.filter((s) => s.points && s.points.length);
-  const all = live.flatMap((s) => s.points);
-  if (all.length < 2) return h("div", { class: "chart" }, kv(title, "collecting…"));
-  const W = 400, H = height, pad = 6;
-  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  let y0 = Math.min(...ys), y1 = Math.max(...ys);
-  if (y0 === y1) { y0 -= 1; y1 += 1; }
-  const sx = (x) => ((x - x0) / Math.max(1, x1 - x0)) * W;
-  const sy = (y) => H - pad - ((y - y0) / (y1 - y0)) * (H - 2 * pad);
-  const fmt = (v) => `${num(v, digits)}${unit ? ` ${unit}` : ""}`;
-  const grid = [y0, (y0 + y1) / 2, y1].map((v) => svg("line", { x1: 0, x2: W, y1: sy(v), y2: sy(v), class: "gridline",
-                                                                "vector-effect": "non-scaling-stroke" }));
-  const lines = live.filter((s) => s.points.length > 1).map((s) =>
-    svg("polyline", { points: s.points.map((p) => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" "),
-                      fill: "none", stroke: s.color, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
-  const cross = svg("line", { x1: 0, x2: 0, y1: 0, y2: H, class: "crosshair", "vector-effect": "non-scaling-stroke", visibility: "hidden" });
-  const tip = h("div", { class: "charttip", hidden: true });
-  const ticks = h("div", { class: "yticks", "aria-hidden": "true" },
-    [y1, (y0 + y1) / 2, y0].map((v) => h("span", { style: `top:${(sy(v) / H) * 100}%` }, num(v, digits))));
-  // The value of each series at time t: its nearest sample.
-  const at = (pts, t) => {
-    let lo = 0, hi = pts.length - 1;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; }
-    return Math.abs(pts[lo][0] - t) <= Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
-  };
-  const plot = h("div", { class: "plot", style: `height:${height}px` },
-    svg("svg", { class: "spark", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
-                 "aria-label": `${title}: ${fmt(y0)} to ${fmt(y1)}`, style: `height:${height}px` }, grid, lines, cross),
-    ticks, tip);
-  const show = (e) => {
-    const box = plot.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
-    const t = x0 + f * (x1 - x0);
-    cross.setAttribute("x1", f * W); cross.setAttribute("x2", f * W); cross.setAttribute("visibility", "visible");
-    const rows = live.map((s) => { const p = at(s.points, t); return h("div", null, h("i", { style: `background:${s.color}` }),
-      s.label ? `${s.label} ` : "", h("b", null, fmt(p[1]))); });
-    fill(tip, h("div", { class: "muted" }, when(at(live[0].points, t)[0])), rows);
-    tip.hidden = false;
-    tip.style.left = f > 0.6 ? "" : `${f * 100 + 2}%`;
-    tip.style.right = f > 0.6 ? `${(1 - f) * 100 + 2}%` : "";
-  };
-  const hide = () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; };
-  plot.addEventListener("pointermove", show);
-  plot.addEventListener("pointerdown", show);
-  plot.addEventListener("pointerleave", hide);
-  const latest = live.map((s) => s.points[s.points.length - 1][1]);
-  const legend = live.length > 1
-    ? h("div", { class: "chartlegend" }, live.map((s) => h("span", null, h("i", { style: `background:${s.color}` }), s.label)))
-    : null;
-  return h("div", { class: "chart" },
-    h("div", { class: "kv" }, h("span", { class: "muted" }, title),
-      h("span", { class: "mono" }, latest.map((v) => num(v, digits)).join(" · ") + (unit ? ` ${unit}` : ""))),
-    plot,
-    h("div", { class: "axis" }, h("span", null, when(x0)), h("span", null, when(x1))),
-    legend);
-}
-
+// chart() and the other chart helpers are in charts.js (ADR 0034). This is where their points come from.
+const PER_RUN = { perRun: true };       // Runs → Trends: a value per run (charts.js chart())
 async function series(metric, hours, weather = false) {
   try {
     return (await getJSON(`/api/${weather ? "weather/" : ""}series?metric=${metric}&hours=${hours}`)).points;
@@ -2760,12 +2700,12 @@ function drawRunsOverview(panel, runs, d) {
           stat("Stuck spots", String(t.stuck_spots), `summed over ${w.runs}`))),
       card("Trends",
         ...(few ? [h("p", { class: "muted small" }, `One ${w.run} so far; the lines start with the next one.`)] : [
-        chart("Coverage of the known area", [{ points: pts("coverage_pct"), color: GREEN }], "%", 0),
-        chart("Pace", [{ points: pts("m2_per_hour"), color: SERIES[0] }], "m²/h", 0),
-        chart("Battery per 100 m²", [{ points: pts("energy_per_100m2"), color: SERIES[1] }], "%", 2),
-        chart("RTK fixed", [{ points: pts("rtk_fixed_pct"), color: GREEN }], "%", 0),
+        chart("Coverage of the known area", [{ points: pts("coverage_pct"), color: GREEN }], "%", 0, undefined, PER_RUN),
+        chart("Pace", [{ points: pts("m2_per_hour"), color: SERIES[0] }], "m²/h", 0, undefined, PER_RUN),
+        chart("Battery per 100 m²", [{ points: pts("energy_per_100m2"), color: SERIES[1] }], "%", 2, undefined, PER_RUN),
+        chart("RTK fixed", [{ points: pts("rtk_fixed_pct"), color: GREEN }], "%", 0, undefined, PER_RUN),
         chart("Problem spots", [{ points: pts("problem_spots"), color: CORAL, label: "all" },
-                                { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0)])),
+                                { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0, undefined, PER_RUN)])),
       h("div", { class: "card" },
         h("p", { class: "label" }, "Keeps coming back ",
           tip(`Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).`)),
@@ -3421,10 +3361,11 @@ function brokerText(broker) {
 // Health's own tiles for the head on the robot (#134): a mower's blade motors, and for every other head a line saying
 // that nothing is read from it, never another head's tiles. The snow blower's auger and chute values are not known
 // yet (#132), so it has none of its own. `blades` is null when the head is no mower: its charts were not asked for.
-function headTiles(t, blades) {
+// `bands` are the stretches of work Health shades behind its charts.
+function headTiles(t, blades, bands = []) {
   if (blades) {
     return chart("Blade motors", [{ points: blades[0], color: SERIES[0], label: "left" },
-                                  { points: blades[1], color: SERIES[2], label: "right" }], "°C", 0);
+                                  { points: blades[1], color: SERIES[2], label: "right" }], "°C", 0, undefined, { bands });
   }
   return stateLine("empty", t === null || t === undefined ? "The robot has not said which head it has yet."
     : t === 0 ? "No head on the robot, so there are no head readings."
@@ -3435,6 +3376,43 @@ function headTiles(t, blades) {
 // after Health opened) draws it again.
 const healthHeadChanged = (s) => state.view === "health" && (s.robot.head_type ?? null) !== state.healthHead;
 
+// Health's timeline (charts.js timeline()): the server's kinds of span (app/runs.py SPAN_KIND) in the panel's words and
+// colours, in the order of the key under the bar. The plan's work is split by the head that did it and drawn in that
+// head's colour, as on the map (brand/GUIDELINES.md → Charts): mowing and clearing keep their word, the blower and the
+// Smart Cover are named, and a head the panel has no colour for (or never heard) is plain working.
+const HEALTH_RANGE = { 24: "24 hours", 168: "7 days", 720: "30 days" };
+const WORK_HEAD_COLOUR = { 2: "blower", 4: "cover" };      // head types with a colour of their own beside mower and snow
+const workKind = (head) => `work-${headKind(head) !== "other" ? headKind(head) : WORK_HEAD_COLOUR[head] || "other"}`;
+const HEALTH_KINDS = [
+  { key: "work-mower", label: capFirst(HEAD_WORDS.mower.doing), color: HEAD_COLOURS.mower.line },
+  { key: "work-snow", label: capFirst(HEAD_WORDS.snow.doing), color: HEAD_COLOURS.snow.line },
+  ...Object.entries(WORK_HEAD_COLOUR).map(([type, k]) => ({ key: `work-${k}`, label: `Working: ${headName(Number(type))}`,
+                                                            color: HEAD_COLOURS[k].line })),
+  { key: "work-other", label: capFirst(HEAD_WORDS.other.doing), color: SERIES[0] },
+  { key: "driving", label: "Driving", color: SERIES[1] },
+  { key: "paused", label: "Paused", color: SERIES[2] },
+  { key: "charger", label: "On the charger", color: SERIES[3] },
+  { key: "idle", label: "Idle", color: tok("--line3", "#3A4A42") },
+];
+/** What the robot was doing over Health's range, from /api/health's `activity`: the spans for the timeline, the time
+ *  of each kind, the stretches of work to shade behind the charts, and the word for that work. */
+function healthActivity(activity) {
+  const spans = ((activity && activity.spans) || []).map((sp) =>
+    (sp.kind === "work" ? { ...sp, kind: workKind(sp.head) } : sp));
+  const work = spans.filter((sp) => sp.kind.startsWith("work-"));
+  // The server's totals are of every span, before the short ones joined their neighbours for drawing; its work is
+  // split by head type ("none" for a head never heard), which the page words and colours by kind of head.
+  const given = (activity && activity.totals) || {}, totals = {};
+  for (const [head, s] of Object.entries((activity && activity.work_by_head) || {})) {
+    const key = workKind(head === "none" ? null : Number(head));
+    totals[key] = (totals[key] || 0) + s;
+  }
+  for (const { key } of HEALTH_KINDS) if (!key.startsWith("work-")) totals[key] = given[key] || 0;
+  const colour = Object.fromEntries(HEALTH_KINDS.map((k) => [k.key, k.color]));
+  return { spans, totals, bands: work.map((sp) => ({ start: sp.start, end: sp.end, color: colour[sp.kind] })),
+           doing: headWords(work.map((sp) => sp.head)).doing };
+}
+
 async function renderHealth() {
   const panel = $("#p-health");
   const hours = state.healthHours;
@@ -3443,8 +3421,9 @@ async function renderHealth() {
   const mower = headKind(head) === "mower";
   state.healthHead = head;                  // the head these tiles are for; a status with another draws Health again
   const ticket = state.healthTicket = (state.healthTicket || 0) + 1;
+  let failed = "";
   const [hv, sats, dop, halow, battery, volt, cellmax, blades, cpu] = await Promise.all([
-    getJSON(`/api/health?hours=${hours}`).catch(() => null),
+    getJSON(`/api/health?hours=${hours}`).catch((e) => { failed = e.message; return null; }),
     series("sats", hours), series("heading_dop", hours), series("halow", hours), series("battery", hours),
     series("voltage_mv", hours), series("cell_temp_max", hours),
     mower ? Promise.all([series("blade_temp_l", hours), series("blade_temp_r", hours)]) : null,
@@ -3457,9 +3436,21 @@ async function renderHealth() {
     temps.map((t) => h("div", { class: "cell" }, h("div", { style: `height:${Math.max(6, (t / tmax) * 48)}px` }), `${num(t)}°`))) : null;
   const rtcm = !r || r.rtk.rtcm_age === null || r.rtk.rtcm_age === undefined || r.rtk.rtcm_age < 0 ? "none received" : `${num(r.rtk.rtcm_age, 1)} s`;
   const shareColor = (k) => (k === "RTK fixed" ? MAP.fixed : k === "RTK float" ? MAP.float : MAP.single);
-  const shareRows = hv ? Object.entries(hv.rtk_share_pct).map(([k, v]) =>
-    h("div", { class: "sharerow" }, h("span", null, k),
-      h("div", { class: "bar" }, h("div", { class: "fillbar", style: `width:${v}%;background:${shareColor(k)}` })), mono(`${num(v)}%`))) : [];
+  const share = hv ? Object.entries(hv.rtk_share_pct).map(([k, v]) => ({ label: k, value: v, color: shareColor(k) })) : [];
+  const levels = r ? [{ label: "Charge", value: r.battery, color: batteryColor(r.battery) },
+                      { label: "Health", value: r.battery_health, color: SERIES[3] }].filter((l) => Number.isFinite(l.value)) : [];
+  // What went on over the range: the trends at a glance, the timeline, and the work shaded behind every chart below.
+  const range = HEALTH_RANGE[hours] || `${num(hours)} hours`;
+  const did = healthActivity(hv && hv.activity);
+  const plot = (title, lines, unit, digits) => chart(title, lines, unit, digits, undefined, { bands: did.bands });
+  const trends = [trendStat("Satellites", sats, { color: SERIES[0] }),
+                  trendStat("HaLow signal", halow, { color: SERIES[3], unit: "dBm" }),
+                  trendStat("Hottest cell", cellmax, { color: SERIES[2], unit: "°C" }),
+                  trendStat("CPU", cpu, { color: SERIES[1], unit: "°C" })].filter(Boolean);
+  // The range is the server's, so a browser clock that is off neither cuts the latest stretch nor leaves a gap.
+  const to = hv && hv.now ? hv.now : Date.now() / 1000, from = hv && hv.since ? hv.since : to - hours * 3600;
+  const bar = timeline(did.spans, HEALTH_KINDS, { from, to,
+                                                 totals: did.totals, label: `What the robot was doing in the last ${range}` });
   const fwHistory = hv ? hv.firmware_history.slice(0, 12).map((f) => kv(f.component.replace("_", " "), `${f.version} · ${when(f.ts)}`)) : [];
   const codes = hv ? hv.error_codes_seen : [];
   fill(panel,
@@ -3469,6 +3460,12 @@ async function renderHealth() {
         [[24, "24 h"], [168, "7 days"], [720, "30 days"]].map(([v, t]) => h("button", { type: "button", class: v === hours ? "on" : "",
           "aria-pressed": String(v === hours), onclick: () => { state.healthHours = v; renderHealth(); } }, t)))),
     h("div", { class: "healthgrid" },
+      h("div", { class: "card span" }, h("p", { class: "label" }, `Last ${range}`),
+        trends.length ? h("div", { class: "trendstats" }, trends) : null,
+        bar,
+        did.bands.length ? h("p", { class: "muted small m-0" }, `The time spent ${did.doing} is shaded on the charts below.`) : null,
+        hv ? null : stateLine("error", `Could not load the health summary: ${failed || "no answer"}.`, renderHealth),
+        hv && !bar && !trends.length ? stateLine("empty", `Nothing recorded in the last ${range} yet.`) : null),
       card("Positioning",
         s ? kv("Now", colored(s.activity === "docked" ? MUTED : rtkColor(r.rtk.status), r.rtk.label)) : null,
         r ? kv("Satellites · heading DOP", `${num(r.rtk.sats)} · ${num(r.rtk.heading_dop, 2)}`) : null,
@@ -3481,13 +3478,13 @@ async function renderHealth() {
             (g.fixes.filter((f) => f !== "RTK fixed").length ? ` · ${g.fixes.filter((f) => f !== "RTK fixed").join(", ")}` : "") +
             (typeof g.halow === "number" ? ` · HaLow ${num(g.halow)} dBm` : ""))),
         ] : null,
-        h("p", { class: "muted small" }, "Share of samples by fix type"),
-        shareRows.length ? shareRows : h("p", { class: "muted small" }, "collecting…"),
-        chart("Satellites", [{ points: sats, color: SERIES[0] }], "", 0),
-        chart("Heading DOP", [{ points: dop, color: SERIES[2] }], "", 2)),
+        share.length ? donut(share, { title: "Share of samples by fix type" })
+                     : [h("p", { class: "muted small" }, "Share of samples by fix type"), h("p", { class: "muted small" }, "collecting…")],
+        plot("Satellites", [{ points: sats, color: SERIES[0] }], "", 0),
+        plot("Heading DOP", [{ points: dop, color: SERIES[2] }], "", 2)),
       card("Link",
         s ? kv("HaLow now", `${num(s.robot.halow_dbm)} dBm`) : null,
-        chart("HaLow signal", [{ points: halow, color: SERIES[0] }], "dBm", 0),
+        plot("HaLow signal", [{ points: halow, color: SERIES[0] }], "dBm", 0),
         s ? kv("Robot", `${s.transport.robot.via} · ${s.transport.robot.connected ? "connected" : s.transport.robot.error || "down"}`) : null,
         s ? kv("Messages · read requests", `${s.transport.robot.received} · ${s.transport.robot.read_requests_sent}`) : null,
         s && s.ops && s.ops.cloud ? kv("Cloud broker", h("span", { title: "Which Yarbo cloud broker the panel is " +
@@ -3501,18 +3498,18 @@ async function renderHealth() {
         hv ? kv("Home Assistant", hv.ha.enabled ? (hv.ha.error ? colored(CORAL, hv.ha.error) : "publishing") : "not configured") : null),
       networkCard(),
       card("Power",
-        r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
+        levels.length ? ring(levels) : r ? kv("Charge · health", `${num(r.battery)}% · ${num(r.battery_health)}%`) : null,
         r && r.charging_label ? kv("Charging", chargingNote(r)) : null,
         r ? noChargeRows(r.no_charge_periods) : null,
         r ? kv("Voltage · current", `${num(r.voltage_v, 1)} V · ${num(r.current_a, 2)} A`) : null,
         cells,
-        chart("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),
-        chart("Voltage", [{ points: volt.map((p) => [p[0], p[1] / 1000]), color: SERIES[1] }], "V", 1),
-        chart("Hottest cell", [{ points: cellmax, color: SERIES[2] }], "°C", 0)),
+        plot("Battery", [{ points: battery, color: SERIES[0] }], "%", 0),
+        plot("Voltage", [{ points: volt.map((p) => [p[0], p[1] / 1000]), color: SERIES[1] }], "V", 1),
+        plot("Hottest cell", [{ points: cellmax, color: SERIES[2] }], "°C", 0)),
       card("Head and compute",
         r ? kv("Head", r.head) : null,
-        headTiles(head, blades),
-        chart("CPU temperature", [{ points: cpu, color: SERIES[1] }], "°C", 0)),
+        headTiles(head, blades, did.bands),
+        plot("CPU temperature", [{ points: cpu, color: SERIES[1] }], "°C", 0)),
       card("Firmware",
         s ? Object.entries(s.firmware || {}).map(([k, v]) => kv(k.replace("_", " "), v)) : null,
         s && s.ota ? titled(kv(otaLabel(s.ota), s.ota.in_progress ? colored(AMBER, `${num(s.ota.progress)}%`)

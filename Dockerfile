@@ -11,6 +11,8 @@ RUN pip install -r requirements.txt
 # three.js is only loaded by the 3D map (web/robot3d.js).
 # The Agora Web SDK is vendored the same way. It is MIT per its npm package: its licence text (in
 # THIRD_PARTY_NOTICES.md) ships beside it, and the SDK file is served unmodified.
+# ApexCharts draws the charts (ADR 0034; web/charts.js loads it when the first chart is drawn). It comes under its own
+# licence, not an open-source one, so that licence's text is fetched beside it.
 # (The folder is made first: ADD --chmod would give the folders it creates mode 644, unreadable to a non-root user.)
 RUN mkdir -p /app/web/vendor
 ADD --chmod=644 --checksum=sha256:be9633c4d870e26fb37f1cfe5c5a77181667114003ea16207ac7850d8da8add1 \
@@ -22,6 +24,8 @@ ADD --chmod=644 --checksum=sha256:08fd7545d13d2c7fb65ab691530a802dafefd638596501
 ADD --chmod=644 --checksum=sha256:63a04a823e6e589a6dd4384e2c175a8e6f70c313f6f58aa88fd92e436ced55fe \
     https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.9/AgoraRTC_N-production.js \
     /app/web/vendor/AgoraRTC_N-production.js
+ADD --chmod=644 --checksum=sha256:ab60057e829e9602728ec734711e952c0c9543aeb54b132c16862ec644179e50     https://cdn.jsdelivr.net/npm/apexcharts@8.10.0/dist/apexcharts.min.js /app/web/vendor/apexcharts.min.js
+ADD --chmod=644 --checksum=sha256:682541cb2e5a60f4b3c17139d8a17a69c119d7edfdc2ebbbb5003c9d18884806     https://cdn.jsdelivr.net/npm/apexcharts@8.10.0/LICENSE.md /app/web/vendor/apexcharts-LICENSE.md
 COPY --chmod=644 THIRD_PARTY_NOTICES.md LICENSE /app/web/vendor/
 
 COPY app /app/app

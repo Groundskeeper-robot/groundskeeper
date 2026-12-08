@@ -8,6 +8,7 @@ build time by the `Dockerfile` (pinned, checksummed) and never loaded from a CDN
 | MapLibre GL JS | 4.7.1 | BSD-3-Clause |
 | three.js | 0.170.0 | MIT |
 | Agora Web SDK NG (`agora-rtc-sdk-ng`) | 4.24.9 | MIT |
+| ApexCharts (`apexcharts`) | 8.10.0 | ApexCharts' own licence, on its free Community terms (below) |
 
 The image also installs Yarbo's own Python SDK from PyPI, which the panel uses to sign in to the Yarbo cloud:
 
@@ -18,6 +19,18 @@ The image also installs Yarbo's own Python SDK from PyPI, which the panel uses t
 From 0.3.0 Yarbo publishes the SDK under the PolyForm Noncommercial licence (0.2.1 and earlier were MIT; the code is
 the same). The panel's own code stays MIT, but the Docker image includes the SDK, so the image as a whole may be used
 for noncommercial purposes only.
+
+## ApexCharts
+
+`web/vendor/apexcharts.min.js` is ApexCharts' unmodified build; it draws the panel's charts
+([ADR 0034](docs/dev/decisions/0034-apexcharts-draws-the-charts.md)). It is not under an open-source licence.
+ApexCharts publishes it under its own dual licence: the text is `LICENSE.md` in the `apexcharts@8.10.0` package, and
+the image carries it beside the file as `web/vendor/apexcharts-LICENSE.md`. Groundskeeper uses it on the free
+Community terms, as a free project with no revenue. Whoever ships the panel inside a product they sell, or is above
+the size those terms set, needs their own licence from ApexCharts. Only the default build is used: none of the paid
+chart types the package also holds.
+
+Copyright © 2018-2026 ApexCharts.
 
 ## Agora Web SDK NG
 

@@ -329,6 +329,89 @@ def parts_body(theme):
     ])
 
 
+
+# Charts (ADR 0034): drawn here as plain SVG in the tokens, since a board can't run the chart library. The panel's
+# helpers are in web/charts.js; docs/design/mockups/charts/ has the live mockup.
+def spark(points, colour, w=220, hgt=46, fill=True):
+    lo, hi = min(points), max(points)
+    xy = [(round(i * w / (len(points) - 1), 1), round(hgt - 4 - (v - lo) / ((hi - lo) or 1) * (hgt - 8), 1))
+          for i, v in enumerate(points)]
+    line = " ".join(f"{x},{y}" for x, y in xy)
+    area = f'<polygon points="0,{hgt} {line} {w},{hgt}" style="fill: {colour}; opacity: .18"/>' if fill else ""
+    return (f'<svg viewBox="0 0 {w} {hgt}" width="100%" height="{hgt}" preserveAspectRatio="none" aria-hidden="true">'
+            f'{area}<polyline points="{line}" style="fill: none; stroke: {colour}; stroke-width: 2"/></svg>')
+
+
+def trend(label, value, points, colour):
+    return (f'<div class="stat" style="min-width: 0; padding-bottom: 0; overflow: hidden">'
+            f'<span class="muted small">{label}</span><b class="mono" style="font-size: var(--fs-big); font-weight: 600">{value}</b>'
+            f'<div style="margin: 4px -10px 0">{spark(points, colour)}</div></div>')
+
+
+def arc(pct, colour, r, width, start=0, sweep=360):
+    full = 2 * 3.14159 * r * sweep / 360
+    return (f'<circle cx="75" cy="75" r="{r}" transform="rotate({start - 90} 75 75)" style="fill: none; stroke: {colour}; '
+            f'stroke-width: {width}; stroke-linecap: round; stroke-dasharray: {full * pct / 100:.1f} 999"/>')
+
+
+def keyrows(rows):
+    return "".join(f'<div class="kv"><span class="muted"><i style="display: inline-block; width: 10px; height: 10px; '
+                   f'border-radius: 3px; margin-right: 6px; background: var({c_})"></i>{n}</span><span>{v}</span></div>'
+                   for n, v, c_ in rows)
+
+
+def charts_body(theme):
+    series = ["--series-1", "--series-2", "--series-3", "--series-4"]
+    # A made-up week, in minutes: the bar's widths and the key's totals come from the same numbers.
+    kinds = (("Mowing", "--head-mower"), ("Driving", "--series-2"), ("Paused", "--series-3"),
+             ("On the charger", "--series-4"), ("Idle", "--line3"))
+    blocks = [("--series-4", 1500), ("--head-mower", 220), ("--series-2", 25), ("--series-4", 3600), ("--line3", 540),
+              ("--series-4", 2000), ("--head-mower", 188), ("--series-3", 12), ("--series-2", 15), ("--series-4", 676)]
+    bar = "".join(f'<i style="flex: {n}; background: var({col}); height: 22px"></i>' for col, n in blocks)
+
+    def took(col):
+        m = sum(n for c_, n in blocks if c_ == col)
+        return f"{m} min" if m < 60 else f"{m / 60:.1f} h".replace(".0 h", " h") if m < 1440 else f"{m / 1440:.1f} days"
+    timeline = (f'<div style="display: flex; gap: 0; border-radius: 3px; overflow: hidden">{bar}</div>'
+                '<div style="display: flex; justify-content: space-between; font: var(--fs-cell) var(--mono); color: var(--label); margin-top: 4px">'
+                '<span>Dec 2</span><span>Dec 3</span><span>Dec 4</span><span>Dec 5</span><span>Dec 6</span><span>Dec 7</span></div>'
+                '<div class="chartlegend" style="flex-wrap: wrap; gap: 4px 16px; margin-top: 6px">'
+                + "".join(f'<span><i style="width: 14px; height: 10px; background: var({col})"></i>{n} <b class="mono">{t}</b></span>'
+                          for n, col, t in ((n, col, took(col)) for n, col in kinds)) + '</div>')
+    donut = (f'<svg viewBox="0 0 150 150" width="150" height="150" aria-hidden="true">{arc(100, "var(--sel)", 56, 14)}'
+             f'{arc(92, "var(--trk-fixed)", 56, 14)}{arc(6, "var(--trk-float)", 56, 14, 333)}{arc(2, "var(--trk-single)", 56, 14, 355)}'
+             f'<text x="75" y="76" text-anchor="middle" style="font: 600 var(--fs-section-title) var(--mono); fill: var(--text)">92%</text>'
+             f'<text x="75" y="94" text-anchor="middle" style="font: var(--fs-label) var(--sans); fill: var(--label)">RTK fixed</text></svg>')
+    ring = (f'<svg viewBox="0 0 150 150" width="150" height="150" aria-hidden="true">'
+            f'{arc(75, "var(--sel)", 62, 9, -135)}{arc(75 * .72, "var(--warn)", 62, 9, -135)}'
+            f'{arc(75, "var(--sel)", 48, 9, -135)}{arc(75 * .98, "var(--series-4)", 48, 9, -135)}'
+            f'<text x="75" y="78" text-anchor="middle" style="font: 600 var(--fs-section-title) var(--mono); fill: var(--text)">72%</text>'
+            f'<text x="75" y="96" text-anchor="middle" style="font: var(--fs-label) var(--sans); fill: var(--label)">Charge</text></svg>')
+    pts = [27, 28, 28, 29, 30, 30, 29, 31, 30, 30, 29, 28, 30, 31, 31, 30]
+    lined = ('<div class="chart"><div class="kv"><span class="muted">Satellites <button type="button" class="linkbtn" '
+             'style="min-height: 0; margin-left: 8px; font-size: var(--fs-small)">Reset zoom</button></span><span class="mono">30</span></div>'
+             '<div style="position: relative; height: 120px; margin-top: 4px; border-bottom: 1px dashed var(--rule)">'
+             '<i style="position: absolute; left: 18%; width: 22%; top: 0; bottom: 0; background: var(--head-mower); opacity: .1"></i>'
+             '<i style="position: absolute; left: 62%; width: 16%; top: 0; bottom: 0; background: var(--head-mower); opacity: .1"></i>'
+             f'<div style="position: absolute; inset: 0">{spark(pts, "var(--series-1)", 400, 120)}</div></div>'
+             '<div style="display: flex; justify-content: space-between; font: var(--fs-cell) var(--mono); color: var(--label); margin-top: 4px">'
+             '<span>3:00 PM</span><span>9:00 PM</span><span>3:00 AM</span><span>9:00 AM</span></div></div>')
+    return "".join([
+        block("Trend stat", new(), "trendStat(label, points, {color, unit})",
+              '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">'
+              + trend("Satellites", "27", pts, "var(--series-1)") + trend("HaLow signal", "-59 dBm", [-60, -58, -59, -62, -57, -59], "var(--series-4)")
+              + '</div>'),
+        block("Timeline", new(), "timeline(spans, kinds, {from, to, totals})", timeline),
+        block("Donut and ring", new(), "donut(rows, {title}) · ring(rows)",
+              '<div style="display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center">' + donut
+              + '<div style="flex: 1 1 140px; min-width: 0">' + keyrows([("RTK fixed", "92%", "--trk-fixed"), ("RTK float", "6%", "--trk-float"),
+                                                                           ("single point", "2%", "--trk-single")]) + '</div>'
+              + ring + '<div style="flex: 1 1 140px; min-width: 0">' + keyrows([("Charge", "72%", "--warn"), ("Health", "98%", "--series-4")])
+              + '</div></div>'),
+        block("Chart", old("Drawn by ApexCharts"), "chart(title, series, unit, digits, height, {bands})", lined),
+    ])
+
+
 HEADS = {
     "Today": {"head-mower": "#E062E6", "head-snow": "#85B7EB", "head-blower": "#EF9F27", "head-cover": "#AFA9EC"},
     "Set A (recommended)": {"head-mower": "#E062E6", "head-snow": "#4C7DF7", "head-blower": "#B37903", "head-cover": "#9D73B0"},
@@ -486,12 +569,13 @@ def main_body():
         card("Secret field", "Not set, set, from the environment, replacing, delete; the key audit", "Secret.dc.html"),
         card("Structure", "Fold, Note, Tabs, Table", "Structure.dc.html"),
         card("Small parts", "Tag, Bar, Popover, Legend, the four states, date formats", "Parts.dc.html"),
+        card("Charts", "Trend stat, timeline, donut, ring, and the chart with a mow shaded (ADR 0034)", "Charts.dc.html"),
         card("Head colours", "Today vs two sets, on a made-up aerial photo, with distances", "Heads.dc.html"),
         card("Phone, winter", "375 px in winter dark and winter light", "Phone.dc.html"),
         card("Settings → Home Assistant", "Rebuilt from the components", "Integrations.dc.html"),
         card("Map Studio panel", "Tabs, head tabs, notes, folds, Set A colours", "Studio.dc.html"),
     ])
-    return (f'<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">{grid}</div>'
+    return (f'<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">{grid}</div>'
             f'<div style="display: flex; gap: 24px; align-items: flex-start">'
             f'<div style="flex: 1 1 0; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--line)"><p class="label">Phase 0 decisions</p>'
             f'<ul style="margin: 0; padding-left: 18px; font-size: var(--fs-control); color: var(--text3)">{decisions}</ul></div>'
@@ -522,6 +606,10 @@ def write_boards():
     B("Parts.dc.html", "Small parts", "Small parts, states and dates",
       "Tags, bars, popovers and legends; the four states every card draws; the date helpers.",
       1440, 1400, row(column("dark", "Dark", parts_body("d")), column("light", "Light", parts_body("l"))))
+    B("Charts.dc.html", "Charts", "Charts",
+      "Every chart goes through web/charts.js (ADR 0034): a reading with its trend, what the robot was doing, shares "
+      "and levels with their numbers beside them. Drawn here in plain SVG; the panel draws them with ApexCharts.",
+      1440, 1000, row(column("dark", "Dark", charts_body("d")), column("light", "Light", charts_body("l"))))
     B("Heads.dc.html", "Head colours", "Head colours",
       "The robot (sky blue) sits on a snow area, the held robot (amber) on a blower area, an edge pass (violet) crosses a Smart Cover area. "
       "Today two of them disappear. Distance 0 is the same colour; the lawn mower's 0.118 is the bar.",

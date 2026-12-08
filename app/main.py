@@ -53,7 +53,7 @@ from . import mcp_server
 from .ops import Ops
 from .paths import ROOT, report as report_data_root
 from .recorder import PLAN_PREVIEW_WAIT_S, PlanPreviewRefused, Recorder
-from .runs import on_charger
+from .runs import WORK_GAP_S, on_charger, span_totals, thin_spans, work_by_head
 from .runtime import GROUPS, Runtime, found_sn
 from .store import Store
 
@@ -1771,9 +1771,19 @@ async def health_view(request: Request, hours: float = 24):
         label = telemetry.rtk_label(v)
         share[label] = share.get(label, 0) + 1
     total = sum(share.values()) or 1
+    # The robot is asked for its state every poll_idle_s with no run open: a step that long after a docked or idle row
+    # is no gap. A run's rows come faster, so a gap after one of them is held to WORK_GAP_S.
+    idle = float(getattr(getattr(r, "cfg", None), "poll_idle_s", 60) or 60)
+    did = await asyncio.to_thread(Store.read_activity, r.store.path, since, WORK_GAP_S, 2.5 * idle)
     return {
         "hours": hours,
+        "since": since,
+        "now": since + hours * 3600,
         "rtk_share_pct": {k: round(100 * v / total, 1) for k, v in sorted(share.items(), key=lambda kv: -kv[1])},
+        # What the robot was doing (Health's timeline and the shading behind its charts): spans thinned to what a bar
+        # of about 400 px can show, and the time of each kind from before the thinning.
+        "activity": {"spans": thin_spans(did, hours * 3600 / 400), "totals": span_totals(did),
+                     "work_by_head": work_by_head(did)},
         **_correction_gaps(r.store, since),
         "error_codes_seen": r.store.error_codes_seen(),
         "status_dictionary": {k: {"meaning": v[0], "action": v[1]} for k, v in telemetry.STATUS_DICTIONARY.items()},

@@ -327,6 +327,81 @@ def working_seconds(rows: list[dict]) -> float:
     return total
 
 
+# Health's timeline (docs/dev/ui-design.md → Charts) draws the activities above as five kinds, so a bar a few hundred
+# pixels wide stays readable: the plan's own work, a pause, driving that is not the plan's work, the charger, nothing.
+SPAN_KIND = {"mowing": "work", "transit": "work", "planning": "work", "paused": "paused",
+             "returning": "driving", "docking": "driving", "moving": "driving", "waypoint": "driving",
+             "charging_break": "charger", "docked": "charger", "idle": "idle"}
+
+
+# Kinds recorded at the run's cadence: a gap after one of them is held to gap_s, never to the idle poll's.
+ACTIVE_KINDS = ("work", "driving", "paused")
+
+
+def spans(rows, gap_s: float = WORK_GAP_S, idle_gap_s: float | None = None) -> list[dict]:
+    """What the robot was doing over `rows` (telemetry, oldest first), as spans of one kind each:
+    {kind, start, end, head}. A span runs to the next row, so spans sit back to back. A gap longer than gap_s (the
+    panel or the robot was out of touch) ends the span at its last row and stays empty: nothing is known about it.
+    After a row taken at the idle poll's cadence (on the charger, idle) the limit is idle_gap_s instead, when given,
+    so a docked robot asked every few minutes is not out of touch; a run's rows keep gap_s."""
+    out: list[dict] = []
+    last_ts = last_kind = None
+    for t in rows:
+        ts = t.get("ts")
+        if ts is None:
+            continue
+        kind, head = SPAN_KIND.get(activity(t), "idle"), _int(t.get("head_type"))
+        limit = gap_s if idle_gap_s is None or last_kind in ACTIVE_KINDS else max(gap_s, idle_gap_s)
+        cur = out[-1] if out and last_ts is not None and ts - last_ts <= limit else None
+        if cur:
+            cur["end"] = ts
+        # Work by another head (a swap between two runs with no row between) is a span of its own.
+        swapped = cur and kind == "work" and None not in (head, cur["head"]) and head != cur["head"]
+        if not cur or cur["kind"] != kind or swapped:
+            cur = {"kind": kind, "start": ts, "end": ts, "head": None}
+            out.append(cur)
+        if cur["head"] is None and head is not None:
+            cur["head"] = head
+        last_ts, last_kind = ts, kind
+    return [s for s in out if s["end"] > s["start"]]
+
+
+def span_totals(found: list[dict]) -> dict[str, float]:
+    """Seconds of each kind in `found`."""
+    out: dict[str, float] = {}
+    for s in found:
+        out[s["kind"]] = out.get(s["kind"], 0.0) + s["end"] - s["start"]
+    return out
+
+
+def thin_spans(found: list[dict], min_s: float, keep: tuple[str, ...] = ("work",)) -> list[dict]:
+    """`found` for drawing: a span shorter than min_s joins the one it follows, and so does the next of that kind, so
+    a month does not go out as thousands of slivers too thin to see. A kind in `keep` is never folded away however
+    short (a quick mow is what a month's bar is looked at for), and nothing else is folded into it, so the time shaded
+    as work is only work. Take the totals first."""
+    out: list[dict] = []
+    for s in found:
+        last = out[-1] if out else None
+        same = last is not None and last["kind"] == s["kind"] and (s["kind"] not in keep or last["head"] == s["head"])
+        short = s["end"] - s["start"] < min_s and s["kind"] not in keep
+        if last and last["end"] == s["start"] and (same or (short and last["kind"] not in keep)):
+            last["end"] = s["end"]
+        else:
+            out.append(dict(s))
+    return out
+
+
+def work_by_head(found: list[dict]) -> dict[str, float]:
+    """Seconds of work by the head type that did it ("none" for a head never heard), so the page can word and colour
+    each head's work without adding up the spans it draws."""
+    out: dict[str, float] = {}
+    for s in found:
+        if s["kind"] == "work":
+            key = "none" if s["head"] is None else str(s["head"])
+            out[key] = out.get(key, 0.0) + s["end"] - s["start"]
+    return out
+
+
 def pose_order(rows: list[dict]) -> list[dict]:
     """Rows with a position, in the robot's pose order, one per pose (the same odom_ts again is the same pose).
     Rows without odom_ts (recorded before it was stored) keep their arrival order."""

@@ -21,6 +21,15 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **Smart Cover, read only** (#321, #322). Map Studio's Smart Cover tab reads an area's, pathway's or patrol line's
   settings with the app's names (inferred ones marked); the Schedule page lists the app's patrol schedules apart; Live
   and a notification say when the robot reports it left its electronic fence (not yet seen on a robot).
+### Changed
+
+- **New charts** (ADR 0034). Every chart on Health, Runs → Trends and Lawn conditions is drawn by ApexCharts behind
+  the panel's own helpers: a full time axis at round times, a readout of every chart on the page at once, a drag to
+  zoom them all (with a mouse) and **Reset zoom**, and a gap where nothing was recorded instead of a line across it.
+  Health opens with a card of the range at a glance: four readings with their trends, and a bar of what the robot
+  was doing (working, driving, paused, on the charger, idle) with the time of each; the time spent working is
+  shaded on every chart. The fix-type shares are a donut and charge and battery health a ring, with their numbers
+  beside them. The chart library is about 1 MB, loaded the first time a chart is drawn.
 
 ## 0.20.6 — 2026-12-08
 
