@@ -457,8 +457,16 @@ Mode off" start check, ADR 0024); Pause, Stop and Return to dock still go.
 The panel sends `set_sentry_mode` both ways (`control.CATALOGUE`, `app/devicesettings.py`), for a person at the panel
 only, after a danger confirm, behind the map-writing switch and the route but not the charger. What the robot does
 with Sentry Mode switched on mid-plan **needs a capture**, so on goes only with no plan open (a paused one included;
-unknown refuses); off goes any time. The panel reads `sentry_mode_status` back from a report after the save and, on a
-refusal or a mismatch in the same save, puts back what took.
+unknown refuses), no start of the panel's still settling and the robot's planning flag (`on_going_planning`) down;
+off goes any time. The panel reads `sentry_mode_status` back from a report after the save and, on a refusal or a
+mismatch in the same save, puts back what took. From the moment it sends Sentry Mode on, the panel treats Sentry
+Mode as on (the start check refuses every start and resume, from anyone) until a report stored after the send says
+what the robot has. A reply with a state other than 0, or a send that never went out, ends that at once; a reply that
+never comes leaves it until a later report. If the robot reports nothing more, it ends after the Robot online limit,
+when the last report is stale too, so Sentry Mode reads as unknown and the unknown rule holds the start instead.
+
+Every switch in the Protections card and the geo-fence alert needs the page's confirm: the save carries
+`confirm: true` (danger or plain, as below) and the server answers 400 without it.
 
 **Child lock.** Two locks share the name. On every model except the Yarbo Mini (`YarboMini`, `YarboMiniLadar`, by
 the serial: [The robot's body from its serial](#the-robots-body-from-its-serial)) the app's switch is a lock in the

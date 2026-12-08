@@ -51,12 +51,18 @@ charger) and ADR 0003 gains `- **Amended by:** 0024` (ADR 0023), for the amendme
 - **Find my Yarbo** is one-shot with no reply and no confirm: it moves nothing and the robot reports no playing state.
 - **Sentry Mode** goes both ways with a danger confirm, read back from `StateMSG`. On a mid-plan switch-on, the static
   read leaves what the robot does open (it needs a capture), so the panel switches Sentry Mode **on only with no plan
-  open**, a paused one included; unknown refuses; off goes any time. Sentry Mode on refuses every start and resume as
-  a hard check; unknown is handled as the emergency stop is. Stop, Pause and Return to dock are never checked
-  against it.
+  open**, a paused one included, no start of the panel's still settling and the robot's planning flag down; unknown
+  refuses; off goes any time. Sentry Mode on refuses every start and resume as a hard check; unknown is handled as the
+  emergency stop is. Stop, Pause and Return to dock are never checked against it.
+- **Sentry Mode on is held as on from the send.** Once the panel sends it, every start and resume is refused, from
+  anyone, until a report stored after the send says what the robot has. A robot refusal (reply state not 0) or a send
+  that never went out ends the hold; an unanswered send keeps it until a later report. If nothing is reported again
+  it ends after the Robot online limit, when the last report is stale as well, so the unknown rule holds instead.
 - **The child lock** goes both ways the same way, **to a Yarbo Mini only** (the app sends it to no other model; an
   unknown model refuses). Untested on a robot: nobody here has a Mini. Other robots show it read-only with the reason.
 - **Person detection** goes on only, with the plain confirm; a put-back never switches it off.
+- **Every switch needs the page's confirm.** Sentry Mode, the child lock, person detection and the geo-fence alert are
+  saved only with `confirm: true` from the page's confirm (danger or plain); the server answers 400 without it.
 - **The geo-fence alert** (`enable_elec_fence`, the switch whose text promises a notification when the robot leaves
   its geo-fence) goes on only, with the plain confirm, through the global-record writer (`app/geofence.py`) and so on
   the charger with no plan, read back and put back on a mismatch. A put-back restores the record as read, so it can
