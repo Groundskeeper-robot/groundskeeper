@@ -5,6 +5,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+## 0.20.6 — 2026-12-08
+
 ### Added
 
 - **The OIDC client secret is in Settings** (#313). With single sign-on on, Settings → Access shows it masked, with
