@@ -55,6 +55,7 @@ const MAP = {
   trim3d: tok("--robot-trim", "#F2C01E"), stop3d: tok("--robot-stop", "#D8322B"), light3d: tok("--robot-light", "#F4F7FA"),
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
   obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
+  edit: tok("--edit", "#7CFC00"),        // Map Studio: selected, under the pointer, being drawn
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -819,7 +820,7 @@ function baseStyle() {
   return {
     version: 8,
     sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": "#0E1311" } }],
+    layers: [{ id: "bg", type: "background", paint: { "background-color": MAP.ink } }],
   };
 }
 
@@ -947,12 +948,12 @@ async function initMap() {
     addRobotLayers();
     // Planned vs driven: the robot's plan as a thin dashed line under the track, the stretches off it in coral on top.
     map.addLayer({ id: "planned-line", type: "line", source: "planned", layout: { "line-join": "round" },
-                   paint: { "line-color": "#F2F5F3", "line-width": ["interpolate", ["linear"], ["zoom"], 18, 0.8, 22, 1.8],
+                   paint: { "line-color": MAP.onmap, "line-width": ["interpolate", ["linear"], ["zoom"], 18, 0.8, 22, 1.8],
                             "line-opacity": 0.75, "line-dasharray": [2, 2] } }, "track-line");
     map.addLayer({ id: "offplan-line", type: "line", source: "offplan", layout: { "line-cap": "round", "line-join": "round" },
                    paint: { "line-color": OFFPLAN, "line-width": ["interpolate", ["linear"], ["zoom"], 18, 3, 22, 7], "line-opacity": 0.9 } });
     map.addLayer({ id: "replay", type: "circle", source: "replay",
-                   paint: { "circle-radius": 8, "circle-color": "#F2F5F3", "circle-stroke-color": "#0E1311", "circle-stroke-width": 3 } });
+                   paint: { "circle-radius": 8, "circle-color": MAP.onmap, "circle-stroke-color": MAP.ink, "circle-stroke-width": 3 } });
     opsMapInit();
     studioMapInit();
     loadZones();
@@ -1082,15 +1083,15 @@ async function loadZones() {
     { id: "nogo-line", type: "line", filter: kind("nogozones"), paint: { "line-color": MAP.nogo, "line-width": 2.5 } },
     { id: "novis-line", type: "line", filter: kind("novisionzones"), paint: { "line-color": MAP.novis, "line-width": 2.5, "line-dasharray": [2, 1.5] } },
     { id: "fence-line", type: "line", filter: kind("elec_fence"), paint: { "line-color": MAP.fence, "line-width": 2.5 } },
-    { id: "sidewalks", type: "line", filter: kind("sidewalks"), paint: { "line-color": "#C9D4CE", "line-width": 4, "line-opacity": 0.8 } },
+    { id: "sidewalks", type: "line", filter: kind("sidewalks"), paint: { "line-color": MAP.sidewalk, "line-width": 4, "line-opacity": 0.8 } },
     { id: "paths-edge", type: "line", filter: roads, layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#0B100E", "line-opacity": 0.7, "line-width": wide(1.15, 5) } },
+      paint: { "line-color": MAP.ink, "line-opacity": 0.7, "line-width": wide(1.15, 5) } },
     { id: "paths-road", type: "line", filter: roads, layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": MAP.road, "line-opacity": 0.95, "line-width": wide(0.9, 3.5) } },
     { id: "paths", type: "line", filter: roads, layout: { "line-join": "round" },
-      paint: { "line-color": "#F2F5F3", "line-width": ["interpolate", ["linear"], ["zoom"], 17, 1, 22, 2.5], "line-dasharray": [2, 2] } },
+      paint: { "line-color": MAP.onmap, "line-width": ["interpolate", ["linear"], ["zoom"], 17, 1, 22, 2.5], "line-dasharray": [2, 2] } },
     { id: "charging", type: "circle", filter: kind("charging"),
-      paint: { "circle-radius": 6, "circle-color": "#0E1311", "circle-stroke-color": GREEN, "circle-stroke-width": 2.5 } },
+      paint: { "circle-radius": 6, "circle-color": MAP.ink, "circle-stroke-color": GREEN, "circle-stroke-width": 2.5 } },
   ];
   // Area fill sits under the run layers; every outline sits above them.
   map.addLayer({ ...layers[0], source: "zones" }, "swath-line");
@@ -1486,8 +1487,8 @@ async function sync3d(animate = true) {
                    // Lit from 335° on the map, not the screen, so turning the view does not move the light, and the
                    // robot model (web/robot3d.js) is lit from the same side.
                    paint: { "hillshade-illumination-anchor": "map", "hillshade-illumination-direction": 335,
-                            "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#0E1311", "hillshade-accent-color": "#0E1311",
-                            "hillshade-highlight-color": "#FFFFFF" } }, firstLayer(...CONTENT_LAYERS));
+                            "hillshade-exaggeration": 0.3, "hillshade-shadow-color": MAP.ink, "hillshade-accent-color": MAP.ink,
+                            "hillshade-highlight-color": MAP.onmap } }, firstLayer(...CONTENT_LAYERS));
     raiseGroundShade();
     syncGround3dTools();
   }
@@ -2527,7 +2528,8 @@ const METRICS = {
   speed: { label: "Speed", short: "Speed", field: "speed", unit: "m/s", digits: 2 },
   slip: { label: "Wheel slip (experimental)", short: "Wheel slip", field: "slip", unit: "", digits: 2 },
 };
-const RAMP = ["#79B8F0", "#8BD49A", "#F0B955", "#F08A6E"];
+// The ordered scale a track metric is drawn in (--ramp-*, the same in both themes, as the legend's swatch).
+const RAMP = [tok("--ramp-1", "#79B8F0"), tok("--ramp-2", "#8BD49A"), tok("--ramp-3", "#F0B955"), tok("--ramp-4", "#F08A6E")];
 
 function runButton(id, title, left, right) {
   return h("button", { type: "button", class: "run", "data-run": id, "aria-pressed": String(String(state.selectedRun) === String(id)),
@@ -3558,7 +3560,8 @@ function drawNetwork() {
 // One log, newest first, by day: the panel's events and every command it sent or refused (the control log, which
 // used to be a separate list in Settings → Safety).
 const EVENT_GROUPS = [["all", "All"], ["commands", "Commands"], ["robot", "Robot and runs"], ["map", "Map"], ["panel", "Panel"]];
-const GROUP_COLOR = { commands: SKY, robot: GREEN, map: AMBER, panel: MUTED };
+// Neutral categories, so the data colours (SERIES), never a status colour (docs/dev/ui-design.md → Colours).
+const GROUP_COLOR = { commands: SERIES[0], robot: SERIES[3], map: SERIES[2], panel: SERIES[1] };
 function eventGroup(kind) {
   if (/^(recorder_started|settings_changed|control_switched|map_write_switched|wifi_survey_switched|demo_seeded|test|imagery_source)$/.test(kind)) return "panel";
   if (kind === "new_command_seen") return "commands";        // another client (the app) sent something new

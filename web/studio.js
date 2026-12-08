@@ -152,12 +152,12 @@ function studioMapInit() {
                  paint: { "line-color": CORAL, "line-width": 2.5, "line-dasharray": [2, 1.5] } });
   map.addLayer({ id: "studio-diff-new", type: "line", source: "studio-diff", filter: ["in", ["get", "status"], ["literal", ["added", "new"]]],
                  paint: { "line-color": ["match", ["get", "status"], "added", GREEN, AMBER], "line-width": 3 } });
-  map.addLayer({ id: "studio-hover-fill", type: "fill", source: "studio-hover", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.18 } });
+  map.addLayer({ id: "studio-hover-fill", type: "fill", source: "studio-hover", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.18 } });
   map.addLayer({ id: "studio-hover-line", type: "line", source: "studio-hover", layout: { "line-join": "round", "line-cap": "round" },
-                 paint: { "line-color": SKY, "line-width": 7, "line-opacity": 0.75 } });
-  map.addLayer({ id: "studio-sel-fill", type: "fill", source: "studio-sel", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.14 } });
+                 paint: { "line-color": MAP.edit, "line-width": 7, "line-opacity": 0.75 } });
+  map.addLayer({ id: "studio-sel-fill", type: "fill", source: "studio-sel", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.14 } });
   map.addLayer({ id: "studio-sel-line", type: "line", source: "studio-sel", layout: { "line-join": "round" },
-                 paint: { "line-color": SKY, "line-width": 3.5 } });
+                 paint: { "line-color": MAP.edit, "line-width": 3.5 } });
   // The route preview (an area's or a whole plan's): a solid grey line over the shapes, like the app's, with a sky blue
   // dot where it starts and an amber one where it ends. A plan's driving between areas is the same grey, dashed on a
   // dark casing: it mostly follows the pathways, whose own centre line is a thin pale dash.
@@ -179,21 +179,23 @@ function studioMapInit() {
   map.addLayer({ id: "studio-route-ends", type: "circle", source: "studio-route-ends",
                  paint: { "circle-radius": 6, "circle-color": ["match", ["get", "end"], "start", SKY, AMBER],
                           "circle-stroke-color": MAP.ink, "circle-stroke-width": 2 } });
-  map.addLayer({ id: "studio-ghost-fill", type: "fill", source: "studio-ghost", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.12 } });
+  map.addLayer({ id: "studio-ghost-fill", type: "fill", source: "studio-ghost", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.12 } });
   map.addLayer({ id: "studio-ghost-line", type: "line", source: "studio-ghost", layout: { "line-join": "round" },
-                 paint: { "line-color": SKY, "line-width": 2.5, "line-dasharray": [2, 1.2] } });
-  map.addLayer({ id: "studio-work-fill", type: "fill", source: "studio-work", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.2 } });
-  map.addLayer({ id: "studio-work-line", type: "line", source: "studio-work", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": SKY, "line-width": 2.5 } });
+                 paint: { "line-color": MAP.edit, "line-width": 2.5, "line-dasharray": [2, 1.2] } });
+  map.addLayer({ id: "studio-work-fill", type: "fill", source: "studio-work", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.2 } });
+  map.addLayer({ id: "studio-work-line", type: "line", source: "studio-work", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": MAP.edit, "line-width": 2.5 } });
   map.addLayer({ id: "studio-work-pts", type: "circle", source: "studio-work", filter: ["==", ["geometry-type"], "Point"],
                  paint: { "circle-radius": ["case", ["boolean", ["get", "first"], false], 8, ["boolean", ["get", "snap"], false], 6, 5],
-                          "circle-color": ["case", ["boolean", ["get", "snap"], false], SKY, MAP.onmap],
-                          "circle-stroke-color": ["case", ["boolean", ["get", "snap"], false], MAP.onmap, SKY], "circle-stroke-width": 2 } });
+                          "circle-color": ["case", ["boolean", ["get", "snap"], false], MAP.edit, MAP.onmap],
+                          "circle-stroke-color": ["case", ["boolean", ["get", "snap"], false], MAP.onmap, MAP.edit], "circle-stroke-width": 2 } });
   map.addLayer({ id: "studio-handles", type: "circle", source: "studio-handles",
                  layout: { "circle-sort-key": ["case", ["boolean", ["get", "picked"], false], 2, ["==", ["get", "role"], "vertex"], 1, 0] },   // picked corners on top, midpoints under
                  paint: { "circle-radius": ["case", ["boolean", ["get", "picked"], false], 7.5, ["==", ["get", "role"], "vertex"], 6, 4.5],
-                          "circle-color": ["case", ["boolean", ["get", "picked"], false], SKY, ["==", ["get", "role"], "vertex"], MAP.onmap, AMBER],
+                          "circle-color": ["case", ["boolean", ["get", "picked"], false], MAP.edit, ["==", ["get", "role"], "vertex"], MAP.onmap, MAP.ink],
                           "circle-opacity": ["case", ["==", ["get", "role"], "vertex"], 1, 0.8],
-                          "circle-stroke-color": MAP.ink, "circle-stroke-width": ["case", ["==", ["get", "role"], "vertex"], 2, 1] } });
+                          // a midpoint (add a corner) is a dark dot ringed in the edit colour; corners are ringed in ink
+                          "circle-stroke-color": ["case", ["==", ["get", "role"], "mid"], MAP.edit, MAP.ink],
+                          "circle-stroke-width": ["case", ["==", ["get", "role"], "vertex"], 2, ["==", ["get", "role"], "mid"], 1.5, 1] } });
 
   if (state.view === "studio") map.boxZoom.disable();   // a page opened on Studio: Shift-drag picks corners, not zooms
   map.on("click", onStudioClick);
@@ -277,7 +279,7 @@ function syncStudioMap() {
   drawSelection();
 }
 
-// The selected shape with its handles: white corners to drag, orange midpoints to add a corner.
+// The selected shape with its handles: white corners to drag, dark midpoints ringed in the edit colour to add a corner.
 function drawSelection() {
   if (!state.map || !state.map.getSource("studio-sel")) return;
   const e = studio.edit;

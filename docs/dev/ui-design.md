@@ -59,7 +59,9 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | Analysis | `--gap` | pink `#FF5FA2`, dashed | gaps |
 | | `--offplan` | pink `#FF5FA2` | off-plan stretches (both mean "missed the plan") |
 | | `--edge` | violet `#B79CF0` | edge passes |
-| Data | `--series-1..4` | sky, slate `#9AA7B4`, violet, teal `#4FD1C5` | neutral chart series |
+| Data | `--series-1..4` | sky, slate `#9AA7B4`, violet, teal `#4FD1C5` | neutral chart series, the Events groups |
+| | `--ramp-1..4` | sky, green, amber, coral (fixed) | a track coloured by a measured value, and its legend |
+| Edit state | `--edit` | chartreuse `#7CFC00` (fixed) | Map Studio's selection, hover, drawing and handles |
 
 Problems these rules prevent, all seen in an earlier palette:
 
@@ -78,8 +80,17 @@ overlay keeps its own five colours (`--prob-*`), because it is shown on its own.
 
 **Selection and edits are states, not shapes.** Hover, selection, a shape being drawn, and a draft's added or removed
 parts must not reuse a shape's, the robot's or a status colour: a selected no-vision zone has to look different from
-an unselected one. Give them their own tokens when that code is next changed (Map Studio still draws selection in
-sky, the no-vision and robot colour).
+an unselected one. Map Studio draws the selected shape, the one under the pointer, a shape being drawn, picked corners
+and the add-a-corner midpoints in `--edit` (chartreuse `#7CFC00`), as does drawing a camera's view on Live;
+`tests/test_area_colours.py` keeps it at least 0.11 (OKLab) from every shape, head, status, robot, track and ramp
+colour. A draft's added and removed parts still use the status colours; they move to their own tokens when that code
+is next changed.
+
+**The ramp** (`--ramp-1..4`, cool to hot) colours a track by a measured value, on the map and in its legend swatch.
+It is a map colour, the same in both themes, so the swatch matches the line.
+
+**The Events list** marks its groups (commands, robot and runs, map, panel) in the data colours (`--series-*`): a
+group is neither good nor bad.
 
 **Live and Map Studio draw a shape the same way**, swatches and legends included: the `.sw` classes are the legend
 for every map.

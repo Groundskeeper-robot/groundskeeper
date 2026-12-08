@@ -1172,11 +1172,11 @@ function opsMapInit() {
   for (const id of ["cameras", "draw"]) map.addSource(id, { type: "geojson", data: EMPTY });
   map.addLayer({ id: "cameras-fill", type: "fill", source: "cameras", paint: { "fill-color": MAP.camera, "fill-opacity": 0.06 } }, "track-line");
   map.addLayer({ id: "cameras-line", type: "line", source: "cameras", paint: { "line-color": MAP.camera, "line-width": 1.5, "line-dasharray": [0.5, 2] } }, "track-line");
-  map.addLayer({ id: "draw-fill", type: "fill", source: "draw", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": SKY, "fill-opacity": 0.25 } });
-  map.addLayer({ id: "draw-line", type: "line", source: "draw", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": SKY, "line-width": 2.5 } });
+  map.addLayer({ id: "draw-fill", type: "fill", source: "draw", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": MAP.edit, "fill-opacity": 0.25 } });
+  map.addLayer({ id: "draw-line", type: "line", source: "draw", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": MAP.edit, "line-width": 2.5 } });
   map.addLayer({ id: "draw-pts", type: "circle", source: "draw", filter: ["==", ["geometry-type"], "Point"],
-                 paint: { "circle-radius": ["case", ["get", "first"], 8, 5], "circle-color": "#F2F5F3",
-                          "circle-stroke-color": SKY, "circle-stroke-width": 2 } });
+                 paint: { "circle-radius": ["case", ["get", "first"], 8, 5], "circle-color": MAP.onmap,
+                          "circle-stroke-color": MAP.edit, "circle-stroke-width": 2 } });
   loadCameraPolygons();
 }
 

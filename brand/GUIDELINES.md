@@ -77,8 +77,8 @@ theme; light follows the device or Settings → This panel → Theme.
   only for text a reader can miss.
 - **Status:** `ok` good or on, `warn` needs care, `bad` wrong or refused, `info` information. Each always comes
   with a word, never colour alone. `ok` is also the primary button fill, with `on-accent` text.
-- **Charts:** neutral data uses `series-1` to `series-4`; an ordered scale uses `ramp-1` to `ramp-4`. Never draw a
-  neutral measurement (satellites, voltage, temperature) in status colours.
+- **Charts:** neutral data uses `series-1` to `series-4`; a track coloured by a measured value uses the map ramp
+  `ramp-1` to `ramp-4` (the same in both themes). Never draw a neutral measurement (satellites, voltage, temperature) in status colours.
 - **The map:** `area`, `nogo`, `novis`, `fence`, `road`, the `head-*` colours, the `trk-*` track colours, `gap`,
   `offplan`, `edge` and the `robot*` colours are fixed in both themes because they sit on the aerial photo.
   One colour, one meaning: a shape never shares a colour with a measurement, and Live and Map Studio draw the same

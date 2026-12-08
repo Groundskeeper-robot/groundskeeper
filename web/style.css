@@ -11,6 +11,7 @@
   --ok: #8BD49A; --warn: #F0B955; --bad: #F08A6E; --info: #79B8F0;
   /* neutral data series (charts of things that are neither good nor bad) */
   --series-1: #79B8F0; --series-2: #9AA7B4; --series-3: #B79CF0; --series-4: #4FD1C5;
+  /* the ordered scale a track metric is drawn in on the map, and its legend: a map colour, the same in both themes */
   --ramp-1: #79B8F0; --ramp-2: #8BD49A; --ramp-3: #F0B955; --ramp-4: #F08A6E;
   /* the map: shapes, the track, analysis; never shared between families */
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
@@ -25,6 +26,9 @@
   --robot-body: #2A2D30; --robot-frame: #4A5055; --robot-track: #17191A; --robot-trim: #F2C01E; --robot-stop: #D8322B;
   --robot-light: #F4F7FA;
   --onmap: #F2F5F3; --cam-label: #9FD3F0; --camera: #F2F5F3;
+  /* Map Studio: the selected shape, the one under the pointer, and a shape being drawn (a state, not a shape: no
+     shape, head, status or robot colour; tests/test_area_colours.py keeps it apart) */
+  --edit: #7CFC00;
   --sidewalk: #C9D4CE; --route: #C3C9CC; --map-ink: #0E1311;   /* sidewalks, a planned route, dark outlines on the map */
   /* snow on the map (#155): over the areas the snow blower clears, and the walls left along the cleared path */
   --snow: #F3F7FA; --snow-wall: #B9CCDC;
@@ -52,7 +56,6 @@
   --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
-  --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
   --overlay: rgba(255, 255, 255, .9);
   color-scheme: light;
  } }
@@ -65,7 +68,6 @@
   --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
-  --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
   --overlay: rgba(255, 255, 255, .9);
   color-scheme: light;
  }
