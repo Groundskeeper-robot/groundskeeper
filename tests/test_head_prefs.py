@@ -32,10 +32,11 @@ def rows(which, rec=REC):
 
 
 # -- the rows ---------------------------------------------------------------------------------------------------------
-def test_every_row_is_marked_untested_on_a_robot():
+def test_every_row_that_can_change_is_marked_untested_on_a_robot():
     for which in ("blower", "trimmer"):
-        assert all(f["untested"] for f in headprefs.FIELDS[which](REC)), which
+        assert all(f["untested"] for f in headprefs.FIELDS[which](REC) if f["key"] in headprefs.CALLERS[which].keys)
         assert headprefs.CALLERS[which].untested
+    assert rows("trimmer")["trimmer_blade_speed"]["untested"] is False      # read-only: never changed here
 
 
 def test_the_blower_has_one_switch_and_none_of_the_keys_the_app_never_writes():
@@ -266,7 +267,7 @@ def test_the_trimmer_route_needs_the_trimmer_reported_on_a_host_head(tmp_path):
     assert e.value.status_code == 409 and robot.sent == []
     req, robot = _request(tmp_path / "b", head=5, comm=(1, 3.0))
     d = asyncio.run(main.trimmer_preferences(req))
-    assert d["blocked"] is None and all(f["untested"] for f in d["fields"])
+    assert d["blocked"] is None and all(f["untested"] for f in d["fields"] if f["key"] in headprefs.TRIMMER_KEYS)
     r = _put(req, main.put_trimmer_preferences, {"changes": {"trimming_moving_speed": 0.1}, "confirm": True})
     assert r["ok"] and robot.rec["trimming_moving_speed"] == 0.1
 

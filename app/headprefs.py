@@ -83,7 +83,7 @@ def trimmer_fields(rec: dict) -> list[dict]:
             _row("trimming_moving_speed", speed, mark, type="choice", unit="m/s", unlisted="not set",
                  options=[[s, f"{s} m/s"] for s in SPEEDS]),
             _row("trimmer_line_feed_frequency", feed, mark, type="int", min=FEED[0], max=FEED[1], unit="min"),
-            _row(BLADE, blade, mark, type="int")]
+            _row(BLADE, blade, False, type="int")]        # never changed here, so nothing of it to prove
     if not isinstance(on, bool):
         rows[0]["why"] = "the robot does not report it"
     if not _num(speed):
