@@ -119,7 +119,8 @@ class Store:
         thousand rows, so this runs in a worker thread on a private read-only connection, and the rows are handed to
         runs.spans one at a time, never as a list."""
         from .runs import spans
-        cols = ("ts", "planning", "planning_paused", "recharging", "charging", "speed_l", "speed_r", "head_type")
+        cols = ("ts", "planning", "planning_paused", "recharging", "charging", "speed_l", "speed_r", "mul_points",
+                "head_type")
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
             rows = db.execute(f"SELECT {', '.join(cols)} FROM telemetry WHERE ts >= ? ORDER BY ts", (since,))

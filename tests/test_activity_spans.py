@@ -146,3 +146,15 @@ def test_the_gap_follows_the_idle_poll(tmp_path, monkeypatch):
     assert got["now"] - got["since"] == 24 * 3600 and got["now"] == now
     rec.cfg.poll_idle_s = 60                                                   # the default: every step is a gap
     assert asyncio.run(main.health_view(request, hours=24))["activity"]["totals"] == {}
+
+
+def test_a_waypoint_drive_from_the_app_is_driving_even_where_it_stops(tmp_path):
+    # ADR 0028: the robot can stand still for a while inside a waypoint drive; on_mul_points still says it is driving.
+    drive = {**STILL, "mul_points": 1}
+    found = runs.spans(rows((DOCKED, 3), (drive, 6), (DOCKED, 3)))
+    assert [k for k, _ in kinds(found)] == ["charger", "driving", "charger"]
+    store = Store(str(tmp_path))                                               # and the read from the store keeps the flag
+    for row in rows((DOCKED, 3), (drive, 6), (DOCKED, 3)):
+        store.add_telemetry(row)
+    got = Store.read_activity(store.path, T0, 1500)
+    assert [s["kind"] for s in got] == ["charger", "driving", "charger"]

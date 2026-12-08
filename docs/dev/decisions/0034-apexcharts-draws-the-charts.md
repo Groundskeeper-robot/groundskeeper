@@ -19,9 +19,9 @@ ApexCharts 8.10.0, as `docs/dev/ui-design.md` → Changing these rules asks:
 
 - **Size:** one file, 981 KB (283 KB gzipped; the panel serves files as they are). MapLibre is 803 KB, three.js
   692 KB. At run time it adds its own stylesheet (33 KB) and a small `<style>` per chart.
-- **Licence:** ApexCharts' own dual licence (the LICENSE.md file in its package), not an open-source one: free for
-  people and organisations under 2 million US dollars a year, paid above that or to ship it inside a product sold
-  to customers. The maintainer's call: a free open-source panel with no revenue is inside the free licence, going by the
+- **Licence:** ApexCharts' own dual licence (the LICENSE.md file in its package), not an open-source one: free under the
+  limits it sets (revenue, operating budget and funding, each counted with related organisations), paid above them
+  or to ship it inside a product sold to customers. The maintainer's call: a free open-source panel with no revenue is inside the free licence, going by the
   author's own account of who the terms are aimed at. The image is already for noncommercial use only (ADR 0008).
 - **Upkeep:** released steadily since 2018 and fast of late: three major versions in five months. Paid chart types
   ship in the same package as opt-in imports; the default bundle leaves them out.

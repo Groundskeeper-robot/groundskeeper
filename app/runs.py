@@ -330,7 +330,7 @@ def working_seconds(rows: list[dict]) -> float:
 # Health's timeline (docs/dev/ui-design.md → Charts) draws the activities above as five kinds, so a bar a few hundred
 # pixels wide stays readable: the plan's own work, a pause, driving that is not the plan's work, the charger, nothing.
 SPAN_KIND = {"mowing": "work", "transit": "work", "planning": "work", "paused": "paused",
-             "returning": "driving", "docking": "driving", "moving": "driving",
+             "returning": "driving", "docking": "driving", "moving": "driving", "waypoint": "driving",
              "charging_break": "charger", "docked": "charger", "idle": "idle"}
 
 
