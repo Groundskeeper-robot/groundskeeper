@@ -53,7 +53,8 @@ def test_every_section_is_one_shared_editor_and_saves_once():
 
 def test_the_save_result_is_announced_in_the_card():
     editor = APP[APP.index("function settingsEditor("):]
-    assert 'h("div", { class: "edresult", role: "status", "aria-live": "polite" })' in editor
+    # a polite live region (liveRegion, web/app.js; its role and aria-live are tested in tests/test_live_regions.py)
+    assert 'liveRegion({ class: "edresult" })' in editor
 
 
 def test_the_snow_section_shows_only_with_the_snow_blower_on():
