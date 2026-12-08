@@ -431,6 +431,11 @@ The robot's own settings that are neither runs nor map writes (ADR 0024): Sentry
 detection, the geo-fence alert, sound, and Find my Yarbo. Everything here is a **[static read]** of Yarbo app 3.20.2 unless it says
 **inferred** or **needs a capture**; none of it has been captured from the app.
 
+**First proof.** None of these has been sent to a robot yet. Each is in `control.UNPROVED`, so the page marks it
+"untested on a robot" in its row and its confirm (AGENTS.md, ADR 0014). A maintainer's first send, with what was sent,
+put back and read back, goes here as a **Replayed on a robot** line under the command; the command then comes out of
+`control.UNPROVED`.
+
 **Where the robot reports them.** In `StateMSG` (the device message and the `get_device_msg` reply), each stored by
 the app only when the key is present:
 

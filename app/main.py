@@ -2792,7 +2792,7 @@ async def robot_security(request: Request):
     return {"answered": answered, "age_s": _reported_age(r, tuple(devicesettings.SWITCHES), now),
             "sentry": control.sentry_known(*r.device_setting("sentry", now)),
             "child_lock": _fresh_device(r, "child_lock", now), "person_detect": _fresh_device(r, "person_detect", now),
-            "mini": mini, "find_blocked": gate,
+            "mini": mini, "find_blocked": gate, "find_untested": "song_cmd" in control.UNPROVED,
             # the Protections card's rows (ADR 0024): Sentry Mode and the child lock both ways, person detection on
             "fields": devicesettings.switch_fields(devicesettings.switches_now(r, now), mini, _plan_busy(request)),
             "blocked": gate}

@@ -19,7 +19,7 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
     find_blocked: more.find_blocked ?? null, blocked: more.blocked ?? null, answered: more.answered, age_s: more.age_s,
     fields: [
       { key: "sentry", label: "Sentry Mode", help: "Keeps the robot locked.", value: sentry, type: "bool",
-        why: sentry === null ? "the robot has not reported it" : null },
+        untested: true, why: sentry === null ? "the robot has not reported it" : null },
       { key: "child_lock", label: "Child lock", help: "The robot's own lock of its controls.", value: lock,
         type: "bool", untested: true, why: lock === null ? "the robot has not reported it" : more.mini ? null
           : "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini" },

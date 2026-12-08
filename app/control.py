@@ -59,6 +59,11 @@ CATALOGUE = {
     "set_person_detect": {"label": "Person detection on", "args": ("state",)},
 }
 DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect"})
+# Sent from here with no **Replayed on a robot** line yet (AGENTS.md, ADR 0014): the page marks each "untested on a
+# robot", in its row and its confirm, until a maintainer records its first send in docs/dev/protocol.md → Device
+# settings and takes it out of this set. The geo-fence alert is named by its key: it goes out in save_global_params.
+UNPROVED = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect",
+                      "enable_elec_fence"})
 # The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
 SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
          "set_person_detect": "Security"}

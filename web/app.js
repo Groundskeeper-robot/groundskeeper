@@ -494,7 +494,8 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
            exception) }, offline() → bool, onchange() (the count changed),
            readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
    A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
-            unit, options [[value, text]], invert (a switch stored the other way round) }.
+            unit, options [[value, text]], invert (a switch stored the other way round), untested (the confirm says
+            the change is not yet proved on a robot) }.
    Returns { box, open(), refresh(), count(), tick() }. */
 const EDITOR_STALE_S = 600;
 const edCap = (t) => (t ? `${String(t)[0].toUpperCase()}${String(t).slice(1)}` : "");
@@ -723,10 +724,15 @@ function settingsEditor(spec) {
     if (!n || ed.busy || lock()) return;
     const asked = spec.ask ? spec.ask(ed.edits, rows) : {};
     const listed = { ...ed.edits };
+    // A row whose command has no first proof on a robot yet (row.untested) says so here too: this may be its first send.
+    const unproved = Object.keys(ed.edits).filter((k) => rows[k].untested).map((k) => rows[k].label);
+    const untested = unproved.length ? ` Untested on a robot: ${unproved.join(", ")} ` +
+      `${unproved.length > 1 ? "are" : "is"} ` +
+      "built from the Yarbo app's code and not yet proved on a robot." : "";
     const go = await confirmDialog({
       title: asked.title || `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
       text: `${asked.text ? `${asked.text} ` : ""}${asked.putBack || "The panel reads the settings back and puts " +
-            "the old ones back if they don't match."}`,
+            "the old ones back if they don't match."}${untested}`,
       items: Object.entries(ed.edits)
         .map(([k, x]) => `${rows[k].label}: ${edText(rows[k], rows[k].value)} → ${edText(rows[k], x)}`),
       action: "Save to the robot", danger: !!asked.danger, returnTo: `[data-key="${K}:save"]` });

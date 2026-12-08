@@ -70,6 +70,10 @@ know). Each saves as every section does, needs map writing on ([Settings → Saf
 online, but not the charger, and only a person at the panel can change them: not the scheduler, an assistant or an
 API token.
 
+Security, the geo-fence alert, Sound and Find my Yarbo are built from the Yarbo app's code and have not yet been
+proved on a robot: each says **untested on a robot** in its row and in its confirm until its first send has been
+checked on a real robot.
+
 - **Sentry Mode:** the robot stays locked, connected and monitored while using little power. You can switch it on
   and off here; both ask with a red confirm that says what the robot will and won't do. It is switched on only with
   no plan open (running or paused), since what the robot does with it on mid-plan is not known yet; off goes any
@@ -80,8 +84,9 @@ API token.
   why it is only shown (there the app's child lock is a lock in the phone). On a Mini it switches both ways as Sentry
   Mode does. It is **untested on a robot**.
 - **Person detection:** the robot's own person detection. The panel only switches it **on**, with the plain confirm;
-  switching it off stays in the Yarbo app. So it is never put back: if a save with it fails, the others are put back
-  and person detection stays on, as the confirm and the result say.
+  switching it off stays in the Yarbo app. So it is never put back: if a save with it fails after person detection
+  went on, the others are put back and person detection stays on, as the confirm and the result say. (If the save
+  stops before person detection is sent, it stays as it was.)
 
 **Geo-fence alert** is a card of its own: on, you get a notification if the robot leaves its geo-fence (the fence is
 drawn in the Yarbo app). The panel only switches it **on**, with the plain confirm, and only with the robot on its
@@ -107,8 +112,9 @@ has not reported one of them. Only a person at the panel can change these.
 **No-charging periods**, as the robot has them: each a daily time range in which it does not charge on its charger,
 with whether it is on. A period that ends before it starts runs into the next day. The time is shown with its UTC
 offset when that differs from your browser's. The panel only shows them: change them in the Yarbo app (Work
-Preference). Periods stay set when the head changes, so a period made for mowing may still hold charging with the
-snow blower on. A run the panel starts still checks the battery first.
+Preference). The section shows the periods the robot reports; whether the robot keeps them when the head changes is
+not known yet (the app only hides them with the snow blower on), so a period made for mowing may still hold charging
+with the snow blower on. A run the panel starts still checks the battery first.
 
 ## Driving without RTK
 

@@ -36,6 +36,14 @@ def test_the_child_lock_says_why_off_a_mini_and_is_marked_untested(flow):
     assert "only on a Yarbo Mini" not in flow["securityUnknown"]["lockWhy"]          # a Mini: it may be switched
 
 
+def test_an_unproved_command_says_untested_in_its_row_and_its_confirm(flow):
+    """control.UNPROVED: a row the server marks untested says so, and its confirm names it; one not marked doesn't."""
+    assert "Untested on a robot" in flow["securityOn"]["all"]
+    assert "Untested on a robot: Sentry Mode is built from the Yarbo app's code" in flow["saves"]["sentryOn"]["text"]
+    assert "Untested on a robot" not in flow["saves"]["person"]["text"]      # person detection isn't marked here
+    assert "Sentry Mode is built" in flow["saves"]["both"]["text"]
+
+
 def test_sentry_on_says_what_the_panel_holds_and_what_still_works(flow):
     text = flow["securityOn"]["all"]
     assert "refuses runs" in text and "Stop, Pause and Return to dock still work" in text

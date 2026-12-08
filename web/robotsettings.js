@@ -93,10 +93,14 @@ const onOff = (v) => (v === true || v === 1 ? "on" : v === false || v === 0 ? "o
 const shownRow = (key, label, help, value, more = {}) => ({ key, label, help, value, kind: "choice", options: SHOWN,
   why: null, ...more });
 const SENTRY_TIP = "While it is on, the panel refuses runs and resumes itself. Stop, Pause and Return to dock still work.";
+// A command with no first proof on a robot yet (control.UNPROVED) says so in its row; the shared editor's confirm says
+// it again (web/app.js doSave).
+const UNTESTED = "Untested on a robot: built from the Yarbo app's code.";
+const untestedHelp = (f) => (f.untested ? `${f.help} ${UNTESTED}` : f.help);
 // A row as the server lists it: a switch, or "unknown" in words while the robot hasn't reported it.
 const secRow = (f) => {
-  const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null };
-  const help = f.untested ? `${f.help} Untested on a robot: built from the Yarbo app's code.` : f.help;
+  const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null, untested: !!f.untested };
+  const help = untestedHelp(f);
   return f.value === null || f.value === undefined ? shownRow(f.key, f.label, help, "unknown", more)
     : { key: f.key, label: f.label, help, value: f.value, kind: "bool", ...more };
 };
@@ -108,9 +112,9 @@ const SECURITY_SAYS = {
     "known yet.",
   "sentry:false": "Sentry Mode off: the robot takes runs, schedules and commands again, with every check as usual. " +
     "It won't stay locked: anyone at the robot can use its controls.",
-  "child_lock:true": "Child lock on (Yarbo Mini only, untested on a robot): the robot restricts its own controls, as " +
-    "the Yarbo app says. What it does mid-run is not known yet, so the panel switches it on only with no plan open.",
-  "child_lock:false": "Child lock off (untested on a robot): the robot's own controls work again.",
+  "child_lock:true": "Child lock on (Yarbo Mini only): the robot restricts its own controls, as the Yarbo app says. " +
+    "What it does mid-run is not known yet, so the panel switches it on only with no plan open.",
+  "child_lock:false": "Child lock off: the robot's own controls work again.",
   "person_detect:true": "Person detection on: the robot uses its own person detection. Switching it off stays in the " +
     "Yarbo app.",
 };
@@ -136,6 +140,7 @@ function securitySpec() {
       }
       f.read = "ok";
       f.blocked = d.find_blocked || null;
+      f.untested = !!d.find_untested;
       return {
         rows: d.fields.map(secRow), blocked: d.blocked, sentry: d.sentry,
         foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
@@ -198,8 +203,8 @@ const chargingSpec = () => ({
       foot: !known ? stateLine("empty", "Not known yet: the robot has not answered. Refresh to ask again.")
         : !list.length && quiet ? stateLine("empty", "Not known now. At the last read the robot had none.")
         : !list.length ? stateLine("empty", "No no-charging periods. The robot charges whenever it is on its charger.")
-        : h("p", { class: "shelp" }, "Periods stay set when the head changes. A period made for mowing may still " +
-            "hold charging with the snow blower on."),
+        : h("p", { class: "shelp" }, "These are the periods the robot reports. Whether it keeps them when the head " +
+            "changes is not known: a period made for mowing may still hold charging with the snow blower on."),
       unanswered: quiet, age_s: null, answered: d.answered === true && known,
       quiet: !known ? "nothing has been read yet" : "these are from an earlier read",
     };
@@ -211,8 +216,8 @@ const chargingSpec = () => ({
 });
 
 // Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
-const soundRow = (f) => ({ key: f.key, label: f.label, help: f.help, value: f.value, why: f.why || null, kind: f.type,
-  min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options });
+const soundRow = (f) => ({ key: f.key, label: f.label, help: untestedHelp(f), value: f.value, why: f.why || null,
+  kind: f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
 
 const soundSpec = () => ({
   key: "sound", title: "Sound", what: "the sound settings",
@@ -259,7 +264,8 @@ function drawFind() {
   const button = (label, play) => disable(btn(label, () => findSend(play), "btn slim",
     { "data-key": `find:${play ? "play" : "stop"}`, "aria-disabled": f.busy && !off ? "true" : null }), off);
   fill(f.box, cardHead("Find my Yarbo"),
-    srow("Locating sound", "Plays the robot's locating sound, as the Yarbo app's Find my Yarbo does; it moves nothing.",
+    srow("Locating sound", untestedHelp({ untested: f.untested,
+      help: "Plays the robot's locating sound, as the Yarbo app's Find my Yarbo does; it moves nothing." }),
       h("span", { class: "row gap wrap" }, button("Play sound", true), button("Stop sound", false))),
     f.sent ? h("p", { class: "shelp" }, `${f.sent.play ? "Play" : "Stop"} sent ${clock(f.sent.at)}. The robot does ` +
       "not say whether it played.") : null,

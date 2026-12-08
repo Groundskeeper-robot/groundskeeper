@@ -6,7 +6,7 @@ What the app does ([static read] app 3.20.2): Device settings → General → Ge
 enabled, you will receive a notification if Yarbo exits the Geo-fence." It sets the work preference's
 `enable_elec_fence` to the switch's bool (read as false when absent) and saves the work preference, which sends the
 whole record with `save_global_params`. Off stays in the Yarbo app: the panel only switches protections on."""
-from . import globalrecord
+from . import control, globalrecord
 from .globalrecord import read_problem, record_of  # noqa: F401  (the routes read the record through here)
 
 KEY = "enable_elec_fence"
@@ -22,7 +22,8 @@ def fields(rec: dict) -> list[dict]:
     known = v if isinstance(v, bool) else None
     why = ("the robot has not reported it" if v is None else OFF_IN_APP if v is True
            else f"the robot reports a value the panel doesn't know ({str(v)[:20]})" if known is None else None)
-    return [{"key": KEY, "label": LABEL, "help": HELP, "value": known, "why": why, "type": "bool"}]
+    return [{"key": KEY, "label": LABEL, "help": HELP, "value": known, "why": why, "type": "bool",
+             "untested": KEY in control.UNPROVED}]
 
 
 def _check(rec: dict, changes: dict) -> dict:

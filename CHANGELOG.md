@@ -79,6 +79,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   stays in the Yarbo app. The geo-fence alert needs the robot on its charger. Each is read back from the robot, and
   on a mismatch the others are put back; person detection stays on even then, as the panel never switches it off,
   and the confirm and the result say so. Only a person at the panel can change them.
+- **Untested on a robot, said where it applies.** Sentry Mode, the child lock, person detection, the geo-fence
+  alert, Sound and Find my Yarbo are built from the Yarbo app's code and not yet proved on a robot; each says so in
+  its row and in its confirm until its first send is checked.
 - **Robot → Settings → Charging** shows the robot's no-charging periods, read only (#324). Change them in the Yarbo
   app.
 - **You hear when the yard cameras can't be asked.** If Frigate is set up but stops answering during a run, one

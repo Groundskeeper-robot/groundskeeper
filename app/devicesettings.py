@@ -56,7 +56,8 @@ def fields(values: dict) -> list[dict]:
     rows = []
     for key in KEYS:
         label, help_ = LABELS[key]
-        row = {"key": key, "label": label, "help": help_, "value": values.get(key), "why": None}
+        row = {"key": key, "label": label, "help": help_, "value": values.get(key), "why": None,
+               "untested": "set_sound_param" in control.UNPROVED}
         if key == "enable_sound":
             row["type"] = "bool"
         elif key == "volume":
@@ -270,7 +271,7 @@ def switch_fields(values: dict, mini: bool | None, plan_busy: str | None) -> lis
         elif cmd in control.LOCKS_ON and v is False and plan_busy:
             why = f"{plan_busy}: switch it on once the robot is idle"
         rows.append({"key": key, "label": label, "help": help_, "value": v, "why": why, "type": "bool",
-                     "both_ways": both, "untested": key == "child_lock"})
+                     "both_ways": both, "untested": cmd in control.UNPROVED})
     return rows
 
 

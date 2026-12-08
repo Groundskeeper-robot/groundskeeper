@@ -43,6 +43,10 @@ Accepted by the owner in the PR that built it. Everything in this decision excep
 `clear_plan_state` waits for a capture (#228) and, when built, follows the rule above. ADR 0017 carries
 `- **Amended by:** 0024` (sound, Find my Yarbo and the protections are sent off the charger) and ADR 0003 carries
 `- **Amended by:** 0024` (ADR 0023), for the amendment below.
+- **Offered before the first proof, marked.** The owner chose to offer these commands before their first robot proof,
+  each marked "untested on a robot" in its row and confirm (`control.UNPROVED`), as ADR 0025 marks heads nobody here
+  owns, rather than keep them off until a **Replayed on a robot** line exists (AGENTS.md). The owner's go is still
+  asked for each first send; a command's mark comes off when its line is recorded in `docs/dev/protocol.md`.
 - **The class:** `control.DEVICE` holds `song_cmd`, `set_sound_param`, `set_sentry_mode`, `set_child_lock` and
   `set_person_detect`, each in `CATALOGUE` with its own check. All are for a person only, refused while the robot
   restarts, and sent only while map writing is on and a route to the robot is known (the map-writing gate, without

@@ -145,6 +145,21 @@ def test_the_controller_refuses_switching_on_mid_plan(tmp_path, cmd):
     assert control.verdict(checks, False)[0]
 
 
+# -- the first proof (AGENTS.md, ADR 0014) ---------------------------------------------------------------------------
+def test_every_new_command_is_marked_untested_until_it_comes_out_of_unproved(tmp_path, monkeypatch):
+    """Each 4b command is in control.UNPROVED, and every row that sends it says so; taking one out takes its mark off."""
+    assert control.UNPROVED == control.DEVICE | {"enable_elec_fence"}
+    robot, store, c = setup(tmp_path)
+    marks = lambda: {
+        **{f["key"]: f["untested"] for f in devicesettings.switch_fields(devicesettings.switches_now(robot), True, None)},
+        **{f["key"]: f["untested"] for f in devicesettings.fields(devicesettings.current(robot))},
+        **{f["key"]: f["untested"] for f in geofence.fields({"enable_elec_fence": False})}}
+    assert all(marks().values()) and len(marks()) == 7
+    monkeypatch.setattr(control, "UNPROVED", control.UNPROVED - {"set_sentry_mode", "set_sound_param"})
+    left = marks()
+    assert not left["sentry"] and not left["volume"] and left["child_lock"] and left["enable_elec_fence"]
+
+
 # -- the child lock, a Yarbo Mini only -------------------------------------------------------------------------------
 @pytest.mark.parametrize("mini, why", [(False, "only on a Yarbo Mini"), (None, "can't tell this robot's model")])
 def test_the_child_lock_is_read_only_off_a_mini(tmp_path, mini, why):
