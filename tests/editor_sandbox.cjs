@@ -48,7 +48,9 @@ function sandbox() {
     putJSON: (url, body) => { box.calls.push(["PUT", url, body]); return box.answer("PUT", body); },
     drawRobotSettingsNav: () => {},
     // Robot → Settings → Security's Find my Yarbo card is drawn by the page, not the editor: its state and helpers
-    rset: { find: { box: null, blocked: null, sent: null, busy: false } },
+    // ... and the Snow preferences' Proof save card (drawn only once its box exists)
+    rset: { find: { box: null, blocked: null, sent: null, busy: false },
+      replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false } },
     srow: (name, help, ...ctl) => ({ tag: "srow", attrs: {}, kids: flat([name, help, ctl]) }),
     disable: (el, off) => { el.disabled = Boolean(off); return el; },
     utcOffsetText: (m) => (m == null ? "UTC?" : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:00`),
