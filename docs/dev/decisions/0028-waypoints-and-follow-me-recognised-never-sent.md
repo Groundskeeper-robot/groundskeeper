@@ -11,14 +11,14 @@ in 3.19.10; details in `docs/dev/protocol.md`):
 - **Waypoint navigation.** The owner taps a target on the map; the app refuses one inside a no-go zone or off every
   area, pathway and patrol line (its own check, not the robot's), warns on a weak RTK signal and in tow mode, then
   sends `start_way_point {"points": [{x, y, phi}, ...]}` in the map's local frame, with no reply awaited. It sends no
-  blade or head command with it. A paused drive is resumed with `resume_way_point {}`, also unanswered. The robot
-  reports a drive as `StateMSG.on_mul_points` 1, and a paused one as `planning_paused` 13, which the app titles
-  "Waypoint Navigation".
+  blade or head command with it. A paused drive is resumed with `resume_way_point {}`, also unanswered. The app
+  reads a drive from `StateMSG.on_mul_points` 1, and a paused one from `planning_paused` 13, which it titles
+  "Waypoint Navigation" (how the app interprets the fields; no capture shows the robot reporting them).
 - **Follow Me (Beta)** is on the app's camera page. The app's text says the robot follows a person with its own
   vision, so it follows whoever the cameras pick, not the phone's position (#331 guessed the phone). Start sends
   `set_follow_state {"state": 1}`, re-sent every 2 s while it runs; `hands_free_follow {state}` (15 s reply) lets it go
-  on with the phone's screen off, which the app says to use with caution. The robot reports `robot_follow_state`; the
-  SDK shows it as an on/off "Follow Mode" (**inferred** 1 on, 0 off; the app stores it and no reader was found).
+  on with the phone's screen off, which the app says to use with caution. The app reads `robot_follow_state` (no capture
+  shows the robot reporting it); the SDK shows it as an on/off "Follow Mode" (**inferred** 1 on, 0 off; the app stores it and no reader was found).
 
 Not settled: whether the blades or the head run during either, how the robot treats a point inside a no-go zone or
 off the map when the app's check is skipped, and whether a waypoint drive shows as a plan in the robot's planning

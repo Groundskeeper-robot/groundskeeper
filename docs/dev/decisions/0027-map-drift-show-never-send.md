@@ -10,8 +10,8 @@ The Yarbo app has a "Correct Map Drift" item in its map view's More menu. What i
 
 - It sends `correct_map {}` and nothing else: no backup first, no read before or after, and no confirm in this path.
   The app carries a confirm text (the dock not moved, the robot parked on it, a strong RTK signal), but no code
-  was found that shows it. It waits 15 s; the robot refuses with −3 (charging station read error), −4 (not
-  charging) or −5 (no fixed RTK). The app's "Map drift corrected" text is not used either: a success shows nothing.
+  was found that shows it. It waits 15 s; for a refusal the app shows −3 as a charging station read error, −4
+  as not charging and −5 as no fixed RTK (the app's texts; when the robot returns each is not captured). The app's "Map drift corrected" text is not used either: a success shows nothing.
 - The app raises "Map drift detected, please correct before proceeding" from one flag in the robot's compact status
   word `bds`. No named field for it was found in the device message.
 - After a change of positioning service, the app's guide tells the owner the change causes map drift and to pick
