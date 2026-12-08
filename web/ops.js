@@ -15,6 +15,21 @@ const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, 
 const SAFE_WHILE_SENDING = new Set(["stop", "pause", "cmd_recharge"]);
 const sendingBlocks = (cmd) => !!ops.runSend && !SAFE_WHILE_SENDING.has(cmd);
 
+// A run command the panel has not answered within SEND_WAIT_MS stops holding the page: the request left, so it may
+// have reached the robot, and the toast says so rather than "not sent". report(answer) still runs if the answer
+// comes later. Resolves when the answer is in or the wait is over, whichever is first.
+const SEND_WAIT_MS = 20000;
+const mayHaveBeenSent = (label) => `${label}: may have been sent. The panel did not answer in ${SEND_WAIT_MS / 1000} s; `
+  + "check the robot and Events before sending it again.";
+function sendWithin(request, label, report) {
+  return new Promise((resolve) => {
+    let over = false;
+    const timer = setTimeout(() => { over = true; toast(mayHaveBeenSent(label)); resolve(); }, SEND_WAIT_MS);
+    request.then(report).catch((err) => toast(err.message))
+      .finally(() => { clearTimeout(timer); if (!over) resolve(); });
+  });
+}
+
 // A view opened straight from its URL can render before the first SSE status arrives.
 async function currentStatus() {
   if (!state.status) { try { state.status = await getJSON("/api/status"); } catch { /* the stream will fill it */ } }
@@ -330,8 +345,8 @@ async function emergencyTap(cmd, label) {
   ops.arm = null;
   ops.sending = cmd;
   refreshLive();
-  try { reportSend(await postJSON("/api/control/send", { cmd, args: {}, confirm: true, override: false }), label); }
-  catch (e) { toast(e.message); }
+  await sendWithin(postJSON("/api/control/send", { cmd, args: {}, confirm: true, override: false }), label,
+                   (r) => reportSend(r, label));
   ops.sending = null;
   refreshLive();
 }
@@ -469,10 +484,8 @@ async function pendingStartTap(p) {
   ops.arm = null;
   ops.sending = PENDING;
   redrawPending();
-  try {
-    const r = await postJSON("/api/schedule/pending/confirm");
-    toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`);
-  } catch (err) { toast(err.message); }
+  await sendWithin(postJSON("/api/schedule/pending/confirm"), `Start ${p.plan}`,
+                   (r) => toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`));
   ops.sending = null;
   redrawPending();
 }
@@ -809,10 +822,9 @@ async function sendConfirmed(c, yes) {
   if (!ops.runSend || !SAFE_WHILE_SENDING.has(c.cmd)) ops.runSend = c;
   refreshLive();
   try {
-    reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
-                                                      override: c.override }), c.label);
+    await sendWithin(postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true, override: c.override }),
+                     c.label, (r) => reportSend(r, c.label));
   }
-  catch (err) { toast(err.message); }
   finally { if (ops.runSend === c) ops.runSend = null; }
   refreshLive();
 }

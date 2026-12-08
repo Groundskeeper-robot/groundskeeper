@@ -23,6 +23,8 @@ const sandbox = {
   refreshLive() {},
   setTimeout(f, ms) { timers.push({ f, at: now + ms }); },
   postJSON: async (url, body) => { sent.push([url, body.cmd, body.confirm]); return { sent: true, confirmed: true }; },
+  // the real one (web/ops.js) is run by tests/send_timeout_flow.cjs; here an answer always comes
+  sendWithin: (req, label, report) => req.then(report).catch((e) => sandbox.toast(e.message)),
   reportSend() {}, toast() {}, said: [], announce(t) { sandbox.said.push(t); },
   // What emergencyCard reads, so the real card can be rendered: a plain tree of tags, attributes and children.
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),

@@ -23,6 +23,8 @@ const sandbox = {
   renderSchedule() { redraws.schedule++; },
   setTimeout(f, ms) { timers.push({ f, at: now + ms }); },
   postJSON: async (url) => { sent.push(url); return { sent: true }; },
+  // the real one (web/ops.js) is run by tests/send_timeout_flow.cjs; here an answer always comes
+  sendWithin: (req, label, report) => req.then(report).catch((e) => sandbox.toast(e.message)),
   toast() {}, said: [], announce(t) { sandbox.said.push(t); },
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k),
                                   style: {}, get lastChild() { return this.kids[this.kids.length - 1]; } }),

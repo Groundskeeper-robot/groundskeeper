@@ -32,6 +32,8 @@ const sandbox = {
     dialog = { opts, ctl, answer: resolve };
     opts.onopen(ctl);
   }),
+  // the real one (web/ops.js) is run by tests/send_timeout_flow.cjs; here an answer always comes
+  sendWithin: (req, label, report) => req.then(report).catch((e) => sandbox.toast(e.message)),
   reportSend() {}, toasts: [], toast(t) { sandbox.toasts.push(t); }, refreshLive() {},
 };
 const line = (head) => src.slice(src.indexOf(head), src.indexOf("\n", src.indexOf(head)) + 1);
