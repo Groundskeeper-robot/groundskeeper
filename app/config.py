@@ -29,6 +29,7 @@ class Config:
     panel_url: str | None
     demo_speed: float = 1.0
     robot_service_url: str | None = None   # the robot service (§13); YARBO_ROBOT_SERVICE_URL replaces the default
+    oidc_client_secret: str | None = None  # OIDC_CLIENT_SECRET; Settings → Sign-in can replace it (app/oidc.py)
 
 
 def load() -> Config:
@@ -55,4 +56,5 @@ def load() -> Config:
         robot_service_url=None if demo else (os.environ.get("YARBO_ROBOT_SERVICE_URL", "").strip()
                                              or DEFAULT_SERVICE_URL),
         demo_speed=max(0.1, min(50.0, _num("DEMO_SPEED", 1.0))),
+        oidc_client_secret=os.environ.get("OIDC_CLIENT_SECRET", "").strip() or None,
     )

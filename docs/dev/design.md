@@ -785,6 +785,11 @@ the panel's write support are summarised in [`map-writes.md`](map-writes.md).
 
 ## 17. Integrations
 
+- **OIDC client secret** (#313): the one `OIDC_*` value in Settings (`runtime.GROUPS["oidc"]`, a secret: `describe()`
+  says only whether it is set and where from). `OIDC_CLIENT_SECRET` seeds it; a saved one wins at start-up
+  (`oidc.with_secret` in the lifespan) and from the next sign-in after a change (`_apply_oidc_secret`). Only a
+  signed-in person may change it (`_person`). The issuer, client id, allowed groups and domains stay in the
+  environment: they decide who may sign in, so a session must not be able to widen that.
 - **Home Assistant, out:** entities for state, battery, RTK quality, running, the robot link, lawn conditions and
   the last run (`app/ha.py`), every minute, via HA's REST API with a long-lived token. The token only goes to the
   address it was set with: a new address needs the token in the same change (`runtime.SENT_TO`), in Settings and Test.

@@ -109,6 +109,7 @@ async def lifespan(app: FastAPI):
         from . import demo
         demo.prepare(store)
     cfg = Runtime(env, store)                    # Settings → integrations over the environment
+    oidc_settings = oidc_mod.with_secret(oidc_settings, cfg.oidc_client_secret)   # a secret set in Settings wins
     # Never typed in: the serial the panel found before on the Yarbo account, else it is found again.
     sn = None if env.demo else found_sn(store).get("sn")
     warn_obsolete_env(os.environ)
@@ -1822,6 +1823,8 @@ async def help_page(page_id: str):
 async def put_integration(request: Request, group: str, value: dict = Body(...)):
     if group not in GROUPS:
         raise HTTPException(404, f"unknown group {group!r}")
+    if group == "oidc":
+        _person(request)                         # who may sign in: a signed-in person, never an API token
     cfg, r, o = request.app.state.cfg, rec(request), ops(request)
     before = cfg.snapshot(group)
     try:
@@ -1840,10 +1843,19 @@ async def put_integration(request: Request, group: str, value: dict = Body(...))
                 await r.apply_weather()
             elif group == "panel":
                 r.apply_panel()
+            elif group == "oidc":
+                _apply_oidc_secret(request.app)
         except Exception as exc:
             cfg.restore(group, before)                   # not kept: it could not be put into effect
             raise HTTPException(502, f"could not apply the change, so it was not kept: {exc}")
     return {"group": group, "changed": changed, "note": note, "fields": cfg.describe()[group]}
+
+
+def _apply_oidc_secret(app) -> None:
+    """The client secret in effect, used from the next sign-in on. Password sign-in never depends on it."""
+    o = getattr(app.state, "oidc", None)
+    if o:
+        o.settings = oidc_mod.with_secret(o.settings, app.state.cfg.oidc_client_secret)
 
 
 @app.post("/api/robot/account")

@@ -92,13 +92,13 @@ someone else on your network cannot claim the panel before you do. Sessions last
 The panel can let people sign in through an OpenID Connect provider you already run, such as Authentik, Keycloak
 or Authelia, or a hosted one like Google. It works like Grafana's generic OAuth sign-in, and the settings are named
 after Grafana's. Set them in the panel's environment (`docker run -e` or compose; keep the
-secret out of any file you share). They are read from the environment only, on purpose: they are not on the
-Settings page, so nobody who is signed in can widen who may sign in:
+secret out of any file you share). All but the client secret are read from the environment only, on purpose: they
+are not on the Settings page, so nobody who is signed in can widen who may sign in:
 
 | Setting | What it is |
 |---|---|
 | `OIDC_ISSUER` | The provider's issuer address (https). The panel reads its `/.well-known/openid-configuration`. |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The client you registered at the provider. |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The client you registered at the provider. The secret can also be set in Settings (below). |
 | `OIDC_ALLOWED_GROUPS` | Comma-separated groups that may use the panel, read from the `groups` claim (`OIDC_GROUPS_CLAIM` to rename). |
 | `OIDC_ALLOWED_DOMAINS` | Comma-separated email domains that may use the panel. The provider must say the email is verified. |
 | `OIDC_NAME` | The button label, "Sign in with …". |
@@ -107,6 +107,12 @@ Settings page, so nobody who is signed in can widen who may sign in:
 | `PANEL_PASSWORD` | `off` turns the password off once single sign-on works: no password form, no setup code. |
 | `PANEL_URL` | Required: the address people open, with no path (the panel serves itself from the root). The provider sends them back to `PANEL_URL/api/auth/oidc/callback`, so register that as the client's redirect URI. |
 
+- **The client secret** is in Settings → Access, under the sign-in button's row, like every key the panel keeps:
+  masked, with **Replace…** and **Delete…**, and never shown again. `OIDC_CLIENT_SECRET` is used until one is saved
+  there; a saved one wins and is used from the next sign-in on, with no restart. **Delete** on a saved one goes back
+  to the environment's; on the environment's it switches it off, leaving a public client (PKCE only, for a provider
+  that allows that). Only someone signed in can change it, never an API token. Rotate it at the provider first, then
+  paste the new one here.
 - **Who gets in:** only people in an allowed group or domain, and everyone who gets in has full use of the panel,
   as with the password. Unlike Grafana, the panel refuses to start with single sign-on on and neither
   `OIDC_ALLOWED_GROUPS` nor `OIDC_ALLOWED_DOMAINS` set: it would let every account at the provider drive the robot.
@@ -133,6 +139,8 @@ Settings page, so nobody who is signed in can widen who may sign in:
   (`docker logs groundskeeper`) shows a one-time setup code, as on a first install. If the panel won't start at all,
   its log says which `OIDC_*` setting it refused: fix it, or remove `OIDC_ISSUER` as well to turn single sign-on
   off. Leave `PANEL_PASSWORD` unset until single sign-on works, then turn it off.
+  A wrong client secret saved in Settings is put right the same way: with the password back, sign in, then
+  **Delete** the secret under Settings → Access (or paste the right one). Password sign-in never uses the secret.
 
 ## Wi-Fi survey
 

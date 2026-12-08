@@ -22,12 +22,16 @@ GROUPS: dict[str, dict[str, str]] = {
     "panel": {"url": "panel_url", "poll_idle_s": "poll_idle_s", "poll_active_s": "poll_active_s",
               "map_refresh_s": "map_refresh_s", "raw_every_s": "raw_every_s", "raw_keep_days": "raw_keep_days",
               "run_idle_end_s": "run_idle_end_s"},
+    # Only the client secret: the issuer, client id and allowed groups and domains decide who may sign in, so they
+    # stay with whoever sets up the container (docs/user/settings.md → Single sign-on).
+    "oidc": {"client_secret": "oidc_client_secret"},
 }
 ENV_NAMES = {"frigate_url": "FRIGATE_URL",
              "ha_url": "HA_URL", "ha_token": "HA_TOKEN", "tempest_port": "TEMPEST_PORT", "panel_url": "PANEL_URL",
              "poll_idle_s": "POLL_IDLE_S", "poll_active_s": "POLL_ACTIVE_S", "map_refresh_s": "MAP_REFRESH_S",
-             "raw_every_s": "RAW_EVERY_S", "raw_keep_days": "RAW_KEEP_DAYS", "run_idle_end_s": "RUN_IDLE_END_S"}
-SECRETS = {("home_assistant", "token")}
+             "raw_every_s": "RAW_EVERY_S", "raw_keep_days": "RAW_KEEP_DAYS", "run_idle_end_s": "RUN_IDLE_END_S",
+             "oidc_client_secret": "OIDC_CLIENT_SECRET"}
+SECRETS = {("home_assistant", "token"), ("oidc", "client_secret")}
 # A secret that is sent to an address: it only goes to the address it was given with. A change that would point it at
 # another one must bring the secret too, as the test route already asks, so a session cannot redirect a saved token.
 SENT_TO = {("home_assistant", "token"): "url"}
@@ -35,7 +39,7 @@ SENT_TO = {("home_assistant", "token"): "url"}
 DEMO_LOCKED = ("frigate", "home_assistant", "weather")
 # false stored here means "switched off", even when the environment has a value
 OFFABLE = {("frigate", "url"), ("home_assistant", "url"), ("home_assistant", "token"),
-           ("panel", "url")}
+           ("panel", "url"), ("oidc", "client_secret")}
 log = logging.getLogger(__name__)
 _ATTR = {attr: (group, field) for group, fields in GROUPS.items() for field, attr in fields.items()}
 _SN = re.compile(r"^[A-Za-z0-9\-]{4,40}$")
@@ -73,6 +77,7 @@ VALIDATE = {
     ("frigate", "url"): lambda v: _url(v, "the Frigate address"),
     ("home_assistant", "url"): lambda v: _url(v, "the Home Assistant address"),
     ("home_assistant", "token"): lambda v: _text(v, "the token"),
+    ("oidc", "client_secret"): lambda v: _text(v, "the client secret"),
     ("weather", "tempest_port"): lambda v: _number(v, 0, 65535, "the UDP port", integer=True),
     ("panel", "url"): lambda v: _url(v, "the panel address"),
     ("panel", "poll_idle_s"): lambda v: _number(v, 5, 3600, "idle polling"),

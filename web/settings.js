@@ -1160,6 +1160,26 @@ const metricsRow = (d) => srow("Metrics",
   sbtn(d.st.metrics_enabled ? "Switch metrics off" : "Switch metrics on",
        () => saveSetting("metrics_enabled", !d.st.metrics_enabled,
                          d.st.metrics_enabled ? "Metrics are off." : "Metrics are on."), "btn"));
+// The OIDC client secret (#313): masked, Replace…, Delete…, as every kept secret. OIDC_CLIENT_SECRET seeds it; one
+// saved here wins and is used from the next sign-in on. The rest of OIDC_* stays in the environment: it decides who
+// may sign in. Delete hands one saved here back to the environment's (null), or switches the environment's off (false).
+function oidcSecretRow(d) {
+  const f = d.st.integrations?.oidc?.client_secret;
+  if (!f) return null;                                     // an older server: the secret is environment-only there
+  const url = "/api/integrations/oidc";
+  return sstack("Client secret", "What the panel proves itself with at the provider. Leave it unset for a public "
+                 + "client (PKCE only).",
+    secretField("client secret", {
+      set: !!f.set, source: whenceText("oidc", "client_secret", f), key: "oidc_secret", add: "Add secret…",
+      ...keepOpen("oidc_secret"), hint: f.source !== "none" ? whenceText("oidc", "client_secret", f) : null,
+      placeholder: "From your identity provider's client settings",
+      onsave: (v) => saveSecret(url, { client_secret: v }, "Client secret saved; it is used from the next sign-in."),
+      ondelete: () => (f.source === "setting"
+        ? saveSecret(url, { client_secret: null }, f.env_set ? "Deleted; the environment's secret is used again."
+                                                              : "Client secret deleted.")
+        : saveSecret(url, { client_secret: false }, "Switched off here; the environment's secret is not used.")) }));
+}
+
 function secAccess(d) {
   const a = d.access || { people: null };               // a failed fetch: the sessions list is unavailable
   if (a.disabled) {
@@ -1210,6 +1230,7 @@ function secAccess(d) {
     scard(a.password === false ? "Sign-in" : "Password",
       a.oidc ? srow(`Sign in with ${a.oidc.name}`, "OpenID Connect, set in the panel's environment (OIDC_*): only the allowed groups and domains get in.",
         sstate(GREEN, "On")) : null,
+      a.oidc ? oidcSecretRow(d) : null,
       a.password === false
         ? srow("Password", "PANEL_PASSWORD=off: the password and first-run setup are off.", sstate(MUTED, "Off"))
         : srow("Change password", "Signs out every other browser.", h("div", { class: "row gap wrap" }, cur, npw, sbtn("Change", change))),
