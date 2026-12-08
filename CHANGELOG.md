@@ -50,6 +50,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   start: the first claims it and the second is told it is already being started. And while a start or resume the
   panel sent hasn't shown in the robot's state yet, another start or resume is refused for everyone, with the reason
   **A start was just sent**; Stop, Pause and Return to dock still go (docs: Safety).
+- **A sound save whose read-back the panel can't read is "not checked", not "not kept".** A value the robot reports in
+  a form the panel can't read no longer counts as a mismatch, so nothing is put back: the save says which setting the
+  robot did not report and that what it has is not known, as the protections' save does.
 - **A run command the panel doesn't answer in 20 s says so.** The page says the command **may have been sent** (check
   the robot and Events before sending it again) and keeps that command, Start and Start it off until the answer comes,
   so it can't be sent twice; Stop, Pause and Return to dock keep working meanwhile.
