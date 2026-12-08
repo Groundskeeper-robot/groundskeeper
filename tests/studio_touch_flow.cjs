@@ -107,6 +107,36 @@ b.state.map.fire("touchmove", ev(50, -30, { fingers: 1 }));
 b.state.map.fire("touchend", ev(50, -30, { fingers: 0 }));
 out.dragMid = b.edits.map((e) => e.coords);
 
+// A short side puts a corner and a midpoint both within a finger's reach: only the nearest one is taken.
+const NARROW = [[0, 0], [20, 0], [20, 100], [0, 100]];      // the side 0-1 has its midpoint at (10, 0)
+// Nearest is the corner (20, 0): a wobble of a pixel or two moves nothing, and the lift is a tap that picks it.
+b = studioBox(NARROW);
+b.onStudioTouchStart(ev(17, 2, { fingers: 1 }));
+b.state.map.fire("touchmove", ev(18, 3, { fingers: 1 }));
+b.state.map.fire("touchend", ev(18, 3, { fingers: 0 }));
+out.nearCornerWobble = { edits: b.edits.length, coords: b.studio.edit.coords, picked: [...b.studio.pts] };
+// Nearest is the corner, dragged for real: the corner moves, no corner is added.
+b = studioBox(NARROW);
+b.onStudioTouchStart(ev(17, 2, { fingers: 1 }));
+b.state.map.fire("touchmove", ev(40, -20, { fingers: 1 }));
+b.state.map.fire("touchend", ev(40, -20, { fingers: 0 }));
+out.nearCornerDrag = b.edits.map((e) => e.coords);
+// Nearest is the midpoint (10, 0): a wobble adds no corner and moves nothing.
+b = studioBox(NARROW);
+b.onStudioTouchStart(ev(12, 1, { fingers: 1 }));
+const midDown = b.studio.edit.coords.length;
+b.state.map.fire("touchmove", ev(13, 2, { fingers: 1 }));
+const midWobble = b.studio.edit.coords.length;
+b.state.map.fire("touchend", ev(13, 2, { fingers: 0 }));
+out.nearMidWobble = { onDown: midDown, onWobble: midWobble, edits: b.edits.length, coords: b.studio.edit.coords,
+                      picked: [...b.studio.pts] };
+// Nearest is the midpoint, dragged for real: a new corner where the finger is; the corner next to it stays put.
+b = studioBox(NARROW);
+b.onStudioTouchStart(ev(12, 1, { fingers: 1 }));
+b.state.map.fire("touchmove", ev(12, -30, { fingers: 1 }));
+b.state.map.fire("touchend", ev(12, -30, { fingers: 0 }));
+out.nearMidDrag = b.edits.map((e) => e.coords);
+
 // A finger inside a no-go zone (no handle near) moves the whole zone; a second finger meanwhile is a pinch, ignored.
 b = studioBox(SQUARE);
 b.onStudioTouchStart(ev(50, 50, { fingers: 1 }));

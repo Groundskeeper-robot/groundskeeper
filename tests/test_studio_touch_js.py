@@ -35,6 +35,18 @@ def test_a_finger_on_a_midpoint_adds_a_corner(r):
     assert r["dragMid"] == [[[0, 0], [50, -30], [100, 0], [100, 100], [0, 100]]]
 
 
+def test_with_a_corner_and_a_midpoint_in_reach_only_the_nearest_is_taken(r):
+    narrow = [[0, 0], [20, 0], [20, 100], [0, 100]]
+    assert r["nearCornerWobble"] == {"edits": 0, "coords": narrow, "picked": [1]}       # a tap: picked, not moved
+    assert r["nearCornerDrag"] == [[[0, 0], [40, -20], [20, 100], [0, 100]]]
+    assert r["nearMidDrag"] == [[[0, 0], [12, -30], [20, 0], [20, 100], [0, 100]]]
+
+
+def test_a_finger_on_a_midpoint_adds_no_corner_until_it_really_moves(r):
+    assert r["nearMidWobble"] == {"onDown": 4, "onWobble": 4, "edits": 0,
+                                  "coords": [[0, 0], [20, 0], [20, 100], [0, 100]], "picked": []}
+
+
 def test_a_finger_moves_a_whole_zone_and_a_second_finger_is_ignored(r):
     assert r["dragZone"] == [[[10, -5], [110, -5], [110, 95], [10, 95]]]
 

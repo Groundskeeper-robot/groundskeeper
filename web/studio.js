@@ -405,7 +405,9 @@ function onStudioMouseDown(e, how = "mouse") {
   if (how === "mouse" && e.originalEvent && e.originalEvent.button !== 0) return;
   if (how === "mouse" && e.originalEvent && e.originalEvent.shiftKey) { pickCornersBox(e); return; }
   const w = studio.edit, hits = handlesAt(e.point, how === "touch" ? TOUCH_PAD : 0);
-  const v = hits.find((x) => x.properties.role === "vertex"), m = hits.find((x) => x.properties.role === "mid");
+  // Only the nearest handle is taken (a finger's reach can hold a corner and the midpoint beside it).
+  const top = hits[0], role = top && top.properties.role;
+  const v = role === "vertex" ? top : null, m = role === "mid" ? top : null;
   const inside = MOVABLE.has(w.kind) && w.closed && inRing([e.lngLat.lng, e.lngLat.lat], w.coords);
   if (!v && !m && !inside) return;          // anywhere else the map pans as usual
   e.preventDefault();
@@ -416,16 +418,23 @@ function onStudioMouseDown(e, how = "mouse") {
   // A click that wobbles a few pixels is a click, not a drag: nothing changes until the pointer really moves.
   const wobble = (ev) => !changed && Math.hypot(ev.point.x - startPt.x, ev.point.y - startPt.y) < 5;
   if (v || m) {
-    let idx;
-    if (v) idx = v.properties.idx;
-    else {
-      idx = m.properties.idx;
+    const idx = (v || m).properties.idx;
+    let added = false;
+    // A midpoint becomes a new corner: at once with the mouse, as before; with a finger only once it really moves,
+    // so a finger resting near a midpoint adds nothing.
+    const addCorner = () => {
       const a = w.coords[idx - 1], b = w.coords[idx % w.coords.length];
       w.coords.splice(idx, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      added = changed = true;
+    };
+    if (m && how === "mouse") { addCorner(); drawSelection(); }
+    move = (ev) => {
+      if (wobble(ev)) return;
+      if (m && !added) addCorner();
       changed = true;
+      w.coords[idx] = [ev.lngLat.lng, ev.lngLat.lat];
       drawSelection();
-    }
-    move = (ev) => { if (!m && wobble(ev)) return; changed = true; w.coords[idx] = [ev.lngLat.lng, ev.lngLat.lat]; drawSelection(); };
+    };
   } else {
     move = (ev) => {
       if (wobble(ev)) return;
