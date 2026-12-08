@@ -109,8 +109,9 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
     note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
     after, err = await rec.read()
     if after is not None and rec.wrong(after, before, new) and rec.untouched(after, before):
-        again, _ = await rec.read()                 # a late reply can hand back the old record: look again
-        after = again if again is not None else after
+        # A late reply can hand back the old record: look again. A second read that fails proves nothing (the robot
+        # may have the new values), so the save is then unverified, not "not applied".
+        after, err = await rec.read()
     if after is None:
         store.event(f"{rec.event}_unverified", f"{at}{what}; sent, but the read-back failed ({err}){rec.check_hint}")
         return {"ok": False, "unverified": True, "before": before, **extra,

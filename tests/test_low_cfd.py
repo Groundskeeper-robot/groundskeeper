@@ -277,3 +277,22 @@ def test_a_put_back_with_no_good_reply_needs_two_good_reads(tmp_path):
     robot = ShakyPutBackRobot(CFD, [None, None], ignore={"area_max_low_cfd_dis"})
     _, r = run(robot, tmp_path / "b", {"area_max_low_cfd_dis": 30, "path_max_low_cfd_dis": 20})
     assert r["rollback_ok"] is True, r                                                    # good twice
+
+
+def test_a_failed_second_look_leaves_the_save_unverified_not_not_applied(tmp_path):
+    class OldThenNoRead(CfdRobot):
+        """Answers the first read after the save with the old limits; the second read fails."""
+        reads_after = 0
+
+        async def read(self):
+            if self.sent:
+                self.reads_after += 1
+                if self.reads_after == 1:
+                    return copy.deepcopy(CFD)
+                raise TimeoutError("no reply in 15 s")
+            return await super().read()
+    robot = OldThenNoRead(CFD)
+    store, r = run(robot, tmp_path, {"area_max_low_cfd_dis": 30})
+    assert r["unverified"] and "no reply in 15 s" in r["error"] and "did not apply" not in r["error"], r
+    assert [c for c, _ in robot.sent] == [lowcfd.SAVE]                   # nothing sent back
+    assert not any("not applied" in (e["detail"] or "") for e in store.events(5))

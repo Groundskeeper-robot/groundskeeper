@@ -1451,9 +1451,16 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
                     "error": f"sent, but could not read the plans back ({str(exc) or type(exc).__name__}); reload to see"}
         got = next((p for p in after if p.get("id") == payload["id"]), None)
         if old is not None and _plan_differs(got, payload) and not _plan_differs(got, old):
-            again = await _plans_or_none(read_plans)     # a late reply can hand back the old plans: look again
-            if again is not None:
-                after, got = again, next((p for p in again if p.get("id") == payload["id"]), None)
+            # A late reply can hand back the old plans: look again. A second read that fails proves nothing (the
+            # robot may have the edit), so the save is then unverified, not "not applied".
+            try:
+                after = await read_plans()
+            except Exception as exc:
+                writer.store.event("plan_save_unverified", f"{what}: sent, but the read-back failed{note}")
+                return {"ok": False, "unverified": True, "plans": before,
+                        "error": f"sent, but could not read the plans back ({str(exc) or type(exc).__name__}); "
+                                 "reload to see"}
+            got = next((p for p in after if p.get("id") == payload["id"]), None)
         if not _plan_differs(got, payload):
             writer.store.event("plan_saved", f"{what}{note}")
             return {"ok": True, "plan": got, "plans": after, "created": old is None}

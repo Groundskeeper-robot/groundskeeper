@@ -457,3 +457,22 @@ def test_a_plan_put_back_with_no_good_reply_needs_two_good_reads(tmp_path):
     _, w = _writer(robot, tmp_path / "b")
     r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
     assert r["rollback_ok"] is True, r
+
+
+def test_a_failed_second_look_at_a_plan_leaves_the_save_unverified_not_not_applied(tmp_path):
+    class OldThenNoRead(StalePlanRobot):
+        """Keeps the old plan's answer for the first read after the save; the second read fails."""
+        reads_after = 0
+
+        async def read_plans(self):
+            if self.sent:
+                self.reads_after += 1
+                if self.reads_after > 1:
+                    raise TimeoutError("no reply in 15 s")
+            return await super().read_plans()
+    robot = OldThenNoRead(stale=True)
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["unverified"] and "no reply in 15 s" in r["error"] and "did not apply" not in r["error"], r
+    assert len(robot.sent) == 1                                          # nothing sent back
+    assert not any("not applied" in (e["detail"] or "") for e in store.events(5))
