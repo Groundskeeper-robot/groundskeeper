@@ -46,7 +46,7 @@ path = "app/version.py"               # __version__
 
 # The wheel is app/ plus the panel's bundled files, kept under app/_data/ in the same layout they have beside app/ in a
 # checkout (app/paths.py finds either). The repo's top-level folders stay where they are. web/vendor (MapLibre,
-# three.js, the Agora SDK) is left out: the Dockerfile fetches those with their notices, and a copy built from a dev
+# three.js, the Agora SDK, ApexCharts) is left out: the Dockerfile fetches those with their notices, and a copy built from a dev
 # checkout would carry them without. See "As a Python package" in the README.
 [tool.hatch.build.targets.wheel]
 include = ["app", "catalog", "web", "docs/user"]

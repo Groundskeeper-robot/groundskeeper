@@ -102,8 +102,8 @@ stale session, which the broker answers with "Not authorized". §5.3 designs aro
 
 - **Python**, because Yarbo's SDK is Python: the panel reuses its auth, broker routing and command catalogue.
 - **SQLite**, one file in `DATA_DIR`, used only from the asyncio thread. Enough for one robot.
-- **Frontend:** plain JavaScript, MapLibre GL for the map, three.js for the 3D robot, Server-Sent Events for live
-  updates.
+- **Frontend:** plain JavaScript, MapLibre GL for the map, three.js for the 3D robot, ApexCharts for the charts
+  (behind the helpers in `web/charts.js`, ADR 0034), Server-Sent Events for live updates.
 - **Configuration in one place:** a `settings` table, editable in the UI, with environment variables as defaults.
 - **Data at rest** lives in `DATA_DIR`. It holds the home GPS position, the robot's serial, the SIM ICCID and the
   cloud session, so it is never committed, never synced and never copied into `docs/`.

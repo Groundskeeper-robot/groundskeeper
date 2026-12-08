@@ -8,7 +8,11 @@ the name, logo, voice and palette in `brand/GUIDELINES.md` (tokens in `brand/tok
   git-ignored and vendored by the Dockerfile with checksums; never load from a CDN. A new UI library (charts, icons,
   a CSS kit), a changed rule or a new part follows `docs/dev/ui-design.md` → Changing these rules: a library needs
   an ADR first.
-  The Agora Web SDK is vendored there the same way.
+  The Agora Web SDK is vendored there the same way, and ApexCharts, which draws the charts (ADR 0034).
+- **Charts go through `charts.js`.** A page calls `chart()`, `trendStat()`, `donut()`, `ring()` or `timeline()`
+  (`docs/dev/ui-design.md` → Charts) and never the library: `charts.js` is the one file that names it, loads it when
+  the first chart is drawn, and takes its colours from the tokens. Only the panel's own words and numbers go into a
+  chart; the library writes its labels as markup, so a robot, area or plan name is never passed to it.
 - **Shared helpers in `app.js`:** one per component in `docs/dev/ui-design.md` → Components: `btn()`, `cardHead()`,
   `stateLine()`, `confirmDialog()`, `field()`, `secretField()`, `fold()`, `note()`, `tabs()`, `tag()`, `bar()`,
   `stepper()` and the rest, the date helpers (`clock`, `when`, `day`, `date`, `dur`), and `sendJSON()` for every

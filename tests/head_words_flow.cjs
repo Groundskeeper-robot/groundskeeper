@@ -33,6 +33,13 @@ const box = {
   cardHead: (title, ...aside) => h("div", null, title, ...aside),
   stateLine: (kind, words) => h("p", { class: `stateline ${kind}` }, words),
   chart: (title) => h("div", { class: "chart" }, title),
+  // web/charts.js's other helpers (ADR 0034): a node naming what was drawn, as chart() above.
+  trendStat: (label, points) => (points && points.length ? h("div", { class: "stat trend" }, label) : null),
+  timeline: (spans) => (spans.length ? [h("div", { class: "timeline" }, "timeline")] : null),
+  donut: (rows) => (rows.length ? h("div", { class: "besides" }, rows.map((r) => r.label)) : null),
+  ring: (rows) => (rows.length ? h("div", { class: "besides" }, rows.map((r) => r.label)) : null),
+  batteryColor: () => "g", tok: (name, fallback) => fallback || name,
+  HEAD_COLOURS: { mower: { line: "hm" }, snow: { line: "hs" }, blower: { line: "hb" }, cover: { line: "hc" } },
   btn: (label) => h("button", null, label), colored: (c, t) => h("span", null, t),
   whyList: () => null, joinBar: () => null, playButton: () => null, runProblems: () => [],
   openRun() {}, showOnLiveMap() {}, comparePlanned() {}, fitTo() {}, togglePlay() {}, stopPlay() {}, setReplay() {},
@@ -51,7 +58,8 @@ vm.runInContext([
   cut("const METRICS", "\n};\n"), cut("const OPT_COLS", ";\n"), cut("const kmOrM", ";\n"),
   fn("renderColourControl"), fn("lawnSummary"), fn("drawRunsOverview"), fn("pausedFor"), fn("runDuration"), fn("stat"),
   fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"), fn("runMetric"),
-  cut("const healthHeadChanged", ";\n"), cut("async function renderHealth(", "\n}\n"),
+  cut("const healthHeadChanged", ";\n"), cut("const HEALTH_RANGE", ".doing };\n}\n"),
+  cut("async function renderHealth(", "\n}\n"),
   "this.api = { HEAD_KIND, headKind, headWords, runHasBlades, renderColourControl, lawnSummary, drawRunsOverview, runDetail,",
   "             headTiles, runMetric, healthHeadChanged, renderHealth };",
 ].join("\n"), box);

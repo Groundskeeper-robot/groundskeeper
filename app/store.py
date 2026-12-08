@@ -113,6 +113,20 @@ class Store:
         step = max(1, len(rows) // max_points)
         return [[r[0], r[1]] for r in rows[::step]]
 
+    @staticmethod
+    def read_activity(path: str, since: float, gap_s: float) -> list[dict]:
+        """What the robot was doing since `since`, as runs.spans (Health's timeline). A month is a few hundred
+        thousand rows, so this runs in a worker thread on a private read-only connection, and the rows are handed to
+        runs.spans one at a time, never as a list."""
+        from .runs import spans
+        cols = ("ts", "planning", "planning_paused", "recharging", "charging", "speed_l", "speed_r", "head_type")
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            rows = db.execute(f"SELECT {', '.join(cols)} FROM telemetry WHERE ts >= ? ORDER BY ts", (since,))
+            return spans((dict(zip(cols, r)) for r in rows), gap_s)
+        finally:
+            db.close()
+
     def correction_rows(self, since: float) -> list[tuple]:
         """(ts, rtcm_age, rtk_status, halow, sats) since `since`, oldest first (app/corrections.py): only the late
         rows and the one after each, which is all the gap finder needs (30 days are a few hundred thousand rows)."""

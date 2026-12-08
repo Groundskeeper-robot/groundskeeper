@@ -270,6 +270,17 @@ def test_nothing_loads_from_a_cdn_at_runtime():
     assert not hits, f"libraries are vendored by the Dockerfile with checksums, not loaded from the web: {hits}"
 
 
+def test_only_charts_js_names_the_chart_library():
+    """ADR 0034: every chart goes through the helpers in web/charts.js, so the library can be updated or replaced in
+    one file, and nothing a person typed reaches the markup it writes."""
+    lib = re.compile(r"\bApexCharts\b|apexcharts\.min\.js")
+    hits = [rel(p) for p in [*WEB_HTML, *WEB_JS] if p.name != "charts.js"
+            and lib.search(js_code(read(p)) if p.suffix == ".js" else read(p))]
+    assert not hits, f"a page draws a chart with chart(), trendStat(), donut(), ring() or timeline(): {hits}"
+    charts = js_code(read(ROOT / "web" / "charts.js"))
+    assert "animations: { enabled: false }" in charts, "charts don't move (docs/dev/ui-design.md → Accessibility)"
+
+
 # Hard-coded colours left in the UI when this test was written. The rule is colours through the tokens in
 # web/style.css (tok(), MAP, SERIES); this only stops the number from growing. Lower a count when you remove some.
 HEX_BASELINE = {"web/index.html": 2}
@@ -308,7 +319,7 @@ def test_no_new_hard_coded_colours_in_css():
 # Inline styles and the browser's own dialogs left in the UI when these tests were written (docs/dev/ui-design.md →
 # Components, Confirming). A look goes in a class in style.css; a confirmation in the panel's dialog. These only stop
 # the numbers from growing: lower a count when you remove some.
-STYLE_BASELINE = {"web/app.js": 23, "web/cameras.js": 2, "web/imagery.js": 4, "web/ops.js": 6,
+STYLE_BASELINE = {"web/app.js": 17, "web/cameras.js": 2, "web/imagery.js": 4, "web/ops.js": 6,
                   "web/settings.js": 5, "web/studio.js": 15}
 INLINE_STYLE = re.compile(r"""\bstyle:\s*[`"']""")
 DIALOG_BASELINE: dict[str, int] = {}   # none left: every question is confirmDialog (app.js)

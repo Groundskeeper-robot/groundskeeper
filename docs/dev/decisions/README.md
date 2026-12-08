@@ -92,3 +92,4 @@ The code and tests that hold the decision in place.
 | [0031](0031-fences-and-adding-areas-stay-parked.md) | Fence writes and adding areas stay parked | Accepted |
 | [0032](0032-one-start-at-a-time.md) | One start at a time: a claimed confirmation; no start or resume while one settles | Accepted |
 | [0033](0033-reorder-plans.md) | Plans may be reordered (`sort_plan`) by a person, read back, never put back | Accepted |
+| [0034](0034-apexcharts-draws-the-charts.md) | ApexCharts draws the panel's charts, behind the panel's own helpers | Accepted |
