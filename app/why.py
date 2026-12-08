@@ -44,6 +44,10 @@ CHECKS = {
                         "#robot/settings/security"),
     "Battery": ("battery", "The battery is too low", "Let it charge on the dock", "#settings/rules"),
     "Not already running": ("running", "A run is already going", "Wait for it to finish, or stop it", "#live"),
+    # A start or resume this panel sent has not shown in the robot's state yet (control.check, #69).
+    "No start just sent": ("start_settling", "A start was just sent",
+                           "Wait a moment for the robot to show it running; Stop, Pause and Return to dock still work",
+                           "#live"),
     "No write to the robot in progress": ("writing", "A change is being written to the robot",
                                           "Wait a minute for the map, settings or Wi-Fi change to finish", "#events"),
     "No firmware update in progress": ("firmware_update", "The robot reports a firmware update in progress",

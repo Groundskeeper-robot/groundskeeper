@@ -1,0 +1,97 @@
+"""One start per press: a confirmed pending start is claimed before it is sent, and no start or resume goes while one
+this panel just sent has not shown in the robot's state yet (control.check "No start just sent")."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from app import control, scheduler
+from app.ops import Ops
+from tests.test_phase2 import good_ctx, make_controller, run
+
+
+def pending_ops(tmp_path, ctx=None):
+    store, cloud, c = make_controller(tmp_path, ctx=ctx, enabled=True)
+    c._state = lambda: {"planning": 0, "planning_paused": 0}       # the robot has not shown the plan yet
+
+    async def slow_context(args):          # the checks take a moment (Frigate, Home Assistant): a second press lands
+        await asyncio.sleep(0.02)
+        return ctx or good_ctx()           # ...and the context says nothing of the start the first press sent
+    c._context = slow_context
+    s = scheduler.Scheduler(store)
+    store.set_setting("schedule_pending", {"window_id": "w1", "date": "2026-10-06", "plan_id": 1, "plan": "Mow All",
+                                           "created": 9e12})
+    return SimpleNamespace(scheduler=s, controller=c, store=store, confirming=None), cloud
+
+
+def test_two_confirms_at_once_send_exactly_one_start(tmp_path):
+    ops, cloud = pending_ops(tmp_path)
+
+    async def both():
+        return await asyncio.gather(Ops.confirm_pending(ops), Ops.confirm_pending(ops))
+    a, b = run(both())
+    assert [cmd for cmd, _ in cloud.sent] == ["start_plan"]
+    sent, refused = (a, b) if a.get("sent") else (b, a)
+    assert sent["sent"] and refused.get("ok") is False and "already being started" in refused["error"]
+    assert ops.scheduler.pending() is None and ops.confirming is None
+
+
+def test_a_confirm_after_the_first_finds_nothing_waiting(tmp_path):
+    ops, cloud = pending_ops(tmp_path)
+    assert run(Ops.confirm_pending(ops))["sent"]
+    again = run(Ops.confirm_pending(ops))
+    assert again == {"ok": False, "error": "nothing is waiting for confirmation"}
+    assert len(cloud.sent) == 1
+
+
+def test_a_refused_confirm_keeps_its_claim_and_never_sends(tmp_path):
+    """The claim is not handed back: the window is logged as failed and nothing goes out, then or later."""
+    ops, cloud = pending_ops(tmp_path, ctx=good_ctx(battery=5))
+    r = run(Ops.confirm_pending(ops))
+    assert not r["sent"] and cloud.sent == []
+    assert ops.scheduler.pending() is None
+    assert ops.store.schedule_outcome("w1", "2026-10-06") == "failed"
+    assert run(Ops.confirm_pending(ops))["error"] == "nothing is waiting for confirmation" and cloud.sent == []
+
+
+@pytest.mark.parametrize("first", [("start_plan", {"plan_id": 1}), ("resume", {})])
+@pytest.mark.parametrize("second", [("start_plan", {"plan_id": 1}), ("resume", {})])
+@pytest.mark.parametrize("actor", ["user", "scheduler", "guard", "mcp", "token"])
+def test_no_start_or_resume_while_one_is_settling(tmp_path, first, second, actor):
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state = lambda: {"planning": 0, "planning_paused": 0}
+    assert run(c.send(*first, wait=False))["sent"]
+    r = run(c.send(*second, actor=actor, wait=False))
+    assert not r["sent"] and len(cloud.sent) == 1
+    held = [x for x in r["checks"] if x["name"] == "No start just sent"]
+    assert held and held[0]["ok"] is False and held[0]["hard"] and "try again in a moment" in held[0]["detail"]
+    assert any(w["code"] == "start_settling" for w in r["why"])
+    # Not even with the override a person may use for a soft check.
+    assert not run(c.send(*second, actor="user", override=True, wait=False))["sent"] and len(cloud.sent) == 1
+
+
+@pytest.mark.parametrize("cmd", ["stop", "pause", "cmd_recharge"])
+def test_stop_pause_and_dock_still_go_while_a_start_is_settling(tmp_path, cmd):
+    store, cloud, c = make_controller(tmp_path, ctx=good_ctx(running=True), enabled=True)
+    c._state = lambda: {"planning": 0, "planning_paused": 0}
+    c.start_out = {"cmd": "start_plan", "at": control.time.time()}
+    assert c.start_showing()
+    r = run(c.send(cmd, wait=False))
+    assert r["sent"] and cloud.sent == [(cmd, r["payload"])]
+
+
+def test_a_start_goes_once_the_robot_shows_the_last_one_and_the_run_has_ended(tmp_path):
+    state = {"planning": 0, "planning_paused": 0}
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state = lambda: state
+    assert run(c.send("start_plan", {"plan_id": 1}, wait=False))["sent"]
+    state.update(planning=1)                       # shown: the hold ends and the plan checks take over
+    assert run(c.send("start_plan", {"plan_id": 1}, wait=False))["sent"]
+
+
+def test_the_preview_lists_the_settling_hold(tmp_path):
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state = lambda: {"planning": 0, "planning_paused": 0}
+    c.start_out = {"cmd": "resume", "at": control.time.time()}
+    p = run(c.preview("start_plan", {"plan_id": 1}))
+    assert not p["would_send"] and any(w["code"] == "start_settling" for w in p["why"])

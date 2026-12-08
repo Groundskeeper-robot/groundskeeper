@@ -472,6 +472,12 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if ctx.get("restarting"):
             # #55: listed only while one is under way; the robot may answer for a few seconds after it was sent.
             add("Not restarting", False, "the robot is restarting; wait until it reports again")
+        # A start or resume this panel sent has not shown in the robot's state yet (start_showing, #69): "Not already
+        # running" reads the run and the plan flag, which lag the robot by up to a minute, so a second start or resume
+        # in that time is refused, whoever asks. Listed only while one is settling. Stop, pause and dock never wait.
+        settling = ctx.get("start_settling")
+        if settling:
+            add("No start just sent", False, settling)
         # ADR 0024: Sentry Mode on holds every start and resume, whoever asks; unknown holds all but a person's.
         add("Sentry Mode off", *sentry_check(ctx, strict=actor != "user"))
     if cmd == "resume" and (actor == "guard" or actor in STRICT_ACTORS):
@@ -876,6 +882,7 @@ class Controller:
 
     async def preview(self, cmd: str, args: dict, actor: str = "user") -> dict:
         ctx = await self._context(args)
+        ctx["start_settling"] = ctx.get("start_settling") or self.start_showing()
         checks = check(cmd, args, ctx, gates(self.store), actor)
         ok, reason = verdict(checks, override=False)
         return {"cmd": cmd, "enabled": self.enabled(), "would_send": ok and self.enabled(), "reason": reason,
@@ -960,6 +967,9 @@ class Controller:
                     since = self._awake_since if _IN_BEAT.get() else None
                     ctx["awake_for_s"] = None if since is None else time.monotonic() - since
                     ctx["robot_video"] = bool(self.store.setting("robot_video_enabled", False))
+                # The controller's own record, asked under the lock with no await before the send: a start that went
+                # out just before this one holds it whatever the context said. It only adds the hold, never clears one.
+                ctx["start_settling"] = ctx.get("start_settling") or self.start_showing()
                 checks = check(cmd, args, ctx, gates(self.store), actor)
                 ok, reason = verdict(checks, override=override and actor == "user")
                 if not ok:

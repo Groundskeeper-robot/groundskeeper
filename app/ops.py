@@ -89,6 +89,7 @@ class Ops:
         self.controller = Controller(self.store, self.link, self.context, self.expect_reply, lambda: self.rec.t)
         self.controller.light_context = self.beat_context
         self.scheduler = Scheduler(self.store)
+        self.confirming: dict | None = None     # the pending start a confirm has claimed and is sending
         self.map_writer = MapWriter(self.store, self.link.write_command,
                                     self.expect_reply, rec.reload_map,
                                     rec.read_pathway_params, lambda: self.cloud.username, rec.read_area_records,
@@ -630,13 +631,25 @@ class Ops:
                                  url=f"{base}/#schedule" if base else None)
 
     async def confirm_pending(self) -> dict:
+        """One confirmed start per pending entry. The entry is claimed (read and cleared) with no await in between,
+        before the send: a second confirm in the moments the first is sending finds nothing and is refused, instead
+        of queueing a second start_plan behind the controller's lock. The claim is never handed back, whatever the
+        outcome: a refused start is logged as failed and a person starts again from Live, so nothing goes out twice.
+        ADR 0032."""
         p = self.scheduler.pending()
         if not p:
+            if self.confirming:
+                return {"ok": False, "error": f"{self.confirming.get('plan') or 'that start'} is already being started"}
             return {"ok": False, "error": "nothing is waiting for confirmation"}
-        result = await self.controller.send("start_plan", {"plan_id": p["plan_id"]}, actor="user", wait="background")
+        self.scheduler.clear_pending()
+        self.confirming = p
+        try:
+            result = await self.controller.send("start_plan", {"plan_id": p["plan_id"]}, actor="user",
+                                                wait="background")
+        finally:
+            self.confirming = None
         self.store.log_schedule(p["window_id"], p["date"], "confirmed" if result.get("sent") else "failed",
                                 {"result": result.get("refused") or result.get("error") or result.get("msg")})
-        self.scheduler.clear_pending()
         return result
 
     def dismiss_pending(self) -> dict:

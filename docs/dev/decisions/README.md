@@ -90,3 +90,4 @@ The code and tests that hold the decision in place.
 | [0029](0029-edit-no-charging-periods.md) | No-charging periods: a person may add, change, switch and delete them, as the app allows | Proposed |
 | [0030](0030-clear-plan-state-is-a-resume.md) | Clearing a robot error (`clear_plan_state`) is a resume, by a person, for the app's codes only | Proposed |
 | [0031](0031-fences-and-adding-areas-stay-parked.md) | Fence writes and adding areas stay parked | Proposed |
+| [0032](0032-one-start-at-a-time.md) | One start at a time: a claimed confirmation; no start or resume while one settles | Accepted |

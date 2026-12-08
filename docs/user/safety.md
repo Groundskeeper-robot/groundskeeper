@@ -36,8 +36,10 @@ Each one is checked, in order:
    A start part-way through the plan (**Start at** in the start confirmation) faces the same checks, plus one: the
    start point is a whole number from 0 to 99 (0 is the beginning), or the start is refused.
 5. For a start or a resume: no map, settings or Wi-Fi change is being written to the robot (a Wi-Fi join can take
-   a minute), the robot's emergency stop is off, and its Sentry Mode is off. Pause, stop and return to dock never
-   wait.
+   a minute), the robot's emergency stop is off, its Sentry Mode is off, and no start or resume this panel sent is
+   still waiting to show in the robot's state (**No start just sent**: the robot can take a minute to show a plan
+   running, so a second press in that time is refused, for everyone, until it shows or 3 minutes pass). Pause, stop
+   and return to dock never wait.
 
 **Emergency stop off** is hard: pressed (the button on the robot) or locked (a software lock) refuses, for everyone.
 The panel never unlocks it ([Live](#help/live) says how to clear it). When the robot has not reported it in the last
