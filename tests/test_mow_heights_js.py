@@ -28,6 +28,11 @@ def test_below_the_apps_limit_the_warning_shows(r):
     assert "2.6 in" in r["low"] and "Yarbo advises against" in r["low"]
 
 
+def test_in_metric_the_stepper_and_its_warning_are_in_cm(r):
+    assert "8.4 cm" in r["metric"]["at"] and " in" not in r["metric"]["at"]
+    assert "6.6 cm" in r["metric"]["low"] and "Below 6.9 cm: Yarbo advises against" in r["metric"]["low"]
+
+
 def test_the_ends_of_the_table_stop_the_stepper(r):
     assert r["ends"] == [True, False, False, True]                      # 0.8 in: no lower; 4.0 in: no higher
 

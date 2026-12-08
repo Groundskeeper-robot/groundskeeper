@@ -105,13 +105,18 @@ the other mowers' (1.2 to 4.0 in). The panel uses the head on the robot, or, wit
 in winter), the mower head it last saw mowing; until it has seen one, the height is read only. Below 2.7 in it shows
 Yarbo's advice against cutting that low.
 
+Map Studio uses the panel's one unit system, **Settings → Lawn conditions → Units**. With metric (the default) the
+mow settings, the heights and the low-cut warning are in cm and m, and lengths and areas in m, m² and km; with US
+they are in inches and feet as the app shows them, and lengths in ft, ft² and mi. The robot stores the same values
+either way. The fine tools (the nudge step, Tidy's tolerance) stay in cm.
+
 **Restore defaults** puts every mow setting of the area back to what the robot starts a new area with, as the app's
 restore does. It asks first; **Undo restore** puts the area's earlier settings back in full. Before any area settings
 save or restore the panel reads every area's settings and keeps a copy, so the earlier values are never lost.
 
 A pathway's **Mow settings** (select it) are read from the robot and saved to it once you confirm: speed, obstacle
 sensing, trimmer, **blades on**, blade height (the same heights as an area's), turning mode (Smart Turn or Zero
-Turn), module gap, and the **transit path offset** with its range and step, shown in inches like an area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
+Turn), module gap, and the **transit path offset** with its range and step, in the same units as an area's. Saving any settings (an area's, a pathway's, a dead end's) needs the same as sending the map: map writing on
 and the robot on its charger with no plan running. Otherwise they are shown read-only, with the reason.
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is

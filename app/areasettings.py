@@ -219,6 +219,44 @@ def height_table(head) -> dict | None:
     return PRO_HEIGHTS if head == MOWER_PRO else MOWER_HEIGHTS if head == MOWER else None
 
 
+# Map Studio shows mow settings in the panel's one unit system (Settings → Lawn conditions → Units): "us" is the
+# app's own (inches, feet); "metric" shows the same stored metres in centimetres and metres. Only the words and the
+# steps change: what is stored, checked and sent is metres either way.
+_METRIC_SHOW = {"in": lambda s: {"unit": "cm", "per": 0.01, "step": 1 if s.get("step", 1) >= 1 else 0.5,
+                                 "adv_step": 0.1, "fine": 0.1, "digits": 1},
+                "ft": lambda s: {"unit": "m", "per": 1, "step": 0.05, "fine": 0.01, "digits": 2}}
+
+
+def _cm_words(text):
+    """'3.3 in' -> '8.4 cm', '0 in' -> '0 cm'; any other option's words as they are."""
+    if not isinstance(text, str) or not text.endswith(" in"):
+        return text
+    try:
+        cm = float(text[:-3]) * 2.54
+    except ValueError:
+        return text
+    return f"{cm:.1f}".rstrip("0").rstrip(".") + " cm"
+
+
+def in_units(fields: list, units: str) -> list:
+    """The fields as the editor shows them in `units` ("metric" or "us"); "us" leaves them as the app has them. A
+    field gets `show` in cm or m, its options' inch words in cm, and the low-cut warning's limit in cm (`low_unit`)."""
+    if units != "metric":
+        return fields
+    out = []
+    for f in fields:
+        f = dict(f)
+        s = f.get("show")
+        if s and s.get("unit") in _METRIC_SHOW:
+            f["show"] = _METRIC_SHOW[s["unit"]](s)
+        if f.get("options"):
+            f["options"] = [[o[0], _cm_words(o[1]), *o[2:]] for o in f["options"]]
+        if "low_below" in f:
+            f["low_below"], f["low_unit"] = round(f["low_below"] * 2.54, 1), "cm"
+        out.append(f)
+    return out
+
+
 def fields_for(head) -> list:
     """AREA_FIELDS with mowing height filled in for this mower head (with_heights), and Boundary obstacle avoidance
     editable once a mower head is known (it is a different setting on the Mower Pro)."""

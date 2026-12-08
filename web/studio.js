@@ -86,8 +86,17 @@ const studio = {
 };
 function setTol(cm) { studio.tol = Math.max(2, Math.min(30, Math.round(cm))); savePref("tol", studio.tol); }
 
-const fmtM2 = (v) => (v == null ? "—" : `${Math.round(v).toLocaleString()} m²`);
-const fmtM = (v) => (v == null ? "—" : `${v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString()} m`);
+// Lengths and areas in the panel's one unit system (Settings → Lawn conditions → Units, sent with /api/studio): m and
+// m², or ft and ft² for "us". The mow settings come from the server already in it (app/areasettings.py in_units).
+const usUnits = () => studio.data?.units === "us";
+const fmtM2 = (v) => (v == null ? "—" : usUnits() ? `${Math.round(v / 0.09290304).toLocaleString()} ft²`
+  : `${Math.round(v).toLocaleString()} m²`);
+const fmtM = (v) => {
+  if (v == null) return "—";
+  const us = usUnits(), x = us ? v / 0.3048 : v;
+  return `${x < 10 ? x.toFixed(us ? 1 : 2) : Math.round(x).toLocaleString()} ${us ? "ft" : "m"}`;
+};
+const fmtKm = (m) => (usUnits() ? `${(m / 1609.344).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
 const featName = (f) => f.name || `${(f.label || f.kind).toLowerCase()} ${f.id}`;
 const keyOf = (o) => `${o.kind}:${o.id}`;
 const changeCount = () => (studio.draft ? studio.draft.diff.added.length + studio.draft.diff.removed.length + studio.draft.diff.changed.length : 0);
@@ -1615,12 +1624,12 @@ function planRouteLine(pl, p) {
   const r = pl.route && pl.route.id === p.id ? pl.route : null;
   if (!r) return null;
   return h("p", { class: "small m-0 mt-4" },
-    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km`,
-    r.transit_m ? `, ${num(r.transit_m)} m of it between areas ` : " ",
+    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${fmtKm(r.length_m)}`,
+    r.transit_m ? `, ${fmtM(r.transit_m)} of it between areas ` : " ",
     tip("The robot's own route for the whole plan, as the app's Preview shows it. Dashed is driving between areas. "
         + "Kept until the map, the plan or the head changes or anything but a read is sent to the robot."),
     h("span", { class: "muted tiny block" },
-      r.areas.map((a) => `${a.name || `area ${a.id}`} ${num(a.length_m / 1000, 1)} km`).join(" → "),
+      r.areas.map((a) => `${a.name || `area ${a.id}`} ${fmtKm(a.length_m)}`).join(" → "),
       " · sky blue is the start, amber the end",
       r.kept ? ` · kept, asked ${when(r.asked_at)}` : "",
       r.unfit?.length ? ` · doesn't fit the map: ${r.unfit.map((a) => a.name || `area ${a.id}`).join(", ")}`
@@ -1733,8 +1742,9 @@ function settingRow(f, ctx) {
       out);
   } else if (control === "table") {
     // Mowing height: − and + walk the app's table for the mower head (f.options, lowest cut first); a stored value
-    // off the table steps to the nearest one in that direction. Below f.low_below in, the app's warning shows.
-    const opts = f.options || [];
+    // off the table steps to the nearest one in that direction. Below f.low_below (in, or cm in metric), the app's
+    // warning shows.
+    const opts = f.options || [], lowUnit = f.low_unit || "in";
     const inch = (x) => { const o = opts.find((p) => same(p[0], x)); return o ? parseFloat(o[1]) : null; };
     const i = opts.findIndex((o) => same(o[0], v)), cur = inch(v);
     const lower = i > 0 ? opts[i - 1] : i < 0 ? [...opts].reverse().find((o) => o[0] > v) : null;     // higher position = lower cut
@@ -1745,10 +1755,11 @@ function settingRow(f, ctx) {
       h("span", { class: "row gap items-center" },
         h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !lower || null, "aria-label": `Lower ${f.label}`,
                       "data-key": `pw:${f.key}:-`, onclick: () => setEdit(f.key, lower[0]) }, "−"),
-        h("span", { class: "mono small stepval" }, cur !== null ? `${cur.toFixed(1)} in` : `stored ${v}${known(v)}`),
+        h("span", { class: "mono small stepval" }, cur !== null ? `${cur.toFixed(1)} ${lowUnit}` : `stored ${v}${known(v)}`),
         h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !higher || null, "aria-label": `Raise ${f.label}`,
                       "data-key": `pw:${f.key}:+`, onclick: () => setEdit(f.key, higher[0]) }, "+")),
-      low ? h("span", { class: "tiny warntext" }, `Below ${f.low_below} in: Yarbo advises against cutting this low.`) : null);
+      low ? h("span", { class: "tiny warntext" }, `Below ${f.low_below} ${lowUnit}: Yarbo advises against cutting this low.`)
+        : null);
   } else if (control === "stepper") {
     const move = (d) => {
       const n = Math.min(f.max, Math.max(f.min, Number(((typeof v === "number" ? v : 0) + d).toFixed(4))));

@@ -1095,6 +1095,11 @@ def _head_still(r, head, height: bool) -> str | None:
     return None
 
 
+def _units(r) -> str:
+    """The panel's one unit system for showing lengths: Settings → Lawn conditions → Units ("metric" or "us")."""
+    return weather_mod.config(r.store.setting("weather_sources"))["units"]
+
+
 @app.get("/api/areas/{aid}/settings")
 async def area_settings(request: Request, aid: int):
     """An area's mowing settings as the robot has them, the fields the editor knows, and why saving is off (if it is).
@@ -1111,7 +1116,8 @@ async def area_settings(request: Request, aid: int):
     algorithm, why = await _area_algorithm(r, a)
     return {"id": aid, "name": a.get("name") or "", "settings": areasettings.with_derived(data, algorithm, mower),
             "defaults": data.get("id") == 0,
-            "labels": shown, "fields": areasettings.fields_for(mower), "mower_head": mower, "mower_head_from": mower_from,
+            "labels": shown, "fields": areasettings.in_units(areasettings.fields_for(mower), _units(r)),
+            "mower_head": mower, "mower_head_from": mower_from,
             "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data),
                                         "route_pattern": why or areasettings.pattern_lock(algorithm)}.items() if v},
             "blocked": head or _pathway_write_block(request) or areasettings.read_problem(data)}
@@ -1332,7 +1338,8 @@ async def pathway_settings(request: Request, pid: int):
         locks["pathway_obs_perception_sw"] = obs
     mower, mower_from = _mower_head(r)
     return {"id": pid, "name": p.get("name") or "", "settings": settings,
-            "fields": areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", mower),
+            "fields": areasettings.in_units(areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", mower),
+                                            _units(r)),
             "mower_head": mower, "mower_head_from": mower_from,
             "locks": locks, "blocked": _pathway_write_block(request) or mapwrite.read_problem(settings)}
 
@@ -1355,7 +1362,8 @@ async def deadend_settings(request: Request, did: int):
     if settings is None:
         raise HTTPException(503, "the robot did not return this dead end's settings")
     missing = [k for k in mapwrite.DEADEND_READ_KEYS if k not in settings]
-    return {"id": did, "name": d.get("name") or "", "settings": settings, "fields": mapwrite.DEADEND_FIELDS, "locks": {},
+    return {"id": did, "name": d.get("name") or "", "settings": settings,
+            "fields": areasettings.in_units(mapwrite.DEADEND_FIELDS, _units(r)), "locks": {},
             "defaults": settings.get("id") == 0,
             "blocked": _pathway_write_block(request) or (f"the robot's settings lack {', '.join(missing)}" if missing else None)}
 
@@ -2489,6 +2497,7 @@ async def studio(request: Request):
             "draft": _draft_meta(request, r.store.setting("map_draft")), "captures": r.store.captures(25),
             "max_points": mapstudio.MAX_POINTS, "max_points_areas": mapstudio.AREA_MAX_POINTS, "addable": list(mapstudio.ADDABLE),
             "backup_slots": mapwrite.MANUAL_BACKUPS, "last_restore": r.store.setting("map_last_restore"),
+            "units": _units(r),                            # lengths and areas on the page: "metric" or "us"
             "issues": await _map_issues(r.map_raw, ref),   # what the robot's map already has
             "write": {"available": True, "enabled": bool(r.store.setting("map_write_enabled", False)),
                       "reason": WRITE_REASON, "last": r.store.setting("map_last_write")}}

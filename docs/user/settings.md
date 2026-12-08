@@ -16,7 +16,7 @@ under [Robot → Settings](#help/robot-settings).
 | [Yarbo account](#settings/account) | The Yarbo cloud sign-in and the robot's serial; the Wi-Fi survey; robot video (the robot's cameras on Live) |
 | [Safety](#settings/safety) | The control and map writing switches ([more](#help/safety)) |
 | [Run rules](#settings/rules) | What must be true to start, and what each guard does during a run |
-| [Lawn conditions](#settings/lawn) | Weather from the Tempest and/or Home Assistant, soil moisture, snow depth (only a sensor in the yard counts as measured) and snowfall, units, the dry / damp / wet rules and the last 24 h |
+| [Lawn conditions](#settings/lawn) | Weather from the Tempest and/or Home Assistant, soil moisture, snow depth (only a sensor in the yard counts as measured) and snowfall, units (metric or US, for the weather and snow figures and for Map Studio's mow settings and lengths), the dry / damp / wet rules and the last 24 h |
 | [Cameras](#settings/cameras) | Frigate: which cameras see the yard, and the ground each covers |
 | [Map imagery](#settings/imagery) | The aerial photo under the map ([more](#help/imagery)) |
 | [Home Assistant](#settings/ha) | Address and token, presence, the entities the panel publishes |
