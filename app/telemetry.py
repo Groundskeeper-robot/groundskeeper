@@ -5,6 +5,8 @@ becomes None and never an error.
 """
 import math
 
+from . import heads
+
 FIELDS = {
     "x": "CombinedOdom.x",
     "y": "CombinedOdom.y",
@@ -178,10 +180,8 @@ FIRMWARE = {
     "ble": "ble_version",
 }
 
-# HeadMsg.head_type values, in the order of the official HA integration's option list; 10, 11 and 99 from the official
-# app's head list (app 3.19.10, static read, docs/dev/robot-states.md).
-HEAD_TYPES = {0: "None", 1: "Snow Blower", 2: "Blower", 3: "Mower", 4: "Smart Cover", 5: "Mower Pro", 10: "Lawn Mini",
-              11: "Plower", 99: "Trimmer"}
+# HeadMsg.head_type values and their names (app/heads.py has the sources).
+HEAD_TYPES = {h.id: h.name for h in heads.HEADS}
 
 # RTKMSG.status follows NMEA GGA fix quality.
 RTK_LABELS = {0: "no fix", 1: "single point", 2: "DGPS", 4: "RTK fixed", 5: "RTK float", 6: "dead reckoning"}
@@ -265,8 +265,8 @@ def head_label(head_type) -> str:
 # the alerts and the events. web/app.js HEAD_WORDS is the same table for the pages; tests/test_head_words.py keeps
 # the two equal. A mower mows and the snow blower clears; any other head, no head, and a head not heard yet or not
 # known get words that are true of every job.
-MOWER_HEADS = frozenset({3, 5, 10})                  # Mower, Mower Pro, Lawn Mini
-SNOW_HEADS = frozenset({1})                          # Snow Blower
+MOWER_HEADS = heads.ids(group="mower")              # Mower, Mower Pro, Lawn Mini
+SNOW_HEADS = heads.ids(group="snow")                # Snow Blower
 HEAD_WORDS = {
     "mower": {"doing": "mowing", "done": "mowed", "run": "mow", "runs": "mows"},
     "snow": {"doing": "clearing", "done": "cleared", "run": "snow run", "runs": "snow runs"},
