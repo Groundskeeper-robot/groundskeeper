@@ -497,6 +497,14 @@ interlocks for that command.
   already restarting. All hard ([ADR 0019](decisions/0019-restart-the-robot.md)). While a restart is under way
   (`control.restarting`: until the robot is heard again after it was seen quiet for 30 s, at most 5 minutes) start and
   resume list **Not restarting**, hard, and every write to the robot waits (`Controller.start_settling`).
+- **No start just sent:** a start or resume this panel sent that the robot's state does not show yet
+  (`Controller.start_showing`, up to `LATE_WATCH_S`) refuses another start or resume from anyone, hard, listed only
+  while it holds; it ends once the start is confirmed running (a later pause doesn't bring it back) or after
+  `LATE_WATCH_S`. **Not already running** reads the run and the plan flag, which lag the robot, so without it a second
+  press could send a second `start_plan`. `Controller.send` asks its own record under the lock, never only the
+  context. Pause, stop and dock never wait. A pending schedule start is claimed before it is sent
+  (`Ops.confirm_pending`): read and cleared with no await between, so a second confirm finds nothing and is refused;
+  the claim is not handed back after a refusal or an error (the window is logged as failed), so nothing goes twice.
 - **RTK is not a panel-side gate.** The robot enforces its own RTK precondition; the panel sends the command and
   **surfaces the robot's refusal** verbatim ([ADR 0006](decisions/0006-rtk-not-a-start-gate.md)).
 - **Hard checks are never overridable.** Soft checks (a wet lawn, a firmware update, a disconnected area) can be

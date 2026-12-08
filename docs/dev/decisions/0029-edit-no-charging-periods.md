@@ -25,12 +25,15 @@ late or not at all (the panel's "won't charge in time" mark, design §8.3). Unli
 with its own id, and a disabled period at a free id is a harmless test object.
 
 ## Decision
-**Recommendation, awaiting the maintainer's call:**
+Agreed by the maintainer on 2026-12-08, as recommended except that every write needs the charger:
 - **The four writes join ADR 0024's device-setting class**, sent exactly as the app sends them: by a person at the
   panel only (no scheduler, guard, assistant or API token), behind the map-writing switch, through `RobotLink` and the
   control log.
 - **As the app allows:** only while a mower, Mower Pro, Lawn Mini or plower head is reported. Any other head, or none,
-  keeps the read-only list with the reason. **No plan open** (a paused one included); the charger is not required.
+  keeps the read-only list with the reason. **No plan open** (a paused one included).
+- **On the charger, no exception.** Every one of the four writes needs the robot on its charger, as the global record
+  does (ADR 0017). This is stricter than ADR 0024's device settings (child lock, Sentry Mode, person detection), which
+  may be sent away from the charger; nothing here loosens either rule.
 - **The panel's offset.** A save carries the UTC offset of the panel's local time (the one its windows run on) at
   that moment, in the app's format, as the app sends the phone's. A period stored with another offset is shown at
   its own offset, and a change to it says the offset will change.
@@ -59,3 +62,7 @@ robot uses; or the maintainer preferring to keep periods read only.
 ## Enforced by
 Nothing yet (read only today: `app/control.py` has no period command, `tests/test_no_charge_periods.py`
 `test_it_is_a_read_request`). When built: `app/control.py` (`DEVICE`, `UNPROVED`), the period writer and its tests.
+
+**Still Proposed** because nothing is built. Building it means the four commands with a person-only, map-writing,
+head, no-plan and on-the-charger check, the panel's offset, the worded confirms, the read-back and put-back, and the
+untested mark until the first proof on a disabled period at a free id. The PR that builds it marks this Accepted.

@@ -29,16 +29,22 @@ Both move a bladed robot to where a person points it, and Follow Me needs the pe
 0002 (amended by 0023) allows motion only through the panel's catalogue, which has neither.
 
 ## Decision
-**Recommendation, awaiting the maintainer's call:**
+Agreed by the maintainer on 2026-12-08, as recommended except for the guards on a waypoint drive, which stay:
 - **Recognise, read only.** The panel reads `on_mul_points` and `robot_follow_state` (tolerating their absence) and
   names pause 13. Live says "Waypoint drive (from the app)" or "Following a person (from the app)"; a stretch of
   either is labelled as such in the history, not counted as a mow or an unknown run. No new request is needed: both
   are in the device message the panel already reads.
 - **Never start them.** `start_way_point`, `resume_way_point`, `set_follow_state` and `hands_free_follow` stay out of
   the catalogue for every actor. Follow Me is out for good: the panel has no view of whom the robot follows.
-- **The panel's automatic guards stay with plan sessions.** A guard never pauses or stops a Follow Me (the person in
-  view is its target) or a waypoint drive. A person's Stop and Return to dock stay on Live, as for any state; what the
-  robot does with them mid-drive needs a capture, so Live says so.
+- **The guards stay on a waypoint drive.** A detected waypoint drive moves a bladed robot as a plan does, so every
+  guard that acts on a run acts on it the same way (a person or pet in view, rain, everyone leaving), and resuming
+  after one stays opt-in (ADR 0005, unchanged). Recognising a drive only adds coverage; nothing is exempted. What the
+  robot does with a guard's pause or dock mid-drive needs a capture; until then the guard's own retry and its
+  notification say what it saw.
+- **Follow Me** keeps whatever guard coverage it gets today: this ADR adds none and removes none. Whether a guard
+  should act on it (the person in view is its target) is left to a later ADR, once a capture shows how it reports.
+- A person's Stop and Return to dock stay on Live, as for any state; what the robot does with them mid-drive needs a
+  capture, so Live says so.
 
 ## Consequences
 - An owner who drives the robot from the app sees it named in the panel instead of an unknown pause or a phantom run.
@@ -52,5 +58,10 @@ checks on the server. For Follow Me, nothing short of the panel seeing what the 
 
 ## Enforced by
 Today: `app/control.py` (`CATALOGUE` has none of the four) and `app/commands.py` (`check_command`);
-`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The labels are not
-built.
+`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The "never start them"
+part already holds.
+
+**Still Proposed** because recognition is not built: the panel reads neither `on_mul_points` nor
+`robot_follow_state` and has no name for pause 13. Building it means reading both (tolerating their absence), naming
+pause 13, the Live labels and the history's, and the guards treating a detected waypoint drive as a run, each with a
+test. The PR that builds those marks this Accepted.

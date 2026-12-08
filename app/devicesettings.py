@@ -188,15 +188,19 @@ async def save(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict 
             store.event("sound_failed", problem)
             return {"ok": False, "error": problem, "fields": None}
         seen = await _read_back(rec, read, want, readback_s, read_every_s) or {}
+        # A report the recorder could not read (None) says nothing about the setting: unreported, not a mismatch to
+        # put back (as save_switches).
+        seen = {k: v for k, v in seen.items() if v is not None}
         unreported = [k for k in want if k not in seen]
         bad = _differs({k: want[k] for k in want if k in seen}, seen)
         if not bad and not problem:
             if not unreported:
                 store.event("sound_written", ", ".join(f"{LABELS[k][0]} {before[k]} → {want[k]}" for k in want))
                 return {"ok": True, "fields": fields({**before, **seen})}
-            store.event("sound_unverified", "saved, but the robot did not report its sound settings after it")
-            return {"ok": False, "unverified": True, "rollback_ok": False,
-                    "error": "the robot did not report its sound settings after the save", "fields": None}
+            error = ("the robot did not report " + ", ".join(LABELS[k][0].lower() for k in unreported)
+                     + " after the save, so what it has is not known")
+            store.event("sound_unverified", error)
+            return {"ok": False, "unverified": True, "rollback_ok": False, "error": error, "fields": None}
         # The robot did not keep them, or refused part: put back what it reported changed, then read it back again.
         after = {**before, **seen}
         error = problem or "the robot kept " + ", ".join(

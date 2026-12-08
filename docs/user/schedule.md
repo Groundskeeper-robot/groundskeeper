@@ -20,6 +20,8 @@ in the app to let the panel decide.
   30 minutes) and notifies you with a link and a camera snapshot. While it waits, no other window starts or asks,
   so a confirmation left open can hold another window back, or past its end. Confirm or dismiss on Live or here:
   **Start it** takes two taps (the first arms it for 4 seconds, the second starts the robot), like Pause and Stop.
+  The confirmation is used up by the first **Start it** that reaches the panel, from any page or phone: a second is
+  told the start is already being sent. If the start is refused, the window is logged as failed; start from Live.
 - **Auto-start** skips your confirmation but not the checks. If the robot gives no clear answer to **Areas
   connected** right at the start, the window tries again the next minute rather than failing for the day.
 - A **snow** window needs a temperature: it waits while it is colder than **Coldest snow start** or no reading

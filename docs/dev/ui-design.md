@@ -98,7 +98,10 @@ for every map.
 **Light theme:** follows from the tokens (`prefers-color-scheme`, plus a switch in Settings → This panel and a
 sun/moon button), with darker variants of the same hues for contrast on white. Text contrast on the dark background
 is about 8:1 (muted `#A3B1AA` on `#0E1311`). Low-opacity fills (10–18 %) are hard to see on bright roofs and
-concrete in aerial photos; shapes rely on outlines and hatching, not fill alone.
+concrete in aerial photos; shapes rely on outlines and hatching, not fill alone. The status colours (`ok`, `warn`,
+`bad`, `info`) read at 4.5:1 or more in every theme: as a word on a surface, as a tag's text on its own 12% tint,
+and under `on-accent` text on a solid fill (`tests/test_status_contrast.py`, measured from `brand/tokens.json`). In
+light they are darker than the logo's grass and dot.
 
 **Winter theme** (#135): `data-winter` on `<html>` (Settings → This panel → Winter theme: Off, Auto while the snow
 blower is the attached head, Always; per browser, like the theme, and set before the first paint from what the page

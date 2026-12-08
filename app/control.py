@@ -383,6 +383,15 @@ def _i(t: dict, k: str) -> int:
     return int(v) if isinstance(v, (int, float)) else 0
 
 
+def plan_shown(t: dict) -> bool:
+    """The robot reports its plan running, both flags present: what ends a start's hold (#69). Stricter than the
+    start_plan/resume confirmation tests, which read a missing flag as 0: a report without planning_paused keeps the
+    hold (unknown blocks)."""
+    p, q = t.get("planning"), t.get("planning_paused")
+    return (isinstance(p, (int, float)) and not isinstance(p, bool) and p > 0
+            and isinstance(q, (int, float)) and not isinstance(q, bool) and q == 0)
+
+
 # How each run command shows up in the robot's state: (seconds to wait, test on the flat telemetry, what it means).
 LATE_WATCH_S = 180   # an unconfirmed command is still watched this long (from the send) for the robot acting late
 CONFIRM = {
@@ -472,6 +481,12 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if ctx.get("restarting"):
             # #55: listed only while one is under way; the robot may answer for a few seconds after it was sent.
             add("Not restarting", False, "the robot is restarting; wait until it reports again")
+        # A start or resume this panel sent has not shown in the robot's state yet (start_showing, #69): "Not already
+        # running" reads the run and the plan flag, which lag the robot by up to a minute, so a second start or resume
+        # in that time is refused, whoever asks. Listed only while one is settling. Stop, pause and dock never wait.
+        settling = ctx.get("start_settling")
+        if settling:
+            add("No start just sent", False, settling)
         # ADR 0024: Sentry Mode on holds every start and resume, whoever asks; unknown holds all but a person's.
         add("Sentry Mode off", *sentry_check(ctx, strict=actor != "user"))
     if cmd == "resume" and (actor == "guard" or actor in STRICT_ACTORS):
@@ -746,11 +761,21 @@ class Controller:
         # by Ops; None = the full context). A beat every 4 s must not hold the lock across Frigate's timeouts.
         self.light_context = None
 
-    async def _watch(self, cmd: str, fut: asyncio.Future, last: dict, rowid: int, logged: dict) -> None:
+    def _end_start_hold(self, hold: dict | None) -> None:
+        """The start or resume whose send set `hold` (its start_out entry) is settled: the robot shows the plan running,
+        both flags reported (plan_shown; a confirmation that read a missing pause flag as 0 does not end it). Only that
+        entry ends; a newer start's hold stays. No await between the test and the clear, so on the event loop
+        nothing runs in between, as with the set in send (the lock is not taken: a confirmation must never wait behind
+        another command's context lookups)."""
+        if hold is not None and self.start_out is hold and self._state is not None and plan_shown(self._state() or {}):
+            self.start_out = None
+
+    async def _watch(self, cmd: str, fut: asyncio.Future, last: dict, rowid: int, logged: dict,
+                     hold: dict | None = None) -> None:
         """Confirm a background command; the audit row gets the outcome, the status stream gets `last`."""
         try:
             try:
-                res = await self._confirm(cmd, fut)
+                res = await self._confirm(cmd, fut, hold)
             except Exception as exc:
                 res = {"confirmed": None, "confirm": f"could not check ({exc})", "reply": None}
             last.update(confirmed=res["confirmed"], confirm=res["confirm"], done=True)
@@ -761,12 +786,13 @@ class Controller:
                 self.store.event("command_confirmed" if res["confirmed"] else "command_unconfirmed",
                                  f"{cmd}: {res['confirm']}")
             if res["confirmed"] is False and not res.get("reply"):
-                await self._watch_late(cmd, rowid, logged, res, last)
+                await self._watch_late(cmd, rowid, logged, res, last, hold)
         except Exception:
             log.exception("confirming %s failed", cmd)
             last["done"] = True
 
-    async def _watch_late(self, cmd: str, rowid: int, logged: dict, res: dict, last: dict) -> None:
+    async def _watch_late(self, cmd: str, rowid: int, logged: dict, res: dict, last: dict,
+                          hold: dict | None = None) -> None:
         """After "no change seen": keep looking, quietly, up to LATE_WATCH_S from the send. In the weak patch the robot
         can act a minute late (a Return to dock marked unconfirmed at 45 s, with the robot heading home a minute later).
         The first verdict stands for anything that acted on it (the guards retry on it); this only sets the record
@@ -778,6 +804,7 @@ class Controller:
         while time.time() - start < LATE_WATCH_S:
             await asyncio.sleep(self.poll_s)
             if test(self._state() or {}):
+                self._end_start_hold(hold)
                 took = time.time() - start
                 note = f"{meaning}, late ({took:.0f} s)"
                 last.update(confirmed=True, confirm=note)
@@ -785,9 +812,10 @@ class Controller:
                 self.store.event("command_confirmed_late", f"{cmd}: {note}")
                 return
 
-    async def _confirm(self, cmd: str, fut: asyncio.Future) -> dict:
+    async def _confirm(self, cmd: str, fut: asyncio.Future, hold: dict | None = None) -> dict:
         """Wait for the robot to show the command took effect (or to reject it in a reply). The robot normally sends
-        no reply to run commands, so the state change is the confirmation."""
+        no reply to run commands, so the state change is the confirmation. hold: a start or resume's start_out entry,
+        ended once the robot shows the plan running (#69), so a pause after that doesn't leave a Resume refused."""
         timeout, test, meaning = CONFIRM.get(cmd, (15, None, ""))
         if self._state is None:
             test = None
@@ -802,6 +830,7 @@ class Controller:
                 if test is None:
                     return {"confirmed": True, "reply": reply, "confirm": "the robot replied OK"}
             if test is not None and test(self._state() or {}):
+                self._end_start_hold(hold)
                 return {"confirmed": True, "reply": reply,
                         "confirm": f"{meaning} ({time.time() - start:.0f} s)"}
             await asyncio.sleep(self.poll_s)
@@ -876,6 +905,7 @@ class Controller:
 
     async def preview(self, cmd: str, args: dict, actor: str = "user") -> dict:
         ctx = await self._context(args)
+        ctx["start_settling"] = ctx.get("start_settling") or self.start_showing()
         checks = check(cmd, args, ctx, gates(self.store), actor)
         ok, reason = verdict(checks, override=False)
         return {"cmd": cmd, "enabled": self.enabled(), "would_send": ok and self.enabled(), "reason": reason,
@@ -909,15 +939,14 @@ class Controller:
 
     def start_showing(self) -> str | None:
         """A start or resume this panel sent has not shown in the robot's state yet (#69). The robot can take a minute
-        to act, so this holds for LATE_WATCH_S from the send. Once the robot shows the plan the hold ends for good (a
-        later pause does not bring it back) and the plan checks take over, the writer's own included. None = no start
-        in the way."""
+        to act, so this holds for LATE_WATCH_S from the send. It ends when the robot shows the plan running, seen here
+        or by the command's confirmation (_confirm, _watch_late), and a later pause does not bring it back: the plan
+        checks take over, the writer's own included. None = no start in the way."""
         s = self.start_out
         if not s:
             return None
         age = time.time() - s["at"]
-        test = CONFIRM[s["cmd"]][1]
-        if age >= LATE_WATCH_S or (self._state is not None and test(self._state() or {})):
+        if age >= LATE_WATCH_S or (self._state is not None and plan_shown(self._state() or {})):
             self.start_out = None
             return None
         return (f"{CATALOGUE[s['cmd']]['label']} was sent {age:.0f} s ago and the robot does not show the plan running "
@@ -930,6 +959,7 @@ class Controller:
         publishing the outcome as `last` (the panel's buttons: a browser request is not held open for a minute)."""
         args = args or {}
         started = time.time()
+        hold = None                     # this send's start_out entry, ended by its own confirmation only
         async with self._lock:
             try:
                 if cmd in HARD_BLOCKED:
@@ -960,6 +990,9 @@ class Controller:
                     since = self._awake_since if _IN_BEAT.get() else None
                     ctx["awake_for_s"] = None if since is None else time.monotonic() - since
                     ctx["robot_video"] = bool(self.store.setting("robot_video_enabled", False))
+                # The controller's own record, asked under the lock with no await before the send: a start that went
+                # out just before this one holds it whatever the context said. It only adds the hold, never clears one.
+                ctx["start_settling"] = ctx.get("start_settling") or self.start_showing()
                 checks = check(cmd, args, ctx, gates(self.store), actor)
                 ok, reason = verdict(checks, override=override and actor == "user")
                 if not ok:
@@ -971,7 +1004,7 @@ class Controller:
                 payload = payload_for(cmd, args)
                 fut = self._expect(cmd)
                 if cmd in ("start_plan", "resume"):
-                    self.start_out = {"cmd": cmd, "at": time.time()}   # before the send: a send that fails half-way holds too
+                    self.start_out = hold = {"cmd": cmd, "at": time.time()}  # before the send: one failing half-way holds too
                 if cmd == RESTART:
                     self.restart_at = time.time()   # before the send, as start_out: a send that fails half-way holds too
                 if cmd == "set_sentry_mode":
@@ -1005,7 +1038,7 @@ class Controller:
             fut.cancel()
             result.update(confirmed=None, confirm="not waited for")
         elif result["sent"]:
-            result.update(await self._confirm(cmd, fut))
+            result.update(await self._confirm(cmd, fut, hold))
             reply = result.get("reply") or {}
             if cmd == RESTART and result.get("confirmed") is False and reply:
                 self.restart_at = None          # the robot refused it: it is not restarting
@@ -1015,9 +1048,9 @@ class Controller:
         result["latency_ms"] = round((time.time() - started) * 1000)
         rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)
         if background:
-            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(result)))
+            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(result), hold))
         elif result.get("confirmed") is False and not result.get("reply"):
-            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(result), result, {}))
+            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(result), result, {}, hold))
         else:
             task = None
         if task is not None:

@@ -217,6 +217,41 @@ def test_pair_taken_voice_refused_robot_quiet_is_not_called_put_back(tmp_path):
     assert event["kind"] == "sound_unverified" and "were put back" not in event["detail"]
 
 
+class Unreadable(Robot):
+    """After the save it still reports, but the recorder can't read `keys` (stored as None)."""
+    def __init__(self, keys, **kw):
+        super().__init__(**kw)
+        self.unreadable = keys
+
+    async def read(self):
+        if self.sent:
+            self.report({k: None if k in self.unreadable else v for k, v in self.values.items()})
+        else:
+            self.report()
+
+
+@pytest.mark.parametrize("changes, key, label", [({"volume": 60}, "volume", "volume"),
+                                                 ({"enable_sound": False}, "enable_sound", "sound"),
+                                                 ({"voice_locale": "en"}, "voice_locale", "voice")])
+def test_a_read_back_the_recorder_could_not_read_is_unreported_not_put_back(tmp_path, changes, key, label):
+    robot, store, c = setup(tmp_path, Unreadable({key}))
+    r = save(robot, c, changes)
+    assert not r["ok"] and r["unverified"] and r["rollback_ok"] is False and r["fields"] is None
+    assert r["error"] == f"the robot did not report {label} after the save, so what it has is not known"
+    assert len(robot.sent) == 1                         # no put-back: a None says nothing about what it has
+    event = store.events(1)[0]
+    assert event["kind"] == "sound_unverified" and event["detail"] == r["error"]
+
+
+def test_a_real_mismatch_beside_an_unreadable_value_is_still_put_back(tmp_path):
+    """Volume kept at another value is a mismatch and goes back; the voice it couldn't read stays unreported."""
+    robot, store, c = setup(tmp_path, Unreadable({"voice_locale"}, keep=0.5))
+    r = save(robot, c, {"volume": 60, "voice_locale": "en"})
+    assert not r["ok"] and r["unverified"] and "kept volume 50 instead of 60" in r["error"]
+    assert "did not report voice" in r["error"]
+    assert robot.sent[-1] == ("set_sound_param", {"enable": True, "vol": 0.4, "mode": 0})
+
+
 def test_an_old_poll_answered_during_the_save_is_not_the_read_back(tmp_path):
     robot = Robot()
     robot.late_poll, robot.quiet_after = True, 1        # the stale answer lands mid-send, then nothing more

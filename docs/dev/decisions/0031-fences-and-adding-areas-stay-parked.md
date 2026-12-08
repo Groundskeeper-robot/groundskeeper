@@ -1,6 +1,6 @@
 # 0031. Fence writes and adding areas stay parked
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Links:** #307, #310; ADR 0013, 0014, 0021, 0024, 0025; `docs/dev/map-writes.md` → Not yet known, Areas → Add
 
@@ -22,7 +22,8 @@ a state that held until the robot was switched off and on. What the app sends ar
 which of those, if any, makes an area routable is not.
 
 ## Decision
-**Recommendation, awaiting the maintainer's call:** both stay parked.
+Agreed by the maintainer on 2026-12-08, as recommended: both stay parked. Nothing is built for it, so it is Accepted
+as it stands.
 - **Fences:** no fence write from the panel. The fence only drives an alert the app shows, the app edits one fence,
   and the only delete removes all of them, so the panel would add a second editor for one outline with a delete it
   can't scope. Fence drafts stay draft-only, and `docs/user/not-yet.md` keeps its line.
@@ -35,7 +36,8 @@ which of those, if any, makes an area routable is not.
 **What would unpark them:**
 - *Fences:* the maintainer wanting fence edits in the panel. The add and reshape are known from the static read, and
   a reshape of the one fence back to itself is an identity replay (ADR 0025), so a first proof is possible: save the
-  fence exactly as read, read the map back, compare. Delete would stay out unless a single-fence delete appears in a
+  fence exactly as read, read the map back, compare. That replay on the real fence needed ADR 0025 accepted
+  first; that prerequisite is met (0025 is Accepted), so only the maintainer's wish and go remain. Delete would stay out unless a single-fence delete appears in a
   later app or a capture.
 - *Areas:* a static read or capture that names what makes an app-recorded area routable and a command-made one not
   (for example comparing the two records as the robot stores them, or the app's finishing messages), followed by the

@@ -1,8 +1,8 @@
 # 0025. A write's first proof where there is no harmless test object, and heads nobody here owns
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
-- **Links:** ADR 0014, 0017, 0021, 0022; #319, #328, #332
+- **Links:** ADR 0014, 0017, 0021, 0022; #319, #328, #332, #345
 
 ## Context
 ADR 0014 lets a command come from a static read of the official app, and asks each write to be proved first on a
@@ -30,8 +30,9 @@ not a read value) has twice been close to loosening a rule.
   eyes on the app.
 
 ## Built
-Built for review in the PR for phases 7 and 5 (#328, #332); the Status above is the owner's to change. Nothing here
-has been sent to a robot.
+Built in the PR for phases 7 and 5 (#345, for #328 and #332); accepted by the maintainer on 2026-12-08. It amends
+ADR 0014: where a write has no harmless test object, the identity replay is its first proof. Nothing here has been
+sent to a robot yet: each write keeps its untested mark until its proof is recorded.
 - **The identity replay** is `app/globalrecord.py` `replay`, through the one write sequence (`app/writeseq.py`), for
   the global settings record: `POST /api/snow-preferences/replay` and Robot → Settings → Snow preferences → Proof save.
   It is ok only when the read-back matches and the robot's reply confirmed the save (an unchanged record reads back

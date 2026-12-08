@@ -21,12 +21,13 @@ firmware behaviour, and the app shows no text that says which. A command that ma
 must be seen doing so before it is offered.
 
 ## Decision
-**Recommendation, awaiting the maintainer's call:**
+Agreed by the maintainer on 2026-12-08, as recommended:
 - **A resume.** `clear_plan_state` is in the run catalogue, and `control.check` gives it every check a resume gets:
   Control on, the emergency stop released, Sentry Mode off, no restart under way, the guards' conditions (yard clear,
   rain, dark) as for a resume, and whatever a resume needs that is added later.
 - **By a person only.** Narrower than a resume's actors: no scheduler, no guard auto-resume (ADR 0005), no assistant,
-  no API token. On acceptance this amends ADR 0024's "the same actors".
+  no API token. This amends ADR 0024's "the same actors"; the PR that builds it and marks this Accepted adds the
+  Amended by line to ADR 0024.
 - **The app's codes only, and only the one showing.** The panel offers "Clear this error" only for the 46 codes whose
   dialog sends it, only while the robot reports that exact code in that field, and sends exactly that code. Never
   −12, −25, a code outside the list, or a code that has since changed. A confirm names the error and says the robot
@@ -58,3 +59,7 @@ maintainer may treat it as a lighter command (still a person's, still the app's 
 ## Enforced by
 Nothing yet: `app/control.py` (`CATALOGUE` has no `clear_plan_state`), `tests/test_guards.py`
 `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. When built: `control.check` and its tests.
+
+**Still Proposed** until the capture above is recorded and the command is built from it: the catalogue entry with a
+resume's checks and the person-only rule, the table of the 46 clearable codes, the offer only for the code showing,
+and the confirm-by-state. The PR that builds it marks this Accepted.
