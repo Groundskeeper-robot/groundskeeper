@@ -133,8 +133,8 @@ function chartRetick(entry, ms) {
   entry.chart.updateOptions({ xaxis: { tickAmount, labels: { format } } }, false, false, false);
 }
 // Samples as the library's points (milliseconds), with a break where nothing was recorded: a stretch several times
-// longer than the samples' usual spacing (the robot or the panel was out of touch) is not drawn across. A handful of
-// points (a value per run) are joined up whatever their spacing.
+// longer than the samples' usual spacing (the robot or the panel was out of touch) is not drawn across. A value per
+// run (chart()'s perRun) is joined up whatever the spacing: days without a run are no gap.
 function chartPoints(points, joined) {
   const data = points.map((p) => [p[0] * 1000, p[1]]);
   if (joined || data.length < 3) return data;
@@ -154,17 +154,18 @@ const chartUnit = (text, unit) => (unit ? `${text}${unit === "%" ? "" : " "}${un
  *  the time along the foot at round times, and a hover or touch readout of every series at that time, shown on every
  *  chart of the page at once. A drag across the plot zooms every chart of the page into that stretch (never on a touch
  *  screen); Reset zoom then shows on the chart that was dragged. A stretch with no samples is left open, not drawn
- *  across. `bands` ([{start, end, color}], seconds) are stretches of time shaded behind the lines. Neutral data uses
+ *  across. `bands` ([{start, end, color}], seconds) are stretches of time shaded behind the lines. `perRun`: a value
+ *  per run, joined by straight lines with a dot on each, never broken where days went by without a run. Neutral data uses
  *  SERIES colours; status colours only where the value is good or bad. Labels are the panel's own words, never a
  *  name a person typed. */
-function chart(title, series, unit = "", digits = 1, height = CHART_HEIGHT, { bands = [] } = {}) {
+function chart(title, series, unit = "", digits = 1, height = CHART_HEIGHT, { bands = [], perRun = false } = {}) {
   const live = series.filter((s) => s.points && s.points.length);
   const all = live.flatMap((s) => s.points);
   if (all.length < 2) return h("div", { class: "chart" }, kv(title, "collecting…"));
   const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
   const span = (Math.max(...xs) - Math.min(...xs)) * 1000;
   const fmt = (v) => chartUnit(num(v, digits), unit);
-  const single = live.length === 1, sparse = all.length <= 40 * live.length;
+  const single = live.length === 1;
   const entry = { time: true, span };
   const linked = () => charts.live.filter((c) => c.time && c.group === entry.group && c.el.isConnected);
   const reset = btn("Reset zoom", () => {
@@ -187,13 +188,13 @@ function chart(title, series, unit = "", digits = 1, height = CHART_HEIGHT, { ba
         } },
       }),
       theme: { mode: chartMode() },
-      series: live.map((s) => ({ name: chartWord(s.label || title), data: chartPoints(s.points, sparse) })),
+      series: live.map((s) => ({ name: chartWord(s.label || title), data: chartPoints(s.points, perRun) })),
       colors: live.map((s) => s.color),
       // A value per run is joined with straight lines: a curve between them would show values nobody measured.
-      stroke: { width: 2.5, curve: sparse ? "straight" : "monotoneCubic" },
+      stroke: { width: 2.5, curve: perRun ? "straight" : "monotoneCubic" },
       fill: { type: "gradient", gradient: { shadeIntensity: 0, opacityFrom: single ? 0.5 : 0.22, opacityTo: 0.02, stops: [0, 100] } },
-      // A handful of points (a value per run) each get a dot; a day of samples is a line.
-      markers: { size: sparse ? 3 : 0, strokeWidth: 2, strokeColors: ink.card, hover: { size: 5 } },
+      // A value per run gets a dot; a day of samples is a line.
+      markers: { size: perRun ? 3 : 0, strokeWidth: 2, strokeColors: ink.card, hover: { size: 5 } },
       ...CHART_QUIET,
       grid: { borderColor: ink.rule, strokeDashArray: 3, padding: { top: -14, right: 6, bottom: -4, left: 6 },
               xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } } },
@@ -230,7 +231,7 @@ function trendStat(label, points, { color = SERIES[0], unit = "", digits = 0 } =
   const show = (p) => { name.textContent = p ? when(p[0]) : label; value.textContent = fmt((p || pts[pts.length - 1])[1]); };
   show();
   if (pts.length < 2) return h("div", { class: "stat trend" }, name, value);
-  const data = chartPoints(pts, pts.length <= 40);
+  const data = chartPoints(pts, false);
   const line = chartMount("trendline", chartRange(label, pts.map((p) => p[1]), fmt), () => ({
     chart: chartBase("area", 46, { sparkline: { enabled: true } }),
     theme: { mode: chartMode() },

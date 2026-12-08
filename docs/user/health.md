@@ -5,9 +5,12 @@ Under **Robot → Health**: the robot now and over the last 24 hours, 7 days or 
 
 - **The top card** gives the range at a glance: satellites, HaLow signal, the hottest battery cell and the CPU
   temperature, each with its trend under it (move over a trend to read a past value in its place), and a bar of
-  what the robot was doing: mowing (or clearing snow), driving, paused, on the charger or idle, each with its total
-  time. A stretch the panel heard nothing from the robot stays empty. The time spent working is shaded on every
-  chart below.
+  what the robot was doing: working (mowing or clearing snow, with the planning and the driving between areas that
+  are part of the plan), driving otherwise (heading home, docking, a waypoint drive from the Yarbo app), paused, on
+  the charger or idle, each with its total time. A stretch the panel heard nothing from the robot for more than five
+  minutes stays empty (with nothing running and a slow idle poll, for more than two and a half polls); a shorter
+  silence counts as what came before it. The time spent working is shaded on every chart below, in the colour of the head
+  that did it.
 - **The charts:** hover (or touch) one to read every chart on the page at that time. With a mouse, drag across a
   chart to zoom every chart into that stretch; **Reset zoom** next to its name goes back. A stretch with no readings
   is left open, not drawn across.

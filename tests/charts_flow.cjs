@@ -57,8 +57,14 @@ class FakeResizeObserver {
 const resize = () => { for (const w of watched) if (w.ob.on) w.ob.fn(); };
 const tick = () => new Promise((done) => setTimeout(done, 0));
 
+// The browser's locale, pinned: charts.js writes times the way the default locale does (12 or 24 hours, month or day
+// first), so the test must not take the machine's own.
+const intlIn = (locale) => Object.assign(Object.create(Intl), {
+  DateTimeFormat: function DateTimeFormat(l, o) { return new Intl.DateTimeFormat(l && l.length ? l : locale, o); },
+});
 const box = {
-  document: doc, h, fill, Math, Number, String, Object, Array, Set, Promise, Error, Intl, Date, setTimeout, clearTimeout,
+  document: doc, h, fill, Math, Number, String, Object, Array, Set, Promise, Error, Intl: intlIn("en-US"), Date,
+  setTimeout, clearTimeout,
   ResizeObserver: FakeResizeObserver,
   tok: (name, fallback) => fallback || name,
   num: (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d)),
@@ -73,6 +79,10 @@ vm.createContext(box);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "web", "charts.js"), "utf8") +
   "\nthis.api = { chart, trendStat, donut, ring, timeline, chartWord, chartPoints, charts };", box);
 const api = box.api;
+// The same file in a 24-hour, day-first locale.
+const gb = vm.createContext({ ...box, Intl: intlIn("en-GB") });
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "web", "charts.js"), "utf8") +
+  "\nthis.formats = [CHART_CLOCK, CHART_DAY];", gb);
 const text = (n) => (n ? n.textContent : null);
 const view = h("div", { class: "view", id: "p-health" });
 doc.body.append(view);
@@ -103,8 +113,12 @@ const show = (...nodes) => { view.replaceChildren(...nodes.flat()); resize(); re
   const one = api.chart("Satellites", [{ points: pts, color: "s1" }], "", 0, undefined,
                         { bands: [{ start: 1000, end: 1120, color: "m" }] });
   const two = api.chart("Blade motors", [{ points: pts, color: "s1", label: "left<b>" }, { points: pts, color: "s3", label: "right" }], "°C", 0);
-  await show(one, two);
-  const [a, b] = made, o = a.options;
+  const perRun = api.chart("Pace", [{ points: pts, color: "s1" }], "", 0, undefined, { perRun: true });
+  await show(one, two, perRun);
+  const [a, b, c] = made, o = a.options;
+  out.lines = { telemetry: { markers: o.markers.size, curve: o.stroke.curve, breaks: o.series[0].data.filter((p) => p[1] === null).length },
+                perRun: { markers: c.options.markers.size, curve: c.options.stroke.curve, data: c.options.series[0].data } };
+  out.formats = { us: [o.xaxis.labels.format], gb: gb.formats };
   out.chart = {
     header: text(one.childNodes[0]), twoHeader: text(two.childNodes[1 - 1]), legend: text(two.childNodes[2]),
     label: one.childNodes[1].getAttribute("aria-label"), role: one.childNodes[1].getAttribute("role"),

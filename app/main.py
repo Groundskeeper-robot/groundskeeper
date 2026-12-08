@@ -1771,9 +1771,10 @@ async def health_view(request: Request, hours: float = 24):
         label = telemetry.rtk_label(v)
         share[label] = share.get(label, 0) + 1
     total = sum(share.values()) or 1
-    # The robot is asked for its state every poll_idle_s with no run open: a step that long is no gap.
+    # The robot is asked for its state every poll_idle_s with no run open: a step that long after a docked or idle row
+    # is no gap. A run's rows come faster, so a gap after one of them is held to WORK_GAP_S.
     idle = float(getattr(getattr(r, "cfg", None), "poll_idle_s", 60) or 60)
-    did = await asyncio.to_thread(Store.read_activity, r.store.path, since, max(WORK_GAP_S, 2.5 * idle))
+    did = await asyncio.to_thread(Store.read_activity, r.store.path, since, WORK_GAP_S, 2.5 * idle)
     return {
         "hours": hours,
         "since": since,

@@ -158,3 +158,11 @@ def test_a_waypoint_drive_from_the_app_is_driving_even_where_it_stops(tmp_path):
         store.add_telemetry(row)
     got = Store.read_activity(store.path, T0, 1500)
     assert [s["kind"] for s in got] == ["charger", "driving", "charger"]
+
+
+def test_an_outage_in_a_run_stays_empty_however_slow_the_idle_poll():
+    # Mowing rows with a 14-minute hole: the long idle poll must not stretch the work across it. Docked rows that far
+    # apart, at the idle poll's cadence, are no gap.
+    found = runs.spans(rows((MOWING, 2), 780, (MOWING, 2), step=60.0), runs.WORK_GAP_S, 1500)
+    assert kinds(found) == [("work", 60.0), ("work", 60.0)]
+    assert kinds(runs.spans(rows((DOCKED, 3), step=600.0), runs.WORK_GAP_S, 1500)) == [("charger", 1200.0)]

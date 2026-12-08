@@ -114,7 +114,7 @@ class Store:
         return [[r[0], r[1]] for r in rows[::step]]
 
     @staticmethod
-    def read_activity(path: str, since: float, gap_s: float) -> list[dict]:
+    def read_activity(path: str, since: float, gap_s: float, idle_gap_s: float | None = None) -> list[dict]:
         """What the robot was doing since `since`, as runs.spans (Health's timeline). A month is a few hundred
         thousand rows, so this runs in a worker thread on a private read-only connection, and the rows are handed to
         runs.spans one at a time, never as a list."""
@@ -124,7 +124,7 @@ class Store:
         db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
             rows = db.execute(f"SELECT {', '.join(cols)} FROM telemetry WHERE ts >= ? ORDER BY ts", (since,))
-            return spans((dict(zip(cols, r)) for r in rows), gap_s)
+            return spans((dict(zip(cols, r)) for r in rows), gap_s, idle_gap_s)
         finally:
             db.close()
 

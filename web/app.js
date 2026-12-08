@@ -2389,6 +2389,7 @@ function batteryChip(level) {
 
 /* -------------------------------------------------------------- charts */
 // chart() and the other chart helpers are in charts.js (ADR 0034). This is where their points come from.
+const PER_RUN = { perRun: true };       // Runs → Trends: a value per run (charts.js chart())
 async function series(metric, hours, weather = false) {
   try {
     return (await getJSON(`/api/${weather ? "weather/" : ""}series?metric=${metric}&hours=${hours}`)).points;
@@ -2699,12 +2700,12 @@ function drawRunsOverview(panel, runs, d) {
           stat("Stuck spots", String(t.stuck_spots), `summed over ${w.runs}`))),
       card("Trends",
         ...(few ? [h("p", { class: "muted small" }, `One ${w.run} so far; the lines start with the next one.`)] : [
-        chart("Coverage of the known area", [{ points: pts("coverage_pct"), color: GREEN }], "%", 0),
-        chart("Pace", [{ points: pts("m2_per_hour"), color: SERIES[0] }], "m²/h", 0),
-        chart("Battery per 100 m²", [{ points: pts("energy_per_100m2"), color: SERIES[1] }], "%", 2),
-        chart("RTK fixed", [{ points: pts("rtk_fixed_pct"), color: GREEN }], "%", 0),
+        chart("Coverage of the known area", [{ points: pts("coverage_pct"), color: GREEN }], "%", 0, undefined, PER_RUN),
+        chart("Pace", [{ points: pts("m2_per_hour"), color: SERIES[0] }], "m²/h", 0, undefined, PER_RUN),
+        chart("Battery per 100 m²", [{ points: pts("energy_per_100m2"), color: SERIES[1] }], "%", 2, undefined, PER_RUN),
+        chart("RTK fixed", [{ points: pts("rtk_fixed_pct"), color: GREEN }], "%", 0, undefined, PER_RUN),
         chart("Problem spots", [{ points: pts("problem_spots"), color: CORAL, label: "all" },
-                                { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0)])),
+                                { points: pts("stuck_spots"), color: PROBLEM.stuck.color, label: "stuck" }], "", 0, undefined, PER_RUN)])),
       h("div", { class: "card" },
         h("p", { class: "label" }, "Keeps coming back ",
           tip(`Problem spots seen in two or more ${w.runs}: the places worth fixing on the ground (a rut, a slope, a corner the robot cannot reach).`)),
@@ -3376,12 +3377,18 @@ function headTiles(t, blades, bands = []) {
 const healthHeadChanged = (s) => state.view === "health" && (s.robot.head_type ?? null) !== state.healthHead;
 
 // Health's timeline (charts.js timeline()): the server's kinds of span (app/runs.py SPAN_KIND) in the panel's words and
-// colours, in the order of the key under the bar. The plan's work is split by the head that did it, so mowing and
-// clearing each keep their word and colour.
+// colours, in the order of the key under the bar. The plan's work is split by the head that did it and drawn in that
+// head's colour, as on the map (brand/GUIDELINES.md → Charts): mowing and clearing keep their word, the blower and the
+// Smart Cover are named, and a head the panel has no colour for (or never heard) is plain working.
 const HEALTH_RANGE = { 24: "24 hours", 168: "7 days", 720: "30 days" };
+const WORK_HEAD_COLOUR = { 2: "blower", 4: "cover" };      // head types with a colour of their own beside mower and snow
+const workKind = (head) => `work-${headKind(head) !== "other" ? headKind(head) : WORK_HEAD_COLOUR[head] || "other"}`;
 const HEALTH_KINDS = [
-  ...["mower", "snow", "other"].map((k) => ({ key: `work-${k}`, label: capFirst(HEAD_WORDS[k].doing),
-                                              color: HEAD_COLOURS[k] ? HEAD_COLOURS[k].line : SERIES[0] })),
+  { key: "work-mower", label: capFirst(HEAD_WORDS.mower.doing), color: HEAD_COLOURS.mower.line },
+  { key: "work-snow", label: capFirst(HEAD_WORDS.snow.doing), color: HEAD_COLOURS.snow.line },
+  ...Object.entries(WORK_HEAD_COLOUR).map(([type, k]) => ({ key: `work-${k}`, label: `Working: ${headName(Number(type))}`,
+                                                            color: HEAD_COLOURS[k].line })),
+  { key: "work-other", label: capFirst(HEAD_WORDS.other.doing), color: SERIES[0] },
   { key: "driving", label: "Driving", color: SERIES[1] },
   { key: "paused", label: "Paused", color: SERIES[2] },
   { key: "charger", label: "On the charger", color: SERIES[3] },
@@ -3391,13 +3398,13 @@ const HEALTH_KINDS = [
  *  of each kind, the stretches of work to shade behind the charts, and the word for that work. */
 function healthActivity(activity) {
   const spans = ((activity && activity.spans) || []).map((sp) =>
-    (sp.kind === "work" ? { ...sp, kind: `work-${headKind(sp.head)}` } : sp));
+    (sp.kind === "work" ? { ...sp, kind: workKind(sp.head) } : sp));
   const work = spans.filter((sp) => sp.kind.startsWith("work-"));
   // The server's totals are of every span, before the short ones joined their neighbours for drawing; its work is
   // split by head type ("none" for a head never heard), which the page words and colours by kind of head.
   const given = (activity && activity.totals) || {}, totals = {};
   for (const [head, s] of Object.entries((activity && activity.work_by_head) || {})) {
-    const key = `work-${headKind(head === "none" ? null : Number(head))}`;
+    const key = workKind(head === "none" ? null : Number(head));
     totals[key] = (totals[key] || 0) + s;
   }
   for (const { key } of HEALTH_KINDS) if (!key.startsWith("work-")) totals[key] = given[key] || 0;

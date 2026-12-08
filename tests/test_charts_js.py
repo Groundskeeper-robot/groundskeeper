@@ -38,7 +38,7 @@ def test_a_chart_keeps_its_header_and_hands_the_plot_to_the_library(r):
     assert c["group"] == "p-health" and c["sameGroup"]                   # one page's charts are linked
     assert c["zoom"] is True and c["type"] == "area"
     assert c["bands"] == [[1000000, 1120000, "m"]]                       # a stretch of work shaded behind
-    assert c["markers"] == 3 and c["axis"] == "h:mm TT"                  # a few points get dots; times within a day
+    assert c["axis"] == "h:mm TT"                                         # times within a day, en-US (pinned)
     assert c["data"][0] == [1000000, 20]                                  # seconds become milliseconds
 
 
@@ -82,6 +82,19 @@ def test_a_timeline_draws_the_kinds_that_occur_with_their_time(r):
     assert t["key"] == "Mowing62 minOn the charger58 min"                 # the server's totals
     assert t["summed"] == "Mowing60 minOn the charger58 min"              # summed from the spans without them
     assert t["label"].startswith("What was going on: Mowing 62 min") and t["nothing"] is None
+
+
+def test_telemetry_breaks_at_a_gap_however_few_samples_and_a_value_per_run_is_joined(r):
+    # Five samples with an hour between two of them: broken there, a smooth line, no dots.
+    assert r["lines"]["telemetry"] == {"markers": 0, "curve": "monotoneCubic", "breaks": 1}
+    per_run = r["lines"]["perRun"]
+    assert per_run["markers"] == 3 and per_run["curve"] == "straight"    # a dot per run, straight between
+    assert None not in [p[1] for p in per_run["data"]]                    # days without a run are no gap
+
+
+def test_times_follow_the_locale_not_the_machine(r):
+    assert r["formats"]["us"] == ["h:mm TT"]
+    assert r["formats"]["gb"] == ["HH:mm", "d MMM"]                       # 24 hours, the day before the month
 
 
 def test_a_stretch_with_no_samples_is_left_open(r):

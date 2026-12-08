@@ -135,7 +135,7 @@ the library draws the plot.
 - a hover (or touch) readout of value and time, with a crosshair, shown on every chart of the page at once;
 - with a mouse, a drag zooms every chart of the page into that stretch, and **Reset zoom** beside the chart's name
   goes back; on a touch screen a drag scrolls the page;
-- a stretch with no samples is left open, not drawn across; a handful of points (a value per run) each get a dot;
+- a stretch with no samples is left open, not drawn across; a value per run (`chart(…, { perRun: true })`) gets a dot;
 - a stretch of time that matters (a mow on Health) is shaded behind the lines in its own colour;
 - a donut or a ring always has its rows beside it with the same numbers, so nothing is told by the picture alone;
 - neutral series in the data colours; status colours only where the value itself is good or bad;

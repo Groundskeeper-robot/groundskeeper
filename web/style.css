@@ -959,7 +959,7 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 /* ApexCharts draws the plot; the rest of a chart is the panel's own. Its stylesheet arrives with the first chart,
    after this one, so each rule here names the canvas to stay ahead of it. */
 .chartplot { margin-top: 2px; touch-action: pan-y; }
-.chart .kv .linkbtn { min-height: 0; margin-left: var(--space-8); font-size: var(--fs-small); }   /* Reset zoom */
+.chart .kv .linkbtn { margin-left: var(--space-8); font-size: var(--fs-small); }   /* Reset zoom: still 32 px to hit */
 .chartlegend i.sw { width: 14px; height: 10px; }
 .chartlegend b { margin-left: var(--space-2); font-weight: 500; color: var(--text); }
 /* the readout under the pointer: a small card, a short bar for each series */

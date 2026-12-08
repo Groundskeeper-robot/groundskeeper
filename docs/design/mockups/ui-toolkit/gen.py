@@ -362,17 +362,22 @@ def keyrows(rows):
 
 def charts_body(theme):
     series = ["--series-1", "--series-2", "--series-3", "--series-4"]
-    blocks = [("--series-4", 8), ("--head-mower", 22), ("--series-2", 3), ("--series-4", 30), ("--line3", 4),
-              ("--series-4", 9), ("--head-mower", 18), ("--series-3", 2), ("--series-4", 4)]
+    # A made-up week, in minutes: the bar's widths and the key's totals come from the same numbers.
+    kinds = (("Mowing", "--head-mower"), ("Driving", "--series-2"), ("Paused", "--series-3"),
+             ("On the charger", "--series-4"), ("Idle", "--line3"))
+    blocks = [("--series-4", 1500), ("--head-mower", 220), ("--series-2", 25), ("--series-4", 3600), ("--line3", 540),
+              ("--series-4", 2000), ("--head-mower", 188), ("--series-3", 12), ("--series-2", 15), ("--series-4", 676)]
     bar = "".join(f'<i style="flex: {n}; background: var({col}); height: 22px"></i>' for col, n in blocks)
+
+    def took(col):
+        m = sum(n for c_, n in blocks if c_ == col)
+        return f"{m} min" if m < 60 else f"{m / 60:.1f} h".replace(".0 h", " h") if m < 1440 else f"{m / 1440:.1f} days"
     timeline = (f'<div style="display: flex; gap: 0; border-radius: 3px; overflow: hidden">{bar}</div>'
                 '<div style="display: flex; justify-content: space-between; font: var(--fs-cell) var(--mono); color: var(--label); margin-top: 4px">'
                 '<span>Dec 2</span><span>Dec 3</span><span>Dec 4</span><span>Dec 5</span><span>Dec 6</span><span>Dec 7</span></div>'
                 '<div class="chartlegend" style="flex-wrap: wrap; gap: 4px 16px; margin-top: 6px">'
                 + "".join(f'<span><i style="width: 14px; height: 10px; background: var({col})"></i>{n} <b class="mono">{t}</b></span>'
-                          for n, col, t in (("Mowing", "--head-mower", "6.8 h"), ("Driving", "--series-2", "40 min"),
-                                            ("Paused", "--series-3", "12 min"), ("On the charger", "--series-4", "5.4 days"),
-                                            ("Idle", "--line3", "9 h"))) + '</div>')
+                          for n, col, t in ((n, col, took(col)) for n, col in kinds)) + '</div>')
     donut = (f'<svg viewBox="0 0 150 150" width="150" height="150" aria-hidden="true">{arc(100, "var(--sel)", 56, 14)}'
              f'{arc(92, "var(--trk-fixed)", 56, 14)}{arc(6, "var(--trk-float)", 56, 14, 333)}{arc(2, "var(--trk-single)", 56, 14, 355)}'
              f'<text x="75" y="76" text-anchor="middle" style="font: 600 var(--fs-section-title) var(--mono); fill: var(--text)">92%</text>'

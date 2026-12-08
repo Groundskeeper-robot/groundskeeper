@@ -334,18 +334,25 @@ SPAN_KIND = {"mowing": "work", "transit": "work", "planning": "work", "paused": 
              "charging_break": "charger", "docked": "charger", "idle": "idle"}
 
 
-def spans(rows, gap_s: float = WORK_GAP_S) -> list[dict]:
+# Kinds recorded at the run's cadence: a gap after one of them is held to gap_s, never to the idle poll's.
+ACTIVE_KINDS = ("work", "driving", "paused")
+
+
+def spans(rows, gap_s: float = WORK_GAP_S, idle_gap_s: float | None = None) -> list[dict]:
     """What the robot was doing over `rows` (telemetry, oldest first), as spans of one kind each:
     {kind, start, end, head}. A span runs to the next row, so spans sit back to back. A gap longer than gap_s (the
-    panel or the robot was out of touch) ends the span at its last row and stays empty: nothing is known about it."""
+    panel or the robot was out of touch) ends the span at its last row and stays empty: nothing is known about it.
+    After a row taken at the idle poll's cadence (on the charger, idle) the limit is idle_gap_s instead, when given,
+    so a docked robot asked every few minutes is not out of touch; a run's rows keep gap_s."""
     out: list[dict] = []
-    last_ts = None
+    last_ts = last_kind = None
     for t in rows:
         ts = t.get("ts")
         if ts is None:
             continue
         kind, head = SPAN_KIND.get(activity(t), "idle"), _int(t.get("head_type"))
-        cur = out[-1] if out and last_ts is not None and ts - last_ts <= gap_s else None
+        limit = gap_s if idle_gap_s is None or last_kind in ACTIVE_KINDS else max(gap_s, idle_gap_s)
+        cur = out[-1] if out and last_ts is not None and ts - last_ts <= limit else None
         if cur:
             cur["end"] = ts
         # Work by another head (a swap between two runs with no row between) is a span of its own.
@@ -355,7 +362,7 @@ def spans(rows, gap_s: float = WORK_GAP_S) -> list[dict]:
             out.append(cur)
         if cur["head"] is None and head is not None:
             cur["head"] = head
-        last_ts = ts
+        last_ts, last_kind = ts, kind
     return [s for s in out if s["end"] > s["start"]]
 
 
