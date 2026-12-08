@@ -3,6 +3,7 @@ the one alert its patrol messages carry (out of the electronic fence), untested 
 import asyncio
 import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -129,3 +130,14 @@ def test_leaving_is_notified_once_and_coming_back_once(tmp_path, monkeypatch):
         asyncio.run(o._check_fence())
     assert sent == [("out_of_fence", "Smart Cover left its electronic fence"),
                     ("back_in_fence", "Smart Cover is back inside its electronic fence")]
+
+
+def test_an_id_0_answer_is_reported_not_read_as_nothing_saved():
+    """The app never looks at the answer's id, and no capture shows the Smart Cover's id-0 answer, so the panel says
+    the answer came with id 0 and marks the meaning inferred (docs/dev/protocol.md → Smart Cover)."""
+    v = smartcover.view("areas", 7, "Front", {**AREA, "id": 0})
+    assert v["id_zero"] is True and "defaults" not in v
+    assert smartcover.view("areas", 7, "Front", AREA)["id_zero"] is False
+    studio = (Path(__file__).resolve().parent.parent / "web" / "studio.js").read_text(encoding="utf-8")
+    card = studio[studio.index('d.id_zero ? h('):].split(": null,", 1)[0]
+    assert "inferred, not confirmed" in card and "nothing is saved for this ${d.noun}" not in card

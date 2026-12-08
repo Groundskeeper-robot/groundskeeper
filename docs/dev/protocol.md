@@ -626,6 +626,9 @@ heading of each (`chargingPoint.phi`; `straightPhi`, else `startPoint.phi`, read
   single_alert_or_five_sec, detected_abnormal_push_options, turning_mode, mapping_module_type, custom_app_title,
   contract_dis, plan_speed, en_trimmer}`. A patrol line (a sidewalk with `head_type` 4) is read with
   `read_sidewalk_params {id}`; the app shows its turn mode, trimmer and speed.
+- **Inferred:** an answer with `id` 0 means nothing is saved for that feature, as the mower and snow reads answer
+  (captured). The app doesn't settle it: it never looks at the answer's `id`, and a save sets `id` to the feature's
+  own. The panel says the answer came with id 0 and marks this as inferred.
 
   | Key | The app's meaning | Status |
   |---|---|---|

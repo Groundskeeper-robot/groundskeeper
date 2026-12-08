@@ -105,4 +105,6 @@ def rows(kind: str, rec: dict) -> list[dict]:
 
 def view(kind: str, fid: int, name: str, rec: dict) -> dict:
     return {"kind": kind, "id": fid, "name": name, "noun": NOUN[kind], "rows": rows(kind, rec),
-            "defaults": rec.get("id") == 0, "read_only": True}
+            # An answer with id 0: for mower and snow areas that is "never saved" (captured); for the Smart Cover it is
+            # inferred only, so the page says what came, not what it means.
+            "id_zero": rec.get("id") == 0, "read_only": True}

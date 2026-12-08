@@ -632,7 +632,7 @@ class Recorder:
         within SNOW_STALE_S (its answer, or the phone app's, may still come), an answer that isn't for this id is
         dropped and the read asked again. Otherwise the reply is returned as it came; the caller checks it."""
         if cmd not in ("read_area_params", "read_pathway_params", "read_sidewalk_params", "read_sam_area_params",
-                       "read_sam_pathway_params"):        # the Smart Cover's reads answer the same way (#321)
+                       "read_sam_pathway_params"):        # the Smart Cover's reads: the same id-0 answer inferred (#321)
             raise ValueError(f"not a snow or Smart Cover settings read: {cmd}")
         async with self._snow_lock:
             for _ in range(3):

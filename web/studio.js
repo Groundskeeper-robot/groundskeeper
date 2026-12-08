@@ -1948,7 +1948,8 @@ function coverSettings(row) {
   const d = sc.data;
   return box(
     h("p", { class: "muted small m-0" }, `Read from the robot ${clock(sc.at)}. Change these in the Yarbo app.`),
-    d.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: nothing is saved for this ${d.noun} yet.`) : null,
+    d.id_zero ? h("p", { class: "muted small m-0" }, `The robot answered with id 0. For mower and snow areas that means nothing ` +
+      `is saved yet; for the Smart Cover that is inferred, not confirmed.`) : null,
     d.rows.map((f) => h("div", { class: "pwrow ro", title: f.note || null },
       h("span", { class: "small" }, f.label, f.note ? [" ", tip(f.note)] : null),
       h("span", { class: f.named ? "muted small" : "muted small mono" }, f.shown))));
