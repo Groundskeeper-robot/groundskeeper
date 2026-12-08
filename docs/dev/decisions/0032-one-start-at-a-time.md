@@ -21,8 +21,9 @@ check. A resume pressed while a start settles has the same gap.
   another start or resume from every actor, a person's override included. `Controller.send` asks its own record under
   the lock, so the hold never depends on the context reporting it. Pause, stop and dock never wait. The hold ends
   when the start is confirmed running (its confirmation, or any check, sees the robot show the plan running; a later
-  pause does not bring it back, so a Resume after one goes), or after `LATE_WATCH_S` (3 minutes). A confirmation ends
-  only its own start's hold, never a newer one's.
+  pause does not bring it back, so a Resume after one goes), or the robot refuses it in its reply (state not 0), or
+  after `LATE_WATCH_S` (3 minutes). A send that raised, or failed part-way, keeps the hold: nothing proves the
+  command never reached the robot. A confirmation or refusal ends only its own start's hold, never a newer one's.
 
 ## Consequences
 A second press of Start in the minute after a start is refused, with the reason and when to try again. An automatic
@@ -34,4 +35,5 @@ Pause and Return to dock are never held.
 `app/why.py`; `tests/test_start_claim.py` (`test_two_confirms_at_once_send_exactly_one_start`,
 `test_no_start_or_resume_while_one_is_settling`, `test_stop_pause_and_dock_still_go_while_a_start_is_settling`,
 `test_a_resume_goes_after_the_start_was_confirmed_running_and_the_robot_paused`,
-`test_an_older_starts_confirmation_leaves_a_newer_starts_hold`).
+`test_an_older_starts_confirmation_leaves_a_newer_starts_hold`, `test_a_start_the_robot_refused_holds_nothing`,
+`test_a_start_whose_send_failed_part_way_still_holds`).
