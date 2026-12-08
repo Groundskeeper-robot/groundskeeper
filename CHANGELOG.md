@@ -5,6 +5,39 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Added
+
+- **The OIDC client secret is in Settings** (#313). With single sign-on on, Settings → Access shows it masked, with
+  **Replace…** and **Delete…**, like every key the panel keeps; it is never shown again. `OIDC_CLIENT_SECRET` is used
+  until one is saved there, and a saved one is used from the next sign-in on, with no restart. Only someone signed
+  in can change it, never an API token. The other `OIDC_*` settings stay in the environment, since they decide who
+  may sign in. A wrong secret never locks out the password (docs: Settings → Single sign-on).
+- **Map Studio and Align work by touch** (#315). A finger drags a corner, a midpoint or a whole zone, with a wider
+  reach than the mouse; a tap on a corner picks it, and **Delete corner** removes the picked ones. Two fingers still
+  pan and pinch. Align slides the imagery with one finger. **Undo point** takes back the last point while drawing or
+  measuring.
+- **Robot → Settings → Sound: Volume is a slider** (0 to 100%), moved by the arrow keys, with its value shown and
+  read out.
+
+### Changed
+
+- **One unit system.** Map Studio follows Settings → Lawn conditions → Units: in metric (the default) the mow
+  settings, the mowing heights and the low-cut warning are in cm and m, and lengths and areas in m, m² and km; in US
+  they stay in inches and feet, and lengths are in ft, ft² and mi.
+- **Screen readers hear what changes** (#315): a run starting or ending, a guard pausing the robot or sending it
+  home, a robot error, a run waiting for you, an armed two-tap button, and a save's result, from one helper.
+- **Map Studio's edit colour is its own** (chartreuse), apart from every head, status, robot and track colour; the
+  track ramp and the Events groups take their colours from the palette (#315).
+- **Folds, tabs and form rows look the same everywhere** (#315): lawn conditions, the Raw data tree, the start
+  checks, paused maintenance, Studio's hint, issues and advanced settings, the imagery note, Studio's head tabs, the
+  Cameras and Control card headers, and the schedule, maintenance and imagery forms now use the toolkit's parts.
+
+### Fixed
+
+- **A run command the panel never answers no longer holds the page.** After 20 s the emergency buttons, a scheduled
+  run's Start it and the start confirm let go and say the command **may have been sent** (check the robot and Events
+  before sending it again); an answer that comes later is still shown.
+
 ## 0.20.5 — 2026-12-07
 
 ### Changed
