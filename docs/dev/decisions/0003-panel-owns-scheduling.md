@@ -1,6 +1,7 @@
 # 0003. The panel owns scheduling and never writes robot schedules
 
 - **Status:** Accepted
+- **Amended by:** 0024
 - **Date:** 2026-11-11 (recorded; decided when the scheduler was built)
 - **Links:** design §8.1, `docs/dev/map-writes.md` (schedules), #68
 

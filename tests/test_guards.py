@@ -138,7 +138,7 @@ def test_the_guard_places_defaults_and_decorators_outside_the_function(tmp_path)
     assert _uses(bad, "command") == [("Controller", 2)]
 
 
-@pytest.mark.parametrize("cmd", ["cmd_vel", "set_sound_param", "light_ctrl", "get_controller", "shutdown"])
+@pytest.mark.parametrize("cmd", ["cmd_vel", "cmd_buzzer", "light_ctrl", "get_controller", "shutdown"])
 def test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes(cmd):
     from app.commands import ReadOnlyViolation, check_command
     with pytest.raises(ReadOnlyViolation):
@@ -149,6 +149,48 @@ def test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes(cmd):
 def test_the_run_commands_may_be_sent(cmd):
     from app.commands import check_command
     check_command(cmd)
+
+
+# ADR 0024: the robot's own settings and one-shot commands are a closed class in the catalogue, listed by name, and a
+# person's only: no scheduler, guard, assistant or API token sends one. Adding one is a decision: change this set in
+# the same PR, with its static read or capture in docs/dev/protocol.md.
+DEVICE = {"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect"}
+
+
+def test_the_device_class_is_closed_and_for_a_person_only():
+    assert control.DEVICE == DEVICE and DEVICE <= set(control.CATALOGUE)
+    assert not DEVICE & set(mcp_server.COMMANDS), "an assistant never sends a device setting (ADR 0024)"
+    ctx = {"snapshot_age_s": 1, "route_state": "connected", "mini": True}
+    args = {"song_cmd": {"song_name": "find yarbo"}, "set_sound_param": {"voice_locale": "en"},
+            "set_sentry_mode": {"state": False}, "set_child_lock": {"state": False}, "set_person_detect": {"state": 1}}
+    for cmd in DEVICE:
+        assert control.verdict(control.check(cmd, args[cmd], ctx, dict(control.GATE_DEFAULTS), "user"), False)[0]
+        for actor in ("scheduler", "guard", "mcp", "token", ""):
+            ok, reason = control.verdict(control.check(cmd, args[cmd], ctx, dict(control.GATE_DEFAULTS), actor), True)
+            assert not ok and "People only" in reason, f"{cmd} from {actor!r}"
+
+
+def test_protections_only_tighten_from_the_panel():
+    """ADR 0024: person detection and the geo-fence alert are switched on from the panel, never off; Sentry Mode and
+    the child lock go both ways, but only through the device save (never /api/control/send) and never on mid-plan."""
+    from app import geofence
+    ctx = {"snapshot_age_s": 1, "route_state": "connected", "plan_active": False, "running": False, "mini": True}
+    gates = dict(control.GATE_DEFAULTS)
+    for state in (0, False, True, "1", 1.0, 2):
+        ok, _ = control.verdict(control.check("set_person_detect", {"state": state}, ctx, gates, "user"), False)
+        assert not ok, f"person detection state {state!r} must be refused: on (1) only"
+        with pytest.raises(control.Refused):
+            control.payload_for("set_person_detect", {"state": state})
+    assert control.payload_for("set_person_detect", {"state": 1}) == {"state": 1}
+    assert geofence.CALLER.keys == {"enable_elec_fence"}
+    for value in (False, None, 0, 1, "true"):
+        with pytest.raises(ValueError):
+            geofence.CALLER.check({"enable_elec_fence": False}, {"enable_elec_fence": value})
+    for cmd in ("set_sentry_mode", "set_child_lock"):
+        busy = {**ctx, "plan_active": True, "running": True}
+        ok, reason = control.verdict(control.check(cmd, {"state": True}, busy, gates, "user"), False)
+        assert not ok and "No plan" in reason, f"{cmd} on must wait for no plan"
+    assert set(control.SAVED) == DEVICE - {"song_cmd"}, "every saved device setting goes only through its save"
 
 
 def test_manual_driving_stays_blocked():

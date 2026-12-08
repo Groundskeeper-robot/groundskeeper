@@ -525,6 +525,9 @@ class DemoRobot:
                          "on_going_recharging": recharging if not working or mode in (RETURN, DOCKING) else 0,
                          "planning_paused": 0, "car_controller": working, "error_code": 0, "stuck": 0,
                          "obstacle": 0, "pedestrian": 0, "schedule_id": -1,
+                         # its own settings (protocol.md → Device settings): Sentry and the lock off, sound on
+                         "sentry_mode_status": False, "child_lock_status": False, "person_detect_status": 1,
+                         "enable_sound": True, "volume": 0.6, "voice_locale": "en_amanda",
                          "plan_msg": ""},              # status text, not the plan's name (robot-states.md)
             "WheelSpeedMSG": {"left": round(speed + (0.02 * r.random() if speed else 0), 3),
                               "right": round(speed + (0.02 * r.random() if speed else 0), 3),

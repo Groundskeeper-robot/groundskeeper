@@ -10,7 +10,7 @@ import time
 from collections import deque
 from datetime import datetime
 
-from . import conditions, control, maintenance, telemetry, writegate
+from . import conditions, control, maintenance, robotbody, telemetry, writegate
 from . import why as reasons
 from . import demo_robot
 from .cloud import CloudTransport
@@ -102,6 +102,10 @@ class Ops:
         # A start and a write never overlap (#57, #69): each side asks the other right before it sends.
         self.controller.writing = self.map_writer.lock.locked
         self.controller.restarting = self.restarting
+        # ADR 0024: the device settings and one-shot commands go behind the map-writing switch and the route only
+        # (the one write gate, without the charger: they may go wherever the robot is).
+        self.controller.device_gate = lambda: writegate.why(rec, self, docked=False)
+        self.device_lock = asyncio.Lock()   # one save of the robot's own settings at a time (app/devicesettings.py)
         self.map_writer.start_block = self.write_hold
         self.phone_app_at = 0.0
         self._follow, self._follow_next = None, (None, 0.0)  # follow-cam: shown, and a new pick and since when
@@ -302,7 +306,10 @@ class Ops:
     def write_hold(self, cmd: str) -> str | None:
         """The writer asks this at a write's first send (#69): a start still settling holds every write back, and
         anything but backup bookkeeping needs the plan state known to be idle and the robot on its charger
-        (ADR 0017). Fails closed."""
+        (ADR 0017). Fails closed. The map-writing switch is asked again for every command, bookkeeping too: it can
+        be switched off while a writer reads the record after the route's gate."""
+        if not writegate.switched_on(self.rec):
+            return f"{writegate.SWITCH_OFF}; nothing was sent"
         why = self.controller.start_settling()
         if why or cmd in BOOKKEEPING:
             return why
@@ -351,6 +358,10 @@ class Ops:
         t = r.t
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
         quiet = g["phone_app_quiet_s"]
+        sentry, sentry_age = r.device_setting("sentry")
+        # Sentry Mode on sent from here and not reported since: on, whatever the last report said (sentry_held)
+        if self.controller.sentry_held(r.device.get("sentry")):
+            sentry, sentry_age = True, 0.0
         return {
             "snapshot_age_s": snap_age,
             "route_state": self.link.state,
@@ -362,6 +373,7 @@ class Ops:
             "on_charger": on_charger(t) if t.get("charging") is not None else None,
             "restarting": self.restarting(),
             "start_settling": self.controller.start_showing(),
+            "planning": t.get("planning"),              # the robot's planning flag (Sentry or the child lock on waits)
             "yard": yard,
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),
@@ -377,6 +389,10 @@ class Ops:
             # #236: the emergency stop and the age of the message that carried it, read together like the head
             "stop_button": r.stop_button,
             "stop_age_s": time.time() - r.stop_at if r.stop_at else None,
+            # ADR 0024: Sentry Mode and the age of the message that carried it, the same way
+            "sentry": sentry,
+            "sentry_age_s": sentry_age,
+            "mini": robotbody.is_mini(getattr(r, "sn", None)),   # the child lock goes to a Yarbo Mini only
             "connectivity": connectivity,       # the robot's answer for the plan's areas (Areas connected, #229)
             "area_names": control.feature_names(r.map_raw),
         }
@@ -481,10 +497,11 @@ class Ops:
         # connectivity (confirming does: it asks the robot again); keep those checks visible but soft.
         # Only for a window that asks first: an auto-start window sends at once, and the send keeps them hard.
         # #236: an emergency stop not known is listed too, for the person who confirms; pressed or locked still refuses.
+        # ADR 0024: so is Sentry Mode not known; on still refuses.
         if not w.get("auto_start"):
             for c in checks:
                 if c["name"] == "Route to the robot" or (c["ok"] is None and c["name"] in (
-                        "Phone app not driving it", "Areas connected", "Emergency stop off")):
+                        "Phone app not driving it", "Areas connected", "Emergency stop off", "Sentry Mode off")):
                     c["hard"] = False
                     c["ok"] = c["ok"] or None
         ok, reason = control.verdict(checks, override=False)

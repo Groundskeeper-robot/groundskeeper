@@ -252,6 +252,9 @@ class Recorder:
         self.head_type, self.head_at = None, 0.0
         # The emergency stop the same way (#236): its value as the last message that carried it said, and when.
         self.stop_button, self.stop_at = None, 0.0
+        # The robot's own settings (telemetry.DEVICE_SETTINGS: Sentry Mode, the child lock, sound...) the same way:
+        # name -> (value, when the last message that carried it came). Sentry Mode is a start check (control).
+        self.device: dict[str, tuple] = {}
         self.update_at = 0.0            # last update of any kind
         self.heartbeat: dict = {}
         self.heartbeat_at = 0.0
@@ -984,6 +987,8 @@ class Recorder:
         stop = telemetry.get(snap, telemetry.STOP_BUTTON_PATH, _NO_STOP)
         if stop is not _NO_STOP:        # a value that is not a whole number is no value (unknown, never off)
             self.stop_button, self.stop_at = telemetry.whole_number(stop), ts
+        for name, value in telemetry.device_settings(snap).items():
+            self.device[name] = (value, ts)
         if full:
             self.snapshot_at = ts
         t = telemetry.extract(self.snapshot)
@@ -1414,6 +1419,7 @@ class Recorder:
         self.snapshot, self.snapshot_at, self.update_at, self.t = {}, 0.0, 0.0, {}
         self.head_type, self.head_at = None, 0.0
         self.stop_button, self.stop_at = None, 0.0
+        self.device = {}
         self.heartbeat, self.heartbeat_at = {}, 0.0
         self.poses.clear()
         self._pose_rt, self._pose_at = None, 0.0
@@ -2178,6 +2184,14 @@ class Recorder:
         return {"stalled_s": stalled_s, "stalled": long_stop and not rtk_wait, "rtk_wait": rtk_wait,
                 "lost_contact": bool(self.run_id) and bool(self.update_at) and now - self.update_at > LOST_CONTACT_S,
                 "data_age_s": round(now - self.update_at, 1) if self.update_at else None}
+
+    def device_setting(self, name: str, now: float | None = None):
+        """(value, age in s) of one of the robot's own settings (telemetry.DEVICE_SETTINGS) from the last message that
+        carried it; (None, None) when none has. The caller decides how old is too old."""
+        value, at = self.device.get(name, (None, None))
+        if at is None:
+            return None, None
+        return value, (now or time.time()) - at
 
     def snapshot_copy(self) -> dict:
         return copy.deepcopy(self.snapshot)

@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
-from . import lowcfd, robotbody, snowprefs, snowsettings, writegate
+from . import devicesettings, geofence, lowcfd, robotbody, snowprefs, snowsettings, writegate
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
@@ -2749,6 +2749,212 @@ async def put_snow_preferences(request: Request, body: dict = Body(...)):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+
+
+# -- the robot's own device settings and Find my Yarbo (ADR 0024; docs/dev/protocol.md → Device settings) -------------
+async def _read_device(r) -> bool:
+    """Ask the robot for its state now (get_device_msg, a read): its device settings come in that reply. False when it
+    did not answer (asleep, say): the caller serves what it last reported, which turns unknown on its own once it is
+    older than the Robot online limit."""
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        await r.request("get_device_msg", timeout=10)
+        return True
+    except Exception:
+        return False
+
+
+def _reported_age(r, names, now: float) -> float | None:
+    """How long ago the robot last reported the oldest of these settings (s), or None when it has reported none."""
+    ages = [age for age in (r.device_setting(n, now)[1] for n in names) if age is not None]
+    return round(max(0.0, max(ages)), 1) if ages else None
+
+
+def _fresh_device(r, name: str, now: float):
+    """A device setting as the robot last reported it, or None when it hasn't within the Robot online limit."""
+    value, age = r.device_setting(name, now)
+    return value if age is not None and 0 <= age < control.ONLINE_S else None
+
+
+@app.get("/api/robot/security")
+async def robot_security(request: Request):
+    """Sentry Mode, the child lock and person detection as the robot reports them now (read only: the panel sends
+    none of them), whether it is a Yarbo Mini (the only model that takes the child lock command), and why Find my
+    Yarbo can't go now (or null). answered: whether the robot answered this read; if not, these are what it last
+    reported, age_s ago."""
+    r = rec(request)
+    answered = await _read_device(r)
+    now = time.time()
+    mini = robotbody.is_mini(getattr(r, "sn", None))
+    gate = writegate.why(r, ops(request), docked=False)
+    return {"answered": answered, "age_s": _reported_age(r, tuple(devicesettings.SWITCHES), now),
+            "sentry": control.sentry_known(*r.device_setting("sentry", now)),
+            "child_lock": _fresh_device(r, "child_lock", now), "person_detect": _fresh_device(r, "person_detect", now),
+            "mini": mini, "find_blocked": gate, "find_untested": "song_cmd" in control.UNPROVED,
+            # the Protections card's rows (ADR 0024): Sentry Mode and the child lock both ways, person detection on
+            "fields": devicesettings.switch_fields(devicesettings.switches_now(r, now), mini, _plan_busy(request)),
+            "blocked": gate}
+
+
+def _plan_busy(request: Request) -> str | None:
+    """Why a plan may be under way, as control.check's No plan row sees it (a plan open, the robot's planning flag up
+    or not reported, its state unknown, or a start of this panel's still settling), or None when it is idle. Sentry
+    Mode and the child lock switch on only then."""
+    return (writegate.plan_busy(rec(request), planning_flag=True, flag_known=True)
+            or ops(request).controller.start_settling())
+
+
+@app.put("/api/robot/security")
+async def put_robot_security(request: Request, body: dict = Body(...)):
+    """{changes: {"sentry": true}, expect: {"sentry": false}, confirm: true}: Sentry Mode and the child lock (a Yarbo
+    Mini only) on or off, person detection on, each as the app sends it (a person only, through the controller), read
+    back from the robot's state, the ones that took put back on a refusal or a mismatch (app/devicesettings.py).
+    confirm: the page's confirm (danger for Sentry Mode and the child lock, plain for person detection), needed for
+    every change: 400 without it."""
+    r = rec(request)
+    why = writegate.why(r, ops(request), docked=False)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel changes the robot's protections")
+    changes, expect = body.get("changes"), body.get("expect")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+
+    async def read():
+        if r.can_read():
+            await r.request("get_device_msg", timeout=10)
+    try:
+        return await devicesettings.save_switches(
+            r, ops(request).controller, ops(request).device_lock, changes, expect, read,
+            mini=robotbody.is_mini(getattr(r, "sn", None)), plan_busy=lambda: _plan_busy(request),
+            confirmed=body.get("confirm") is True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except devicesettings.Refused as exc:
+        raise HTTPException(409, str(exc))
+
+
+# The geo-fence notification switch (ADR 0024): `enable_elec_fence` in the global settings record, on only, through
+# the global-record writer on the charger (app/geofence.py).
+def _geo_fence_block(request: Request) -> str | None:
+    return _pathway_write_block(request)
+
+
+@app.get("/api/robot/geo-fence")
+async def robot_geo_fence(request: Request):
+    """The geo-fence switch as the robot has it now (read_global_params), whether it may be switched on now and why
+    not (or null)."""
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        record = geofence.record_of(await _read_global(r))
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    return {"fields": geofence.fields(record),
+            "blocked": _geo_fence_block(request) or geofence.read_problem(record)}
+
+
+@app.put("/api/robot/geo-fence")
+async def put_robot_geo_fence(request: Request, body: dict = Body(...)):
+    """{changes: {"enable_elec_fence": true}, expect: {"enable_elec_fence": false}, confirm: true}: the geo-fence
+    notification switched on, as the app saves it (save_global_params with only that key changed), read back, put back
+    on a mismatch. A person only, after the page's plain confirm (400 without it), on the charger with no plan; never
+    off."""
+    why = _geo_fence_block(request)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel switches the geo-fence on")
+    changes, expect = body.get("changes"), body.get("expect")
+    if not isinstance(changes, dict) or not changes:
+        raise HTTPException(400, "send {changes: {key: value}}")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+    if body.get("confirm") is not True:
+        raise HTTPException(400, "the geo-fence alert is switched on only after the page's confirm (confirm: true)")
+    r = rec(request)
+    try:
+        res = await geofence.write(ops(request).map_writer, changes, lambda: _read_global(r),
+                                   check=lambda: _geo_fence_block(request), expect=expect)
+        if res.get("after"):
+            res["fields"] = geofence.fields(res["after"])
+        return res
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.get("/api/robot/charging")
+async def robot_charging(request: Request):
+    """The robot's no-charging periods (read_no_charge_period, a read; protocol.md), read only: they are changed in the
+    Yarbo app. answered: whether the robot answered this read; if not, the periods last read (or null)."""
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    before = r.no_charge_periods
+    try:
+        periods = await r.read_no_charge_periods()
+    except Exception:
+        periods = before
+    # read_no_charge_periods keeps what was known when the robot gives no usable answer: a new list is a new answer
+    return {"answered": periods is not None and periods is not before, "periods": periods}
+
+
+@app.post("/api/robot/find")
+async def robot_find(request: Request, body: dict = Body(...)):
+    """{"play": true} plays the robot's locating sound (Find my Yarbo), {"play": false} stops it: song_cmd, through the
+    controller (People only, the map-writing switch; ADR 0024). The robot doesn't answer, so this says only that it
+    was sent."""
+    play = body.get("play")
+    if not isinstance(play, bool):
+        raise HTTPException(400, "send {play: true} or {play: false}")
+    song = next(s for s, what in control.FIND_SONGS.items() if what == ("play" if play else "stop"))
+    r = await ops(request).controller.send("song_cmd", {"song_name": song}, actor=_actor(request), wait=False)
+    if not r.get("sent"):
+        raise HTTPException(409, r.get("refused") or r.get("error") or "not sent")
+    return {"sent": True, "play": play, "at": time.time()}
+
+
+@app.get("/api/robot/sound")
+async def robot_sound(request: Request):
+    """Sound on/off, volume (a percentage) and voice as the robot reports them now, the rows the page may change, and
+    why saving is off (or null): the map-writing switch and the route, not the charger (ADR 0024). answered and
+    age_s as for /api/robot/security."""
+    r = rec(request)
+    answered = await _read_device(r)
+    return {"answered": answered, "age_s": _reported_age(r, devicesettings.KEYS, time.time()),
+            "fields": devicesettings.fields(devicesettings.current(r)),
+            "blocked": writegate.why(r, ops(request), docked=False)}
+
+
+@app.put("/api/robot/sound")
+async def put_robot_sound(request: Request, body: dict = Body(...)):
+    """{changes: {"volume": 60}, expect: {"volume": 40}}: saved with set_sound_param as the app sends it (a person
+    only, through the controller), read back from the robot's state, the old values put back on a mismatch
+    (app/devicesettings.py). expect: what the page showed, refused if the robot's differ now."""
+    r = rec(request)
+    why = writegate.why(r, ops(request), docked=False)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel changes the robot's sound")
+    changes, expect = body.get("changes"), body.get("expect")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+
+    async def read():
+        if r.can_read():
+            await r.request("get_device_msg", timeout=10)
+    try:
+        return await devicesettings.save(r, ops(request).controller, ops(request).device_lock, changes, expect, read)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except devicesettings.Refused as exc:
         raise HTTPException(409, str(exc))
 
 

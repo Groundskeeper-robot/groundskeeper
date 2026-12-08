@@ -1,6 +1,7 @@
 # 0017. Every write but backup bookkeeping needs the robot on its charger
 
 - **Status:** Accepted
+- **Amended by:** 0024
 - **Date:** 2026-12-05
 - **Links:** design §7.4, ADR 0014
 

@@ -125,6 +125,46 @@ STOP_BUTTON_FIX = {1: "pull the stop button on the robot back up",
                    3: "check around the robot, then unlock it in the Yarbo app"}
 
 
+# The robot's own settings as it reports them (docs/dev/protocol.md → Device settings; a static read of app 3.20.2):
+# name -> (where, in the order looked at, and the type the app reads it as). Sentry Mode comes in StateMSG and at the
+# top of DeviceMSG. A message without the key says nothing about it; a value of another type is no value (unknown,
+# never off).
+DEVICE_SETTINGS = {
+    "sentry": (("StateMSG.sentry_mode_status", "sentry_mode_status"), "bool"),
+    "child_lock": (("StateMSG.child_lock_status",), "bool"),
+    "person_detect": (("StateMSG.person_detect_status",), "int"),      # 1 on, 0 off
+    "enable_sound": (("StateMSG.enable_sound",), "bool"),
+    "volume": (("StateMSG.volume",), "fraction"),                        # 0.0 to 1.0
+    "voice_locale": (("StateMSG.voice_locale",), "str"),
+}
+
+
+def device_value(kind: str, value):
+    """A reported device setting as the type the app reads it as, or None when it is not one."""
+    if kind == "bool":
+        return value if isinstance(value, bool) else None
+    if kind == "int":
+        return whole_number(value)
+    if kind == "fraction":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return None
+        return float(value) if 0 <= value <= 1 else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def device_settings(snap: dict) -> dict:
+    """{name: value or None} for each device setting this message carries (DEVICE_SETTINGS); a setting it leaves out
+    is left out here too."""
+    out = {}
+    for name, (paths, kind) in DEVICE_SETTINGS.items():
+        for p in paths:
+            found = _find(snap, p.split("."))
+            if found is not _MISSING:
+                out[name] = device_value(kind, found)
+                break
+    return out
+
+
 def whole_number(value) -> int | None:
     """A finite whole number as an int, else None: the robot's JSON can carry NaN or Infinity (json.loads takes
     them), and int() of those raises; 3.9 is not 3; a bool is not a number."""

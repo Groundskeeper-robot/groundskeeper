@@ -167,7 +167,7 @@ it. Nine of the panel's `READ_ONLY_COMMANDS` are not: `read_all_clean_area`, `re
 | `read_tow_params` | `{enable, move_speed}` |
 | `read_global_params {id}` | Global settings (read by the app on opening). Docked capture: about 70 keys, among them the battery thresholds (`recharge_battery`, `resume_battery` and their `_min`/`_max`), speed and auger limits, the low-confidence limits, the bypass switches, `default_plan_id`, `standby_time`, and the app's two snow schedule switches `enable_weather_schedule` and `enable_no_notice` (see `map-writes.md`, Global settings). `id` 0 before the app's saves, 1 after. **[static read]** (app 3.19.10 and 3.20.2): the app sends `{"id": 1}` and waits 60 s. The panel sends the same at each map refresh for the two snow switches (ADR 0016), and when Robot → Settings → Snow preferences opens or saves (ADR 0022) |
 | `read_schedules` | `{"data": [record, ...]}`; `[]` when the robot has no schedules |
-| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app. **[static read]** (app 3.20.2): the app reads a missing `enable` as on, and `timezone` is the phone's UTC offset when the period was saved, unpadded hours ("-5:00", "+5:30"); a period whose end is before its start is labelled "next day". **Inferred**: the times are wall-clock times at that offset, and `charging_status` 4 is the robot inside an enabled one. Whether the robot still keeps a period after the head is swapped to the snow blower is not known (the app only hides the row). The panel reads it at each map refresh and when `charging_status` turns 4 (#246); a period with an unreadable time or offset, equal start and end, or an `enable` that is neither a bool nor a whole number (shown "?"), is listed but not judged |
+| `read_no_charge_period` | `[]` when none. **[static read]** (app 3.20.2): each period is `{id, start_time "HH:MM:00", end_time, enable, timezone "±H:MM"}`, every day (no weekday mask); the app waits 15 s. Its only way in is a row on the Work Preference page shown only while a mower or plow head is attached, so with the snow blower on there is no way to see or set one in the app. **[static read]** (app 3.20.2): the app reads a missing `enable` as on, and `timezone` is the phone's UTC offset when the period was saved, unpadded hours ("-5:00", "+5:30"); a period whose end is before its start is labelled "next day". **Inferred**: the times are wall-clock times at that offset, and `charging_status` 4 is the robot inside an enabled one. Whether the robot still keeps a period after the head is swapped to the snow blower is not known (the app only hides the row). The panel reads it at each map refresh and when `charging_status` turns 4 (#246); a period with an unreadable time or offset, equal start and end, or an `enable` that is neither a bool nor a whole number (shown "?"), is listed but not judged. Robot → Settings → Charging shows them, read only |
 | `read_recharge_point` | The active charging point: `chargingPoint`/`startPoint` `{x, y, phi}`, `straightPhi`, flags |
 | `get_plan_feedback` | The running plan's progress, or "no plan working" |
 | `get_all_map_backup` | `data` is a JSON string: a list of `{id, name, timestamp (s), is_auto_backup}` |
@@ -424,6 +424,103 @@ What the app's code adds **[static read]**:
   sending it. While the Bluetooth link is up, it is one of three device topics the app still takes from the cloud
   (with `data_feedback` and `ota_feedback`).
 - 3.19.10 adds and removes no `app/` command names, and its telemetry protobuf schema is the same as 3.19.7's.
+
+## Device settings
+
+The robot's own settings that are neither runs nor map writes (ADR 0024): Sentry Mode, the child lock, person
+detection, the geo-fence alert, sound, and Find my Yarbo. Everything here is a **[static read]** of Yarbo app 3.20.2 unless it says
+**inferred** or **needs a capture**; none of it has been captured from the app.
+
+**First proof.** None of these has been sent to a robot yet. Each is in `control.UNPROVED`, so the page marks it
+"untested on a robot" in its row and its confirm (AGENTS.md, ADR 0014). A maintainer's first send, with what was sent,
+put back and read back, goes here as a **Replayed on a robot** line under the command; the command then comes out of
+`control.UNPROVED`.
+
+**Where the robot reports them.** In `StateMSG` (the device message and the `get_device_msg` reply), each stored by
+the app only when the key is present:
+
+| Key | Type the app reads | Meaning |
+|---|---|---|
+| `sentry_mode_status` | bool | Sentry Mode on. Also at the top level of `DeviceMSG`, read the same way |
+| `child_lock_status` | bool | The robot's own child lock (see below) |
+| `person_detect_status` | int | Person detection: 1 on, 0 off. In tow mode the app shows a work-preference flag instead |
+| `enable_sound` | bool | Sound on |
+| `volume` | double, 0.0–1.0 | The app shows it ×100 as a percentage |
+| `voice_locale` | string | The voice: `en`, `en_amanda` (shown "English (Amanda)") or `japanese`; the app reads `auto` as `en` |
+
+`is_pedestrian` and `is_animal` in the same message are live "seen now" flags, not the person detection setting.
+The robot reports these keys. The panel treats a missing key as unknown, never as off. The panel reads all six (`telemetry.DEVICE_SETTINGS`), each from the
+last message that carried it, and treats a value of another type, or one older than the Robot online limit, as
+unknown.
+
+**Sentry Mode.** The app switches it with `set_sentry_mode {"state": <bool>}` and waits 15 s for a reply (state 0 is
+success). While it is on, the app covers its whole home screen and leaves only Smart Vision (the cameras), Find my
+Yarbo and a Turn Off Sentry Mode button. What the robot itself refuses while it is on **needs a capture**: the app
+only hides its own controls. So the panel holds starts and resumes itself while it reads Sentry Mode on (the "Sentry
+Mode off" start check, ADR 0024); Pause, Stop and Return to dock still go.
+
+The panel sends `set_sentry_mode` both ways (`control.CATALOGUE`, `app/devicesettings.py`), for a person at the panel
+only, after a danger confirm, behind the map-writing switch and the route but not the charger. What the robot does
+with Sentry Mode switched on mid-plan **needs a capture**, so on goes only with no plan open (a paused one included;
+unknown refuses), no start of the panel's still settling and the robot's planning flag (`on_going_planning`) down
+(0, or a negative last-plan error code; missing or not a whole number refuses); off goes any time. The panel reads
+`sentry_mode_status` back from a report after the save; a value it can't read counts as not reported (unverified),
+never as a mismatch. On a refusal or a mismatch in the same save it puts back what took, except person detection,
+which stays on: the result names it in `kept_on`. From the moment it sends Sentry Mode on, the panel treats Sentry
+Mode as on (the start check refuses every start and resume, from anyone) until a report stored after the send says
+what the robot has, as true or false. A reply with a state other than 0, or a send that never went out, ends that at once; a reply that
+never comes leaves it until a later report. If the robot reports nothing more, it ends after the Robot online limit,
+when the last report is stale too, so Sentry Mode reads as unknown and the unknown rule holds the start instead.
+
+Every switch in the Protections card and the geo-fence alert needs the page's confirm: the save carries
+`confirm: true` (danger or plain, as below) and the server answers 400 without it.
+
+**Child lock.** Two locks share the name. On every model except the Yarbo Mini (`YarboMini`, `YarboMiniLadar`, by
+the serial: [The robot's body from its serial](#the-robots-body-from-its-serial)) the app's switch is a lock in the
+phone only and sends nothing. Only on a Mini does the app send `set_child_lock {"state": <bool>}` (reply awaited 15
+s). Whether another model takes the command **needs a capture**. The panel shows `child_lock_status` on every model
+and sends `set_child_lock` both ways only to a Yarbo Mini (the "Yarbo Mini only" check: an unknown model refuses), as
+Sentry Mode: a person, a danger confirm, on only with no plan open, read back. **Untested on a robot**: nobody here
+has a Mini.
+
+**Person detection.** `set_person_detect {"state": 1|0}` (reply awaited 15 s). The panel sends only
+`{"state": 1}` (on), for a person, with the plain confirm, and reads `person_detect_status` back; off stays in the
+Yarbo app, and a put-back never switches it off.
+
+**Geo-fence alert.** Device settings → General → Geo Fence has a switch, "When enabled, you will receive a
+notification if Yarbo exits the Geo-fence." It sets `enable_elec_fence` (bool; absent reads as false) in the global
+settings record and saves the record with `save_global_params`, as the Work Preference page does ([Global
+settings](map-writes.md)). The panel switches it on only (`app/geofence.py`, a caller of `app/globalrecord.py` with
+that one key and the value `true`): a person, the plain confirm, on the charger with no plan, read back and the record
+put back on a mismatch. Off stays in the Yarbo app. The fence itself (`save_elec_fence`) is not sent.
+
+**Sound** (`control.CATALOGUE`, `app/devicesettings.py`): `set_sound_param` carries only the keys given, and the app
+sends two shapes, each awaited 15 s (reply state 0 is success):
+
+| What changes | Payload |
+|---|---|
+| Sound on/off, or the volume | `{"enable": <bool>, "vol": <0.0–1.0, rounded to 2 places>, "mode": 0}`: the one not changed as the robot has it |
+| The voice | `{"voice_locale": "en" \| "en_amanda" \| "japanese"}` alone |
+
+`mode` is always 0 from every caller in the app; other values **need a capture**, as do whether the robot clamps or
+refuses a `vol` outside 0–1, whether it takes `voice_locale` in the same message as the pair (the app never combines
+them), and whether its reply carries the new values. The app skips a send when nothing changed.
+
+The panel sends exactly those two shapes and nothing else (`control.sound_problem`: no `mode` from a caller, nothing
+rounded into range), for a person at the panel only, behind the map-writing switch and the route but not the charger
+(ADR 0024). The page shows the volume as a whole percentage. A save of both the pair and the voice sends the pair
+first. It then reads the robot's state (`get_device_msg`) until `enable_sound`, `volume` and `voice_locale` from after
+the send match, for up to 20 s; a mismatch sends the old values back the same way and reads again; no report after
+the send is "saved, not checked". A reply with a state other than 0 to the first message ends the save there.
+
+**Find my Yarbo** (`control.CATALOGUE`): `song_cmd {"song_name": "find yarbo"}` plays the robot's locating sound and
+`song_cmd {"song_name": "null"}` (the four-letter string, not JSON null) stops it. Fire and forget: the app awaits no
+reply, and keeps "playing" only on its own page. Whether the robot stops by itself, and whether it reports a playing
+state, **needs a capture**. `cmd_buzzer {"state", "timeStamp"}` is a different thing, a debug hold-to-honk the app
+re-sends every 200 ms while a button is held; the panel never sends it.
+
+The panel sends Find my Yarbo as the app does, for a person at the panel only, behind the map-writing switch and the
+route but not the charger (ADR 0024), and never while a restart is under way. It shows only that it was sent.
 
 ## Robot video (Agora)
 

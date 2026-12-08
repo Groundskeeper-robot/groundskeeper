@@ -2,17 +2,27 @@
    on the left as in Settings. Each section is one or more settingsEditor cards (app.js): changes wait in the card
    until Save, which asks first; the server saves, reads back and puts the old values back on a mismatch. Edits stay
    in their card while another section is open, and the list says how many wait.
-   Loaded after settings.js and uses its helpers (switchCtl, phoneNav) and app.js's (h, fill, fold, dot, getJSON,
-   putJSON, stateLine, settingsEditor, headName). Nothing here sends anything but the two saves, both captured or
-   statically read and gated on the server: the snow blower's Work Preferences (app/snowprefs.py, ADR 0022) and the
-   dead-reckoning limits (app/lowcfd.py). */
+   Loaded after settings.js and uses its helpers (switchCtl, phoneNav, srow, disable) and app.js's (h, fill, fold,
+   dot, getJSON, putJSON, postJSON, stateLine, settingsEditor, headName, utcOffsetText). Nothing here sends anything
+   but the saves and Find my Yarbo, each captured or statically read and gated on the server: the snow blower's Work
+   Preferences (app/snowprefs.py, ADR 0022), the dead-reckoning limits (app/lowcfd.py), the robot's sound, its
+   protections and its locating sound (app/devicesettings.py, control.DEVICE, ADR 0024), and the geo-fence alert
+   (app/geofence.py, ADR 0024). The no-charging periods are only shown. */
 "use strict";
 
 const RSECTIONS = [
   ["snow", "Snow preferences", "The snow blower's Work Preferences, as the Yarbo app has them"],
+  ["security", "Security", "Sentry Mode, the child lock and the robot's protections, as the Yarbo app's General " +
+    "settings has them"],
+  ["sound", "Sound", "The robot's voice, alerts and volume"],
+  ["charging", "Charging", "When the robot may not charge"],
   ["rtk", "Driving without RTK", "How far the robot may drive when it loses its RTK fix, before it stops"],
 ];
-const rset = { section: "snow", eds: {}, head: undefined, offline: false };
+// find: Find my Yarbo's card (kept, so its buttons keep focus), the Security read it waits on (read: null or
+// "loading", "ok", "error" with its error), why it can't go (from that read), the last send ({play, at}) and whether
+// one is on its way.
+const rset = { section: "snow", eds: {}, head: undefined, offline: false,
+               find: { box: null, read: null, error: null, blocked: null, sent: null, busy: false } };
 const SNOW_BLOWER = 1;
 const OFFLINE_S = 120;           // no message from the robot for this long: offline (its last values stay, read-only)
 
@@ -75,7 +85,195 @@ function cfdSpec() {
   };
 }
 
-const RS_SPECS = { snow: snowSpec, rtk: cfdSpec };
+// Security (ADR 0024): Sentry Mode and the child lock both ways (the child lock on a Yarbo Mini only), person detection
+// and the geo-fence alert on only. Unknown is shown as unknown, never as off. Sentry Mode and the child lock ask with
+// the danger confirm, saying what the robot will and won't do; switching a protection on asks with the plain one.
+const SHOWN = [["on", "on"], ["off", "off"], ["unknown", "unknown"]];
+const onOff = (v) => (v === true || v === 1 ? "on" : v === false || v === 0 ? "off" : "unknown");
+const shownRow = (key, label, help, value, more = {}) => ({ key, label, help, value, kind: "choice", options: SHOWN,
+  why: null, ...more });
+const SENTRY_TIP = "While it is on, the panel refuses runs and resumes itself. Stop, Pause and Return to dock still work.";
+// A command with no first proof on a robot yet (control.UNPROVED) says so in its row; the shared editor's confirm says
+// it again (web/app.js doSave).
+const UNTESTED = "Untested on a robot: built from the Yarbo app's code.";
+const untestedHelp = (f) => (f.untested ? `${f.help} ${UNTESTED}` : f.help);
+// A row as the server lists it: a switch, or "unknown" in words while the robot hasn't reported it.
+const secRow = (f) => {
+  const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null, untested: !!f.untested };
+  const help = untestedHelp(f);
+  return f.value === null || f.value === undefined ? shownRow(f.key, f.label, help, "unknown", more)
+    : { key: f.key, label: f.label, help, value: f.value, kind: "bool", ...more };
+};
+// What each change does, as the Confirm board words it: what is known, and what is not known yet, in those words.
+const SECURITY_SAYS = {
+  "sentry:true": "Sentry Mode on: the robot stays locked and connected, tracking its GPS position, using little power; " +
+    "its cameras and Find my Yarbo keep working. It won't start a run or a resume from the panel while it is on: the " +
+    "panel refuses them itself. Whether the robot also refuses them, and whether it alerts you if it is moved, is not " +
+    "known yet.",
+  "sentry:false": "Sentry Mode off: the robot takes runs, schedules and commands again, with every check as usual. " +
+    "It won't stay locked: anyone at the robot can use its controls.",
+  "child_lock:true": "Child lock on (Yarbo Mini only): the robot restricts its own controls, as the Yarbo app says. " +
+    "What it does mid-run is not known yet, so the panel switches it on only with no plan open.",
+  "child_lock:false": "Child lock off: the robot's own controls work again.",
+  "person_detect:true": "Person detection on: the robot uses its own person detection. Switching it off stays in the " +
+    "Yarbo app.",
+};
+const SECURITY_TITLES = { "sentry:true": "Switch Sentry Mode on?", "sentry:false": "Switch Sentry Mode off?",
+  "child_lock:true": "Switch the child lock on?", "child_lock:false": "Switch the child lock off?",
+  "person_detect:true": "Switch person detection on?" };
+
+function securitySpec() {
+  return {
+    key: "security", title: "Protections", what: "the robot's protections",
+    read: async () => {
+      // Find my Yarbo waits on this read: its buttons stay off until it says whether the sound may play.
+      const f = rset.find;
+      f.read = "loading";
+      if (f.box) drawFind();
+      let d;
+      try {
+        d = await getJSON("/api/robot/security");
+      } catch (e) {
+        f.read = "error";
+        f.error = e.message || String(e);
+        throw e;
+      }
+      f.read = "ok";
+      f.blocked = d.find_blocked || null;
+      f.untested = !!d.find_untested;
+      return {
+        rows: d.fields.map(secRow), blocked: d.blocked, sentry: d.sentry,
+        foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
+          "resumes until it is off. Stop, Pause and Return to dock still work.") : null,
+        unanswered: d.answered === false, age_s: d.age_s,
+      };
+    },
+    // Danger for Sentry Mode and the child lock either way; plain for a protection switched on (Jeff's Q8). Person
+    // detection is never switched off, not even to undo a failed save, and the dialog says so.
+    ask: (edits) => {
+      const keys = Object.entries(edits).map(([k, v]) => `${k}:${v}`);
+      const danger = keys.some((k) => !k.startsWith("person_detect"));
+      return { danger, confirm: true, title: keys.length === 1 ? SECURITY_TITLES[keys[0]] : null,
+               text: keys.map((k) => SECURITY_SAYS[k]).filter(Boolean).join(" "),
+               putBack: "person_detect" in edits ? "The panel reads the settings back and puts the old ones back if " +
+                 "they don't match, except person detection: it stays on, as the panel never switches it off." : null };
+    },
+    write: (changes, expect, asked) => putJSON("/api/robot/security", { changes, expect, confirm: !!asked.confirm }),
+    after: () => null,                    // read the robot again: the Sentry note and the list follow what it has now
+    offline: () => robotOffline(),
+    onchange: () => { drawRobotSettingsNav(); drawFind(); },
+  };
+}
+
+// The geo-fence alert (ADR 0024): in the robot's global settings record, so saved on the charger with no plan, as the
+// other settings records are (app/geofence.py). On only.
+const fenceSpec = () => ({
+  key: "fence", title: "Geo-fence alert", what: "the geo-fence alert",
+  read: async () => {
+    const d = await getJSON("/api/robot/geo-fence");
+    return { rows: d.fields.map(secRow), blocked: d.blocked };
+  },
+  ask: () => ({ title: "Switch the geo-fence alert on?", text: "Geo-fence alert on: you get a notification if the " +
+    "robot leaves its geo-fence. Switching it off stays in the Yarbo app." }),
+  write: (changes, expect) => putJSON("/api/robot/geo-fence", { changes, expect, confirm: true }),   // after the confirm
+  after: (r) => (r.fields ? r.fields.map(secRow) : null),
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+// No-charging periods (#324; Jeff's Q9): read only, as the robot has them. Daily, at the offset of the phone that
+// saved them; changed in the Yarbo app.
+const chargingSpec = () => ({
+  key: "charging", title: "No-charging periods", what: "the no-charging periods",
+  lead: h("p", { class: "shelp" }, "The robot does not charge during a period, every day. Runs the panel starts " +
+    "still check the battery first."),
+  read: async () => {
+    const d = await getJSON("/api/robot/charging");
+    const known = Array.isArray(d.periods), list = known ? d.periods : [], quiet = d.answered === false;
+    const here = -new Date().getTimezoneOffset();
+    // The offset the period was saved at, when it isn't this browser's; one the panel can't read says so.
+    const at = (m) => (m === null || m === undefined ? ", offset unknown"
+      : m !== here ? `, at ${utcOffsetText(m)}` : "");
+    return {
+      rows: list.map((p, i) => shownRow(`period:${p.id ?? i}`,
+        `${p.start || "?"}–${p.end || "?"} ${p.next_day ? "next day" : "same day"}`,
+        `Every day${at(p.utc_offset_min)}.`, onOff(p.enabled))),
+      blocked: "the panel only shows these; change them in the Yarbo app (Work Preference)",
+      // Not answered: what it has now is not known, never "none".
+      foot: !known ? stateLine("empty", "Not known yet: the robot has not answered. Refresh to ask again.")
+        : !list.length && quiet ? stateLine("empty", "Not known now. At the last read the robot had none.")
+        : !list.length ? stateLine("empty", "No no-charging periods. The robot charges whenever it is on its charger.")
+        : h("p", { class: "shelp" }, "These are the periods the robot reports. Whether it keeps them when the head " +
+            "changes is not known: a period made for mowing may still hold charging with the snow blower on."),
+      unanswered: quiet, age_s: null, answered: d.answered === true && known,
+      quiet: !known ? "nothing has been read yet" : "these are from an earlier read",
+    };
+  },
+  readOnly: true,
+  write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+// Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
+const soundRow = (f) => ({ key: f.key, label: f.label, help: untestedHelp(f), value: f.value, why: f.why || null,
+  kind: f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
+
+const soundSpec = () => ({
+  key: "sound", title: "Sound", what: "the sound settings",
+  read: async () => {
+    const d = await getJSON("/api/robot/sound");
+    return { rows: d.fields.map(soundRow), blocked: d.blocked, unanswered: d.answered === false, age_s: d.age_s };
+  },
+  write: (changes, expect) => putJSON("/api/robot/sound", { changes, expect }),
+  after: (r) => (r.fields ? r.fields.map(soundRow) : null),
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+const RS_SPECS = { snow: snowSpec, security: securitySpec, fence: fenceSpec, sound: soundSpec,
+                   charging: chargingSpec, rtk: cfdSpec };
+
+/* ------------------------------------------------------------- Find my Yarbo */
+// A one-shot command, not a setting: its own small card, no Save (ADR 0024). The robot doesn't answer and reports no
+// playing state, so both Play and Stop are always offered and the card says only what was sent.
+async function findSend(play) {
+  const f = rset.find;
+  if (f.busy) return;
+  f.busy = true;
+  drawFind();
+  try {
+    const r = await postJSON("/api/robot/find", { play });
+    f.sent = { play, at: r.at };
+  } catch (e) {
+    toast(`Could not ${play ? "play" : "stop"} the sound: ${e.message}`);
+  }
+  f.busy = false;
+  drawFind();
+}
+
+// Off until the Security read has said the sound may play (loading and a failed read say so on screen). While a send
+// is on its way the buttons are aria-disabled, not disabled, so keyboard focus stays on the one pressed; findSend's
+// busy guard keeps a second press from sending. The server checks again either way.
+function drawFind() {
+  const f = rset.find;
+  if (!f.box) f.box = h("div", { class: "scard" });
+  const known = f.read === "ok", why = robotOffline() ? "the robot is offline" : known ? f.blocked : null;
+  const off = !!why || !known;
+  const retry = () => { if (rset.eds && rset.eds.security) rset.eds.security.refresh(); };
+  const button = (label, play) => disable(btn(label, () => findSend(play), "btn slim",
+    { "data-key": `find:${play ? "play" : "stop"}`, "aria-disabled": f.busy && !off ? "true" : null }), off);
+  fill(f.box, cardHead("Find my Yarbo"),
+    srow("Locating sound", untestedHelp({ untested: f.untested,
+      help: "Plays the robot's locating sound, as the Yarbo app's Find my Yarbo does; it moves nothing." }),
+      h("span", { class: "row gap wrap" }, button("Play sound", true), button("Stop sound", false))),
+    f.sent ? h("p", { class: "shelp" }, `${f.sent.play ? "Play" : "Stop"} sent ${clock(f.sent.at)}. The robot does ` +
+      "not say whether it played.") : null,
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
+      : f.read === "error" ? stateLine("error", `Could not load whether it may play: ${f.error}.`, retry)
+      : !known ? stateLine("loading", "Loading…") : null);
+  return f.box;
+}
 // A section's editor, made once and kept, so its edits wait while another section is open.
 const rsEditor = (id) => rset.eds[id] || (rset.eds[id] = settingsEditor(RS_SPECS[id]()));
 
@@ -97,10 +295,28 @@ function renderRobotSettings(section) {
 
 // One dot and one line per section: what waits for Save, or what the section holds.
 function rsStatus(id) {
-  const ed = rset.eds[id], n = ed ? ed.count() : 0;
+  const ed = rset.eds[id];
+  // Security holds two editors: the protections and the geo-fence alert.
+  const n = (ed ? ed.count() : 0) + (id === "security" && rset.eds.fence ? rset.eds.fence.count() : 0);
   if (n) return [AMBER, `${n} change${n > 1 ? "s" : ""} not saved`];
   if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
   if (!ed || !ed.d) return [MUTED, ""];
+  const val = (k) => (ed.d.rows.find((r) => r.key === k) || {}).value;
+  if (id === "security") {
+    const s = onOff(ed.d.sentry);
+    return [s === "on" ? AMBER : s === "off" ? GREEN : MUTED, `Sentry ${s}`];
+  }
+  if (id === "charging") {
+    // A count only from a read the robot answered: none from an unanswered one is unknown, never "0".
+    const n = ed.d.rows.length;
+    if (!ed.d.answered && !n) return [MUTED, "unknown"];
+    return [MUTED, `${n} no-charging period${n === 1 ? "" : "s"}`];
+  }
+  if (id === "sound") {
+    // Green only when both are known: an unknown on/off or volume is not a sound that is set.
+    const on = val("enable_sound"), vol = val("volume"), known = typeof on === "boolean" && typeof vol === "number";
+    return [known ? GREEN : MUTED, `${onOff(on)} · ${typeof vol === "number" ? `${vol}%` : "—"}`];
+  }
   const editable = ed.d.rows.filter((r) => !r.why).length;
   return [GREEN, id === "snow" ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];
 }
@@ -138,9 +354,10 @@ function drawRobotSettingsSection() {
         : "A save is on its way; it shows here when the snow blower is back.") : null));
     return;
   }
-  const ed = rsEditor(id);
-  fill(sec, head, ed.box);
+  const ed = rsEditor(id), fence = id === "security" ? rsEditor("fence") : null;
+  fill(sec, head, ed.box, fence ? fence.box : null, id === "security" ? drawFind() : null);
   if (!ed.busy) ed.open();                       // read the robot each time the section opens; edits stay
+  if (fence && !fence.busy) fence.open();
 }
 
 // The status stream: a head swap redraws the open section (the snow section shows or hides its card), and the robot
@@ -162,4 +379,5 @@ setInterval(() => {
   if (state.view !== "robotsettings" || document.hidden) return;
   const ed = rset.eds[rset.section];
   if (ed) ed.tick();
+  if (rset.section === "security" && rset.eds.fence) rset.eds.fence.tick();
 }, 30000);

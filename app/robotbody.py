@@ -29,3 +29,10 @@ def body_of(serial) -> str | None:
         return None
     code = serial[4:8]
     return BY_MODEL_CODE.get(code) or BY_LEGACY_SEGMENT.get(code[2:])
+
+
+def is_mini(serial) -> bool | None:
+    """Whether the app counts this robot as a Yarbo Mini (the only model it sends the child lock command to), or None
+    when the serial names no body."""
+    body = body_of(serial)
+    return None if body is None else body in (MINI, MINI_LIDAR)

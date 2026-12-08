@@ -780,8 +780,9 @@ class MapWriter:
             # Every write goes out here (#69). Asked once per hold of the lock, at its first send, so a write is never
             # stopped half-way: with the lock held no start can go out (control asks right before it sends). The
             # gates before the lock can be many seconds old by now (reads of the map, of each area), so this asks
-            # again: no start settling and, for anything but backup bookkeeping, no plan running and the robot on its
-            # charger (ADR 0017). Bookkeeping is asked less, so it does not clear the hold for a write sent after it.
+            # again: map writing still switched on, no start settling and, for anything but backup bookkeeping, no
+            # plan running and the robot on its charger (ADR 0017). A put-back (rollback) never waits on these.
+            # Bookkeeping is asked less, so it does not clear the hold for a write sent after it.
             why = self.start_block(cmd)
             if why:
                 raise WriteRefused(why)

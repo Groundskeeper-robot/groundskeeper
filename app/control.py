@@ -1,9 +1,10 @@
 """Robot control (spec §10). The only module that can command the robot, and it is OFF until switched on.
 
 Every request passes, in order:
-1. the catalogue (five official run commands, the cameras-on switch, the keep-awake and the robot restart; anything
-   else, including manual drive and shut down, is refused),
-2. the master switch (setting `control_enabled`, default False),
+1. the catalogue (five official run commands, the cameras-on switch, the keep-awake and the robot restart, and ADR
+   0024's device settings and one-shot commands, DEVICE; anything else, including manual drive and shut down, is
+   refused),
+2. the master switch (setting `control_enabled`, default False); for DEVICE, the map-writing switch instead,
 3. the interlocks for that command (§10.3), enforced here and not only in the UI,
 then goes out through app.link.RobotLink (the Yarbo cloud, the only route to the robot) and is written to the audit
 log with its route and result, whatever happened.
@@ -43,7 +44,52 @@ CATALOGUE = {
     # charger with no plan; the robot answers at once and is then silent for about two minutes. `shutdown` is not
     # here: once off, nothing can switch the robot back on remotely.
     "restart_container": {"label": "Restart the robot", "args": ()},
+    # ADR 0024's third class, device settings and one-shot commands: listed by name, behind the map-writing switch
+    # (not Control), a person's only, anywhere the robot is. Find my Yarbo ([static read] app 3.20.2, protocol.md →
+    # Device settings): the robot's locating sound, on ("find yarbo") or off ("null", the string). No reply.
+    "song_cmd": {"label": "Find my Yarbo", "args": ("song_name",)},
+    # The robot's sound ([static read] app 3.20.2): {enable, vol, mode 0} together, or {voice_locale} alone, as the app
+    # sends them; the robot answers. app/devicesettings.py saves, reads back and puts back on a mismatch.
+    "set_sound_param": {"label": "Save sound settings", "args": ()},
+    # The robot's protections ([static read] app 3.20.2; ADR 0024): {"state": ...}, answered, read back from StateMSG.
+    # Sentry Mode both ways; the child lock both ways, on a Yarbo Mini only (the app sends it to no other model); the
+    # robot's person detection on only (off stays in the Yarbo app). app/devicesettings.py saves and reads back.
+    "set_sentry_mode": {"label": "Sentry Mode", "args": ("state",)},
+    "set_child_lock": {"label": "Child lock", "args": ("state",)},
+    "set_person_detect": {"label": "Person detection on", "args": ("state",)},
 }
+DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect"})
+# Sent from here with no **Replayed on a robot** line yet (AGENTS.md, ADR 0014): the page marks each "untested on a
+# robot", in its row and its confirm, until a maintainer records its first send in docs/dev/protocol.md → Device
+# settings and takes it out of this set. The geo-fence alert is named by its key: it goes out in save_global_params.
+UNPROVED = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect",
+                      "enable_elec_fence"})
+# The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
+SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
+         "set_person_detect": "Security"}
+LOCKS_ON = ("set_sentry_mode", "set_child_lock")         # switched on only with no plan open (see check)
+FIND_SONGS = {"find yarbo": "play", "null": "stop"}     # the only two song names the app sends
+# The voices the app offers, by the name it sends ([static read] app 3.20.2), as the app shows them.
+VOICES = {"en": "English", "en_amanda": "English (Amanda)", "japanese": "Japanese"}
+
+
+def sound_problem(args: dict) -> str | None:
+    """Why a set_sound_param is not one the app sends, or None: exactly {enable: bool, vol: 0.0 to 1.0 in hundredths}
+    or exactly {voice_locale: one of VOICES}. The mode is always 0 and is not the caller's; nothing is rounded or
+    clamped into range."""
+    if set(args) == {"voice_locale"}:
+        v = args["voice_locale"]
+        return None if v in VOICES else f"voice {str(v)[:20]!r} is not one the app offers"
+    if set(args) != {"enable", "vol"}:
+        return "only {enable, vol} together or {voice_locale} alone, as the Yarbo app sends them"
+    v = args["vol"]
+    if not isinstance(args["enable"], bool):
+        return "enable: true or false"
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
+        return "vol: a number from 0 to 1"
+    if abs(round(v, 2) - v) > 1e-9:
+        return "vol: in hundredths, as the app sends it"
+    return None
 RESTART = "restart_container"
 RESTART_GAP_S = 30            # this long without a word after the restart was sent = the robot went quiet (it restarted)
 RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
@@ -62,6 +108,15 @@ _IN_BEAT = contextvars.ContextVar("keep_awake_beat", default=False)
 # Set while Controller.send reads the context for a start: the plan's head labels are then read from the robot's area
 # records, not only from the map the panel last read, so a relabel in the app counts at once (ADR 0015).
 FRESH_LABELS = contextvars.ContextVar("fresh_labels", default=False)
+# Set only while app.devicesettings is saving (per task): a SAVED command from anywhere else (/api/control/send, say)
+# would skip the save's read first, its check of what the page saw, its read-back, its put-back and its lock, so it is
+# refused. Find my Yarbo (song_cmd) has none of those and goes from its own route.
+IN_DEVICE_SAVE = contextvars.ContextVar("device_save", default=False)
+
+
+def saved_elsewhere(cmd: str) -> str:
+    return (f"{CATALOGUE[cmd]['label'].lower()} is saved from Robot → Settings → {SAVED[cmd]}, which reads it back and "
+            "puts it back on a mismatch")
 
 GATE_DEFAULTS = {
     "min_battery_pct": 30,
@@ -256,6 +311,35 @@ def stop_check(ctx: dict, strict: bool) -> tuple:
     return None, "unknown" if code is None else f"unknown (state {code})", strict
 
 
+# ADR 0024: while the panel reads Sentry Mode on it refuses runs itself. The Yarbo app only hides its own controls
+# while Sentry is on; whether the robot refuses anything is not known ([static read] app 3.20.2, protocol.md).
+SENTRY_ON = "Sentry Mode is on: turn it off in Robot → Settings → Security or the Yarbo app"
+
+
+def sentry_known(value, age_s) -> bool | None:
+    """Sentry Mode (StateMSG.sentry_mode_status) from the last message that carried it, or None when that is not
+    known: none heard, not a bool, or a report past the Robot online limit or from the future, as for the emergency
+    stop. The robot may leave the key out when it is off (needs a capture), so a missing one is unknown, never off."""
+    if type(value) is not bool:
+        return None
+    if isinstance(age_s, bool) or not isinstance(age_s, (int, float)) or not 0 <= age_s < ONLINE_S:
+        return None
+    return value
+
+
+def sentry_check(ctx: dict, strict: bool) -> tuple:
+    """(ok, detail, hard) for "Sentry Mode off" (ADR 0024), on a start or a resume. On refuses it from anyone, with
+    no override: the owner locked the robot in the Yarbo app, and only the app switches it off (the panel can't, yet).
+    Not known fails closed for those nobody is watching (strict: the scheduler, a guard, an assistant, an API token);
+    a person sees it listed, as for the emergency stop. Pause, stop and dock never ask it."""
+    s = sentry_known(ctx.get("sentry"), ctx.get("sentry_age_s"))
+    if s is False:
+        return True, "off", True
+    if s is True:
+        return False, SENTRY_ON, True
+    return None, "unknown", strict
+
+
 def cold_floor_applies(head_type, head_age_s) -> bool:
     """ADR 0016: does the cold floor hold for this start or resume? A stricter rule needs no fresh evidence, only a
     relaxation does (ADR 0009's asymmetry): it holds whenever the last head named is a snow head (Snow Blower or
@@ -309,6 +393,11 @@ CONFIRM = {
     # #55: the one catalogue command the robot answers (state 0, "Container restarted successfully."), so its reply is
     # the confirmation; its state then goes quiet rather than changing. The app waits 15 s for it [static read].
     RESTART: (15, None, "the robot replied OK"),
+    # Answered as the app waits for it ([static read], 15 s); the setting itself is read back from StateMSG after.
+    "set_sound_param": (15, None, "the robot replied OK"),
+    "set_sentry_mode": (15, None, "the robot replied OK"),
+    "set_child_lock": (15, None, "the robot replied OK"),
+    "set_person_detect": (15, None, "the robot replied OK"),
 }
 
 
@@ -323,6 +412,25 @@ def payload_for(cmd: str, args: dict) -> dict:
         return {"id": int(args["plan_id"]), **({"percent": pct} if pct else {})}
     if cmd == "cmd_recharge":
         return {"cmd": 2}  # the firmware requires cmd=2 (official SDK)
+    if cmd == "set_sound_param":
+        problem = sound_problem(args)       # check() refused it already; a bad one is never built
+        if problem:
+            raise Refused(f"Sound settings: {problem}")
+        if "voice_locale" in args:
+            return {"voice_locale": args["voice_locale"]}
+        return {"enable": args["enable"], "vol": round(float(args["vol"]), 2), "mode": 0}
+    if cmd in ("set_sentry_mode", "set_child_lock"):
+        if set(args) != {"state"} or not isinstance(args["state"], bool):    # check() refused it already
+            raise Refused(f"{CATALOGUE[cmd]['label']}: state true or false")
+        return {"state": args["state"]}
+    if cmd == "set_person_detect":
+        if set(args) != {"state"} or type(args["state"]) is not int or args["state"] != 1:
+            raise Refused("Person detection: on only")                      # never an off, whoever built it
+        return {"state": 1}
+    if cmd == "song_cmd":
+        if args.get("song_name") not in FIND_SONGS:     # check() refused it already; nothing else is ever built
+            raise Refused("Find my Yarbo only: not a song name the app sends")
+        return {"song_name": args["song_name"]}
     if cmd in ("smart_vision_control", KEEP_AWAKE):
         return {"state": 1}  # a constant: there is no payload a caller can change into "off"
     return {}
@@ -361,6 +469,8 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if ctx.get("restarting"):
             # #55: listed only while one is under way; the robot may answer for a few seconds after it was sent.
             add("Not restarting", False, "the robot is restarting; wait until it reports again")
+        # ADR 0024: Sentry Mode on holds every start and resume, whoever asks; unknown holds all but a person's.
+        add("Sentry Mode off", *sentry_check(ctx, strict=actor != "user"))
     if cmd == "resume" and (actor == "guard" or actor in STRICT_ACTORS):
         # Nobody pressed this here (a guard, an AI assistant, an API token): every check is hard and unknown counts as a fail
         # (blades start spinning).
@@ -380,6 +490,48 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
                 {True: "yes", False: "Alarmo armed away", None: "unknown"}[ctx["presence"]])
         if cold_floor_applies(ctx.get("head_type"), ctx.get("head_age_s")):
             out.append(cold_check(ctx, cfg, actor))
+        return out
+    if cmd in DEVICE:
+        # ADR 0024: a person at the panel only (no scheduler, guard, assistant or token), wherever the robot is (no
+        # charger, no plan check), and never while a restart is under way. Sentry Mode doesn't hold these: the app
+        # keeps Find my Yarbo on its Sentry screen.
+        add("People only", actor == "user", "a person at the panel" if actor == "user"
+            else f"{actor} may not change the robot's own settings or play its sound")
+        add("Not restarting", not ctx.get("restarting"),
+            "the robot is restarting; wait until it reports again" if ctx.get("restarting") else "no restart under way")
+        if cmd == "song_cmd":
+            s = args.get("song_name")
+            add("Find my Yarbo only", s in FIND_SONGS,
+                f"{FIND_SONGS[s]} the locating sound" if s in FIND_SONGS
+                else f"{s!r} refused: only the Yarbo app's locating sound, on or off")
+        if cmd == "set_sound_param":
+            problem = sound_problem(args)
+            add("Sound settings", problem is None, "as the Yarbo app sends them" if problem is None else problem)
+        if cmd in ("set_sentry_mode", "set_child_lock"):
+            st = args.get("state")
+            add("On or off", set(args) == {"state"} and isinstance(st, bool),
+                "on" if st is True else "off" if st is False else f"state {st!r} refused: true or false, as the app sends it")
+        if cmd == "set_child_lock":
+            # [static read]: the app sends it only to a Yarbo Mini; on any other model its child lock is in the phone.
+            mini = ctx.get("mini")
+            add("Yarbo Mini only", mini is True, "a Yarbo Mini" if mini is True else
+                "the robot takes the child lock only on a Yarbo Mini" if mini is False else "the robot's model is unknown")
+        if cmd in LOCKS_ON and args.get("state") is True:
+            # What the robot does with Sentry Mode or its child lock switched on mid-plan isn't known (needs a capture):
+            # on only with no plan open, a paused one included, no start of this panel's still settling and the robot's
+            # planning flag down (as the writer's hold, ops.write_hold). Unknown fails closed, a planning flag missing
+            # or not a whole number too; 0 and a negative one (the last plan's error code) are idle. Off always goes.
+            active, settling = ctx.get("plan_active"), ctx.get("start_settling")
+            planning = telemetry.whole_number(ctx.get("planning"))
+            flag = planning is not None and planning > 0
+            ok = active is False and planning is not None and not ctx.get("running") and not settling and not flag
+            add("No plan", ok, "no plan" if ok else settling or ("the robot reports a plan under way" if flag
+                else "unknown" if active is None or planning is None else "a plan is open (running or paused)"))
+        if cmd == "set_person_detect":
+            st = args.get("state")
+            add("Person detection on only", set(args) == {"state"} and type(st) is int and st == 1,
+                "switching on" if type(st) is int and st == 1
+                else f"state {st!r} refused: the panel only switches it on; off stays in the Yarbo app")
         return out
     if cmd == "smart_vision_control":
         # Allowed idle or running, like pause, stop and dock: it only starts the robot's video, so the route and
@@ -559,7 +711,7 @@ def verdict(checks: list[dict], override: bool) -> tuple[bool, str]:
 
 # Commands that say nothing about the run: they never count as a person stepping in (last_human_cmd_at) and never
 # replace the status stream's `last` (a Pause's result stays visible).
-RUN_NEUTRAL = frozenset({"smart_vision_control", KEEP_AWAKE})
+RUN_NEUTRAL = frozenset({"smart_vision_control", KEEP_AWAKE, "song_cmd"})
 
 
 class Controller:
@@ -576,8 +728,12 @@ class Controller:
         self.last_human_cmd_at = 0.0      # last command sent from this panel by a person or the scheduler
         self.last: dict | None = None     # the last background-confirmed command, for the status stream
         self.start_out: dict | None = None  # the last start or resume this panel sent: {"cmd", "at"} (#69)
+        self.sentry_on_at: float | None = None  # when this panel last sent Sentry Mode on (sentry_held)
         self.restart_at: float | None = None  # when this panel last sent the robot a restart (#55)
         self.writing = lambda: False      # a write to the robot holds the writer's lock; set by Ops
+        # () -> why a device setting or one-shot command (DEVICE, ADR 0024) can't go now, or None: the map-writing
+        # switch and the route (app/writegate.py), set by Ops. Until then nothing in the class goes.
+        self.device_gate = lambda: "device settings are not wired to the map-writing switch"
         self.restarting = lambda: False   # a restart this panel sent is under way (#55); set by Ops
         self._tasks: set = set()
         self._beat_at = None              # monotonic time of the last keep-awake attempt (the rate limit), any viewer
@@ -730,6 +886,24 @@ class Controller:
             return "the robot is restarting; wait until it reports again"
         return self.start_showing()
 
+    def sentry_held(self, report) -> bool:
+        """Sentry Mode on was sent from here and no report of it has come since: starts and resumes treat it as on,
+        for everyone, until a report stored after the send says what the robot has (report: the recorder's last
+        report of Sentry Mode, (value, when it was stored), or None). Only a report whose value is true or false ends
+        it: one the recorder could not read (stored as None) says nothing. A refusal from the robot, or a send that
+        never went out, ends it at once (send). If the robot never reports again it ends after the Robot online limit:
+        by then the last report from before the send is stale too, so Sentry Mode is unknown and the unknown rule
+        holds the start instead."""
+        at = self.sentry_on_at
+        if at is None:
+            return False
+        value, report_at = report if isinstance(report, tuple) and len(report) == 2 else (None, None)
+        reported = isinstance(value, bool) and isinstance(report_at, (int, float)) and report_at > at
+        if reported or time.time() - at >= ONLINE_S:
+            self.sentry_on_at = None
+            return False
+        return True
+
     def start_showing(self) -> str | None:
         """A start or resume this panel sent has not shown in the robot's state yet (#69). The robot can take a minute
         to act, so this holds for LATE_WATCH_S from the send. Once the robot shows the plan the hold ends for good (a
@@ -762,7 +936,14 @@ class Controller:
                 missing = [a for a in CATALOGUE[cmd]["args"] if args.get(a) is None]
                 if missing:
                     raise Refused(f"missing {', '.join(missing)}")
-                if not self.enabled():
+                if cmd in DEVICE:
+                    # ADR 0024: map writing is their switch, not Control.
+                    gate = self.device_gate()
+                    if gate:
+                        raise Refused(gate)
+                    if cmd in SAVED and not IN_DEVICE_SAVE.get():
+                        raise Refused(saved_elsewhere(cmd))
+                elif not self.enabled():
                     raise Refused("control is switched off (Settings → Safety)")
                 if cmd == KEEP_AWAKE and self.light_context is not None:
                     ctx = dict(self.light_context())
@@ -790,25 +971,31 @@ class Controller:
                     self.start_out = {"cmd": cmd, "at": time.time()}   # before the send: a send that fails half-way holds too
                 if cmd == RESTART:
                     self.restart_at = time.time()   # before the send, as start_out: a send that fails half-way holds too
+                if cmd == "set_sentry_mode":
+                    # On: held as on from before the send until a report after it (sentry_held). Off: no hold.
+                    self.sentry_on_at = time.time() if payload["state"] is True else None
                 route = self.link.command(cmd, payload)
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
-                if actor != "guard" and cmd not in RUN_NEUTRAL:
+                if actor != "guard" and cmd not in RUN_NEUTRAL | DEVICE:
                     self.last_human_cmd_at = time.time()
                 result = {"sent": True, "cmd": cmd, "payload": payload, "checks": checks, "route": route}
             except Refused as r:
+                off = cmd not in DEVICE and not self.enabled()       # Control is no switch of the device class
                 result = {"sent": False, "cmd": cmd, "refused": r.reason, "checks": r.checks,
-                          "why": ([why.control_off()] if not self.enabled() else [])
+                          "why": ([why.control_off()] if off else [])
                           + (why.from_checks(r.checks, override=override and actor == "user") if r.checks else
-                             [] if not self.enabled() and r.reason.startswith("control is switched off") else
+                             [] if off and r.reason.startswith("control is switched off") else
                              [why.reason("refused", r.reason, "", source="control")])}
             except Exception as exc:
                 result = {"sent": False, "cmd": cmd, "error": str(exc)}
+                if cmd == "set_sentry_mode":
+                    self.sentry_on_at = None        # it never went out
         # Confirmation runs outside the lock: a Pause pressed while a start is still being confirmed goes out now.
         background = result["sent"] and wait == "background"
         if background:
             last = {"cmd": cmd, "at": started, "actor": actor, "confirmed": None, "confirm": "checking", "done": False}
-            if cmd not in RUN_NEUTRAL:
+            if cmd not in RUN_NEUTRAL | DEVICE:
                 self.last = last        # else a camera-on would hide a Pause's result from the panel's toast
             result.update(confirmed=None, confirm="checking", at=started)
         elif result["sent"] and not wait:
@@ -819,6 +1006,8 @@ class Controller:
             reply = result.get("reply") or {}
             if cmd == RESTART and result.get("confirmed") is False and reply:
                 self.restart_at = None          # the robot refused it: it is not restarting
+            if cmd == "set_sentry_mode" and result.get("confirmed") is False and reply:
+                self.sentry_on_at = None        # the robot refused it (state not 0): it is not switching on
             result.update(state=reply.get("state"), msg=reply.get("msg") or result["confirm"])
         result["latency_ms"] = round((time.time() - started) * 1000)
         rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)

@@ -45,11 +45,19 @@ function sandbox() {
     getJSON: (url) => { box.calls.push(["GET", url]); return box.answer("GET"); },
     putJSON: (url, body) => { box.calls.push(["PUT", url, body]); return box.answer("PUT", body); },
     drawRobotSettingsNav: () => {},
+    // Robot → Settings → Security's Find my Yarbo card is drawn by the page, not the editor: its state and helpers
+    rset: { find: { box: null, blocked: null, sent: null, busy: false } },
+    srow: (name, help, ...ctl) => ({ tag: "srow", attrs: {}, kids: flat([name, help, ctl]) }),
+    disable: (el, off) => { el.disabled = Boolean(off); return el; },
+    utcOffsetText: (m) => (m == null ? "UTC?" : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:00`),
+    postJSON: (url, body) => { box.calls.push(["POST", url, body]); return box.answer("POST", body); },
   };
   vm.createContext(box);
   vm.runInContext(cut("app.js", "const EDITOR_STALE_S", "/* ------------------------------------------------------------------ map */")
     + cut("robotsettings.js", "const SNOW_BLOWER", "/* ------------------------------------------------------------- the page */")
-    + "\nthis.settingsEditor = settingsEditor; this.snowSpec = snowSpec; this.cfdSpec = cfdSpec;", box);
+    + "\nthis.settingsEditor = settingsEditor; this.snowSpec = snowSpec; this.cfdSpec = cfdSpec;"
+    + " this.securitySpec = securitySpec; this.soundSpec = soundSpec; this.drawFind = drawFind;"
+    + " this.fenceSpec = fenceSpec; this.chargingSpec = chargingSpec;", box);
   // The specs ask robotOffline() by name: point it at the sandbox's switch.
   vm.runInContext("robotOffline = () => this.offline;", box);
   return box;
