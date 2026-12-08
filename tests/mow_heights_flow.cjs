@@ -41,11 +41,15 @@ const HEIGHT = { key: "first_clean_params.blade_height", label: "Mowing height",
   editable: true, strict: true, low_below: 2.7, known: { 0: "all the way up, 4.0 in" }, help: "h",
   options: pos.map((p, i) => [p, `${(0.8 + i / 10).toFixed(1)} in`]) };
 
-function heightRow(v) {
+// The same table as a panel set to metric gets it (app/areasettings.py in_units): option words and the limit in cm
+const HEIGHT_CM = { ...HEIGHT, low_below: 6.9, low_unit: "cm",
+  options: HEIGHT.options.map(([p, w]) => [p, `${(parseFloat(w) * 2.54).toFixed(1)} cm`]) };
+
+function heightRow(v, field = HEIGHT) {
   const edits = {};
   const ctx = { cur: { first_clean_params: { blade_height: v } }, pw: { edits: {} }, fine: false, locked: false,
     locks: {}, same: (a, b) => a === b, setEdit: (k, x) => { edits[k] = x; } };
-  const r = box.settingRow(HEIGHT, ctx);
+  const r = box.settingRow(field, ctx);
   const minus = key(r, "pw:first_clean_params.blade_height:-"), plus = key(r, "pw:first_clean_params.blade_height:+");
   return { shown: text(r).replace(/^Mowing height/, ""), minusOff: !!minus.attrs.disabled, plusOff: !!plus.attrs.disabled,
            lower: () => { minus.attrs.onclick(); return edits[HEIGHT.key]; },
@@ -62,6 +66,7 @@ function heightRow(v) {
   out.ends = [bottom.minusOff, bottom.plusOff, top.minusOff, top.plusOff];
   const off = heightRow(24);                                   // the other mowers' 3.3 in: not on the Pro's table
   out.off = { shown: off.shown, lower: off.lower(), higher: off.higher() };
+  out.metric = { at: heightRow(25, HEIGHT_CM).shown, low: heightRow(46, HEIGHT_CM).shown };
 
   // Restore defaults, then Undo restore
   const before = { id: 7, edge_circles: 4 };

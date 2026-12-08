@@ -32,7 +32,8 @@ def test_the_page_loads_after_settings_js_whose_helpers_it_uses():
 
 
 def test_its_sections_are_the_settings_that_exist_today():
-    assert re.findall(r'^\s*\["([a-z]+)", "', RS, re.M) == ["snow", "security", "sound", "charging", "rtk"]
+    assert re.findall(r'^\s*\["([a-z]+)", "', RS, re.M) == ["snow", "blower", "trimmer", "security", "sound",
+                                                            "charging", "rtk"]
 
 
 def test_health_no_longer_edits_the_robots_settings():
@@ -43,7 +44,9 @@ def test_health_no_longer_edits_the_robots_settings():
 
 def test_every_section_is_one_shared_editor_and_saves_once():
     assert RS.count("settingsEditor(") == 1                 # rsEditor: one per section, kept across sections
-    assert "putJSON(" in RS and RS.count("putJSON(") == 5     # the five saves, each only from the editor's Save
+    assert "putJSON(" in RS and RS.count("putJSON(") == 6     # the six saves (the two heads' share one), each only
+    #                                                          from the editor's Save; the replay is a POST of its own
+    assert RS.count("postJSON(") == 2                        # Find my Yarbo and the identity replay
     end = APP.index("const popover = ")
     editor = APP[APP.index("function settingsEditor(", end):]
     editor = editor[:editor.index("\n/* -----")]
@@ -53,12 +56,14 @@ def test_every_section_is_one_shared_editor_and_saves_once():
 
 def test_the_save_result_is_announced_in_the_card():
     editor = APP[APP.index("function settingsEditor("):]
-    assert 'h("div", { class: "edresult", role: "status", "aria-live": "polite" })' in editor
+    # a polite live region (liveRegion, web/app.js; its role and aria-live are tested in tests/test_live_regions.py)
+    assert 'liveRegion({ class: "edresult" })' in editor
 
 
 def test_the_snow_section_shows_only_with_the_snow_blower_on():
     assert "Shows while the snow blower is the head on the robot." in RS
-    assert 'if (id === "snow" && rset.head !== SNOW_BLOWER)' in RS
+    assert "snow: [\"Snow blower preferences\"" in RS and "(t) => t === SNOW_BLOWER" in RS
+    assert "if (headAway(id, rset.head)) {" in RS
 
 
 @pytest.mark.node                  # tests/conftest.py: skipped without node, fails in CI
@@ -73,8 +78,8 @@ def test_a_blinking_head_reading_keeps_the_snow_editor_its_changes_and_a_save_on
     assert r["saving"]["kept"] and "A save is on its way" in r["saving"]["text"]
     assert "delete rset.eds" not in RS
     # the section links keep their data-key while the caption changes, so fill() gives focus back to the same link
-    assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == ["rs:snow", "rs:security", "rs:sound", "rs:charging",
-                                                                                    "rs:rtk"]
+    assert [k for k, _ in r["navKeys"]["before"]] == [k for k, _ in r["navKeys"]["after"]] == [
+        "rs:snow", "rs:blower", "rs:trimmer", "rs:security", "rs:sound", "rs:charging", "rs:rtk"]
     assert r["navKeys"]["before"][0][1] != r["navKeys"]["after"][0][1]
     # Sound is green only when its on/off and volume are both known
     assert r["sound"]["known"] == ["g", "on · 60%"]

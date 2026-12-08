@@ -465,6 +465,40 @@ def test_the_height_tables_run_in_tenths_of_an_inch_from_the_lowest_cut():
     assert not none["editable"]
 
 
+def test_in_metric_the_fields_show_cm_and_m_and_us_leaves_them_as_the_app_has_them():
+    fields = aset.fields_for(aset.MOWER_PRO)
+    assert aset.in_units(fields, "us") is fields
+    metric = {f["key"]: f for f in aset.in_units(fields, "metric")}
+    height = metric["first_clean_params.blade_height"]
+    assert dict(height["options"])[25] == "8.4 cm" and height["options"][0] == [100, "2 cm"]
+    assert height["low_unit"] == "cm" and height["low_below"] == round(aset.LOW_CUT_IN * 2.54, 1)
+    shows = {f["show"]["unit"] for f in metric.values() if f.get("show")}
+    assert shows and not shows & {"in", "ft"}
+    assert all(f.get("show", {}).get("unit") != "cm" for f in fields)          # the original fields are untouched
+
+
+def test_in_metric_pathway_offsets_keep_the_robots_tenth_of_a_metre_grid():
+    fields = aset.with_heights(mw.PATHWAY_FIELDS, "blade_height", aset.MOWER_PRO)
+    metric = {f["key"]: f for f in aset.in_units(fields, "metric")}
+    for key in ("offset_range.0", "offset_range.1", "offset_step"):
+        show = metric[key]["show"]
+        assert show["unit"] == "cm" and show["per"] == 0.01
+        assert show["step"] == show["adv_step"] == show["fine"] == 10 and show["digits"] == 0, key
+    us = {f["key"]: f for f in aset.in_units(fields, "us")}
+    assert us["offset_step"]["show"]["unit"] == "in"                                  # US: the app's inch steps
+
+
+def test_the_settings_routes_follow_the_units_setting(tmp_path, monkeypatch):
+    _no_write(monkeypatch)
+    rec = LabelRec(tmp_path, [3])
+    rec.head_type = aset.MOWER_PRO
+    words = lambda: [o[1] for f in asyncio.run(main.area_settings(_request(rec), 1))["fields"]   # noqa: E731
+                     for o in f.get("options") or [] if isinstance(o[1], str)]
+    assert any(w.endswith(" cm") for w in words()) and not any(w.endswith(" in") for w in words())   # metric default
+    rec.store.set_setting("weather_sources", {"units": "us"})
+    assert any(w.endswith(" in") for w in words()) and not any(w.endswith(" cm") for w in words())
+
+
 @pytest.mark.parametrize("changes", [{"first_clean_params.turn_type": 3}, {"edge_direction_mode": 2},
                                      {"first_clean_params.land_push_pod_place": 10}, {"current_index": 1},
                                      {"side_enable": False}])

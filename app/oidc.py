@@ -32,7 +32,7 @@ import os
 import secrets
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import quote_plus, urlencode, urlsplit
 
 import httpx
@@ -145,6 +145,13 @@ def load(panel_url: str | None, password_on: bool, auth_off: bool) -> Settings |
         allowed_groups=groups, groups_claim=os.environ.get("OIDC_GROUPS_CLAIM", "").strip() or "groups",
         allowed_domains=frozenset(d.lower().lstrip("@") for d in domains), auto_login=_on("OIDC_AUTO_LOGIN"),
         panel=panel, redirect_uri=panel + CALLBACK)
+
+
+def with_secret(settings: Settings | None, secret: str | None) -> Settings | None:
+    """The settings with the client secret in effect (Settings → Password, else OIDC_CLIENT_SECRET). None or "" is a
+    public client: PKCE alone, no secret sent. Only the secret can change while the panel runs; everything that decides
+    who may sign in stays as the environment set it."""
+    return replace(settings, client_secret=secret or "") if settings else None
 
 
 def _b64(data: bytes) -> str:

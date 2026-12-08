@@ -11,6 +11,7 @@
   --ok: #8BD49A; --warn: #F0B955; --bad: #F08A6E; --info: #79B8F0;
   /* neutral data series (charts of things that are neither good nor bad) */
   --series-1: #79B8F0; --series-2: #9AA7B4; --series-3: #B79CF0; --series-4: #4FD1C5;
+  /* the ordered scale a track metric is drawn in on the map, and its legend: a map colour, the same in both themes */
   --ramp-1: #79B8F0; --ramp-2: #8BD49A; --ramp-3: #F0B955; --ramp-4: #F08A6E;
   /* the map: shapes, the track, analysis; never shared between families */
   --area: #E8EEEA; --nogo: #E5484D; --nogo-label: #FFB3B5; --novis: #79B8F0; --fence: #E8D44D; --road: #69736E;
@@ -25,6 +26,9 @@
   --robot-body: #2A2D30; --robot-frame: #4A5055; --robot-track: #17191A; --robot-trim: #F2C01E; --robot-stop: #D8322B;
   --robot-light: #F4F7FA;
   --onmap: #F2F5F3; --cam-label: #9FD3F0; --camera: #F2F5F3;
+  /* Map Studio: the selected shape, the one under the pointer, and a shape being drawn (a state, not a shape: no
+     shape, head, status or robot colour; tests/test_area_colours.py keeps it apart) */
+  --edit: #7CFC00;
   --sidewalk: #C9D4CE; --route: #C3C9CC; --map-ink: #0E1311;   /* sidewalks, a planned route, dark outlines on the map */
   /* snow on the map (#155): over the areas the snow blower clears, and the walls left along the cleared path */
   --snow: #F3F7FA; --snow-wall: #B9CCDC;
@@ -52,7 +56,6 @@
   --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
-  --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
   --overlay: rgba(255, 255, 255, .9);
   color-scheme: light;
  } }
@@ -65,7 +68,6 @@
   --frost: #2A6FA8;
   --ok: #2E8A4A; --warn: #A86A12; --bad: #C8472C; --info: #2A74B8;
   --series-1: #2A74B8; --series-2: #5F6E7C; --series-3: #7A55C9; --series-4: #1F8F84;
-  --ramp-1: #2A74B8; --ramp-2: #2E8A4A; --ramp-3: #A86A12; --ramp-4: #C8472C;
   --overlay: rgba(255, 255, 255, .9);
   color-scheme: light;
  }
@@ -272,8 +274,9 @@ a { color: var(--link); }
 }
 
 .tree { font: var(--fs-data)/1.6 var(--mono); }
-.tree details { margin-left: 14px; }
-.tree summary { cursor: pointer; color: var(--text3); margin-left: -14px; }
+.tree .fold { margin-left: 14px; border-top: 0; }
+.tree .fold > summary { min-height: 0; color: var(--text3); margin-left: -14px; }
+.tree .fold > .foldbody { padding: 0; }
 .tree .leaf { display: flex; gap: var(--space-8); }
 .tree .k { color: var(--label); }
 .tree .v { color: var(--text); word-break: break-all; }
@@ -297,6 +300,9 @@ a { color: var(--link); }
 .seg { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); padding: 3px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
 .seg button { min-height: 36px; padding: 0 12px; border-radius: var(--radius-7); border: 0; background: transparent; color: var(--text2); font-size: var(--fs-control); font-weight: 500; cursor: pointer; }
 .seg button.on { background: var(--sel); color: var(--text); }
+/* The page's announcer (announce() in app.js): read by a screen reader, never seen. */
+.srlive { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0);
+          white-space: nowrap; border: 0; }
 .toast { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); max-width: 80%; padding: 10px 14px; border-radius: var(--radius-10); background: var(--sel); border: 1px solid var(--line2); color: var(--text); font-size: var(--fs-control); z-index: 20; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .alignpanel { position: absolute; right: 10px; bottom: 28px; width: 290px; padding: 14px; border-radius: var(--radius-12); background: color-mix(in srgb, var(--card) 96%, transparent); border: 1px solid var(--line2); z-index: 4; display: flex; flex-direction: column; gap: var(--space-8); }
 .alignpanel .label { margin: 0; }
@@ -337,7 +343,8 @@ a { color: var(--link); }
 .bar { height: 8px; border-radius: var(--radius-4); background: var(--sel); overflow: hidden; }
 .fillbar { height: 100%; border-radius: var(--radius-4); }
 .maintfold { margin-top: var(--space-12); }
-.maintfold > summary { padding: var(--space-8) var(--space-16); cursor: pointer; }
+.maintfold > summary { padding: var(--space-8) var(--space-16); }
+.maintfold > .foldbody { padding: 0; }
 
 /* ---- phase 2 ---- */
 .card.attention { border-color: var(--warn); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
@@ -355,8 +362,6 @@ a { color: var(--link); }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
 .formgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 var(--space-12); }
-.formrow { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: 4px; }
-.formrow .field { margin: 2px 0 6px; }
 .days { display: flex; flex-wrap: wrap; gap: var(--space-10); border: 0; margin: 4px 0 10px; padding: 0; }
 .days label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-control); }
 /* A snow window's start conditions (#156): one row per condition, the reading's select taking the room. */
@@ -499,6 +504,7 @@ select.field { padding-right: 28px; }
 .tab:hover { background: var(--hover); color: var(--text); }
 .tab[aria-selected="true"] { background: var(--sel); color: var(--text); }
 .tab:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+.tabs.headtabs { gap: var(--space-6); padding: 0; border: 0; background: none; flex-wrap: wrap; }   /* Studio's heads */
 
 /* ---- Tag (tag(text, kind)): replaced .badge, .tbadge and .pendtag; .headtag (Studio's head buttons) and .resbadge
    (a label over a photo) are not tags.
@@ -536,6 +542,8 @@ select.field { padding-right: 28px; }
 .imgnote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-10); background: var(--card2); border: 1px solid var(--line); }
 .imgnote p { flex: 1 1 360px; margin: 0; font-size: var(--fs-control); color: var(--muted); }
 .imgnote b { color: var(--text); }
+.imgnote > .foldbody { padding-left: 0; }
+.upper { text-transform: uppercase; }
 .imgworld { align-items: flex-start; margin: 14px 0 4px; }
 .imgworld input { margin-top: 2px; flex: none; }
 .imgadd { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
@@ -635,7 +643,6 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .shelp a { color: var(--link); }
 .shelp.src { margin-top: 4px; font-size: var(--fs-small); color: var(--label); }
 .shelp.src .linkbtn { font-size: var(--fs-small); min-height: 0; }
-.formrow .shelp.src { margin: -4px 0 8px; }
 .sctl { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-8); flex: 0 0 auto; max-width: 60%; font-size: var(--fs-control); text-align: right; }
 .srow.stack .sctl { max-width: none; justify-content: flex-start; text-align: left; }
 .srow.stack .sctl .field { margin: 0; }
@@ -759,7 +766,9 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .snowwarn, .warntext { color: var(--warn); }
 .studiowarn { margin: var(--space-8) 0 0; color: var(--warn); }
 .snownote { text-align: right; }
-.pwsection summary { cursor: pointer; margin: 8px 0 2px; }
+.pwsection.fold { border-top: 0; }
+.pwsection > summary { min-height: 0; margin: 8px 0 2px; }
+.pwsection > .foldbody { padding: 0; }
 .stepbtn { width: 28px; height: 28px; border: 1px solid var(--line2); font-size: var(--fs-stat); }
 @media (pointer: coarse) { .stepbtn { width: 40px; height: 40px; } }      /* a fingertip-sized target on touch */
 .stepval { min-width: 64px; text-align: center; }
@@ -774,11 +783,13 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 .shaperow.on { background: var(--pressed); }
 .shapebtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-6); min-height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .shapebtn:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; border-radius: var(--radius-4); }
-.hintfold summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); cursor: pointer; list-style: none; }
-.hintfold summary::-webkit-details-marker { display: none; }
+.hintfold.fold { border-top: 0; }
+.hintfold > summary { justify-content: space-between; min-height: 0; }
+.hintfold > .foldbody { padding: 0; }
 .hintfold .sico { color: var(--label); }
 .keys { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: var(--space-4); color: var(--muted); }
 .issuefold { margin-top: 8px; }
+.issuefold > .foldbody { padding-left: 0; }
 .whyline { display: none; margin: 2px 0 0; }
 @media (max-width: 900px), (hover: none) { .whyline { display: block; } }
 .rowedit { opacity: 0; width: 28px; height: 28px; }
@@ -856,12 +867,10 @@ textarea.field { min-height: 80px; padding: 8px 10px; font: var(--fs-data-strong
 /* Live: the readiness line in Control, the start button across the grid */
 .ctlgrid .wide { grid-column: 1 / -1; }
 .readiness { margin: 2px 0 12px; }
-.readiness summary { cursor: pointer; list-style: none; }
-.readiness summary::-webkit-details-marker { display: none; }
+.readyfold.fold { border-top: 0; }
+.readyfold > summary { min-height: 0; }
+.readyfold > .foldbody { padding: var(--space-4) 0 0; }
 .readyhead { display: inline-flex; align-items: center; gap: 7px; }
-.readiness details[open] .readyhead { margin-bottom: 4px; }
-.readiness summary .readyhead::after { content: "▾"; margin-left: 2px; color: var(--label); }
-.readiness details[open] summary .readyhead::after { content: "▴"; }
 .readiness .rules { margin: 6px 0 2px; }
 
 /* robot backups: name and date, then the actions (they wrap under on a narrow panel) */
@@ -1188,10 +1197,9 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 }
 
 /* ---- mobile audit ---- */
-.condfold > summary { list-style: none; cursor: pointer; }
-.condfold > summary::-webkit-details-marker { display: none; }
-.condfold > summary::after { content: "▾"; color: var(--muted); font-size: var(--fs-control); margin-left: auto; }
-.condfold[open] > summary::after { content: "▴"; }
+.condfold.fold { border-top: 0; }
+.condfold > summary { flex-wrap: wrap; align-items: baseline; margin-top: var(--space-6); }
+.condfold > .foldbody { padding-left: 0; }
 @media (max-width: 700px) {
   /* The phone's nav bar is at the foot of the screen: the pinned run controls sit on top of it, not over it. */
   .ecard.pinned { bottom: calc(61px + env(safe-area-inset-bottom)); border-radius: var(--radius-12); left: 6px; right: 6px; }
@@ -1232,6 +1240,14 @@ button.subtab { border: 0; background: none; font: inherit; font-size: var(--fs-
 .mt-12 { margin-top: var(--space-12) !important; } .mt-14 { margin-top: var(--space-14) !important; }
 .mb-4 { margin-bottom: var(--space-4) !important; } .mb-6 { margin-bottom: var(--space-6) !important; }
 .mb-8 { margin-bottom: var(--space-8) !important; }
+.mb-0 { margin-bottom: 0 !important; } .mb-12 { margin-bottom: var(--space-12) !important; }
+.mb-14 { margin-bottom: var(--space-14) !important; } .m-12 { margin: var(--space-12) !important; }
+.m-12.mb-0 { margin-bottom: 0 !important; }
+.pullup { margin-top: calc(-1 * var(--space-4)) !important; }   /* a line that belongs to the one above */
+.inflex { display: inline-flex !important; }
+/* Text in a status colour, with words that say the same (never colour alone) */
+.badtext { color: var(--bad); } .oktext { color: var(--ok); }
+.linkbtn.inline { font-size: inherit; min-height: 0; }   /* a link-styled button inside a line of text */
 .block { display: block !important; }
 .grow { flex: 1 !important; }
 .wrap { flex-wrap: wrap !important; }

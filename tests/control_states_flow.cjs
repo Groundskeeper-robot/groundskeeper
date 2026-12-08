@@ -14,6 +14,9 @@ const sandbox = {
   ops: { planId: 1 }, emergency: false,
   state: { plansCache: [{ id: 1, name: "Mow All" }] },
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),
+  // app.js's card header, as it builds it (the card is loaded here without app.js)
+  cardHead: (title, ...aside) => ({ tag: "div", attrs: { class: "cardhead" },
+    kids: [{ tag: "p", attrs: { class: "label" }, kids: [title].flat() }, ...aside].filter((k) => k) }),
   HELD: new Set(["paused", "charging_break"]),
   routeOk: () => true, noRouteWhy: () => "", planAreas: () => "Front lawn", readinessView: () => null,
   openConfirm() {}, closeConfirm() {}, refreshLive() {}, sendingBlocks: () => false,

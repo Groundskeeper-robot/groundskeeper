@@ -251,9 +251,21 @@ def test_slider_inches_land_on_the_apps_tenth_of_a_metre():
     assert p["offset_range"] == [-0.7, 0.5] and p["offset_step"] == 0.2
     with pytest.raises(ValueError):
         mw.pathway_params_payload(P52, {"offset_range.0": 0.0, "offset_range.1": 0.003}, 52)   # snaps to [0, 0]
-    assert mw.pathway_params_payload(P52, {"offset_step": 0.15}, 52)["offset_step"] == 0.15     # off-grid: kept as is
+    with pytest.raises(ValueError, match="Step offset: in steps of 0.1 m"):
+        mw.pathway_params_payload(P52, {"offset_step": 0.15}, 52)                         # off the grid: refused
     assert mw.pathway_params_payload(P52, {"offset_range.0": -0.004}, 52)["offset_range"][0] == 0.0
     assert str(mw.pathway_params_payload(P52, {"offset_range.0": -0.004}, 52)["offset_range"][0]) == "0.0"   # not -0.0
+
+
+@pytest.mark.parametrize("v", [-0.4, -0.39999999, -0.4000001])
+def test_an_offset_on_the_tenth_of_a_metre_grid_or_a_float_hair_off_it_is_taken(v):
+    assert mw.pathway_params_payload(P52, {"offset_range.0": v}, 52)["offset_range"][0] == -0.4
+
+
+@pytest.mark.parametrize("v", [-0.37, -0.43, -0.35])
+def test_an_offset_off_the_robots_tenth_of_a_metre_grid_is_refused_not_rounded(v):
+    with pytest.raises(ValueError, match="Range offset, from: in steps of 0.1 m"):
+        mw.pathway_params_payload(P52, {"offset_range.0": v}, 52)
 
 
 def test_the_offset_goes_as_wide_as_the_app_allows_and_no_further():

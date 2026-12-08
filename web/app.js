@@ -55,6 +55,7 @@ const MAP = {
   trim3d: tok("--robot-trim", "#F2C01E"), stop3d: tok("--robot-stop", "#D8322B"), light3d: tok("--robot-light", "#F4F7FA"),
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
   obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
+  edit: tok("--edit", "#7CFC00"),        // Map Studio: selected, under the pointer, being drawn
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -343,7 +344,8 @@ function slider(attrs, show = String) {
 function stepper(value, { min = -Infinity, max = Infinity, step = 1, show = String, onchange = null, label = "",
                           disabled = false, key = null } = {}) {
   let v = value;
-  const out = h("output", { "aria-live": "polite" }, show(v));
+  const out = liveRegion({}, { tag: "output" });          // the value a press changed is said; focus stays on the button
+  out.textContent = show(v);
   const set = (n) => {
     const next = Math.min(max, Math.max(min, Number((Math.round(n / step) * step).toFixed(6))));
     if (next === v) return;
@@ -435,22 +437,24 @@ const note = (kind, ...body) =>
 /* Tabs: one look for page tabs, Map Studio's tabs and the head tabs. items are {id, label, count}; onpick(id) runs
    when another is picked and usually redraws. A count shows as a .count tag (countKind "bad" for errors; countLabel
    is what a screen reader hears). Arrow keys, Home and End move along the row (roving tabindex), and
-   focus follows to the new tab after the redraw. `wide` stretches them across the row. */
-function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null } = {}) {
+   focus follows to the new tab after the redraw. `wide` stretches them across the row; `cls` is a class for the row,
+   an item's `cls` one for its tab (Map Studio's head tabs: "headtag h3", in the head's colour). */
+function tabs(items, current, onpick, label, { wide = false, key = "tab", controls = null, cls = "" } = {}) {
   const ids = items.map((t) => t.id);
   const go = (id) => {
     if (id !== current) onpick(id);
     [...document.querySelectorAll("[data-key]")].find((e) => e.dataset.key === `${key}-${id}`)?.focus();
   };
   const onkeydown = (e) => {
-    const i = ids.indexOf(e.currentTarget.dataset.key.slice(key.length + 1));
+    const i = ids.map(String).indexOf(e.currentTarget.dataset.key.slice(key.length + 1));   // ids may be numbers
     const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
     go(ids[(to + ids.length) % ids.length]);
   };
-  return h("div", { class: wide ? "tabs fill" : "tabs", role: "tablist", "aria-label": label },
-    items.map((t) => h("button", { type: "button", class: "tab", role: "tab", "aria-selected": String(t.id === current),
+  return h("div", { class: `tabs${wide ? " fill" : ""}${cls ? ` ${cls}` : ""}`, role: "tablist", "aria-label": label },
+    items.map((t) => h("button", { type: "button", class: t.cls ? `tab ${t.cls}` : "tab", role: "tab",
+                                    "aria-selected": String(t.id === current),
                                     tabindex: t.id === current ? "0" : "-1", "aria-controls": controls,
                                     "data-key": `${key}-${t.id}`, onclick: () => go(t.id), onkeydown },
       t.label, t.count !== null && t.count !== undefined
@@ -475,6 +479,39 @@ function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
       h("i", { style: `width:${pct.toFixed(1)}%` })));
 }
 
+/* Live regions (docs/dev/ui-design.md → Accessibility): the one way a page tells a screen reader about a change it
+   did not ask for. announce(text) speaks through the page's own region, and only text that is new: a redraw that
+   draws the same message again says nothing. `urgent` interrupts (a guard holding the robot, an error). A card that
+   keeps its result on screen (the settings editor) makes its own with liveRegion() and keeps it across redraws
+   (fillAround). A page never writes aria-live itself: a region that is rebuilt on every redraw says nothing, or
+   everything again. What is announced: a run starting or ending, a guard pausing or docking the robot, an emergency
+   button armed, a save's result, a value a button just changed. */
+function liveRegion(attrs = {}, { urgent = false, tag = "div" } = {}) {
+  return h(tag, { ...attrs, role: urgent ? "alert" : "status", "aria-live": urgent ? "assertive" : "polite" });
+}
+// The same text is said again once ANNOUNCE_FORGET_MS pass with no call for it (the same button armed a second time),
+// or at once after a different text. A redraw that keeps drawing the same message keeps it quiet.
+const ANNOUNCE_FORGET_MS = 5000;
+const announcer = { polite: null, urgent: null, said: { polite: "", urgent: "" },
+                    forget: { polite: null, urgent: null } };
+function announce(text, { urgent = false } = {}) {
+  const k = urgent ? "urgent" : "polite";
+  if (!text) return;
+  clearTimeout(announcer.forget[k]);
+  announcer.forget[k] = setTimeout(() => {
+    announcer.said[k] = "";
+    if (announcer[k]) announcer[k].textContent = "";    // emptied, so the same text going in again is a change
+  }, ANNOUNCE_FORGET_MS);
+  if (text === announcer.said[k]) return;
+  announcer.said[k] = text;
+  const el = announcer[k];
+  if (el && el.isConnected) { el.textContent = text; return; }
+  // A region is heard only once it is in the page: the first text goes in a moment after it.
+  const made = announcer[k] = liveRegion({ class: "srlive" }, { urgent });
+  document.body.append(made);
+  setTimeout(() => { made.textContent = announcer.said[k]; }, 100);
+}
+
 // A popover's box (map popups, small floating panels). The ⓘ is tip(), not this.
 const popover = (...body) => h("div", { class: "pop" }, ...body);
 
@@ -493,9 +530,11 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
            ask(changes, byKey) → { title, text, danger, confirm, putBack (the put-back sentence, when it has an
            exception) }, offline() → bool, onchange() (the count changed),
            readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
-   A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
-            unit, options [[value, text]], invert (a switch stored the other way round), untested (the confirm says
-            the change is not yet proved on a robot) }.
+   A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number" | "slider", min,
+            max, step,
+            unit, options [[value, text]], unlisted (a choice row's words for a value none of its options hold),
+            invert (a switch stored the other way round), untested (the confirm says the change is not yet proved on
+            a robot) }.
    Returns { box, open(), refresh(), count(), tick() }. */
 const EDITOR_STALE_S = 600;
 const edCap = (t) => (t ? `${String(t)[0].toUpperCase()}${String(t).slice(1)}` : "");
@@ -508,6 +547,7 @@ function edText(row, v) {
   if (row.kind === "bool") return (row.invert ? !v : v) ? "on" : "off";
   const opt = (row.options || []).find((o) => edSame(o[0], v));
   if (opt) return opt[1];
+  if (row.kind === "choice" && row.unlisted) return row.unlisted;      // none of its choices: "not set", say
   const n = num(v, Number.isInteger(Number(v)) ? 0 : 1);
   return row.unit ? `${n}${row.unit === "%" ? "" : " "}${row.unit}` : n;
 }
@@ -519,7 +559,7 @@ function settingsEditor(spec) {
   let announced = null;            // the result the live region holds: it is filled again only when that changes
   // Kept across redraws: the live region (a new one would not be announced) and the action row's buttons, so a
   // number box's change on blur (in the mousedown on Save) never replaces the button the click lands on.
-  const live = h("div", { class: "edresult", role: "status", "aria-live": "polite" });
+  const live = liveRegion({ class: "edresult" });
   const lockLine = h("p", { class: "small m-0 warntext" });
   const save = btn("Save to the robot", () => doSave(), "btn slim pri", { "data-key": `${K}:save` });
   const reset = btn("Reset", () => { ed.edits = {}; ed.result = null; draw(); changed(); }, "btn slim",
@@ -573,6 +613,13 @@ function settingsEditor(spec) {
                 (row.step ? `, in steps of ${row.step} ${row.unit}` : ""));
           e.target.value = shown(row);
         } }, row.unit);
+    }
+    if (row.kind === "slider") {
+      // A range on the row's own min, max and step: the arrow keys, Page Up/Down, Home and End move it, its value
+      // shows beside it and is read out (aria-valuetext). Dragging updates the marks in place, never redraws.
+      const pick = (e) => set(row, Number(e.target.value), false);
+      return slider({ min: row.min, max: row.max, step: row.step || 1, value: v, "data-key": k, "aria-label": row.label,
+                      oninput: pick, onchange: pick }, (x) => edText(row, x));
     }
     if (row.kind === "int" || (row.options || []).length > 3) {
       const vals = row.kind === "int" ? null : row.options.map((o) => o[0]);
@@ -819,7 +866,7 @@ function baseStyle() {
   return {
     version: 8,
     sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": "#0E1311" } }],
+    layers: [{ id: "bg", type: "background", paint: { "background-color": MAP.ink } }],
   };
 }
 
@@ -947,12 +994,12 @@ async function initMap() {
     addRobotLayers();
     // Planned vs driven: the robot's plan as a thin dashed line under the track, the stretches off it in coral on top.
     map.addLayer({ id: "planned-line", type: "line", source: "planned", layout: { "line-join": "round" },
-                   paint: { "line-color": "#F2F5F3", "line-width": ["interpolate", ["linear"], ["zoom"], 18, 0.8, 22, 1.8],
+                   paint: { "line-color": MAP.onmap, "line-width": ["interpolate", ["linear"], ["zoom"], 18, 0.8, 22, 1.8],
                             "line-opacity": 0.75, "line-dasharray": [2, 2] } }, "track-line");
     map.addLayer({ id: "offplan-line", type: "line", source: "offplan", layout: { "line-cap": "round", "line-join": "round" },
                    paint: { "line-color": OFFPLAN, "line-width": ["interpolate", ["linear"], ["zoom"], 18, 3, 22, 7], "line-opacity": 0.9 } });
     map.addLayer({ id: "replay", type: "circle", source: "replay",
-                   paint: { "circle-radius": 8, "circle-color": "#F2F5F3", "circle-stroke-color": "#0E1311", "circle-stroke-width": 3 } });
+                   paint: { "circle-radius": 8, "circle-color": MAP.onmap, "circle-stroke-color": MAP.ink, "circle-stroke-width": 3 } });
     opsMapInit();
     studioMapInit();
     loadZones();
@@ -1082,15 +1129,15 @@ async function loadZones() {
     { id: "nogo-line", type: "line", filter: kind("nogozones"), paint: { "line-color": MAP.nogo, "line-width": 2.5 } },
     { id: "novis-line", type: "line", filter: kind("novisionzones"), paint: { "line-color": MAP.novis, "line-width": 2.5, "line-dasharray": [2, 1.5] } },
     { id: "fence-line", type: "line", filter: kind("elec_fence"), paint: { "line-color": MAP.fence, "line-width": 2.5 } },
-    { id: "sidewalks", type: "line", filter: kind("sidewalks"), paint: { "line-color": "#C9D4CE", "line-width": 4, "line-opacity": 0.8 } },
+    { id: "sidewalks", type: "line", filter: kind("sidewalks"), paint: { "line-color": MAP.sidewalk, "line-width": 4, "line-opacity": 0.8 } },
     { id: "paths-edge", type: "line", filter: roads, layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#0B100E", "line-opacity": 0.7, "line-width": wide(1.15, 5) } },
+      paint: { "line-color": MAP.ink, "line-opacity": 0.7, "line-width": wide(1.15, 5) } },
     { id: "paths-road", type: "line", filter: roads, layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": MAP.road, "line-opacity": 0.95, "line-width": wide(0.9, 3.5) } },
     { id: "paths", type: "line", filter: roads, layout: { "line-join": "round" },
-      paint: { "line-color": "#F2F5F3", "line-width": ["interpolate", ["linear"], ["zoom"], 17, 1, 22, 2.5], "line-dasharray": [2, 2] } },
+      paint: { "line-color": MAP.onmap, "line-width": ["interpolate", ["linear"], ["zoom"], 17, 1, 22, 2.5], "line-dasharray": [2, 2] } },
     { id: "charging", type: "circle", filter: kind("charging"),
-      paint: { "circle-radius": 6, "circle-color": "#0E1311", "circle-stroke-color": GREEN, "circle-stroke-width": 2.5 } },
+      paint: { "circle-radius": 6, "circle-color": MAP.ink, "circle-stroke-color": GREEN, "circle-stroke-width": 2.5 } },
   ];
   // Area fill sits under the run layers; every outline sits above them.
   map.addLayer({ ...layers[0], source: "zones" }, "swath-line");
@@ -1486,8 +1533,8 @@ async function sync3d(animate = true) {
                    // Lit from 335° on the map, not the screen, so turning the view does not move the light, and the
                    // robot model (web/robot3d.js) is lit from the same side.
                    paint: { "hillshade-illumination-anchor": "map", "hillshade-illumination-direction": 335,
-                            "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#0E1311", "hillshade-accent-color": "#0E1311",
-                            "hillshade-highlight-color": "#FFFFFF" } }, firstLayer(...CONTENT_LAYERS));
+                            "hillshade-exaggeration": 0.3, "hillshade-shadow-color": MAP.ink, "hillshade-accent-color": MAP.ink,
+                            "hillshade-highlight-color": MAP.onmap } }, firstLayer(...CONTENT_LAYERS));
     raiseGroundShade();
     syncGround3dTools();
   }
@@ -1811,7 +1858,7 @@ function farNote(far) {
   const what = far.map((f) => `${f.name || FAR_KIND[f.kind] || f.kind} (${f.km.toLocaleString()} km away)`).join(", ");
   const why = "A shape on the robot's map far from the rest of your yard is left out of the map's view and of where "
     + "imagery is fetched. Fix or delete it in the Yarbo app; Map Studio lists it.";
-  return h("p", { class: "small", style: `color:${AMBER}`, title: why },
+  return h("p", { class: "small warntext", title: why },
     h("b", null, "Left out, far from the yard: "), what, ". ", h("a", { href: "#studio" }, "Map Studio"));
 }
 
@@ -2018,15 +2065,20 @@ function startAlign() {
       h("button", { type: "button", class: "btn", onclick: () => endAlign(false) }, "Cancel")));
   $(".mapwrap").append(panel);
   applyAlignment(state.align);
-  // Drag-to-slide: while aligning, a drag moves the imagery instead of panning the map.
+  // Drag-to-slide: while aligning, a drag moves the imagery instead of panning the map, with a mouse or one finger
+  // (two fingers still pinch to zoom; a second finger ends the slide). A tap still picks a point (click).
   const map = state.map;
   map.dragPan.disable();
   let from = null, base = null;
+  const fingers = (e) => (e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches.length : 1);
   state.alignHandlers = {
     click: onAlignClick,
-    down: (e) => { if (state.alignPick) return; from = e.lngLat; base = { ...state.align }; map.getCanvas().style.cursor = "grabbing"; },
+    down: (e) => {
+      if (state.alignPick || fingers(e) > 1) { from = null; return; }
+      from = e.lngLat; base = { ...state.align }; map.getCanvas().style.cursor = "grabbing";
+    },
     move: (e) => {
-      if (!from) return;
+      if (!from || fingers(e) > 1) return;
       const kx = M_PER_DEG * Math.cos((from.lat * Math.PI) / 180);
       state.align.east_m = base.east_m + (e.lngLat.lng - from.lng) * kx;
       state.align.north_m = base.north_m + (e.lngLat.lat - from.lat) * M_PER_DEG;
@@ -2034,11 +2086,15 @@ function startAlign() {
     },
     up: () => { from = null; map.getCanvas().style.cursor = ""; },
   };
-  map.on("mousedown", state.alignHandlers.down);
-  map.on("mousemove", state.alignHandlers.move);
-  map.on("mouseup", state.alignHandlers.up);
-  map.on("click", state.alignHandlers.click);
+  for (const [ev, fn] of alignEvents()) map.on(ev, fn);
 }
+
+// The map events aligning listens to: the mouse's and a finger's, and the click that picks a point.
+const alignEvents = () => {
+  const a = state.alignHandlers;
+  return [["mousedown", a.down], ["mousemove", a.move], ["mouseup", a.up], ["touchstart", a.down],
+          ["touchmove", a.move], ["touchend", a.up], ["touchcancel", a.up], ["click", a.click]];
+};
 
 async function endAlign(save) {
   const map = state.map;
@@ -2049,10 +2105,7 @@ async function endAlign(save) {
     } catch (e) { toast(`Could not save: ${e.message}`); return; }
   }
   applyAlignment(state.imagery.alignment);
-  map.off("mousedown", state.alignHandlers.down);
-  map.off("mousemove", state.alignHandlers.move);
-  map.off("mouseup", state.alignHandlers.up);
-  map.off("click", state.alignHandlers.click);
+  for (const [ev, fn] of alignEvents()) map.off(ev, fn);
   map.dragPan.enable();
   state.align = null;
   state.alignPairs = null;
@@ -2399,10 +2452,9 @@ async function conditionsCard() {
   return h("div", { class: "card" },
     cardHead("Lawn conditions",
       h("span", { class: "muted small" }, `Tempest · ${dur(i.obs_age_s)} ago`)),
-    h("details", { class: "condfold", open: open || null, ontoggle: (e) => { conditionsCache.open = e.target.open; } },
-    h("summary", { class: "row gap items-baseline wrap mt-6", "data-key": "cond-summary" },
-      h("span", { class: "big", style: `color:${STATE_COLOR[c.state]}` }, c.state),
-      h("span", { class: "muted" }, summary)),
+    fold({ summary: [h("span", { class: "big", style: `color:${STATE_COLOR[c.state]}` }, c.state),
+                     h("span", { class: "muted" }, summary)],
+           open, ontoggle: (now) => { conditionsCache.open = now; }, key: "cond-summary", cls: "condfold" },
     h("ul", { class: "rules" }, c.rules.map((r) => h("li", null, dot(STATE_COLOR[r.state]),
       h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail))))),
     kv("Temperature · dew point", c.units === "us" ? `${num(i.temp_c == null ? null : i.temp_c * 9 / 5 + 32, 1)} °F · ${num(i.dew_c == null ? null : i.dew_c * 9 / 5 + 32, 1)} °F`
@@ -2527,7 +2579,8 @@ const METRICS = {
   speed: { label: "Speed", short: "Speed", field: "speed", unit: "m/s", digits: 2 },
   slip: { label: "Wheel slip (experimental)", short: "Wheel slip", field: "slip", unit: "", digits: 2 },
 };
-const RAMP = ["#79B8F0", "#8BD49A", "#F0B955", "#F08A6E"];
+// The ordered scale a track metric is drawn in (--ramp-*, the same in both themes, as the legend's swatch).
+const RAMP = [tok("--ramp-1", "#79B8F0"), tok("--ramp-2", "#8BD49A"), tok("--ramp-3", "#F0B955"), tok("--ramp-4", "#F08A6E")];
 
 function runButton(id, title, left, right) {
   return h("button", { type: "button", class: "run", "data-run": id, "aria-pressed": String(String(state.selectedRun) === String(id)),
@@ -2622,7 +2675,7 @@ function drawRunsOverview(panel, runs, d) {
         ready ? [`${t.mows} ${t.mows === 1 ? w.run : w.runs} in the last year`, few ? ` · trends appear from the second ${w.run}` : ""]
               : `${list.length} run${list.length === 1 ? "" : "s"} recorded`,
         " · a run is one plan; pauses and charging breaks stay inside it")),
-    h("div", { class: "card", style: "margin:12px 12px 0" },
+    h("div", { class: "card m-12 mb-0" },
       h("p", { class: "label" }, "Every run"),
       runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
       : !list.length ? stateLine("empty", "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
@@ -3558,7 +3611,8 @@ function drawNetwork() {
 // One log, newest first, by day: the panel's events and every command it sent or refused (the control log, which
 // used to be a separate list in Settings → Safety).
 const EVENT_GROUPS = [["all", "All"], ["commands", "Commands"], ["robot", "Robot and runs"], ["map", "Map"], ["panel", "Panel"]];
-const GROUP_COLOR = { commands: SKY, robot: GREEN, map: AMBER, panel: MUTED };
+// Neutral categories, so the data colours (SERIES), never a status colour (docs/dev/ui-design.md → Colours).
+const GROUP_COLOR = { commands: SERIES[0], robot: SERIES[3], map: SERIES[2], panel: SERIES[1] };
 function eventGroup(kind) {
   if (/^(recorder_started|settings_changed|control_switched|map_write_switched|wifi_survey_switched|demo_seeded|test|imagery_source)$/.test(kind)) return "panel";
   if (kind === "new_command_seen") return "commands";        // another client (the app) sent something new
@@ -3605,7 +3659,7 @@ function drawEvents() {
         h("input", { class: "field slim", type: "search", placeholder: "Search the log", "aria-label": "Search the log", value: state.eventsQuery || "",
                      oninput: (e) => { state.eventsQuery = e.target.value; state.eventsShown = 300; drawEventList(); } }),
         h("button", { type: "button", class: "btn slim", onclick: () => renderEvents() }, "Refresh"))),
-    state.eventsError ? h("p", { class: "small pad", style: `color:${AMBER};margin:0` }, `Partly shown: ${state.eventsError}.`) : null,
+    state.eventsError ? h("p", { class: "small pad warntext m-0" }, `Partly shown: ${state.eventsError}.`) : null,
     h("ul", { class: "evlist", id: "evlist" }));
   drawEventList();
 }
@@ -3649,8 +3703,7 @@ function treeNode(value, key, filter, depth = 0) {
     const children = entries.map(([ck, cv]) => treeNode(cv, ck, filter, depth + 1)).filter(Boolean);
     if (filter && !children.length && !matches(key, filter)) return null;
     const label = Array.isArray(value) ? `[${value.length}]` : `{${entries.length}}`;
-    return h("details", { open: depth < 1 || !!filter },
-      h("summary", null, keyEl, " ", h("span", { class: "muted" }, label)), children);
+    return fold({ summary: [keyEl, " ", h("span", { class: "muted" }, label)], open: depth < 1 || !!filter }, children);
   }
   const text = typeof value === "string" ? `"${value}"` : String(value);
   if (filter && !matches(key, filter) && !matches(text, filter)) return null;
@@ -3760,6 +3813,7 @@ function connectStream() {
   es.addEventListener("status", (ev) => {
     const s = JSON.parse(ev.data);
     reloadIfOutdated(s);
+    for (const a of statusAnnouncements(state.status, s)) announce(a.text, { urgent: a.urgent });
     state.status = s;
     if (wasRun && !s.run) refreshGround();                 // the run's heights are in: the 3D ground may be a new one
     wasRun = !!s.run;

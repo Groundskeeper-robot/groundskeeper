@@ -62,8 +62,11 @@ DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child
 # Sent from here with no **Replayed on a robot** line yet (AGENTS.md, ADR 0014): the page marks each "untested on a
 # robot", in its row and its confirm, until a maintainer records its first send in docs/dev/protocol.md → Device
 # settings and takes it out of this set. The geo-fence alert is named by its key: it goes out in save_global_params.
+# The global record's identity replay (ADR 0025, app/globalrecord.py REPLAY) is named the same way, and its line goes
+# in docs/dev/protocol.md → Work Preferences of heads nobody here owns. Writes for a head nobody here owns carry
+# their own mark (app/heads.py `untested`), which comes off only with an owner's proof on that head.
 UNPROVED = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect",
-                      "enable_elec_fence"})
+                      "enable_elec_fence", "global_params_replay"})
 # The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
 SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
          "set_person_detect": "Security"}
@@ -138,7 +141,7 @@ GATE_DEFAULTS = {
 GUARD_ACTIONS = ("pause", "dock", "notify", "ignore")
 STRICT_ACTORS = ("mcp", "token")    # an AI assistant, or a program with an API token: nobody here is watching
 ONLINE_S = 120                      # a report older than this no longer says what the robot is doing ("Robot online")
-SNOW_BLOWER = 1                     # HeadMsg.head_type of the only head that relaxes a mowing rule (ADR 0009)
+SNOW_BLOWER = heads.SNOW_BLOWER    # HeadMsg.head_type of the only head that relaxes a mowing rule (ADR 0009)
 NOT_FOR_SNOW = "not for the snow blower"
 # ADR 0016: the snow heads, the Snow Blower and the Plower (head 11, by its head number alone: none seen on a robot).
 # They get the cold floor; only the Snow Blower relaxes anything (ADR 0009).
@@ -151,7 +154,7 @@ START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 
 # An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
 # 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
 # left out, so a plan for them is "not known", never refused: Mower Pro (5) and Lawn Mini (10) are lawn mowers.
-AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 99: "trimmer"}   # 99: path memory
+AREA_LABELS = {**{a.id: a.words for a in heads.AREA_LABELS}, heads.PATH_MEMORY_LABEL: "trimmer"}   # app/heads.py
 HEAD_LABEL = {h.id: h.area_label for h in heads.HEADS if h.area_label}   # Mower Pro, Lawn Mini: lawn mower (heads.py)
 
 

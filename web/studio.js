@@ -86,8 +86,17 @@ const studio = {
 };
 function setTol(cm) { studio.tol = Math.max(2, Math.min(30, Math.round(cm))); savePref("tol", studio.tol); }
 
-const fmtM2 = (v) => (v == null ? "—" : `${Math.round(v).toLocaleString()} m²`);
-const fmtM = (v) => (v == null ? "—" : `${v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString()} m`);
+// Lengths and areas in the panel's one unit system (Settings → Lawn conditions → Units, sent with /api/studio): m and
+// m², or ft and ft² for "us". The mow settings come from the server already in it (app/areasettings.py in_units).
+const usUnits = () => studio.data?.units === "us";
+const fmtM2 = (v) => (v == null ? "—" : usUnits() ? `${Math.round(v / 0.09290304).toLocaleString()} ft²`
+  : `${Math.round(v).toLocaleString()} m²`);
+const fmtM = (v) => {
+  if (v == null) return "—";
+  const us = usUnits(), x = us ? v / 0.3048 : v;
+  return `${x < 10 ? x.toFixed(us ? 1 : 2) : Math.round(x).toLocaleString()} ${us ? "ft" : "m"}`;
+};
+const fmtKm = (m) => (usUnits() ? `${(m / 1609.344).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
 const featName = (f) => f.name || `${(f.label || f.kind).toLowerCase()} ${f.id}`;
 const keyOf = (o) => `${o.kind}:${o.id}`;
 const changeCount = () => (studio.draft ? studio.draft.diff.added.length + studio.draft.diff.removed.length + studio.draft.diff.changed.length : 0);
@@ -152,12 +161,12 @@ function studioMapInit() {
                  paint: { "line-color": CORAL, "line-width": 2.5, "line-dasharray": [2, 1.5] } });
   map.addLayer({ id: "studio-diff-new", type: "line", source: "studio-diff", filter: ["in", ["get", "status"], ["literal", ["added", "new"]]],
                  paint: { "line-color": ["match", ["get", "status"], "added", GREEN, AMBER], "line-width": 3 } });
-  map.addLayer({ id: "studio-hover-fill", type: "fill", source: "studio-hover", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.18 } });
+  map.addLayer({ id: "studio-hover-fill", type: "fill", source: "studio-hover", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.18 } });
   map.addLayer({ id: "studio-hover-line", type: "line", source: "studio-hover", layout: { "line-join": "round", "line-cap": "round" },
-                 paint: { "line-color": SKY, "line-width": 7, "line-opacity": 0.75 } });
-  map.addLayer({ id: "studio-sel-fill", type: "fill", source: "studio-sel", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.14 } });
+                 paint: { "line-color": MAP.edit, "line-width": 7, "line-opacity": 0.75 } });
+  map.addLayer({ id: "studio-sel-fill", type: "fill", source: "studio-sel", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.14 } });
   map.addLayer({ id: "studio-sel-line", type: "line", source: "studio-sel", layout: { "line-join": "round" },
-                 paint: { "line-color": SKY, "line-width": 3.5 } });
+                 paint: { "line-color": MAP.edit, "line-width": 3.5 } });
   // The route preview (an area's or a whole plan's): a solid grey line over the shapes, like the app's, with a sky blue
   // dot where it starts and an amber one where it ends. A plan's driving between areas is the same grey, dashed on a
   // dark casing: it mostly follows the pathways, whose own centre line is a thin pale dash.
@@ -179,25 +188,28 @@ function studioMapInit() {
   map.addLayer({ id: "studio-route-ends", type: "circle", source: "studio-route-ends",
                  paint: { "circle-radius": 6, "circle-color": ["match", ["get", "end"], "start", SKY, AMBER],
                           "circle-stroke-color": MAP.ink, "circle-stroke-width": 2 } });
-  map.addLayer({ id: "studio-ghost-fill", type: "fill", source: "studio-ghost", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.12 } });
+  map.addLayer({ id: "studio-ghost-fill", type: "fill", source: "studio-ghost", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.12 } });
   map.addLayer({ id: "studio-ghost-line", type: "line", source: "studio-ghost", layout: { "line-join": "round" },
-                 paint: { "line-color": SKY, "line-width": 2.5, "line-dasharray": [2, 1.2] } });
-  map.addLayer({ id: "studio-work-fill", type: "fill", source: "studio-work", filter: poly, paint: { "fill-color": SKY, "fill-opacity": 0.2 } });
-  map.addLayer({ id: "studio-work-line", type: "line", source: "studio-work", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": SKY, "line-width": 2.5 } });
+                 paint: { "line-color": MAP.edit, "line-width": 2.5, "line-dasharray": [2, 1.2] } });
+  map.addLayer({ id: "studio-work-fill", type: "fill", source: "studio-work", filter: poly, paint: { "fill-color": MAP.edit, "fill-opacity": 0.2 } });
+  map.addLayer({ id: "studio-work-line", type: "line", source: "studio-work", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": MAP.edit, "line-width": 2.5 } });
   map.addLayer({ id: "studio-work-pts", type: "circle", source: "studio-work", filter: ["==", ["geometry-type"], "Point"],
                  paint: { "circle-radius": ["case", ["boolean", ["get", "first"], false], 8, ["boolean", ["get", "snap"], false], 6, 5],
-                          "circle-color": ["case", ["boolean", ["get", "snap"], false], SKY, MAP.onmap],
-                          "circle-stroke-color": ["case", ["boolean", ["get", "snap"], false], MAP.onmap, SKY], "circle-stroke-width": 2 } });
+                          "circle-color": ["case", ["boolean", ["get", "snap"], false], MAP.edit, MAP.onmap],
+                          "circle-stroke-color": ["case", ["boolean", ["get", "snap"], false], MAP.onmap, MAP.edit], "circle-stroke-width": 2 } });
   map.addLayer({ id: "studio-handles", type: "circle", source: "studio-handles",
                  layout: { "circle-sort-key": ["case", ["boolean", ["get", "picked"], false], 2, ["==", ["get", "role"], "vertex"], 1, 0] },   // picked corners on top, midpoints under
                  paint: { "circle-radius": ["case", ["boolean", ["get", "picked"], false], 7.5, ["==", ["get", "role"], "vertex"], 6, 4.5],
-                          "circle-color": ["case", ["boolean", ["get", "picked"], false], SKY, ["==", ["get", "role"], "vertex"], MAP.onmap, AMBER],
+                          "circle-color": ["case", ["boolean", ["get", "picked"], false], MAP.edit, ["==", ["get", "role"], "vertex"], MAP.onmap, MAP.ink],
                           "circle-opacity": ["case", ["==", ["get", "role"], "vertex"], 1, 0.8],
-                          "circle-stroke-color": MAP.ink, "circle-stroke-width": ["case", ["==", ["get", "role"], "vertex"], 2, 1] } });
+                          // a midpoint (add a corner) is a dark dot ringed in the edit colour; corners are ringed in ink
+                          "circle-stroke-color": ["case", ["==", ["get", "role"], "mid"], MAP.edit, MAP.ink],
+                          "circle-stroke-width": ["case", ["==", ["get", "role"], "vertex"], 2, ["==", ["get", "role"], "mid"], 1.5, 1] } });
 
   if (state.view === "studio") map.boxZoom.disable();   // a page opened on Studio: Shift-drag picks corners, not zooms
   map.on("click", onStudioClick);
-  map.on("mousedown", onStudioMouseDown);
+  map.on("mousedown", (e) => onStudioMouseDown(e, "mouse"));
+  map.on("touchstart", onStudioTouchStart);
   map.on("contextmenu", "studio-handles", onHandleRightClick);
   map.on("mousemove", onStudioHover);
   document.addEventListener("keydown", onStudioKey);
@@ -277,7 +289,7 @@ function syncStudioMap() {
   drawSelection();
 }
 
-// The selected shape with its handles: white corners to drag, orange midpoints to add a corner.
+// The selected shape with its handles: white corners to drag, dark midpoints ringed in the edit colour to add a corner.
 function drawSelection() {
   if (!state.map || !state.map.getSource("studio-sel")) return;
   const e = studio.edit;
@@ -347,10 +359,23 @@ function pickFeature(lngLat) {
   return best && { kind: best.f.properties.kind, id: best.f.properties.id };
 }
 
-const handlesAt = (point) => (state.map.getLayer("studio-handles") ? state.map.queryRenderedFeatures(point, { layers: ["studio-handles"] }) : []);
+/* The corner and midpoint handles under a point, nearest first. A finger covers more than a pointer, so a touch looks
+   `pad` px around it (TOUCH_PAD). */
+const TOUCH_PAD = 14;
+function handlesAt(point, pad = 0) {
+  const map = state.map;
+  if (!map.getLayer("studio-handles")) return [];
+  const at = pad ? [[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]] : point;
+  const hits = map.queryRenderedFeatures(at, { layers: ["studio-handles"] });
+  if (!pad) return hits;
+  const away = (f) => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - point.x, q.y - point.y); };
+  return hits.map((f) => [away(f), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f);
+}
 
 function onStudioClick(e) {
   if (state.view !== "studio" || studio.mode !== "select") return;
+  // A touch on a handle was dealt with on touchend; the tap's click that follows must not select (or drop) a shape.
+  if (studio.touchedAt && Date.now() - studio.touchedAt < 700) return;
   if (handlesAt(e.point).length) return;   // corner and midpoint presses are handled on mousedown
   const picked = pickFeature(e.lngLat);
   if (picked) setStudioTab("yard", true);
@@ -365,13 +390,24 @@ function onStudioHover(e) {
   else canvas.style.cursor = pickFeature(e.lngLat) ? "pointer" : "";
 }
 
-/* ----------------------------------------------------- dragging: corners, midpoints, whole zones */
-function onStudioMouseDown(e) {
+/* ----------------------------------------------------- dragging: corners, midpoints, whole zones
+   By mouse or by touch (one finger; two fingers still pinch the map). A tap on a corner with a finger picks it (as
+   Shift-click does with a mouse), which brings up the panel that moves it by steps and deletes it. */
+const PRESS = { mouse: { move: "mousemove", end: ["mouseup"] }, touch: { move: "touchmove", end: ["touchend", "touchcancel"] } };
+const oneFinger = (e) => !e.originalEvent || !e.originalEvent.touches || e.originalEvent.touches.length <= 1;
+
+function onStudioTouchStart(e) {
+  if (oneFinger(e)) onStudioMouseDown(e, "touch");
+}
+
+function onStudioMouseDown(e, how = "mouse") {
   if (state.view !== "studio" || studio.mode !== "select" || !studio.edit || studio.edit.locked || studio.busy) return;
-  if (e.originalEvent && e.originalEvent.button !== 0) return;
-  if (e.originalEvent && e.originalEvent.shiftKey) { pickCornersBox(e); return; }
-  const w = studio.edit, hits = handlesAt(e.point);
-  const v = hits.find((x) => x.properties.role === "vertex"), m = hits.find((x) => x.properties.role === "mid");
+  if (how === "mouse" && e.originalEvent && e.originalEvent.button !== 0) return;
+  if (how === "mouse" && e.originalEvent && e.originalEvent.shiftKey) { pickCornersBox(e); return; }
+  const w = studio.edit, hits = handlesAt(e.point, how === "touch" ? TOUCH_PAD : 0);
+  // Only the nearest handle is taken (a finger's reach can hold a corner and the midpoint beside it).
+  const top = hits[0], role = top && top.properties.role;
+  const v = role === "vertex" ? top : null, m = role === "mid" ? top : null;
   const inside = MOVABLE.has(w.kind) && w.closed && inRing([e.lngLat.lng, e.lngLat.lat], w.coords);
   if (!v && !m && !inside) return;          // anywhere else the map pans as usual
   e.preventDefault();
@@ -382,16 +418,23 @@ function onStudioMouseDown(e) {
   // A click that wobbles a few pixels is a click, not a drag: nothing changes until the pointer really moves.
   const wobble = (ev) => !changed && Math.hypot(ev.point.x - startPt.x, ev.point.y - startPt.y) < 5;
   if (v || m) {
-    let idx;
-    if (v) idx = v.properties.idx;
-    else {
-      idx = m.properties.idx;
+    const idx = (v || m).properties.idx;
+    let added = false;
+    // A midpoint becomes a new corner: at once with the mouse, as before; with a finger only once it really moves,
+    // so a finger resting near a midpoint adds nothing.
+    const addCorner = () => {
       const a = w.coords[idx - 1], b = w.coords[idx % w.coords.length];
       w.coords.splice(idx, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      added = changed = true;
+    };
+    if (m && how === "mouse") { addCorner(); drawSelection(); }
+    move = (ev) => {
+      if (wobble(ev)) return;
+      if (m && !added) addCorner();
       changed = true;
+      w.coords[idx] = [ev.lngLat.lng, ev.lngLat.lat];
       drawSelection();
-    }
-    move = (ev) => { if (!m && wobble(ev)) return; changed = true; w.coords[idx] = [ev.lngLat.lng, ev.lngLat.lat]; drawSelection(); };
+    };
   } else {
     move = (ev) => {
       if (wobble(ev)) return;
@@ -401,20 +444,53 @@ function onStudioMouseDown(e) {
       drawSelection();
     };
   }
+  const ev = PRESS[how], follow = (x) => { if (oneFinger(x)) move(x); };
   studio.dragging = true;
   map.dragPan.disable();
   map.getCanvas().style.cursor = "grabbing";
-  map.on("mousemove", move);
-  map.once("mouseup", () => {
-    map.off("mousemove", move);
+  map.on(ev.move, follow);
+  const end = () => {
+    for (const name of ev.end) map.off(name, end);
+    map.off(ev.move, follow);
     map.dragPan.enable();
     studio.dragging = false;
     map.getCanvas().style.cursor = "";
-    if (!changed) return;
+    if (how === "touch" && (v || m)) studio.touchedAt = Date.now();
+    if (!changed) {
+      if (how === "touch" && v) togglePick(v.properties.idx);     // a tap on a corner, not a drag
+      return;
+    }
     if (m) clearPicks();          // a new corner shifts the indexes after it
     flushNudge();
     draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
-  });
+  };
+  for (const name of ev.end) map.on(name, end);
+}
+
+// Pick a corner, or drop it from the picks (Shift-click with a mouse, a tap with a finger).
+function togglePick(i) {
+  flushNudge();
+  if (studio.pts.has(i)) studio.pts.delete(i); else studio.pts.add(i);
+  markPickOrigin();
+  drawSelection();
+}
+
+/* Delete corners: the picked ones (the nudge panel's Delete), or the one right-clicked. A shape keeps at least 3
+   corners and a path 2; one edit, so one Undo puts them back. */
+function deleteCorners(idxs) {
+  const w = studio.edit;
+  if (!w || w.locked || !idxs.length) return;
+  const min = w.closed ? 3 : 2;
+  if (w.coords.length - idxs.length < min) {
+    toast(`A ${w.closed ? "shape" : "path"} needs at least ${min} corners.`);
+    return;
+  }
+  flushNudge();
+  clearPicks();
+  const gone = new Set(idxs);
+  w.coords = w.coords.filter((_, i) => !gone.has(i));
+  drawSelection();
+  draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
 }
 
 function onHandleRightClick(e) {
@@ -422,17 +498,12 @@ function onHandleRightClick(e) {
   const w = studio.edit;
   if (state.view !== "studio" || studio.mode !== "select" || !w || !f) return;
   e.preventDefault();
-  if (w.coords.length <= (w.closed ? 3 : 2)) { toast(`A ${w.closed ? "shape" : "path"} needs at least ${w.closed ? 3 : 2} corners.`); return; }
-  flushNudge();
-  clearPicks();
-  w.coords.splice(f.properties.idx, 1);
-  drawSelection();
-  draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
+  deleteCorners([f.properties.idx]);
 }
 
 /* ------------------------------------------------- picking corners and nudging them
    With a shape selected, Shift-drag a box to pick the corners inside it (Ctrl+Shift adds to the picks), or
-   Shift-click a corner to add or drop it. The picked corners then move together by a set step (0.5 cm and up) with
+   Shift-click a corner (tap it, on a touch screen) to add or drop it. The picked corners then move together by a set step (0.5 cm and up) with
    the arrow keys or the panel's arrows, north / south / east / west. Nudges that follow each other quickly are sent
    as one draft edit, so one Undo takes back a burst of them. */
 const ARROWS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -473,8 +544,8 @@ function pickCornersBox(e) {
     if (Math.hypot(b.x - a.x, b.y - a.y) < 5) {   // a Shift-click: add or drop the corner under it
       const v = handlesAt(a).find((x) => x.properties.role === "vertex");
       if (!v) return;
-      const i = v.properties.idx;
-      if (studio.pts.has(i)) studio.pts.delete(i); else studio.pts.add(i);
+      togglePick(v.properties.idx);
+      return;
     } else {
       const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)], [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
       const inside = w.coords.map((c, i) => [map.project(c), i])
@@ -554,10 +625,13 @@ function drawNudgePanel(force = false) {
                    onchange: (e) => setNudgeCm(parseFloat(e.target.value)) }),
       h("span", { class: "muted small" }, "cm")),
     h("p", { class: "small" }, movedText()),
-    h("div", { class: "row gap" },
-      h("button", { type: "button", class: "btn slim", onclick: () => { flushNudge(); w.coords.forEach((_, i) => studio.pts.add(i)); markPickOrigin(); drawSelection(); } }, "Pick all corners"),
-      h("button", { type: "button", class: "btn slim", onclick: () => { flushNudge(); clearPicks(); drawSelection(); } }, "Done")),
-    h("p", { class: "muted small" }, "Arrow keys move them too. Shift-drag a box to pick corners, Ctrl+Shift-drag to add more, Shift-click one to add or drop it. Undo takes back a burst of moves."));
+    h("div", { class: "row gap wrap" },
+      btn("Pick all corners", () => { flushNudge(); w.coords.forEach((_, i) => studio.pts.add(i)); markPickOrigin(); drawSelection(); },
+          "btn slim", { "data-key": "nudge-all" }),
+      btn(n === 1 ? "Delete corner" : `Delete ${n} corners`, () => deleteCorners([...studio.pts]), "btn slim",
+          { "data-key": "nudge-delete" }),
+      btn("Done", () => { flushNudge(); clearPicks(); drawSelection(); }, "btn slim", { "data-key": "nudge-done" })),
+    h("p", { class: "muted small" }, "Arrow keys move them too. Tap a corner (or Shift-click it) to add or drop it; Shift-drag a box to pick corners, Ctrl+Shift-drag to add more. Undo takes back a burst of moves."));
   if (cur) cur.replaceWith(el); else { $(".studiopanel")?.remove(); $(".mapwrap").append(el); }
 }
 
@@ -581,14 +655,20 @@ function setMode(mode) {
   renderBar();
 }
 
+// Take back the last point placed (Backspace, or the panel's Undo point on a touch screen).
+function undoPoint() {
+  if (!studio.work?.pts?.length) return;
+  studio.work.pts.pop();
+  studio.work.redraw();
+}
+
 function onStudioKey(e) {
   if (confirmDialog.open) return;                   // a dialog is open: its keys are its own (app.js confirmDialog)
   if (e.defaultPrevented || state.view !== "studio" || e.target.closest?.("input, textarea, select")) return;
   const undoKey = e.key === "z" && (e.ctrlKey || e.metaKey);
   if (studio.work?.pts && (e.key === "Backspace" || undoKey)) {
     e.preventDefault();
-    studio.work.pts.pop();
-    studio.work.redraw();
+    undoPoint();
   } else if (e.key === "Enter" && studio.work?.finish) studio.work.finish();
   else if (ARROWS[e.key] && studio.mode === "select" && studio.pts.size && studio.edit && !studio.edit.locked) {
     e.preventDefault();
@@ -761,6 +841,7 @@ function startMeasure() {
   floatPanel(h("p", { class: "label" }, "Measure"),
     h("p", { class: "muted small" }, "Click points on the map. Backspace removes the last one; Esc ends."), read,
     h("div", { class: "row gap" },
+      btn("Undo point", () => undoPoint(), "btn", { "data-key": "measure-undo" }),
       h("button", { type: "button", class: "btn", onclick: () => { studio.work.pts = []; studio.work.redraw(); } }, "Clear"),
       h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Done")));
   pointTool({ closed: true, onRedraw: (w) => {
@@ -809,7 +890,9 @@ function startAdd(kind) {
   floatPanel(h("p", { class: "label" }, `New ${t.noun}`), seg,
     h("p", { class: "muted small" }, ...howTo),
     h("p", { class: "muted tiny" }, "New points land on nearby corners and edges; hold Shift for 15° steps, Alt to place freely. Backspace removes the last click; Esc cancels."),
-    tidyBox, status, h("div", { class: "row gap" }, finish, h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Cancel")));
+    tidyBox, status, h("div", { class: "row gap wrap" }, finish,
+      mode === "points" ? btn("Undo point", () => undoPoint(), "btn", { "data-key": "add-undo" }) : null,
+      h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Cancel")));
   if (mode === "circle") {
     shapeTool({ need: 2, build: (p) => circleRing(p[0], p[1], kind === "nogozones"),
       describe: (w, ring) => {
@@ -1220,7 +1303,8 @@ function emptyHint() {
     "Del deletes · Ctrl+Z undoes · Esc deselects · F2 renames.",
     "Edits go into a draft; nothing reaches the robot until you save it to the robot."].join("\n");
   return h("div", { class: "card" },
-    h("details", { class: "hintfold" }, h("summary", { class: "muted small" }, "Pick a shape on the map or in the list. ", icon("help")),
+    fold({ summary: [h("span", { class: "muted small" }, "Pick a shape on the map or in the list."), icon("help")],
+           cls: "hintfold" },
       h("ul", { class: "small keys" }, keys.split("\n").map((k) => h("li", null, k)))));
 }
 
@@ -1550,12 +1634,12 @@ function planRouteLine(pl, p) {
   const r = pl.route && pl.route.id === p.id ? pl.route : null;
   if (!r) return null;
   return h("p", { class: "small m-0 mt-4" },
-    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${num(r.length_m / 1000, 1)} km`,
-    r.transit_m ? `, ${num(r.transit_m)} m of it between areas ` : " ",
+    h("b", null, r.total_time_s ? `About ${dur(r.total_time_s)}` : "Route"), ` · ${fmtKm(r.length_m)}`,
+    r.transit_m ? `, ${fmtM(r.transit_m)} of it between areas ` : " ",
     tip("The robot's own route for the whole plan, as the app's Preview shows it. Dashed is driving between areas. "
         + "Kept until the map, the plan or the head changes or anything but a read is sent to the robot."),
     h("span", { class: "muted tiny block" },
-      r.areas.map((a) => `${a.name || `area ${a.id}`} ${num(a.length_m / 1000, 1)} km`).join(" → "),
+      r.areas.map((a) => `${a.name || `area ${a.id}`} ${fmtKm(a.length_m)}`).join(" → "),
       " · sky blue is the start, amber the end",
       r.kept ? ` · kept, asked ${when(r.asked_at)}` : "",
       r.unfit?.length ? ` · doesn't fit the map: ${r.unfit.map((a) => a.name || `area ${a.id}`).join(", ")}`
@@ -1668,8 +1752,9 @@ function settingRow(f, ctx) {
       out);
   } else if (control === "table") {
     // Mowing height: − and + walk the app's table for the mower head (f.options, lowest cut first); a stored value
-    // off the table steps to the nearest one in that direction. Below f.low_below in, the app's warning shows.
-    const opts = f.options || [];
+    // off the table steps to the nearest one in that direction. Below f.low_below (in, or cm in metric), the app's
+    // warning shows.
+    const opts = f.options || [], lowUnit = f.low_unit || "in";
     const inch = (x) => { const o = opts.find((p) => same(p[0], x)); return o ? parseFloat(o[1]) : null; };
     const i = opts.findIndex((o) => same(o[0], v)), cur = inch(v);
     const lower = i > 0 ? opts[i - 1] : i < 0 ? [...opts].reverse().find((o) => o[0] > v) : null;     // higher position = lower cut
@@ -1680,10 +1765,11 @@ function settingRow(f, ctx) {
       h("span", { class: "row gap items-center" },
         h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !lower || null, "aria-label": `Lower ${f.label}`,
                       "data-key": `pw:${f.key}:-`, onclick: () => setEdit(f.key, lower[0]) }, "−"),
-        h("span", { class: "mono small stepval" }, cur !== null ? `${cur.toFixed(1)} in` : `stored ${v}${known(v)}`),
+        h("span", { class: "mono small stepval" }, cur !== null ? `${cur.toFixed(1)} ${lowUnit}` : `stored ${v}${known(v)}`),
         h("button", { type: "button", class: "ibtn stepbtn", disabled: off || !higher || null, "aria-label": `Raise ${f.label}`,
                       "data-key": `pw:${f.key}:+`, onclick: () => setEdit(f.key, higher[0]) }, "+")),
-      low ? h("span", { class: "tiny warntext" }, `Below ${f.low_below} in: Yarbo advises against cutting this low.`) : null);
+      low ? h("span", { class: "tiny warntext" }, `Below ${f.low_below} ${lowUnit}: Yarbo advises against cutting this low.`)
+        : null);
   } else if (control === "stepper") {
     const move = (d) => {
       const n = Math.min(f.max, Math.max(f.min, Number(((typeof v === "number" ? v : 0) + d).toFixed(4))));
@@ -1802,24 +1888,18 @@ const HEAD_TABS = {
   4: ["Smart Cover", "Set in the Yarbo app: the panel doesn't read the Smart Cover's settings yet."],
 };
 const TAB_ORDER = [3, 2, 1, 4];
-const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };     // HeadMsg.head_type → the area label it is for
+const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 10: 3 };   // HeadMsg.head_type → its area label (app/heads.py)
 function featureHeads(row) {
   if (row.kind === "pathways") return [3, 2, 1];
   if (row.kind === "sidewalks") return row.head_type === 1 ? [1] : [];
   const labels = Array.isArray(row.labels) ? row.labels.filter((x) => HEAD_TABS[x]) : null;
   return labels && labels.length ? TAB_ORDER.filter((x) => labels.includes(x)) : [3];
 }
-// The tabs are a tablist: one tab in the Tab order (the open one), Left/Right (and Home/End) move between them and open
-// the one moved to, as docs/dev/ui-design.md → Accessibility asks.
-function headTabKey(e, heads, picked) {
-  const i = heads.indexOf(picked), last = heads.length - 1;
-  const next = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
-  if (next === undefined) return;
-  e.preventDefault();
-  const tab = e.currentTarget.querySelector && e.currentTarget.querySelector(`[data-key="headtab-${heads[next]}"]`);
-  if (tab) tab.focus();                       // focused first, so the redraw hands focus back to the tab it opened
-  studio.headTab = heads[next];
-  if (heads[next] !== 1) studio.snow = null;      // the Snow tab closed: read again when it opens
+// The tabs are the toolkit's tabs() (web/app.js), in each head's colour: one tab in the Tab order (the open one),
+// Left/Right (and Home/End) move between them and open the one moved to (docs/dev/ui-design.md → Accessibility).
+function pickHeadTab(id) {
+  studio.headTab = id;
+  if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
   renderStudioPanel();
 }
 function headSettings(row) {
@@ -1832,16 +1912,9 @@ function headSettings(row) {
         h("p", { class: "label m-0" }, `${HEAD_TABS[picked][0]} settings`),
         h("p", { class: "muted small m-0" }, HEAD_TABS[picked][1]));
   if (heads.length === 1) return body;
-  return [h("div", { class: "row gap headtabs m-0 mt-8", role: "tablist", "aria-label": "Settings for each head",
-                     onkeydown: (e) => headTabKey(e, heads, picked) },
-    heads.map((id) => h("button", { type: "button", role: "tab", class: `btn slim headtag h${id}`, id: `headtab-${id}`,
-      "aria-selected": String(id === picked), "aria-controls": "headpanel", tabindex: id === picked ? "0" : "-1",
-      "data-key": `headtab-${id}`, onclick: () => {
-        studio.headTab = id;
-        if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
-        renderStudioPanel();
-      } }, HEAD_TABS[id][0]))),
-    h("div", { role: "tabpanel", id: "headpanel", "aria-labelledby": `headtab-${picked}` }, body)];
+  return [tabs(heads.map((id) => ({ id, label: HEAD_TABS[id][0], cls: `headtag h${id}` })), picked, pickHeadTab,
+               "Settings for each head", { key: "headtab", controls: "headpanel", cls: "headtabs mt-8" }),
+    h("div", { role: "tabpanel", id: "headpanel", "aria-label": `${HEAD_TABS[picked][0]} settings` }, body)];
 }
 
 function mowSettings(row) {
@@ -1881,9 +1954,9 @@ function mowSettings(row) {
         h("span", { class: "small" }, "Labels"), h("span", { class: "muted small" }, pw.data.labels.join(", ") || "none")));
     }
     if (sec.name === "Advanced settings") {
-      return h("details", { class: "pwsection", open: studio.appAdvOpen || null,
-                            ontoggle: (e) => { studio.appAdvOpen = e.target.open; savePref("appAdvOpen", e.target.open); } },
-        h("summary", { class: "pwgroup" }, "Advanced settings"), rows);
+      return fold({ summary: h("span", { class: "pwgroup" }, "Advanced settings"), open: studio.appAdvOpen,
+                    ontoggle: (now) => { studio.appAdvOpen = now; savePref("appAdvOpen", now); }, cls: "pwsection" },
+        rows);
     }
     return [sec.name ? h("p", { class: "muted tiny pwgroup" }, sec.name) : null, rows];
   });
@@ -2161,8 +2234,8 @@ function shapesCard() {
       h("p", { class: "small fhead" }, h("span", { class: "row gap" }, swatch(k), `${KIND_NAME[k]} · ${list.length}`,
         DRAFT_ONLY.has(k) ? [tag("draft only"), tip("Changes to these stay in the draft: they cannot be sent to the robot yet.")] : null)),
       list.map(rowEl))),
-    !studio.draft && (studio.data.issues || []).length ? h("details", { class: "issuefold" },
-      h("summary", { class: "muted small" }, `${studio.data.issues.length} issue${studio.data.issues.length === 1 ? "" : "s"} on the robot's map`),
+    !studio.draft && (studio.data.issues || []).length ? fold({ summary: h("span", { class: "muted small" },
+        `${studio.data.issues.length} issue${studio.data.issues.length === 1 ? "" : "s"} on the robot's map`), cls: "issuefold" },
       h("div", { class: "linklist" }, studio.data.issues.map(issueRow))) : null);
 }
 
@@ -2262,7 +2335,7 @@ function draftSection() {
     cardHead(`Draft · ${n} change${n === 1 ? "" : "s"}`,
       h("span", { class: "row gap" }, btn("Undo", undoEdit, "btn slim", { disabled: !m.undo || null, title: "Undo the last edit (Ctrl+Z)" }), btn("Discard", discardDraft, "btn slim", { title: "Throw the draft away" }))),
     h("p", { class: "muted tiny m-0 mb-6" }, `From ${m.from_label} · last edit ${when(m.updated)}`),
-    m.stale ? h("p", { class: "small", style: `color:${AMBER}` }, "The robot's map has changed since this draft was started.") : null,
+    m.stale ? h("p", { class: "small warntext" }, "The robot's map has changed since this draft was started.") : null,
     changeList(d.diff, (r) => focusChange(r, d.overlay)),
     sendSection(d, fresh),
     existing.length ? fold({ summary: "Issues already on the robot", count: existing.length },
@@ -2275,10 +2348,10 @@ function draftSection() {
 function sendSection(d, fresh) {
   const send = d.send, ready = d.checks.every((c) => c.ok);
   return h("div", null,
-    h("p", { class: "label", style: "margin:12px 0 6px" }, "Save to the robot ", tip(studio.data.write.reason)),
+    h("p", { class: "label m-0 mt-12 mb-6" }, "Save to the robot ", tip(studio.data.write.reason)),
     h("p", { class: "whyline muted tiny" }, studio.data.write.reason),
     send.blocked.length ? h("div", { class: "blockedlist" },
-      h("p", { class: "small", style: `color:${AMBER};margin:0 0 4px` }, "Can't be sent yet. ", h("span", { class: "muted" }, "These stay in the draft; everything else can still be sent.")),
+      h("p", { class: "small warntext m-0 mb-4" }, "Can't be sent yet. ", h("span", { class: "muted" }, "These stay in the draft; everything else can still be sent.")),
       send.blocked.map((b) => h("div", { class: "vrow" },
         h("span", null, h("span", { class: "row gap" }, h("b", null, b.name || `${b.label} ${b.id}`), tip(capital(b.why))),
           h("span", { class: "whyline muted tiny" }, capital(b.why))),
@@ -2603,7 +2676,7 @@ function planEditor(pl) {
     e.areaIds.some((id) => !known.has(id)) ? h("p", { class: "small planwarn" }, "This plan names an area or sidewalk that is no longer on the map.") : null,
     // a new plan says why only once something was picked or typed: "give the plan a name" first thing is noise
     c.ok === false && c.why && (e.touched || e.id != null)
-      ? h("p", { class: "small planwarn", role: "status" }, `Can't save: ${c.why}.`) : null,
+      ? h("p", { class: "small planwarn" }, `Can't save: ${c.why}.`) : null,
     pl.blocked ? h("p", { class: "muted small planwhy" }, `Saving is off: ${pl.blocked}.`) : null,
     h("div", { class: "row gap wrap planbtns" },
       btn(pl.saving ? "Saving…" : "Save to the robot…", savePlan, "btn pri", { disabled: !ok || null, "data-key": "plan:send",
@@ -2687,7 +2760,7 @@ function appEditCard() {
           ? ["Map changes: ", changes.map((c) => `${c.what} ${c.kind.replace(/s$/, "")} “${c.name || c.id}”${c.changes ? ` (${c.changes.join(", ")})` : ""}`).join("; ")]
           : "The map did not change.") : null,
         settingsSaves(s),
-        s.map_error ? h("p", { style: `color:${AMBER};margin:0` }, `Could not read the map afterwards: ${s.map_error}`) : null) : null,
+        s.map_error ? h("p", { class: "warntext m-0" }, `Could not read the map afterwards: ${s.map_error}`) : null) : null,
       btn("Start recording (30 min)", () => appEdit("start"), "btn slim pri", { "data-key": "appedit:start" }));
   }
   const left = Math.max(0, Math.round((s.until - Date.now() / 1000) / 60));

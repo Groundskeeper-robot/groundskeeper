@@ -18,7 +18,8 @@ Under the map writer's lock, in this order:
    by another route if the write's is gone, and read back. The read-back decides whether it was put back, not the
    robot's reply: one read that matches the old record when the reply was good, two when it failed or timed out (a
    late reply could hand back a stale read). The result's `after` is the last read-back: the restored record when it
-   could be read, otherwise the read that showed the mismatch (`rejected` is always the latter).
+   could be read, otherwise the read that showed the mismatch (`rejected` is always the latter). A good save says
+whether the robot's reply confirmed it (`confirmed`, and `reply` when it did not): the read-back decides.
 Every outcome after the send is an event: `<event>_written`, `<event>_failed` or `<event>_unverified`.
 
 Areas' mow settings (app/areasettings.py) and an area's delete (app/areadelete.py) send more than one command and
@@ -46,7 +47,10 @@ class Record:
     undo: a good save returns `undo`, the id of the version kept before it. check_hint: added to the `_unverified`
         event's detail.
     not_applied: (send result, note, what) -> (error, event detail), the words for a save the robot did not apply;
-        by default "the robot did not apply it"."""
+        by default "the robot did not apply it".
+    audit: payload -> what the control log keeps of the save and its put-back, in place of the writer's own summary
+        of the command (app/mapwrite.py `_audit_args`): the keys a caller may change and its "untested on a robot"
+        mark (ADR 0025), say."""
     event: str
     cmd: str
     read: Callable[[], Awaitable[tuple[dict | None, str | None]]]
@@ -63,6 +67,7 @@ class Record:
     undo: bool = False
     check_hint: str = ""
     not_applied: Callable[[dict, str, str], tuple[str, str]] | None = None
+    audit: Callable[[dict], dict] | None = None
 
 
 async def write(writer, rec: Record, prepare, check=None, first=None) -> dict:
@@ -87,6 +92,10 @@ async def write(writer, rec: Record, prepare, check=None, first=None) -> dict:
         return await _save(writer, rec, before, new, what)
 
 
+def _audit(rec: Record) -> dict:
+    return {"audit": rec.audit} if rec.audit else {}
+
+
 def _keep(rec: Record, record: dict):
     return rec.keep(record) if rec.keep else record
 
@@ -97,7 +106,7 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
     undo = {"undo": store.versions_like(rec.version)[0]["id"]} if rec.undo else {}
     extra = {"robot_backup": await writer.backup_first(rec.backup, rec.cmd)} if rec.backup is not None else {}
     try:
-        sent = await writer._send(rec.cmd, new)
+        sent = await writer._send(rec.cmd, new, **_audit(rec))
     except WriteRefused as exc:          # the robot left the charger (or a plan began) while the backup was made
         if rec.backup is None:           # nothing has gone to the robot: a refusal like any before the send
             raise
@@ -120,13 +129,15 @@ async def _save(writer, rec: Record, before: dict, new: dict, what: str) -> dict
     if not wrong:
         store.save_version(rec.version, _keep(rec, after))
         store.event(f"{rec.event}_written", f"{at}{what}{note}")
-        return {"ok": True, "before": before, "after": after, "at": time.time(), **extra, **undo}
+        said = {} if sent["ok"] else {"reply": sent.get("error") or sent.get("msg") or f"state {sent.get('state')}"}
+        return {"ok": True, "before": before, "after": after, "at": time.time(), "confirmed": sent["ok"], **said,
+                **extra, **undo}
     if rec.untouched(after, before):                # the robot kept its record: nothing to put back
         error, detail = (rec.not_applied or _not_applied)(sent, note, what)
         store.event(failed, f"{at}{detail}")
         return {"ok": False, "error": error, "before": before, "after": after, **extra}
     old = rec.restore(before)
-    back = await writer._send(rec.cmd, old, rollback=True)    # may take another route if the write's is gone
+    back = await writer._send(rec.cmd, old, rollback=True, **_audit(rec))   # may go another route if the write's is gone
     restored, _ = await rec.read()
     rollback_ok = restored is not None and bool(rec.restored(restored, before, old))   # the read-back decides
     if rollback_ok and not back["ok"]:      # no good reply to the put-back: a late reply could be the read, so two

@@ -26,13 +26,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
-from . import devicesettings, geofence, lowcfd, robotbody, snowprefs, snowsettings, writegate
+from . import devicesettings, geofence, globalrecord, headprefs, lowcfd, robotbody, snowprefs, snowsettings
+from . import writegate
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
 from . import corrections
-from . import config, control, coverage, geo, insights, mapstudio, mapwrite, telemetry
+from . import config, control, coverage, geo, heads, insights, mapstudio, mapwrite, telemetry
 from . import ha as ha_mod
 from . import metrics as metrics_mod
 from . import help as help_mod
@@ -109,6 +110,7 @@ async def lifespan(app: FastAPI):
         from . import demo
         demo.prepare(store)
     cfg = Runtime(env, store)                    # Settings → integrations over the environment
+    oidc_settings = oidc_mod.with_secret(oidc_settings, cfg.oidc_client_secret)   # a secret set in Settings wins
     # Never typed in: the serial the panel found before on the Yarbo account, else it is found again.
     sn = None if env.demo else found_sn(store).get("sn")
     warn_obsolete_env(os.environ)
@@ -1095,6 +1097,11 @@ def _head_still(r, head, height: bool) -> str | None:
     return None
 
 
+def _units(r) -> str:
+    """The panel's one unit system for showing lengths: Settings → Lawn conditions → Units ("metric" or "us")."""
+    return weather_mod.config(r.store.setting("weather_sources"))["units"]
+
+
 @app.get("/api/areas/{aid}/settings")
 async def area_settings(request: Request, aid: int):
     """An area's mowing settings as the robot has them, the fields the editor knows, and why saving is off (if it is).
@@ -1111,7 +1118,8 @@ async def area_settings(request: Request, aid: int):
     algorithm, why = await _area_algorithm(r, a)
     return {"id": aid, "name": a.get("name") or "", "settings": areasettings.with_derived(data, algorithm, mower),
             "defaults": data.get("id") == 0,
-            "labels": shown, "fields": areasettings.fields_for(mower), "mower_head": mower, "mower_head_from": mower_from,
+            "labels": shown, "fields": areasettings.in_units(areasettings.fields_for(mower), _units(r)),
+            "mower_head": mower, "mower_head_from": mower_from,
             "locks": {k: v for k, v in {"avoidance_level": areasettings.avoidance_lock(data),
                                         "route_pattern": why or areasettings.pattern_lock(algorithm)}.items() if v},
             "blocked": head or _pathway_write_block(request) or areasettings.read_problem(data)}
@@ -1332,7 +1340,8 @@ async def pathway_settings(request: Request, pid: int):
         locks["pathway_obs_perception_sw"] = obs
     mower, mower_from = _mower_head(r)
     return {"id": pid, "name": p.get("name") or "", "settings": settings,
-            "fields": areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", mower),
+            "fields": areasettings.in_units(areasettings.with_heights(mapwrite.PATHWAY_FIELDS, "blade_height", mower),
+                                            _units(r)),
             "mower_head": mower, "mower_head_from": mower_from,
             "locks": locks, "blocked": _pathway_write_block(request) or mapwrite.read_problem(settings)}
 
@@ -1355,7 +1364,8 @@ async def deadend_settings(request: Request, did: int):
     if settings is None:
         raise HTTPException(503, "the robot did not return this dead end's settings")
     missing = [k for k in mapwrite.DEADEND_READ_KEYS if k not in settings]
-    return {"id": did, "name": d.get("name") or "", "settings": settings, "fields": mapwrite.DEADEND_FIELDS, "locks": {},
+    return {"id": did, "name": d.get("name") or "", "settings": settings,
+            "fields": areasettings.in_units(mapwrite.DEADEND_FIELDS, _units(r)), "locks": {},
             "defaults": settings.get("id") == 0,
             "blocked": _pathway_write_block(request) or (f"the robot's settings lack {', '.join(missing)}" if missing else None)}
 
@@ -1374,7 +1384,7 @@ async def _snow_feature(r, kind: str, fid: int) -> dict:
             raise HTTPException(503, err)
         if not (isinstance(labels, list) and 1 in labels):
             raise HTTPException(400, "this area is not for the snow blower (its heads are set in the app)")
-    if kind == "sidewalks" and f.get("head_type") != 1:
+    if kind == "sidewalks" and f.get("head_type") != heads.SNOW_BLOWER:
         what = {4: "a patrol line", 99: "a path memory"}.get(f.get("head_type"), "not marked for the snow blower")
         raise HTTPException(400, f"only a snow blower sidewalk has snow settings; this one is {what}")
     return f
@@ -1814,6 +1824,8 @@ async def help_page(page_id: str):
 async def put_integration(request: Request, group: str, value: dict = Body(...)):
     if group not in GROUPS:
         raise HTTPException(404, f"unknown group {group!r}")
+    if group == "oidc":
+        _person(request)                         # who may sign in: a signed-in person, never an API token
     cfg, r, o = request.app.state.cfg, rec(request), ops(request)
     before = cfg.snapshot(group)
     try:
@@ -1832,10 +1844,19 @@ async def put_integration(request: Request, group: str, value: dict = Body(...))
                 await r.apply_weather()
             elif group == "panel":
                 r.apply_panel()
+            elif group == "oidc":
+                _apply_oidc_secret(request.app)
         except Exception as exc:
             cfg.restore(group, before)                   # not kept: it could not be put into effect
             raise HTTPException(502, f"could not apply the change, so it was not kept: {exc}")
     return {"group": group, "changed": changed, "note": note, "fields": cfg.describe()[group]}
+
+
+def _apply_oidc_secret(app) -> None:
+    """The client secret in effect, used from the next sign-in on. Password sign-in never depends on it."""
+    o = getattr(app.state, "oidc", None)
+    if o:
+        o.settings = oidc_mod.with_secret(o.settings, app.state.cfg.oidc_client_secret)
 
 
 @app.post("/api/robot/account")
@@ -2489,6 +2510,7 @@ async def studio(request: Request):
             "draft": _draft_meta(request, r.store.setting("map_draft")), "captures": r.store.captures(25),
             "max_points": mapstudio.MAX_POINTS, "max_points_areas": mapstudio.AREA_MAX_POINTS, "addable": list(mapstudio.ADDABLE),
             "backup_slots": mapwrite.MANUAL_BACKUPS, "last_restore": r.store.setting("map_last_restore"),
+            "units": _units(r),                            # lengths and areas on the page: "metric" or "us"
             "issues": await _map_issues(r.map_raw, ref),   # what the robot's map already has
             "write": {"available": True, "enabled": bool(r.store.setting("map_write_enabled", False)),
                       "reason": WRITE_REASON, "last": r.store.setting("map_last_write")}}
@@ -2720,7 +2742,8 @@ async def snow_preferences(request: Request):
         raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
     # the body picks the dock throw direction's values; only the rows leave, never the serial
     return {"fields": snowprefs.fields(record, robotbody.body_of(getattr(r, "sn", None))),
-            "blocked": _snow_prefs_block(request) or snowprefs.read_problem(record)}
+            "blocked": _snow_prefs_block(request) or snowprefs.read_problem(record),
+            "replay_untested": globalrecord.REPLAY in control.UNPROVED}      # the identity replay's mark (ADR 0025)
 
 
 @app.put("/api/snow-preferences")
@@ -2750,6 +2773,126 @@ async def put_snow_preferences(request: Request, body: dict = Body(...)):
         raise HTTPException(400, str(exc))
     except mapwrite.WriteRefused as exc:
         raise HTTPException(409, str(exc))
+
+
+def _replay_block(request: Request) -> str | None:
+    """Why the global record's identity replay may not go now: the snow preferences' gate (the settings gate and the
+    snow blower on the robot), and no plan by the robot's planning flag too (_plan_busy)."""
+    return _snow_prefs_block(request) or _plan_busy(request)
+
+
+@app.post("/api/snow-preferences/replay")
+async def replay_snow_preferences(request: Request, body: dict = Body(...)):
+    """{confirm: true}: the identity replay of the robot's global settings (ADR 0025, app.globalrecord.replay): the
+    record read fresh is saved back exactly as read, read back and compared, and put back as read if the read-back
+    differs. A person only, after the page's danger confirm (400 without it), gated as the snow preferences' save.
+    Answers ok, matched (true: the read-back is the record sent; false: it differs; null: not read back), the error
+    and rollback_ok as a save does, and untested while control.UNPROVED names it."""
+    why = _replay_block(request)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel replays the robot's settings")
+    if body.get("confirm") is not True:
+        raise HTTPException(400, "the replay is sent only after the page's confirm (confirm: true)")
+    r = rec(request)
+    try:
+        res = await globalrecord.replay(ops(request).map_writer, lambda: _read_global(r),
+                                        check=lambda: _replay_block(request),
+                                        untested=globalrecord.REPLAY in control.UNPROVED)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+    out = {k: v for k, v in res.items() if k not in ("before", "after", "rejected")}   # the page needs the verdict only
+    return {**out, "untested": globalrecord.REPLAY in control.UNPROVED}
+
+
+# -- Work Preferences of heads nobody here owns: the Leaf Blower (#328) and the trimmer (#332), app/headprefs.py ------
+def _head_prefs_block(request: Request, which: str) -> str | None:
+    """Why the Leaf Blower's or the trimmer's preferences may not be saved now: the settings gate, a plan or a recharge
+    under way (refused, never paused as the app does; ADR 0025), and the head, and for the trimmer its report, from a
+    fresh report (headprefs.attached). Unknown fails closed."""
+    r = rec(request)
+    why = (_pathway_write_block(request) or _plan_busy(request)
+           or headprefs.recharge_busy((getattr(r, "t", None) or {}).get("recharging")))
+    if why:
+        return why
+    now = time.time()
+    comm, comm_age = r.device_setting("trimmer_comm", now) if hasattr(r, "device_setting") else (None, None)
+    return headprefs.attached(which, getattr(r, "head_type", None), now - (getattr(r, "head_at", 0) or 0),
+                              comm, comm_age)
+
+
+async def _head_prefs(request: Request, which: str) -> dict:
+    r = rec(request)
+    if not r.can_read():
+        raise HTTPException(409, "no route to the robot")
+    try:
+        record = headprefs.record_of(await _read_global(r))
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    return {"fields": headprefs.FIELDS[which](record), "untested": headprefs.CALLERS[which].untested,
+            "blocked": _head_prefs_block(request, which) or headprefs.read_problem(record)}
+
+
+async def _put_head_prefs(request: Request, which: str, body: dict) -> dict:
+    why = _head_prefs_block(request, which)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, f"only a person at the panel changes {headprefs.NAMES[which]}'s settings")
+    changes, expect = body.get("changes"), body.get("expect")
+    if not isinstance(changes, dict) or not changes:
+        raise HTTPException(400, "send {changes: {key: value}}")
+    if expect is not None and not isinstance(expect, dict):
+        raise HTTPException(400, "expect: {key: value}")
+    if body.get("confirm") is not True:
+        raise HTTPException(400, f"{headprefs.NAMES[which]}'s settings are saved only after the page's confirm "
+                                 "(confirm: true)")
+    r = rec(request)
+    try:
+        res = await headprefs.write(ops(request).map_writer, which, changes, lambda: _read_global(r),
+                                    check=lambda: _head_prefs_block(request, which), expect=expect, confirmed=True)
+        if res.get("after"):                        # the rows as the robot has them now
+            res["fields"] = headprefs.FIELDS[which](res["after"])
+        return res
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.get("/api/blower-preferences")
+async def blower_preferences(request: Request):
+    """The Leaf Blower's Obstacle avoidance mode as the robot has it now (read_global_params), and why saving is off
+    (or null). Untested on a robot: nobody here has the Leaf Blower (ADR 0025)."""
+    return await _head_prefs(request, "blower")
+
+
+@app.put("/api/blower-preferences")
+async def put_blower_preferences(request: Request, body: dict = Body(...)):
+    """{changes: {"enable_blower_bypass": true}, expect: {...}, confirm: true}: saved as the app saves the robot's
+    global settings, with only that key changed, read back, put back on a mismatch (app.headprefs.write). A person
+    only, after the page's danger confirm (400 without it), the Leaf Blower on the robot, on the charger with no plan
+    or recharge under way."""
+    return await _put_head_prefs(request, "blower", body)
+
+
+@app.get("/api/trimmer-preferences")
+async def trimmer_preferences(request: Request):
+    """The trimmer's settings as the robot has them now (read_global_params), and why saving is off (or null): it
+    needs a Mower, Mower Pro or Smart Cover on the robot and the trimmer reported. Untested on a robot: nobody here
+    has a trimmer (ADR 0025)."""
+    return await _head_prefs(request, "trimmer")
+
+
+@app.put("/api/trimmer-preferences")
+async def put_trimmer_preferences(request: Request, body: dict = Body(...)):
+    """{changes: {"trimming_moving_speed": 0.2}, expect: {...}, confirm: true}: the trimmer's switch, moving speed and
+    line feed frequency, saved as the app saves the global settings, read back, put back on a mismatch
+    (app.headprefs.write). Gated as the Leaf Blower's, with the trimmer reported on a host head."""
+    return await _put_head_prefs(request, "trimmer", body)
 
 
 # -- the robot's own device settings and Find my Yarbo (ADR 0024; docs/dev/protocol.md → Device settings) -------------

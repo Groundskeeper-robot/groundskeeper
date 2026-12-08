@@ -34,7 +34,8 @@ def _check(rec: dict, changes: dict) -> dict:
     return {KEY: True}
 
 
-CALLER = globalrecord.Caller(event="geo_fence", keys=frozenset({KEY}), label=lambda k: LABEL, check=_check)
+CALLER = globalrecord.Caller(event="geo_fence", keys=frozenset({KEY}), label=lambda k: LABEL, check=_check,
+                             untested=KEY in control.UNPROVED)
 
 
 async def write(writer, changes: dict, read, check=None, expect: dict | None = None) -> dict:

@@ -5,13 +5,17 @@
    Loaded after settings.js and uses its helpers (switchCtl, phoneNav, srow, disable) and app.js's (h, fill, fold,
    dot, getJSON, putJSON, postJSON, stateLine, settingsEditor, headName, utcOffsetText). Nothing here sends anything
    but the saves and Find my Yarbo, each captured or statically read and gated on the server: the snow blower's Work
-   Preferences (app/snowprefs.py, ADR 0022), the dead-reckoning limits (app/lowcfd.py), the robot's sound, its
-   protections and its locating sound (app/devicesettings.py, control.DEVICE, ADR 0024), and the geo-fence alert
-   (app/geofence.py, ADR 0024). The no-charging periods are only shown. */
+   Preferences and the global record's identity replay (app/snowprefs.py, app/globalrecord.py, ADR 0022, ADR 0025),
+   the Leaf Blower's and the trimmer's preferences (app/headprefs.py, ADR 0025, untested on a robot), the
+   dead-reckoning limits (app/lowcfd.py), the robot's sound, its protections and its locating sound
+   (app/devicesettings.py, control.DEVICE, ADR 0024), and the geo-fence alert (app/geofence.py, ADR 0024). The
+   no-charging periods are only shown. */
 "use strict";
 
 const RSECTIONS = [
   ["snow", "Snow preferences", "The snow blower's Work Preferences, as the Yarbo app has them"],
+  ["blower", "Leaf blower", "The leaf blower's Obstacle Avoidance Mode, as the Yarbo app's General settings has it"],
+  ["trimmer", "Trimmer", "The trimmer's Work Preferences, as the Yarbo app has them with a trimmer fitted"],
   ["security", "Security", "Sentry Mode, the child lock and the robot's protections, as the Yarbo app's General " +
     "settings has them"],
   ["sound", "Sound", "The robot's voice, alerts and volume"],
@@ -21,9 +25,25 @@ const RSECTIONS = [
 // find: Find my Yarbo's card (kept, so its buttons keep focus), the Security read it waits on (read: null or
 // "loading", "ok", "error" with its error), why it can't go (from that read), the last send ({play, at}) and whether
 // one is on its way.
+// replay: the identity replay's card (kept), whether a replay is on its way, what the last one said, and from the
+// snow preferences' read: why it can't go now, whether it is still untested, and whether that read has come.
 const rset = { section: "snow", eds: {}, head: undefined, offline: false,
-               find: { box: null, read: null, error: null, blocked: null, sent: null, busy: false } };
+               find: { box: null, read: null, error: null, blocked: null, sent: null, busy: false },
+               replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false } };
+// HeadMsg.head_type values (app/heads.py; tests/test_heads.py keeps these equal to it).
 const SNOW_BLOWER = 1;
+const BLOWER = 2;
+const TRIMMER_HOSTS = [3, 4, 5];                // the heads the trimmer module fits: Mower, Smart Cover, Mower Pro
+// The heads' sections show their card only while their head is on the robot, as in the app.
+const HEAD_SECTIONS = {
+  snow: ["Snow blower preferences", "Shows while the snow blower is the head on the robot.",
+         (t) => t === SNOW_BLOWER, "Snow blower not on the robot"],
+  blower: ["Leaf blower", "Shows while the leaf blower is the head on the robot.", (t) => t === BLOWER,
+           "Leaf blower not on the robot"],
+  trimmer: ["Trimmer", "Shows while a Mower, Mower Pro or Smart Cover is the head on the robot, with a trimmer fitted.",
+            (t) => TRIMMER_HOSTS.includes(t), "No trimmer head on the robot"],
+};
+const headAway = (id, t) => !!HEAD_SECTIONS[id] && !HEAD_SECTIONS[id][2](t);
 const OFFLINE_S = 120;           // no message from the robot for this long: offline (its last values stay, read-only)
 
 // The robot is offline: the link is down, or nothing has come from it for a while.
@@ -44,6 +64,9 @@ const snowSpec = () => ({
   key: "prefs", title: "Snow blower preferences", what: "the preferences",
   read: async () => {
     const d = await getJSON("/api/snow-preferences");
+    // The identity replay below goes under the same gate, and says whether it is still untested (control.UNPROVED).
+    Object.assign(rset.replay, { blocked: d.blocked || null, untested: d.replay_untested !== false, read: true });
+    if (rset.replay.box) drawReplay();
     return { rows: d.fields.map(snowRow), blocked: d.blocked };
   },
   // Switching the auger's anti-freeze on asks with the danger style and tells the server it was confirmed.
@@ -52,6 +75,34 @@ const snowSpec = () => ({
         "30 minutes, with nobody starting it. Keep people and pets clear of the auger." } : {}),
   write: (changes, expect, asked) => putJSON("/api/snow-preferences", { changes, expect, confirm: !!asked.confirm }),
   after: (r) => (r.fields ? r.fields.map(snowRow) : null),
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+// Work Preferences of heads nobody here owns (ADR 0025; app/headprefs.py): the Leaf Blower's Obstacle avoidance mode
+// (#328) and the trimmer's settings (#332). Every row is untested on a robot and says so (its help, and the shared
+// editor's confirm); every save asks with the danger style, saying what the change does. `unlisted`: a choice the robot
+// holds none of (a moving speed of 0.0) reads "not set".
+const headRow = (f) => ({ key: f.key, label: f.label, help: untestedHelp(f), value: f.value, why: f.why || null,
+  kind: f.type, min: f.min, max: f.max, unit: f.unit, options: f.options, unlisted: f.unlisted || null,
+  untested: !!f.untested });
+const HEAD_SAYS = {
+  enable_blower_bypass: "Obstacle avoidance mode changes how the robot handles obstacles on its later blower runs.",
+  en_trimmer: "With the trimmer on, later plans run its line along the edges, spinning.",
+  trimming_moving_speed: "The moving speed is how fast the robot drives while it trims.",
+  trimmer_line_feed_frequency: "The line feed frequency sets how often the trimmer feeds out line during runs.",
+};
+const headSpec = (which, title, what) => () => ({
+  key: which, title, what,
+  read: async () => {
+    const d = await getJSON(`/api/${which}-preferences`);
+    return { rows: d.fields.map(headRow), blocked: d.blocked };
+  },
+  ask: (edits) => ({ danger: true, confirm: true, text: Object.keys(edits).map((k) => HEAD_SAYS[k]).filter(Boolean)
+    .join(" ") }),
+  write: (changes, expect, asked) => putJSON(`/api/${which}-preferences`, { changes, expect,
+                                                                          confirm: !!asked.confirm }),
+  after: (r) => (r.fields ? r.fields.map(headRow) : null),
   offline: () => robotOffline(),
   onchange: () => drawRobotSettingsNav(),
 });
@@ -96,7 +147,7 @@ const SENTRY_TIP = "While it is on, the panel refuses runs and resumes itself. S
 // A command with no first proof on a robot yet (control.UNPROVED) says so in its row; the shared editor's confirm says
 // it again (web/app.js doSave).
 const UNTESTED = "Untested on a robot: built from the Yarbo app's code.";
-const untestedHelp = (f) => (f.untested ? `${f.help} ${UNTESTED}` : f.help);
+const untestedHelp = (f) => (f.untested ? [f.help, UNTESTED].filter(Boolean).join(" ") : f.help);   // help may be null
 // A row as the server lists it: a switch, or "unknown" in words while the robot hasn't reported it.
 const secRow = (f) => {
   const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null, untested: !!f.untested };
@@ -216,8 +267,9 @@ const chargingSpec = () => ({
 });
 
 // Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
+// The volume (0 to 100 %) is a slider, as in the app.
 const soundRow = (f) => ({ key: f.key, label: f.label, help: untestedHelp(f), value: f.value, why: f.why || null,
-  kind: f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
+  kind: f.key === "volume" && f.type === "number" ? "slider" : f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
 
 const soundSpec = () => ({
   key: "sound", title: "Sound", what: "the sound settings",
@@ -232,7 +284,61 @@ const soundSpec = () => ({
 });
 
 const RS_SPECS = { snow: snowSpec, security: securitySpec, fence: fenceSpec, sound: soundSpec,
-                   charging: chargingSpec, rtk: cfdSpec };
+                   charging: chargingSpec, rtk: cfdSpec,
+                   blower: headSpec("blower", "Leaf blower preferences", "the leaf blower's preferences"),
+                   trimmer: headSpec("trimmer", "Trimmer preferences", "the trimmer's preferences") };
+
+/* ------------------------------------------------------------- the identity replay */
+// ADR 0025: the first proof for the robot's global settings, which have no harmless copy to try a change on. One
+// press saves the settings back exactly as read and reads them back; the card says whether the read-back matched.
+// Untested on a robot until its first send is recorded (control.UNPROVED); the danger confirm says so.
+async function replaySend() {
+  const rp = rset.replay;
+  if (rp.busy) return;
+  const go = await confirmDialog({
+    title: "Save the settings back unchanged?",
+    text: "The panel reads the robot's global settings, saves them back exactly as read, and reads them back to " +
+      "compare. Nothing should change; if the read-back differs, the panel puts the settings back as read." +
+      (rp.untested ? " Untested on a robot: this is the first proof of the panel's save of these settings." : ""),
+    action: "Replay", danger: true, returnTo: '[data-key="replay:go"]' });
+  if (!go) return;
+  rp.busy = true;
+  rp.result = null;
+  drawReplay();
+  try {
+    const r = await postJSON("/api/snow-preferences/replay", { confirm: true });
+    rp.result = r.ok ? { kind: "ok", text: `Replayed ${clock(r.at || Date.now() / 1000)}: the read-back matched and ` +
+        "the robot confirmed the save." }
+      : r.matched === true ? { kind: "warn", text: `${edCap(r.error)}.` }        // the robot did not confirm it
+      : r.matched === null || r.matched === undefined ? { kind: "warn", text: `Sent, but not checked: ${r.error}.` }
+      : { kind: "bad", text: `The read-back differed: ${r.error}. ${r.rollback_ok ? "The panel put the settings " +
+          "back as read." : "Check them in the Yarbo app."}` };
+  } catch (e) {
+    rp.result = { kind: "bad", text: `${e.message}. ${e.status >= 400 && e.status < 500 ? "Nothing was sent." : ""}` };
+  }
+  rp.busy = false;
+  drawReplay();
+}
+
+function drawReplay() {
+  const rp = rset.replay;
+  if (!rp.box) rp.box = h("div", { class: "scard" });
+  // Off until the snow preferences' read has said it may go; while a replay is on its way the button is
+  // aria-disabled, not disabled, so focus stays on it (replaySend's busy guard keeps a second press out).
+  const why = robotOffline() ? "the robot is offline" : rp.blocked;
+  const off = !!why || !rp.read;
+  const r = rp.result;
+  fill(rp.box, cardHead("Proof save"),
+    srow("Save unchanged", untestedHelp({ untested: rp.untested, help: "Saves the robot's global settings back " +
+        "exactly as read, then reads them back: the first proof that the robot takes the panel's save. Nothing " +
+        "changes." }),
+      disable(btn(rp.busy ? "Replaying…" : "Replay", () => replaySend(), "btn slim",
+                  { "data-key": "replay:go", "aria-disabled": rp.busy && !off ? "true" : null }), off)),
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`) : null,
+    !r ? null : r.kind === "ok" ? h("p", { class: "stateline" }, tag("matched", "ok"), ` ${r.text}`)
+      : note(r.kind, h("b", null, r.kind === "bad" ? "Not proved." : "Not proved yet."), ` ${r.text}`));
+  return rp.box;
+}
 
 /* ------------------------------------------------------------- Find my Yarbo */
 // A one-shot command, not a setting: its own small card, no Save (ADR 0024). The robot doesn't answer and reports no
@@ -299,7 +405,7 @@ function rsStatus(id) {
   // Security holds two editors: the protections and the geo-fence alert.
   const n = (ed ? ed.count() : 0) + (id === "security" && rset.eds.fence ? rset.eds.fence.count() : 0);
   if (n) return [AMBER, `${n} change${n > 1 ? "s" : ""} not saved`];
-  if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
+  if (headAway(id, headNow())) return [MUTED, HEAD_SECTIONS[id][3]];
   if (!ed || !ed.d) return [MUTED, ""];
   const val = (k) => (ed.d.rows.find((r) => r.key === k) || {}).value;
   if (id === "security") {
@@ -318,7 +424,7 @@ function rsStatus(id) {
     return [known ? GREEN : MUTED, `${onOff(on)} · ${typeof vol === "number" ? `${vol}%` : "—"}`];
   }
   const editable = ed.d.rows.filter((r) => !r.why).length;
-  return [GREEN, id === "snow" ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];
+  return [GREEN, HEAD_SECTIONS[id] ? `${editable} of ${ed.d.rows.length} to change` : `${editable} limits`];
 }
 
 function drawRobotSettingsNav() {
@@ -341,21 +447,22 @@ function drawRobotSettingsSection() {
   const head = h("div", { class: "shead" }, h("h2", null, name), h("p", { class: "muted" }, blurb));
   rset.head = headNow();
   rset.offline = robotOffline();
-  if (id === "snow" && rset.head !== SNOW_BLOWER) {
-    // As the app: the snow blower's preferences only while it is on the robot. The editor is kept, with any changes
-    // waiting and any save on its way, so a head reading that blinks (null, then the snow blower again) loses nothing;
-    // it reads the robot again when the section shows it.
-    const ed = rset.eds.snow, n = ed ? ed.count() : 0;
+  if (headAway(id, rset.head)) {
+    // As the app: a head's preferences only while it is on the robot. The editor is kept, with any changes waiting and
+    // any save on its way, so a head reading that blinks (null, then the head again) loses nothing; it reads the robot
+    // again when the section shows it.
+    const ed = rset.eds[id], n = ed ? ed.count() : 0;
     const now = rset.head === null ? "not reported yet" : headName(rset.head);
-    fill(sec, head, h("div", { class: "scard" }, cardHead("Snow blower preferences"),
-      stateLine("empty", `Shows while the snow blower is the head on the robot. The head now: ${now}.`),
+    fill(sec, head, h("div", { class: "scard" }, cardHead(HEAD_SECTIONS[id][0]),
+      stateLine("empty", `${HEAD_SECTIONS[id][1]} The head now: ${now}.`),
       n || (ed && ed.busy) ? h("p", { class: "shelp" },
         n ? `${n} change${n > 1 ? "s wait" : " waits"} for it to come back.`
-        : "A save is on its way; it shows here when the snow blower is back.") : null));
+        : "A save is on its way; it shows here when the head is back.") : null));
     return;
   }
   const ed = rsEditor(id), fence = id === "security" ? rsEditor("fence") : null;
-  fill(sec, head, ed.box, fence ? fence.box : null, id === "security" ? drawFind() : null);
+  fill(sec, head, ed.box, fence ? fence.box : null, id === "security" ? drawFind() : null,
+       id === "snow" ? drawReplay() : null);
   if (!ed.busy) ed.open();                       // read the robot each time the section opens; edits stay
   if (fence && !fence.busy) fence.open();
 }

@@ -440,7 +440,7 @@ function setupImagery(d) {
         d.s.transport?.robot?.connected
           ? `Your yard's location comes from the robot's own map${entry?.region ? ` (${entry.region})` : ""}, so only the sources that cover it are asked. They are tried and sorted sharpest first; Automatic keeps the sharpest free one.`
           : "Connect the robot first: its map says where your yard is, and only sources that cover it are asked."),
-        h("div", { class: "row gap wrap", style: "margin:0 0 12px" }, sbtn("Next: line it up", () => go("align"), "btn pri"))),
+        h("div", { class: "row gap wrap m-0 mb-12" }, sbtn("Next: line it up", () => go("align"), "btn pri"))),
       picker];
   }
   return [partTabs,
@@ -450,7 +450,7 @@ function setupImagery(d) {
         h("li", null, "Press ", h("b", null, "Align on the map"), ": the map opens with the align panel."),
         h("li", null, "Pick a spot on the robot's map (a path corner, the dock), then the same spot in the photo."),
         h("li", null, "One pair fixes the shift, two far apart fix the rotation too. Save, and you come back here.")),
-      h("div", { class: "row gap wrap", style: "margin:4px 0 14px" },
+      h("div", { class: "row gap wrap m-0 mt-4 mb-14" },
         sbtn("Align on the map", beginAlign, "btn pri"),
         sbtn("Back to the photos", () => go("pick"), "btn"))),
     alignCard];
@@ -714,7 +714,7 @@ function secLawn(d) {
         h("div", { class: "row gap", style: "align-items:baseline;flex-wrap:wrap;margin:10px 0 4px" },
           h("span", { class: "big", style: `color:${STATE_COLOR[now.state]}` }, now.state),
           h("span", { class: "muted" }, lawnSummary(now))),
-        h("ul", { class: "rules", style: "margin-bottom:12px" }, (now.rules || []).map((r) => h("li", null, dot(STATE_COLOR[r.state]),
+        h("ul", { class: "rules mb-12" }, (now.rules || []).map((r) => h("li", null, dot(STATE_COLOR[r.state]),
           h("span", null, h("b", null, r.rule), " ", h("span", { class: "muted" }, r.detail))))),
         snowNow ? srow("Snow", null, mono(snowNow)) : null]
         : snote("Waiting for the first observation from the weather station."),
@@ -762,7 +762,7 @@ function secLawn(d) {
                                         onsave: (v) => { if (v) saveSoil([...soil, v]); } }) : null),
         hs && hs.error ? sfoot(colored(CORAL, `Could not list Home Assistant's sensors (${hs.error}); type the entity ids instead.`))
           : sfoot(hs && hs.data ? `Matched by Home Assistant's device classes; likely ones first. ` : "Reading Home Assistant's sensors… ",
-                  hs && hs.data ? h("label", { class: "row gap", style: "display:inline-flex" }, h("input", { type: "checkbox", "data-key": "ha_all", checked: setUI.haAll || null,
+                  hs && hs.data ? h("label", { class: "row gap inflex" }, h("input", { type: "checkbox", "data-key": "ha_all", checked: setUI.haAll || null,
                     onchange: (e) => { setUI.haAll = e.target.checked; drawSettings(setUI.data, false); } }), "Show all sensors") : null,
                   hs && hs.data ? [" · ", h("button", { type: "button", class: "linkbtn", onclick: () => { setUI.haSensors = null; drawSettings(setUI.data, false); } }, "Refresh")] : null),
         Object.keys(haErr).length ? sfoot(colored(CORAL, `Not read: ${Object.entries(haErr).map(([e, m]) => `${e} (${m})`).join(", ")}`)) : null] : null),
@@ -1055,7 +1055,7 @@ function secAlerts(d) {
           b.disabled = false;
         }, "btn"))),
     scard("What is sent",
-      h("ul", { class: "help", style: "margin:10px 0 12px" },
+      h("ul", { class: "help m-0 mt-10 mb-12" },
         ["A robot error code", "The robot looks stuck", "The head was changed", "The cloud session needs a new sign-in",
          "Maintenance is due (checked daily)", "A scheduled run is waiting for your confirmation", "A guard fired during a run"].map((t) => h("li", null, t))),
       sfoot("Every alert is also written to ", slink("#events", "Events"), ", so nothing is lost without a channel.")),
@@ -1160,6 +1160,26 @@ const metricsRow = (d) => srow("Metrics",
   sbtn(d.st.metrics_enabled ? "Switch metrics off" : "Switch metrics on",
        () => saveSetting("metrics_enabled", !d.st.metrics_enabled,
                          d.st.metrics_enabled ? "Metrics are off." : "Metrics are on."), "btn"));
+// The OIDC client secret (#313): masked, Replace…, Delete…, as every kept secret. OIDC_CLIENT_SECRET seeds it; one
+// saved here wins and is used from the next sign-in on. The rest of OIDC_* stays in the environment: it decides who
+// may sign in. Delete hands one saved here back to the environment's (null), or switches the environment's off (false).
+function oidcSecretRow(d) {
+  const f = d.st.integrations?.oidc?.client_secret;
+  if (!f) return null;                                     // an older server: the secret is environment-only there
+  const url = "/api/integrations/oidc";
+  return sstack("Client secret", "What the panel proves itself with at the provider. Leave it unset for a public "
+                 + "client (PKCE only).",
+    secretField("client secret", {
+      set: !!f.set, source: whenceText("oidc", "client_secret", f), key: "oidc_secret", add: "Add secret…",
+      ...keepOpen("oidc_secret"), hint: f.source !== "none" ? whenceText("oidc", "client_secret", f) : null,
+      placeholder: "From your identity provider's client settings",
+      onsave: (v) => saveSecret(url, { client_secret: v }, "Client secret saved; it is used from the next sign-in."),
+      ondelete: () => (f.source === "setting"
+        ? saveSecret(url, { client_secret: null }, f.env_set ? "Deleted; the environment's secret is used again."
+                                                              : "Client secret deleted.")
+        : saveSecret(url, { client_secret: false }, "Switched off here; the environment's secret is not used.")) }));
+}
+
 function secAccess(d) {
   const a = d.access || { people: null };               // a failed fetch: the sessions list is unavailable
   if (a.disabled) {
@@ -1210,6 +1230,7 @@ function secAccess(d) {
     scard(a.password === false ? "Sign-in" : "Password",
       a.oidc ? srow(`Sign in with ${a.oidc.name}`, "OpenID Connect, set in the panel's environment (OIDC_*): only the allowed groups and domains get in.",
         sstate(GREEN, "On")) : null,
+      a.oidc ? oidcSecretRow(d) : null,
       a.password === false
         ? srow("Password", "PANEL_PASSWORD=off: the password and first-run setup are off.", sstate(MUTED, "Off"))
         : srow("Change password", "Signs out every other browser.", h("div", { class: "row gap wrap" }, cur, npw, sbtn("Change", change))),

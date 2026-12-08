@@ -21,6 +21,7 @@ function sandbox() {
     state: { status: null },
     document: { activeElement: null },                       // no focus in the card: draw leaves focus alone
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: flat(kids), hidden: !!(attrs && attrs.hidden) }),
+    liveRegion: (attrs = {}) => ({ tag: "live", attrs: { ...attrs, role: "status" }, kids: [] }),
     append: (el, kids) => { el.kids.push(...flat(kids)); },
     fill: (el, ...kids) => { el.kids = flat(kids); },
     // kept: the node each fillAround left in place (the live region), in order
@@ -40,13 +41,16 @@ function sandbox() {
     switchCtl: (name, on, onchange, key) => ({ tag: "switch", attrs: { "data-key": key, on, onchange }, kids: [] }),
     stepper: (value, o) => ({ tag: "stepper", attrs: { "data-key": o.key, value, ...o }, kids: [] }),
     unitField: (attrs, unit) => ({ tag: "unitfield", attrs: { ...attrs, unit }, kids: [] }),
+    slider: (attrs, show) => ({ tag: "slider", attrs: { ...attrs, shown: show(Number(attrs.value)) }, kids: [] }),
     // box.during: what happens while the dialog is open (a re-read, the robot going offline), before it answers
     confirmDialog: async (o) => { box.asked.push(o); if (box.during) await box.during(); return box.yes; },
     getJSON: (url) => { box.calls.push(["GET", url]); return box.answer("GET"); },
     putJSON: (url, body) => { box.calls.push(["PUT", url, body]); return box.answer("PUT", body); },
     drawRobotSettingsNav: () => {},
     // Robot → Settings → Security's Find my Yarbo card is drawn by the page, not the editor: its state and helpers
-    rset: { find: { box: null, blocked: null, sent: null, busy: false } },
+    // ... and the Snow preferences' Proof save card (drawn only once its box exists)
+    rset: { find: { box: null, blocked: null, sent: null, busy: false },
+      replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false } },
     srow: (name, help, ...ctl) => ({ tag: "srow", attrs: {}, kids: flat([name, help, ctl]) }),
     disable: (el, off) => { el.disabled = Boolean(off); return el; },
     utcOffsetText: (m) => (m == null ? "UTC?" : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:00`),

@@ -18,7 +18,7 @@ import time
 
 import copy as _copy
 
-from . import geo
+from . import geo, heads
 from .mapstudio import AVOIDANCE_OPTIONS
 from .backups import PARAMS_DROP, params_payload
 from .mapwrite import AREA_KEYS, AREA_SAVE, WriteRefused, _same, link_problems
@@ -210,13 +210,54 @@ PRO_HEIGHTS = dict(zip([100, 97, 94, 91, 88, 85, 82, 79, 76, 73, 70, 67, 64, 61,
                         28, 25, 22, 19, 14, 10, 6, 3, 0], [round(0.8 + i / 10, 1) for i in range(33)]))
 MOWER_HEIGHTS = dict(zip([100, 95, 92, 88, 85, 81, 78, 74, 70, 67, 63, 60, 56, 53, 49, 45, 42, 38, 35, 31, 28, 24, 20, 17,
                           13, 10, 6, 3, 0], [round(1.2 + i / 10, 1) for i in range(29)]))
-MOWER_PRO, MOWER = 5, 3                         # HeadMsg.head_type
+MOWER_PRO, MOWER = heads.MOWER_PRO, heads.MOWER    # HeadMsg.head_type (app/heads.py)
 LOW_CUT_IN = 2.7                                # the app warns below this
 
 
 def height_table(head) -> dict | None:
     """{lift position: inches} for a mower head, or None for any other head (or none known)."""
     return PRO_HEIGHTS if head == MOWER_PRO else MOWER_HEIGHTS if head == MOWER else None
+
+
+# Map Studio shows mow settings in the panel's one unit system (Settings → Lawn conditions → Units): "us" is the
+# app's own (inches, feet); "metric" shows the same stored metres in centimetres and metres. Only the words and the
+# steps change: what is stored, checked and sent is metres either way.
+_METRIC_SHOW = {"in": lambda s: {"unit": "cm", "per": 0.01, "step": 1 if s.get("step", 1) >= 1 else 0.5,
+                                 "adv_step": 0.1, "fine": 0.1, "digits": 1},
+                "ft": lambda s: {"unit": "m", "per": 1, "step": 0.05, "fine": 0.01, "digits": 2}}
+
+
+def _cm_words(text):
+    """'3.3 in' -> '8.4 cm', '0 in' -> '0 cm'; any other option's words as they are."""
+    if not isinstance(text, str) or not text.endswith(" in"):
+        return text
+    try:
+        cm = float(text[:-3]) * 2.54
+    except ValueError:
+        return text
+    return f"{cm:.1f}".rstrip("0").rstrip(".") + " cm"
+
+
+def in_units(fields: list, units: str) -> list:
+    """The fields as the editor shows them in `units` ("metric" or "us"); "us" leaves them as the app has them. A
+    field gets `show` in cm or m, its options' inch words in cm, and the low-cut warning's limit in cm (`low_unit`)."""
+    if units != "metric":
+        return fields
+    out = []
+    for f in fields:
+        f = dict(f)
+        s = f.get("show")
+        if s and s.get("unit") in _METRIC_SHOW:
+            f["show"] = _METRIC_SHOW[s["unit"]](s)
+            if "round" in f:            # a field on the robot's own grid (offsets: 0.1 m) keeps that grid: 10 cm steps
+                g = round(10 ** -f["round"] / f["show"]["per"], 6)
+                f["show"] = {**f["show"], "step": g, "adv_step": g, "fine": g, "digits": 0 if g == int(g) else 1}
+        if f.get("options"):
+            f["options"] = [[o[0], _cm_words(o[1]), *o[2:]] for o in f["options"]]
+        if "low_below" in f:
+            f["low_below"], f["low_unit"] = round(f["low_below"] * 2.54, 1), "cm"
+        out.append(f)
+    return out
 
 
 def fields_for(head) -> list:
@@ -262,7 +303,7 @@ def avoidance_lock(current: dict) -> str | None:
 
 
 LABELS = {f["key"]: f["label"] for f in AREA_FIELDS if f.get("key")}
-AREA_LABELS = {1: "Snow Blower", 2: "Blower", 3: "Lawn Mower", 4: "SAM"}     # the area record's labels, in the app's order
+AREA_LABELS = {a.id: a.app for a in heads.AREA_LABELS}     # the area record's labels, in the app's order (heads.py)
 MOWER_LABEL = 3
 
 

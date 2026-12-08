@@ -15,6 +15,19 @@ const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, 
 const SAFE_WHILE_SENDING = new Set(["stop", "pause", "cmd_recharge"]);
 const sendingBlocks = (cmd) => !!ops.runSend && !SAFE_WHILE_SENDING.has(cmd);
 
+// A run command the panel has not answered within SEND_WAIT_MS: the request left, so it may have reached the robot,
+// and the toast says so rather than "not sent". The page keeps holding it (the caller's ops.sending / ops.runSend)
+// until the answer is in, so the same command can't be sent a second time while the first may still be going; Stop,
+// Pause and Return to dock are never held up by it (SAFE_WHILE_SENDING). report(answer) runs when the answer comes.
+// Resolves when the request settles, answered or failed.
+const SEND_WAIT_MS = 20000;
+const mayHaveBeenSent = (label) => `${label}: may have been sent. The panel did not answer in ${SEND_WAIT_MS / 1000} s; `
+  + "check the robot and Events before sending it again.";
+function sendWithin(request, label, report) {
+  const timer = setTimeout(() => toast(mayHaveBeenSent(label)), SEND_WAIT_MS);
+  return request.then(report).catch((err) => toast(err.message)).finally(() => clearTimeout(timer));
+}
+
 // A view opened straight from its URL can render before the first SSE status arrives.
 async function currentStatus() {
   if (!state.status) { try { state.status = await getJSON("/api/status"); } catch { /* the stream will fill it */ } }
@@ -52,6 +65,29 @@ function whyCard(w) {
 
 /* --------------------------------------------------------------- chips */
 const GUARD_NAMES = { person: "Person guard", rain: "Rain guard", away: "Everyone-left guard", dark: "After-dark guard" };
+/* What a screen reader is told when a status update changes something the reader did not ask for (announce() in
+   app.js): a run starting or ending, a guard pausing or docking the robot, the robot reporting an error, a run waiting
+   for a yes. `prev` is the status before (null on the first: nothing is said about what was already so). Returns
+   [{ text, urgent }]. */
+function statusAnnouncements(prev, s) {
+  if (!prev || !s) return [];
+  const out = [], say = (text, urgent = false) => out.push({ text, urgent });
+  if (s.run && (!prev.run || prev.run.id !== s.run.id)) say("A run started.");
+  else if (!s.run && prev.run) say("The run ended.");
+  const acted = (st) => Object.fromEntries(((st.ops && st.ops.guards) || []).filter((g) => g.acted).map((g) => [g.key, g]));
+  const was = acted(prev);
+  for (const [key, g] of Object.entries(acted(s))) {
+    if (was[key] && was[key].acted === g.acted) continue;
+    say(`${GUARD_NAMES[key] || "A guard"} ${g.acted === "dock" ? "sent the robot to its dock" : "paused the robot"}` +
+        `${g.why ? `: ${g.why}` : ""}.`, true);
+  }
+  const err = (st) => (st.state === "error" ? String((st.robot && st.robot.error_code) || "") || "unknown" : null);
+  if (err(s) && err(s) !== err(prev)) say(`The robot reports an error (code ${err(s)}).`, true);
+  const waiting = (st) => (st.ops && st.ops.pending ? st.ops.pending.plan : null);
+  if (waiting(s) && waiting(s) !== waiting(prev)) say(`A run is waiting for you to start it: ${waiting(s)}.`);
+  return out;
+}
+
 // The top bar's alerts from ops (a run waiting for a yes, guards); also where a command's result is announced.
 function opsAlerts(s) {
   const o = s.ops;
@@ -234,8 +270,8 @@ function drawCamStage(d, s) {
       h("span", null, h("b", { class: "mono" }, `${num(r.battery)}%`), " battery"),
       r.rtk ? h("span", null, r.rtk.label) : null,
       plan.progress_pct !== null && plan.progress_pct !== undefined ? h("span", null, `${num(plan.progress_pct)}% of the plan`) : null,
-      s.stalled ? h("span", { style: `color:${CORAL}` }, `not moving for ${dur(s.stalled_s)}`) : null,
-      s.rtk_wait ? h("span", { style: `color:${AMBER}` }, `waiting for an RTK fix for ${dur(s.stalled_s)}`) : null));
+      s.stalled ? h("span", { class: "badtext" }, `not moving for ${dur(s.stalled_s)}`) : null,
+      s.rtk_wait ? h("span", { class: "warntext" }, `waiting for an RTK fix for ${dur(s.stalled_s)}`) : null));
 }
 
 /* The emergency block: one big button that pauses a running plan or resumes a paused one (the robot's own
@@ -261,12 +297,14 @@ function emergencyCard(s, pinned = false) {
   const arm = ops.arm && Date.now() < ops.arm.until ? ops.arm : null;
   // Armed: the whole button turns amber, says what the second tap does, and a bar drains over the 4 s. Live redraws on
   // every status event, so the bar starts part-way through (a negative delay) rather than over again.
+  // A send on its way (held until it is answered, however long) holds its own button, and Resume; Stop, Pause and
+  // Return to dock stay usable whatever else is on its way.
   const button = (cmd, label, icon, cls) => {
     const armed = arm && arm.cmd === cmd, busy = ops.sending === cmd;
     return h("button", { type: "button", class: `btn ${cls}${armed ? " armed" : ""}`, "data-cmd": cmd,
       "data-key": `emerg-${cmd}`,
       "data-nofocus": armed ? "" : null,   // armed: a redraw must not leave focus on it (Space or Enter would send)
-      disabled: off || !can[cmd] || !!ops.sending || null, "aria-live": "polite",
+      disabled: off || !can[cmd] || busy || (!!ops.sending && !SAFE_WHILE_SENDING.has(cmd)) || null,
       onclick: () => emergencyTap(cmd, label) },
       icon ? h("span", { class: "eicon", "aria-hidden": "true" }, icon) : null,
       busy ? `${label}…` : armed ? h("span", { class: "armtext" }, h("b", null, `Tap again to ${label.toLowerCase()}`),
@@ -281,7 +319,7 @@ function emergencyCard(s, pinned = false) {
     button(main[0], main[1], main[2], held ? "pri huge" : "danger huge"),
     h("div", { class: "ehalf" }, button("stop", "Stop", "■", ""),
       button("cmd_recharge", pinned ? "Dock" : "Return to dock", "⌂", "")),          // pinned: a third of a phone
-    armedLabel ? h("p", { class: "armhint", role: "status" }, `Armed: tap “${armedLabel}” again within 4 seconds to send it.`)
+    armedLabel ? h("p", { class: "armhint" }, armedText(armedLabel))
       : h("p", { class: "muted small ehint m-0 mt-8" }, why || (pinned ? "Two taps: the first arms, the second sends."
         : "These need two taps: the first arms the button (it turns amber), the second sends.")));
 }
@@ -289,25 +327,31 @@ function emergencyCard(s, pinned = false) {
 // The second tap must come at least this long after the first: a bounce, a held key or a habitual double-click (500 ms
 // is the usual system double-click time) is not a decision.
 const ARM_MIN_GAP_MS = 600;
+const armedText = (label) => `Armed: tap “${label}” again within 4 seconds to send it.`;
 async function emergencyTap(cmd, label) {
   // Never leave a two-tap button focused, on any tap (an ignored one too): Space or Enter on it would be the next tap.
   const f = document.activeElement;
   if (f && f.closest && f.closest(".ecard")) f.blur();
+  // Its own send, or (for Resume) any send, still on its way: as the button's disabled says, nothing goes.
+  if (ops.sending === cmd || (ops.sending && !SAFE_WHILE_SENDING.has(cmd))) return;
   const a = ops.arm;
   // A bounce or key repeat, not a second tap: ignore it, and the button stays armed.
   if (a && a.cmd === cmd && Date.now() - a.at < ARM_MIN_GAP_MS) return;
   if (!a || a.cmd !== cmd || Date.now() > a.until) {
     ops.arm = { cmd, at: Date.now(), until: Date.now() + 4000 };
     refreshLive();
+    announce(armedText(label));                  // the button that was pressed has lost focus: say what it now does
     setTimeout(() => { if (ops.arm && ops.arm.cmd === cmd && Date.now() >= ops.arm.until) { ops.arm = null; refreshLive(); } }, 4100);
     return;
   }
   ops.arm = null;
-  ops.sending = cmd;
+  // A stop sent while another send is held does not take the hold over: its answer must not lift the other's.
+  const holds = !ops.sending;
+  if (holds) ops.sending = cmd;
   refreshLive();
-  try { reportSend(await postJSON("/api/control/send", { cmd, args: {}, confirm: true, override: false }), label); }
-  catch (e) { toast(e.message); }
-  ops.sending = null;
+  await sendWithin(postJSON("/api/control/send", { cmd, args: {}, confirm: true, override: false }), label,
+                   (r) => reportSend(r, label));
+  if (holds && ops.sending === cmd) ops.sending = null;
   refreshLive();
 }
 
@@ -371,7 +415,7 @@ async function refreshReadiness(planId) {
 }
 
 function drawReadiness(el, c, full, planId) {
-  const again = h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0", onclick: () => refreshReadiness(planId) }, "check again");
+  const again = h("button", { type: "button", class: "linkbtn inline", onclick: () => refreshReadiness(planId) }, "check again");
   if (c.error) {
     fill(el, stateLine("error", `Could not check the start rules: ${c.error}`, () => refreshReadiness(planId)));
     return;
@@ -391,8 +435,8 @@ function drawReadiness(el, c, full, planId) {
   const why = (r.why || []).length && !r.would_send ? whyList(r.why) : null;
   const checks = fold({ summary: "Every check", count: (r.checks || []).length, key: "ready-checks" }, checkList(r.checks));
   if (full) fill(el, h("p", { class: "m-0" }, head), why, why ? checks : checkList(r.checks), foot);
-  else fill(el, h("details", { open: ready.open || null, ontoggle: (e) => { ready.open = e.target.open; } },
-    h("summary", { "data-key": "ready-summary" }, head), why, why ? checks : checkList(r.checks), foot));
+  else fill(el, fold({ key: "ready-summary", summary: head, open: ready.open, ontoggle: (now) => { ready.open = now; },
+                       cls: "readyfold" }, why, why ? checks : checkList(r.checks), foot));
 }
 
 function pendingCard(p, controlOn) {
@@ -415,11 +459,13 @@ function pendingCard(p, controlOn) {
 // first arms it for 4 s (amber, "Tap again to start", a draining bar), the second sends. It is on Live and Schedule.
 const PENDING = "pending-start";
 const redrawPending = () => (state.view === "schedule" ? renderSchedule() : refreshLive());
+// Start it is off while it, the emergency card's Resume or a confirmed command is on its way, until answered.
+const pendingHeld = () => (!!ops.sending && !SAFE_WHILE_SENDING.has(ops.sending)) || sendingBlocks(PENDING);
 function pendingStartButton(p) {
   const arm = ops.arm && ops.arm.cmd === PENDING && Date.now() < ops.arm.until ? ops.arm : null;
   const busy = ops.sending === PENDING;
   const el = h("button", { type: "button", class: `btn pri${arm ? " armed" : ""}`, "data-key": "pending-start",
-    "data-nofocus": arm ? "" : null, disabled: busy || null, "aria-live": "polite", onclick: () => pendingStartTap(p) },
+    "data-nofocus": arm ? "" : null, disabled: pendingHeld() || null, onclick: () => pendingStartTap(p) },
     busy ? "Starting…" : arm ? h("span", { class: "armtext" }, h("b", null, "Tap again to start"),
       h("small", null, "or wait to cancel")) : "Start it",
     arm ? h("span", { class: "armbar", "aria-hidden": "true" }) : null);
@@ -430,11 +476,13 @@ function pendingStartButton(p) {
 async function pendingStartTap(p) {
   const f = document.activeElement;              // never left focused: Space or Enter on it would be the second tap
   if (f && f.dataset && f.dataset.key === PENDING) f.blur();
+  if (pendingHeld()) return;                     // a start (or Resume) still on its way, however long it takes
   const a = ops.arm;
   if (a && a.cmd === PENDING && Date.now() - a.at < ARM_MIN_GAP_MS) return;   // a bounce, not a decision
   if (!a || a.cmd !== PENDING || Date.now() > a.until) {
     ops.arm = { cmd: PENDING, at: Date.now(), until: Date.now() + 4000 };
     redrawPending();
+    announce("Armed: tap “Start it” again within 4 seconds to start the robot.");
     setTimeout(() => {
       if (ops.arm && ops.arm.cmd === PENDING && Date.now() >= ops.arm.until) { ops.arm = null; redrawPending(); }
     }, 4100);
@@ -443,11 +491,9 @@ async function pendingStartTap(p) {
   ops.arm = null;
   ops.sending = PENDING;
   redrawPending();
-  try {
-    const r = await postJSON("/api/schedule/pending/confirm");
-    toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`);
-  } catch (err) { toast(err.message); }
-  ops.sending = null;
+  await sendWithin(postJSON("/api/schedule/pending/confirm"), `Start ${p.plan}`,
+                   (r) => toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`));
+  if (ops.sending === PENDING) ops.sending = null;
   redrawPending();
 }
 
@@ -624,8 +670,7 @@ function controlCard(s) {
     `“${ops.runSend.label}” is on its way…`) : null;
   const batt = s.robot?.battery;
   return h("div", { class: `card${held ? " attention" : ""}` },
-    h("div", { class: "row gap between items-baseline" },
-      h("p", { class: "label m-0" }, "Control"),
+    cardHead("Control",
       known ? h("span", { class: "small", "data-key": "control-state" },
         h("span", { style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
         typeof batt === "number" ? h("span", { class: "muted" }, ` · ${num(batt)}%`) : null) : null),
@@ -635,7 +680,7 @@ function controlCard(s) {
       h("select", { id: "ctlplan", class: "field", "data-key": "ctl-plan",
         onchange: (e) => { ops.planId = Number(e.target.value); closeConfirm(); refreshLive(); } },
         plans.map((p) => h("option", { value: p.id, selected: p.id === ops.planId || null }, planOption(p)))),
-      h("p", { class: "muted small", style: "margin:-4px 0 8px" }, `Covers ${planAreas(plan) || "no areas"}`,
+      h("p", { class: "muted small m-0 pullup mb-8" }, `Covers ${planAreas(plan) || "no areas"}`,
         otherHead ? ` · ${otherHead} more for other heads (not listed)` : null),
       h("button", { type: "button", class: "btn pri wide ctlstart", "data-key": "ctl-start_plan",
         disabled: disabled || !plan || !!idle.start_plan || sendingBlocks("start_plan") || null,
@@ -783,10 +828,9 @@ async function sendConfirmed(c, yes) {
   if (!ops.runSend || !SAFE_WHILE_SENDING.has(c.cmd)) ops.runSend = c;
   refreshLive();
   try {
-    reportSend(await postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true,
-                                                      override: c.override }), c.label);
+    await sendWithin(postJSON("/api/control/send", { cmd: c.cmd, args: c.args, confirm: true, override: c.override }),
+                     c.label, (r) => reportSend(r, c.label));
   }
-  catch (err) { toast(err.message); }
   finally { if (ops.runSend === c) ops.runSend = null; }
   refreshLive();
 }
@@ -807,7 +851,7 @@ function drawConfirm() {
   const typing = document.activeElement?.dataset?.key === "confirm-from" ? document.activeElement : null;
   const caret = typing ? [typing.selectionStart, typing.selectionEnd, typing.selectionDirection] : null;
   fill(c.box,
-    c.error ? h("p", { class: "small", style: `color:${CORAL}` }, c.error) : null,
+    c.error ? h("p", { class: "small badtext" }, c.error) : null,
     c.startAt ? startAtRow(c) : null,
     c.startAt?.invalid ? null : p ? checksBlock(c, p) : h("p", { class: "muted small" }, "Checking interlocks…"),
     p && !p.enabled ? h("p", { class: "muted small" }, "Control is switched off; nothing will be sent.") : null,
@@ -938,7 +982,7 @@ async function renderSchedule() {
         h("p", { class: "label" }, checkPlan === null ? "Right now" : `Right now · ${planName(checkPlan)}`),
         readinessView(checkPlan, true)),
       upcoming.length ? upcoming : h("div", { class: "card" }, stateLine("empty", "No windows yet."))),
-    h("div", { class: "card", style: "margin:12px" }, h("p", { class: "label" }, "History"),
+    h("div", { class: "card m-12" }, h("p", { class: "label" }, "History"),
       d.log.length ? d.log.map((l) => h("div", null,
         kv(`${when(l.ts)} · ${l.outcome}`, `${planName((d.windows.find((w) => w.id === l.window_id) || {}).plan_id)}${(l.detail.why || []).length ? "" : ` ${l.detail.reason || l.detail.result || ""}`}`),
         (l.detail.why || []).length ? whyList(l.detail.why) : null))
@@ -952,8 +996,8 @@ function robotSchedulesCard(list, planName, switches) {
   const auto = switches && switches.creates_schedules;
   if ((!list || !list.length) && !auto) return null;
   list = list || [];
-  return h("div", { class: "card", style: "margin:12px" },
-    h("p", { class: "label" }, h("span", { style: `color:${AMBER}` }, "On the robot itself")),
+  return h("div", { class: "card m-12" },
+    h("p", { class: "label" }, h("span", { class: "warntext" }, "On the robot itself")),
     auto ? h("p", { class: "small m-0 mb-6" },
       "Automatically Schedules is on in the Yarbo app: the robot may start snow runs by itself, with none of the "
       + "panel's checks. Switch it off on the app's Schedule page (shown with the snow blower attached) while the "
@@ -965,9 +1009,8 @@ function robotSchedulesCard(list, planName, switches) {
 }
 
 function windowEditor(w, d, save) {
-  const field = (label, input) => h("label", { class: "formrow" }, h("span", { class: "muted small" }, label), input);
   const controlOn = state.status?.ops?.control_enabled;
-  return h("div", { class: "card", style: "margin:12px" },
+  return h("div", { class: "card m-12" },
     h("p", { class: "label" }, w.id ? "Edit window" : "New window"),
     h("div", { class: "formgrid" },
       field("Name (optional)", h("input", { class: "field", value: w.name || "", oninput: (e) => { w.name = e.target.value; } })),
@@ -1098,14 +1141,14 @@ async function renderMaintenance() {
     it.recommended ? h("p", { class: "muted tiny m-0 mb-6" },
       h("a", { href: it.recommended.source, target: "_blank", rel: "noopener" }, it.recommended.says),
       it.recommended.interval !== null && (it.recommended.interval !== it.interval || it.recommended.unit !== it.unit)
-        ? [" · ", h("button", { type: "button", class: "linkbtn", style: "font-size:inherit;min-height:0",
+        ? [" · ", h("button", { type: "button", class: "linkbtn inline",
             onclick: () => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: it.recommended.interval, unit: it.recommended.unit } : x))) },
             `use ${count({ unit: it.recommended.unit }, it.recommended.interval)}`)] : null) : null,
     it.pct !== null ? bar(Math.min(100, it.pct), 100, { kind: DUE_KIND[it.due] || "" }) : null,
     NO_COUNT.includes(it.unit) ? kv("Last done", when(it.done_at))
       : kv("Since last done",
         `${count(it, it.used)}${it.interval ? ` of ${count(it, it.interval)}` : ""} · ${when(it.done_at)}`),
-    !NO_COUNT.includes(it.unit) ? h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"),
+    !NO_COUNT.includes(it.unit) ? field("Interval",
       h("input", { class: "field", type: "number", min: "0", step: "any", value: it.interval ?? "", placeholder: "your choice", "data-key": `maint-int-${it.id}`,
         onchange: (e) => saveItems(raw.map((x) => (x.id === it.id ? { ...x, interval: e.target.value ? Number(e.target.value) : null } : x))) })) : null,
     h("div", { class: "row gap" },
@@ -1125,19 +1168,18 @@ async function renderMaintenance() {
     active.length ? h("div", { class: "healthgrid" }, active.map(card))
       : stateLine("empty", paused.length ? "Every item is paused." : "No maintenance items yet. Add one below.", null,
         "pad"),
-    paused.length ? h("details", { class: "maintfold", open: maint.pausedOpen || null,
-                                   ontoggle: (e) => { maint.pausedOpen = e.target.open; } },
-      h("summary", { class: "muted small", "data-key": "maint-paused" }, `${why} (${paused.length})`),
+    paused.length ? fold({ key: "maint-paused", summary: h("span", { class: "muted small" }, why), count: paused.length,
+                           open: maint.pausedOpen, ontoggle: (now) => { maint.pausedOpen = now; }, cls: "maintfold" },
       h("div", { class: "healthgrid" }, paused.map(card))) : null,
-    h("div", { class: "card", style: "margin:12px" }, cardHead("Add an item"),
+    h("div", { class: "card m-12" }, cardHead("Add an item"),
       h("div", { class: "formgrid" },
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Name"), h("input", { class: "field", id: "mnew" })),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "For"),
+        field("Name", h("input", { class: "field", id: "mnew" })),
+        field("For",
           h("select", { class: "field", id: "mnewhead" },
             Object.entries(d.heads).map(([k, v]) => h("option", { value: k }, v)))),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Counts"),
+        field("Counts",
           h("select", { class: "field", id: "mnewunit" }, Object.entries(d.units).map(([k, v]) => h("option", { value: k }, v)))),
-        h("label", { class: "formrow" }, h("span", { class: "muted small" }, "Interval"), h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
+        field("Interval", h("input", { class: "field", id: "mnewint", type: "number", min: "0", step: "any" }))),
       btn("Add", () => {
         const name = $("#mnew").value.trim(), unit = $("#mnewunit").value, head = $("#mnewhead").value;
         if (!name) { toast("Give it a name."); return; }
@@ -1172,11 +1214,11 @@ function opsMapInit() {
   for (const id of ["cameras", "draw"]) map.addSource(id, { type: "geojson", data: EMPTY });
   map.addLayer({ id: "cameras-fill", type: "fill", source: "cameras", paint: { "fill-color": MAP.camera, "fill-opacity": 0.06 } }, "track-line");
   map.addLayer({ id: "cameras-line", type: "line", source: "cameras", paint: { "line-color": MAP.camera, "line-width": 1.5, "line-dasharray": [0.5, 2] } }, "track-line");
-  map.addLayer({ id: "draw-fill", type: "fill", source: "draw", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": SKY, "fill-opacity": 0.25 } });
-  map.addLayer({ id: "draw-line", type: "line", source: "draw", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": SKY, "line-width": 2.5 } });
+  map.addLayer({ id: "draw-fill", type: "fill", source: "draw", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": MAP.edit, "fill-opacity": 0.25 } });
+  map.addLayer({ id: "draw-line", type: "line", source: "draw", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": MAP.edit, "line-width": 2.5 } });
   map.addLayer({ id: "draw-pts", type: "circle", source: "draw", filter: ["==", ["geometry-type"], "Point"],
-                 paint: { "circle-radius": ["case", ["get", "first"], 8, 5], "circle-color": "#F2F5F3",
-                          "circle-stroke-color": SKY, "circle-stroke-width": 2 } });
+                 paint: { "circle-radius": ["case", ["get", "first"], 8, 5], "circle-color": MAP.onmap,
+                          "circle-stroke-color": MAP.edit, "circle-stroke-width": 2 } });
   loadCameraPolygons();
 }
 

@@ -11,7 +11,7 @@ import copy
 import math
 from xml.sax.saxutils import escape
 
-from . import geo, tidy
+from . import geo, heads, tidy
 
 MAX_POINTS = 252          # the largest range the robot has accepted (spec §7.4)
 AREA_MAX_POINTS = 262     # ...for an area: the app saved one with 262 points on 2026-10-07
@@ -30,7 +30,7 @@ AVOIDANCE_OPTIONS = [[1, "Moderate bypass"], [0, "Sensitive bypass"], [2, "Gentl
 NOVIS_BYPASS_OPTIONS = [[0, "not set"], [1, "Gentle contact"], [2, "Moderate bypass"], [3, "Sensitive bypass"]]
 # An area's head labels, in the robot's head numbers ([static read] app 3.19.10, docs/dev/map-writes.md): which heads
 # the area is for. The app offers these four; Smart Cover only on some robot bodies.
-AREA_HEADS = {1: "Snow blower", 2: "Blower", 3: "Lawn mower", 4: "Smart Cover"}
+AREA_HEADS = {a.id: a.name for a in heads.AREA_LABELS}           # app/heads.py
 
 
 def area_heads(value) -> list | None:

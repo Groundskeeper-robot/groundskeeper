@@ -59,7 +59,9 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | Analysis | `--gap` | pink `#FF5FA2`, dashed | gaps |
 | | `--offplan` | pink `#FF5FA2` | off-plan stretches (both mean "missed the plan") |
 | | `--edge` | violet `#B79CF0` | edge passes |
-| Data | `--series-1..4` | sky, slate `#9AA7B4`, violet, teal `#4FD1C5` | neutral chart series |
+| Data | `--series-1..4` | sky, slate `#9AA7B4`, violet, teal `#4FD1C5` | neutral chart series, the Events groups |
+| | `--ramp-1..4` | sky, green, amber, coral (fixed) | a track coloured by a measured value, and its legend |
+| Edit state | `--edit` | chartreuse `#7CFC00` (fixed) | Map Studio's selection, hover, drawing and handles |
 
 Problems these rules prevent, all seen in an earlier palette:
 
@@ -78,8 +80,17 @@ overlay keeps its own five colours (`--prob-*`), because it is shown on its own.
 
 **Selection and edits are states, not shapes.** Hover, selection, a shape being drawn, and a draft's added or removed
 parts must not reuse a shape's, the robot's or a status colour: a selected no-vision zone has to look different from
-an unselected one. Give them their own tokens when that code is next changed (Map Studio still draws selection in
-sky, the no-vision and robot colour).
+an unselected one. Map Studio draws the selected shape, the one under the pointer, a shape being drawn, picked corners
+and the add-a-corner midpoints in `--edit` (chartreuse `#7CFC00`), as does drawing a camera's view on Live;
+`tests/test_area_colours.py` keeps it at least 0.11 (OKLab) from every shape, head, status, robot, track and ramp
+colour. A draft's added and removed parts still use the status colours; they move to their own tokens when that code
+is next changed.
+
+**The ramp** (`--ramp-1..4`, cool to hot) colours a track by a measured value, on the map and in its legend swatch.
+It is a map colour, the same in both themes, so the swatch matches the line.
+
+**The Events list** marks its groups (commands, robot and runs, map, panel) in the data colours (`--series-*`): a
+group is neither good nor bad.
 
 **Live and Map Studio draw a shape the same way**, swatches and legends included: the `.sw` classes are the legend
 for every map.
@@ -135,10 +146,10 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Danger | `.btn.danger` (`bad` fill) | Pause in the emergency card; a destructive confirm |
 | Stop | `.btn.stopbtn` (`bad` outline) | Stop, beside Pause |
 | Big | `.btn.huge` (76 px) | the emergency card only |
-| Text action | `.linkbtn` | an action inside a sentence ("check again") |
+| Text action | `.linkbtn` (`.inline` inside a line of text) | an action inside a sentence ("check again") |
 | Choice of a few | `.seg` (buttons with `.on` and `aria-pressed`) | one-of-n views and ranges |
 | Map tool | `.tool` in `.maptools` | map overlays; less used ones go behind More on a phone |
-| Tabs | `tabs(items, current, onpick, label, {wide})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs; `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
+| Tabs | `tabs(items, current, onpick, label, {wide, cls})`, `.tabs` `.tab` | page tabs, Map Studio's tabs, head tabs (an item's `cls` `headtag hN` colours it by head); `role="tab"`, `aria-selected`, arrow keys, Home and End; `wide` to share a panel's width |
 | Icon button | `.ibtn` + `aria-label` | an action with an outline icon and no word |
 | On/off | `.switch` (`switchCtl`) | a setting; the master switches (Control, Map writing) are the typed ENABLE below |
 | Chip | `.chip`, `.chipgroup` | top-bar status, each a link to where you act |
@@ -149,6 +160,7 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
+| Live region | `announce(text, {urgent})`, `liveRegion(attrs, {urgent, tag})` | what a screen reader is told without moving focus (Accessibility below); never `aria-live` by hand |
 | Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
 | Robot settings editor | `settingsEditor(spec)`, `.scard.edcard` | a group of the robot's own settings (Robot → Settings): source and Refresh, rows, one Save; Saving below |
@@ -211,7 +223,9 @@ Every card that loads something has four states, worded the same way everywhere,
   wait in the card, each changed row saying what the robot has, until one **Save N changes to the robot**, which
   lists them old → new in `confirmDialog` and saves them together. Opening another section saves nothing; the
   section list says how many changes wait. What the save did stays in the card, in a live region, until the next
-  change or Refresh.
+  change or Refresh. A row's `kind` picks its control: `bool` a switch, `number` a number box with its unit, `int`
+  or more than three options a stepper, `choice` a segmented row, `slider` a `slider()` on the row's min, max and
+  step (Sound's volume) that stages its value as it moves.
 
 ## Copy
 
@@ -263,14 +277,26 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
   a sideways scroller needs a visible fade.
 - On a phone the thing you came for leads: Live's run controls, the section you opened in Settings.
 - Information in a `title` doesn't exist on a touch screen. Anything a user needs to act is on screen or a tap away.
-- Map editing works with touch as well as a mouse: every right-click, Shift-drag or key has a button too.
+- Map editing works with touch as well as a mouse: every right-click, Shift-drag or key has a button too. Map Studio
+  and Align listen to MapLibre's touch events beside the mouse's (one finger drags; two still pan and pinch), a
+  finger reaches a handle 14 px away (`TOUCH_PAD`), and a tap on a corner picks it (Shift-click's touch version).
+  Delete corner, Pick all corners and Undo point are the buttons for right-click, Shift-drag and Backspace.
+  `tests/test_studio_touch_js.py` drives the real handlers. Not yet: the drawing aids that need a held key (Shift's
+  15° steps, Alt).
 
 ## Accessibility
 
 - Focus: the 2 px `info` outline on every interactive part (`brand/GUIDELINES.md` → Colour).
 - Every control has a name a screen reader can say: the visible word, or an `aria-label` that names the item
   ("Show Back lawn on the map", not "Show"). Never the setting's key.
-- Status is a word as well as a colour. A live region announces changes, not every redraw.
+- Status is a word as well as a colour. A live region announces changes, not every redraw: `announce(text)` speaks
+  through the page's own region and only says text that is new (the same text counts as new again after 5 s with no
+  call for it, or after a different text); `urgent` interrupts. A card that keeps a result on
+  screen makes its own with `liveRegion()` and keeps it across redraws (`fillAround`). No page writes `aria-live` or
+  `role="status"` itself (`tests/test_live_regions.py`). Announced: a run starting or ending, a guard pausing or
+  docking the robot, a robot error, a run waiting for a yes (`statusAnnouncements` in `web/ops.js`), an emergency
+  button armed, a save's result, the value a stepper's button changed, the camera tile's and imagery wizard's
+  messages. Not announced: the top bar's chips, which redraw on every update.
 - Tabs that switch content are `role="tab"` with `aria-selected` and arrow keys, or links with `aria-current`.
 - Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
 - Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No

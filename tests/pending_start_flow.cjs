@@ -16,6 +16,8 @@ let blurred = 0;
 const focused = { dataset: { key: "pending-start" }, blur() { blurred++; } };
 const sandbox = {
   ops: { arm: null, sending: null },
+  SAFE_WHILE_SENDING: new Set(["stop", "pause", "cmd_recharge"]),   // as web/ops.js
+  sendingBlocks: () => false,
   state: { get view() { return view; } },
   Date: { now: () => now },
   document: { get activeElement() { return focused; } },
@@ -23,7 +25,9 @@ const sandbox = {
   renderSchedule() { redraws.schedule++; },
   setTimeout(f, ms) { timers.push({ f, at: now + ms }); },
   postJSON: async (url) => { sent.push(url); return { sent: true }; },
-  toast() {},
+  // the real one (web/ops.js) is run by tests/send_timeout_flow.cjs; here an answer always comes
+  sendWithin: (req, label, report) => req.then(report).catch((e) => sandbox.toast(e.message)),
+  toast() {}, said: [], announce(t) { sandbox.said.push(t); },
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k),
                                   style: {}, get lastChild() { return this.kids[this.kids.length - 1]; } }),
 };
@@ -51,5 +55,6 @@ const runTimers = () => { for (const t of timers.splice(0)) if (t.at <= now) t.f
   view = "schedule"; const before = redraws.schedule; await tap();
   out.onSchedule = { redrawn: redraws.schedule > before, sent: sent.length };
   out.blurs = blurred;
+  out.said = sandbox.said;
   console.log(JSON.stringify(out));
 })();

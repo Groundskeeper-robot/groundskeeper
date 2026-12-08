@@ -171,7 +171,7 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   const FIELDS = [
     { key: "enable_sound", label: "Sound", help: "h", value: true, why: null, type: "bool" },
     { key: "volume", label: "Volume", help: null, value: 40, why: null, type: "number", min: 0, max: 100, step: 1,
-      unit: "%" },
+      unit: "%", untested: true },
     { key: "voice_locale", label: "Voice", help: "h", value: "en_amanda", why: null, type: "choice",
       options: [["en", "English"], ["en_amanda", "English (Amanda)"], ["japanese", "Japanese"]] },
   ];
@@ -180,7 +180,13 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
     : { ok: true, fields: FIELDS.map((f) => ({ ...f, value: body.changes[f.key] ?? f.value })) });
   ed = box.settingsEditor(box.soundSpec());
   await ed.open();
-  byKey(ed.box, "sound:volume").attrs.onchange({ target: { value: "60" } });
+  const vol = byKey(ed.box, "sound:volume");
+  out.volume = { tag: vol.tag, min: vol.attrs.min, max: vol.attrs.max, step: vol.attrs.step, value: vol.attrs.value,
+                 label: vol.attrs["aria-label"], shown: vol.attrs.shown,
+                 help: text(row(ed, "volume")).replace(/^Volume/, "").split("Untested")[0] };
+  vol.attrs.oninput({ target: { value: "55" } });             // dragging: staged in place, the card not redrawn
+  out.volume.dragged = { edits: { ...ed.edits }, same: byKey(ed.box, "sound:volume") === vol };
+  vol.attrs.onchange({ target: { value: "60" } });
   byKey(ed.box, "sound:voice_locale:japanese").attrs.onclick();
   await byKey(ed.box, "sound:save").attrs.onclick();
   out.sound = { asked: box.asked.at(-1), put: box.calls.find((c) => c[0] === "PUT"), edits: ed.edits,

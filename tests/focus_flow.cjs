@@ -63,6 +63,8 @@ const h = (tag, attrs, ...kids) => {
 
 const sandbox = {
   window: { addEventListener() {} }, document: doc, h, dot: () => new El("span"),
+  // app.js's card header (cameras.js is loaded here without app.js)
+  cardHead: (title, ...aside) => h("div", { class: "cardhead" }, h("p", { class: "label" }, title), ...aside), announce: () => {},
   localStorage: { getItem: () => null, setItem() {} },
   state: { view: "live", status: {} }, AMBER: "a", GREEN: "g", CORAL: "c", MUTED: "m", Promise, Date, Object, Array,
   JSON, Math, String, Number,

@@ -87,3 +87,38 @@ def test_a_heads_colour_is_never_a_status_robot_track_or_other_map_colour(head, 
     near = min(others, key=lambda n: math.dist(mine, _oklab(others[n])))
     gap = math.dist(mine, _oklab(others[near]))
     assert gap >= APART, f"--head-{head}{part} is {gap:.3f} from --{near} (OKLab): pick a colour at least {APART} away"
+
+
+# -- Map Studio's edit colour and the track ramp (#315) ---------------------------------------------------------------
+
+def test_the_edit_colour_is_never_a_shape_head_status_robot_or_track_colour():
+    """A selected, hovered or half-drawn shape is a state (docs/dev/ui-design.md → Colours): it must look different from
+    every shape it can be drawn over, so a selected no-vision zone no longer looks like an unselected one."""
+    t = _tokens()
+    others = {n: t[n] for n in NEIGHBOURS}
+    others.update({f"head-{o}{p}": t[f"head-{o}{p}"] for o in HEADS for p in ("", "-fill")})
+    others.update({f"ramp-{i}": t[f"ramp-{i}"] for i in range(1, 5)})
+    mine = _oklab(t["edit"])
+    near = min(others, key=lambda n: math.dist(mine, _oklab(others[n])))
+    gap = math.dist(mine, _oklab(others[near]))
+    assert gap >= APART, f"--edit is {gap:.3f} from --{near} (OKLab): pick a colour at least {APART} away"
+
+
+@pytest.mark.parametrize("token", ["edit", "ramp-1", "ramp-2", "ramp-3", "ramp-4"])
+def test_map_colours_are_the_same_in_both_themes(token):
+    """The edit colour and the ramp are drawn on the aerial photo (the ramp's legend swatch with them), so the light
+    theme leaves them alone, as every other map colour."""
+    css = (Path(__file__).resolve().parent.parent / "web" / "style.css").read_text(encoding="utf-8")
+    themed = css[css.index("@media"):]
+    assert f"--{token}:" not in themed, f"--{token} is a map colour: the light and winter blocks must not set it"
+
+
+def test_the_scripts_take_the_ramp_and_the_studio_selection_from_the_tokens():
+    web = Path(__file__).resolve().parent.parent / "web"
+    app, studio = (web / "app.js").read_text(encoding="utf-8"), (web / "studio.js").read_text(encoding="utf-8")
+    ramp = re.search(r"const RAMP = \[(.*?)\];", app).group(1)
+    assert [m for m in re.findall(r'tok\("(--ramp-\d)"', ramp)] == ["--ramp-1", "--ramp-2", "--ramp-3", "--ramp-4"]
+    setup = studio[studio.index("function studioMapInit"):studio.index("function setStudioLayers")]
+    for layer in ("studio-hover-line", "studio-sel-line", "studio-work-line"):
+        paint = setup[setup.index(f'id: "{layer}"'):].split("});", 1)[0]
+        assert "MAP.edit" in paint and "SKY" not in paint, layer
