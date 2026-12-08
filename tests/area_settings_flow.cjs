@@ -13,11 +13,15 @@ const tabsSrc = app.slice(app.indexOf("function tabs("), app.indexOf("\n// A tag
 let focused = null;                                   // the data-key tabs() moved focus to
 const box = {
   // tabs() finds the tab to focus among the page's [data-key] elements after the redraw
-  document: { querySelectorAll: () => ["headtab-1", "headtab-2", "headtab-3"].map((k) => ({
+  document: { querySelectorAll: () => ["headtab-1", "headtab-2", "headtab-3", "headtab-4"].map((k) => ({
     dataset: { key: k }, focus: () => { focused = k; } })) },
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),
   mowSettings: () => ({ tag: "mow", attrs: {}, kids: [] }),
   snowSettings: () => ({ tag: "snow", attrs: {}, kids: [] }),
+  onRobot: () => true, getJSON: () => new Promise(() => {}),
+  // the Smart Cover tab (#321) shows its loading state: its rows are tested in tests/test_smart_cover.py
+  cardHead: () => ({ tag: "head", attrs: {}, kids: [] }), tag: () => "", btn: () => null,
+  stateLine: (kind) => ({ tag: kind, attrs: {}, kids: [] }),   // the Smart Cover tab reads a feature the robot has
   renderStudioPanel() {}, studio: { headTab: null }, state: { status: { robot: { head_type: 1 } } },
 };
 vm.createContext(box);
@@ -54,9 +58,9 @@ pw.click("Mow");                                                                
 out.pathwayAfterMow = view({ kind: "pathways", id: 52 }).open;
 box.studio.headTab = null; box.state.status.robot.head_type = 5;               // Mower Pro attached
 out.pathwayMowerPro = view({ kind: "pathways", id: 52 }).open;
-// a sidewalk: the snow blower's (head type 1) has its one tab's settings and no tab bar; a patrol line has none
+// a sidewalk: the snow blower's (head type 1) has its one tab's settings and no tab bar; a patrol line the Smart Cover's
 out.walk = (({ tabs, open }) => ({ tabs, open }))(view({ kind: "sidewalks", id: 30, head_type: 1 }));
-out.patrol = box.headSettings({ kind: "sidewalks", id: 31, head_type: 4 });
+out.patrol = (({ tabs, open }) => ({ tabs, open }))(view({ kind: "sidewalks", id: 31, head_type: 4 }));
 // the tabs: role tab, aria-selected, one in the Tab order; arrows move and open the next, wrapping round
 box.studio.headTab = null; box.state.status.robot.head_type = 1;
 const t = view({ kind: "pathways", id: 52 });

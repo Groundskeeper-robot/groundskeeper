@@ -104,7 +104,7 @@ def test_the_edit_colour_is_never_a_shape_head_status_robot_or_track_colour():
     assert gap >= APART, f"--edit is {gap:.3f} from --{near} (OKLab): pick a colour at least {APART} away"
 
 
-@pytest.mark.parametrize("token", ["edit", "ramp-1", "ramp-2", "ramp-3", "ramp-4"])
+@pytest.mark.parametrize("token", ["edit", "ramp-1", "ramp-2", "ramp-3", "ramp-4", "dock-on", "dock-off"])
 def test_map_colours_are_the_same_in_both_themes(token):
     """The edit colour and the ramp are drawn on the aerial photo (the ramp's legend swatch with them), so the light
     theme leaves them alone, as every other map colour."""
@@ -122,3 +122,11 @@ def test_the_scripts_take_the_ramp_and_the_studio_selection_from_the_tokens():
     for layer in ("studio-hover-line", "studio-sel-line", "studio-work-line"):
         paint = setup[setup.index(f'id: "{layer}"'):].split("});", 1)[0]
         assert "MAP.edit" in paint and "SKY" not in paint, layer
+
+
+def test_charging_and_start_points_take_their_colours_from_the_map_tokens():
+    app = (Path(__file__).resolve().parent.parent / "web" / "app.js").read_text(encoding="utf-8")
+    for layer in ("charging", "startpoints"):
+        paint = app[app.index(f'{{ id: "{layer}", type: "circle"'):].split("} },", 1)[0]
+        assert "MAP.dockOn" in paint and "MAP.dockOff" in paint, layer
+        assert "GREEN" not in paint and "MUTED" not in paint, layer          # status colours change with the theme

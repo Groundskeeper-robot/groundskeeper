@@ -28,6 +28,11 @@ FIELDS = {
     "recharging": "StateMSG.on_going_recharging",
     "planning_paused": "StateMSG.planning_paused",   # 0 none, 1 paused, 2 parked on the charger mid-plan
     "car_controller": "StateMSG.car_controller",     # True while the plan drives the wheels
+    # ADR 0028, [static read] app 3.20.2 (StateMSG tags 35 and 36): a waypoint drive started in the app (1 while it
+    # runs), and Follow Me (a bool in the robot's reports; the SDK calls it Follow Mode). Read only: the panel never
+    # starts either. A bool becomes 1 or 0 here.
+    "mul_points": "StateMSG.on_mul_points",
+    "follow": "StateMSG.robot_follow_state",
     "odom_conf": "combined_odom_confidence",         # 0-1 position confidence; below 0.5 = dead reckoning (wiki: PPVS)
     "heading_obs": "RTKMSG.heading_obs",             # satellites seen by the heading antenna pair
     "heading_multi": "RTKMSG.heading_multi",         # ...shared by both antennas (probably the app's "L2" count)
@@ -109,7 +114,7 @@ RECHARGE_ERRORS = {
 PAUSE_REASONS = {1: "paused", 2: "charging mid-plan", 3: "power restart", 4: "emergency stop", 5: "bumper",
                  6: "track slippage", 7: "fault", 8: "chute blocked", 9: "rain", 11: "linear actuator reset failed",
                  12: "pathway blocked, back at the dock", 14: "trimmer lock loose", 15: "trimmer line feed error",
-                 16: "trimmer cable loose", 17: "trimmer angle limit"}
+                 13: "waypoint navigation", 16: "trimmer cable loose", 17: "trimmer angle limit"}
 # StateMSG.charging_status values the official app shows a message for (app 3.19.10, a static read,
 # docs/dev/robot-states.md), each as a short label and what it means (for a tooltip, an event or a notification). The
 # other values have no documented meaning here, so they get no label.
@@ -123,6 +128,26 @@ STOP_BUTTON_PATH = "BodyMsg.body_stop_button_state"
 STOP_BUTTON = {0: "off", 1: "pressed", 3: "locked"}
 STOP_BUTTON_FIX = {1: "pull the stop button on the robot back up",
                    3: "check around the robot, then unlock it in the Yarbo app"}
+
+# Map drift (ADR 0027, [static read] app 3.20.2): the app warns "Map drift detected" when bit 53 of `bds`, the
+# robot's compact status word, is 1. `bds` is a top-level key of DeviceMSG, and only some messages carry it, so the
+# recorder keeps the last value that came. The panel never sends the correction (`correct_map`).
+DRIFT_KEY, DRIFT_BIT = "bds", 53
+_NO_BDS = object()
+
+
+def map_drift(snap: dict):
+    """True or False from this message's `bds` bit 53; None when it carries a `bds` that is not a whole number (no
+    value, never "no drift"); _NO_BDS when the message has no `bds` at all (it says nothing)."""
+    if not isinstance(snap, dict) or DRIFT_KEY not in snap:
+        return _NO_BDS
+    word = snap[DRIFT_KEY]
+    if isinstance(word, str) and word.strip().isdigit():       # a word this wide may come as text
+        word = int(word.strip())
+    word = whole_number(word) if not isinstance(word, int) or isinstance(word, bool) else word
+    if word is None or word < 0:
+        return None
+    return bool((word >> DRIFT_BIT) & 1)
 
 
 # The robot's own settings as it reports them (docs/dev/protocol.md → Device settings; a static read of app 3.20.2):

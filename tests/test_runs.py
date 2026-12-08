@@ -992,7 +992,7 @@ def test_codes_read_as_the_official_app_names_them():
     assert home(-9) == "Stuck" and home(-5) == "REC005 Recharge failed"           # the ones already named stay
     reasons = telemetry.PAUSE_REASONS
     assert reasons[6] == "track slippage" and reasons[8] == "chute blocked" and reasons[17] == "trimmer angle limit"
-    assert set(reasons) == {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17}
+    assert set(reasons) == {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17}   # 13: ADR 0028
 
 
 def test_the_robots_own_stuck_pause_and_plan_errors_alert(tmp_path):

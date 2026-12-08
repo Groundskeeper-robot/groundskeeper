@@ -8,8 +8,9 @@
    Preferences and the global record's identity replay (app/snowprefs.py, app/globalrecord.py, ADR 0022, ADR 0025),
    the Leaf Blower's and the trimmer's preferences (app/headprefs.py, ADR 0025, untested on a robot), the
    dead-reckoning limits (app/lowcfd.py), the robot's sound, its protections and its locating sound
-   (app/devicesettings.py, control.DEVICE, ADR 0024), and the geo-fence alert (app/geofence.py, ADR 0024). The
-   no-charging periods are only shown. */
+   (app/devicesettings.py, control.DEVICE, ADR 0024), the geo-fence alert (app/geofence.py, ADR 0024), and the
+   no-charging periods (app/nocharge.py, ADR 0029, untested on a robot), changed one at a time from the card under
+   their list. */
 "use strict";
 
 const RSECTIONS = [
@@ -29,7 +30,11 @@ const RSECTIONS = [
 // snow preferences' read: why it can't go now, whether it is still untested, and whether that read has come.
 const rset = { section: "snow", eds: {}, head: undefined, offline: false,
                find: { box: null, read: null, error: null, blocked: null, sent: null, busy: false },
-               replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false } };
+               replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
+               // periods: the card under the no-charging list (ADR 0029): the list as last read, why it can't be
+               // changed now, the offset a save carries, the open form ({op, id, start, end, enable}) and the last result.
+               periods: { box: null, live: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
+                          form: null, result: null } };
 // HeadMsg.head_type values (app/heads.py; tests/test_heads.py keeps these equal to it).
 const SNOW_BLOWER = 1;
 const BLOWER = 2;
@@ -232,15 +237,25 @@ const fenceSpec = () => ({
   onchange: () => drawRobotSettingsNav(),
 });
 
-// No-charging periods (#324; Jeff's Q9): read only, as the robot has them. Daily, at the offset of the phone that
-// saved them; changed in the Yarbo app.
+// No-charging periods (#324; ADR 0029): listed as the robot has them, daily, at the offset of the device that saved
+// them. The list stays read-only; the card under it (drawPeriods) adds, changes, switches and deletes one at a time.
 const chargingSpec = () => ({
   key: "charging", title: "No-charging periods", what: "the no-charging periods",
   lead: h("p", { class: "shelp" }, "The robot does not charge during a period, every day. Runs the panel starts " +
     "still check the battery first."),
   read: async () => {
-    const d = await getJSON("/api/robot/charging");
+    let d;
+    try { d = await getJSON("/api/robot/charging"); }
+    catch (err) {
+      rset.periods.error = err.message;                // the card below says so, not "Loading…" for ever
+      if (rset.periods.box) drawPeriods();
+      throw err;
+    }
+    rset.periods.error = null;
     const known = Array.isArray(d.periods), list = known ? d.periods : [], quiet = d.answered === false;
+    Object.assign(rset.periods, { list: known ? list : null, blocked: d.blocked || null, offset: d.offset || null, zone: d.zone || null,
+                                  untested: d.untested !== false, read: true });
+    if (rset.periods.box) drawPeriods();
     const here = -new Date().getTimezoneOffset();
     // The offset the period was saved at, when it isn't this browser's; one the panel can't read says so.
     const at = (m) => (m === null || m === undefined ? ", offset unknown"
@@ -249,7 +264,7 @@ const chargingSpec = () => ({
       rows: list.map((p, i) => shownRow(`period:${p.id ?? i}`,
         `${p.start || "?"}–${p.end || "?"} ${p.next_day ? "next day" : "same day"}`,
         `Every day${at(p.utc_offset_min)}.`, onOff(p.enabled))),
-      blocked: "the panel only shows these; change them in the Yarbo app (Work Preference)",
+      blocked: "change them in the card below, one period at a time",
       // Not answered: what it has now is not known, never "none".
       foot: !known ? stateLine("empty", "Not known yet: the robot has not answered. Refresh to ask again.")
         : !list.length && quiet ? stateLine("empty", "Not known now. At the last read the robot had none.")
@@ -287,6 +302,114 @@ const RS_SPECS = { snow: snowSpec, security: securitySpec, fence: fenceSpec, sou
                    charging: chargingSpec, rtk: cfdSpec,
                    blower: headSpec("blower", "Leaf blower preferences", "the leaf blower's preferences"),
                    trimmer: headSpec("trimmer", "Trimmer preferences", "the trimmer's preferences") };
+
+/* ------------------------------------------------------------- no-charging periods */
+// ADR 0029: one period a message, as the app sends them; the server reads the list back and puts a change back (or
+// deletes an add) that the robot lists differently. Each asks first, in words, with the plain confirm.
+const PERIOD_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const periodWords = (start, end) => `won't charge from ${start} to ${end}${end < start ? " the next day" : ""}, every day`;
+const shownPeriod = (p) => ({ start: p.start ?? null, end: p.end ?? null, enabled: p.enabled ?? null,
+                               utc_offset_min: p.utc_offset_min ?? null });
+
+async function periodSend(op, p = null) {
+  const ps = rset.periods;
+  if (ps.busy) return;
+  const f = ps.form || {};
+  let body, title, text;
+  // A new period takes the panel's time zone; a change keeps the period's own (app/nocharge.py).
+  const tz = op === "add" && ps.offset ? ` Saved at the panel's time zone, UTC${ps.offset}.`
+    : op === "change" && p && p.utc_offset_min != null ? ` It keeps its time zone, ${utcOffsetText(p.utc_offset_min)}.` : "";
+  if (op === "add" || op === "change") {
+    if (!PERIOD_RE.test(f.start || "") || !PERIOD_RE.test(f.end || "")) { ps.result = { kind: "bad", text: "Starts and Ends: a time as HH:MM." }; drawPeriods(); return; }
+    if (f.start === f.end) { ps.result = { kind: "bad", text: "Starts and Ends can't be the same time." }; drawPeriods(); return; }
+    title = op === "add" ? "Add this no-charging period?" : `Change period ${p.id}?`;
+    const off = op === "add" ? !f.enable : p.enabled === false;      // a change keeps the period switched as it is
+    text = `The robot ${periodWords(f.start, f.end)}` + (!off ? "." : op === "add" ? " once it is switched on (it is added switched off)."
+      : " once it is switched on (it stays switched off).") + tz;
+    body = op === "add" ? { op, start: f.start, end: f.end, enable: !!f.enable } : { op, id: p.id, start: f.start, end: f.end, expect: shownPeriod(p) };
+  } else if (op === "switch") {
+    const on = !p.enabled;
+    title = `Switch period ${p.id} ${on ? "on" : "off"}?`;
+    text = on ? `The robot ${periodWords(p.start, p.end)}.` : `The robot charges again from ${p.start} to ${p.end}; the period is kept, switched off.`;
+    body = { op, id: p.id, enable: on, expect: shownPeriod(p) };
+  } else {
+    title = `Delete period ${p.id}?`;
+    text = `The robot charges again from ${p.start || "?"} to ${p.end || "?"}. The Yarbo app has no undo for this.`;
+    body = { op, id: p.id, expect: shownPeriod(p) };
+  }
+  if (ps.untested) text += " Untested on a robot: built from the Yarbo app's code.";
+  const go = await confirmDialog({ title, text, action: op === "delete" ? "Delete" : op === "add" ? "Add" : op === "change" ? "Save" : "Switch",
+                                   returnTo: `[data-key="period:${op}:${p ? p.id : "new"}"]` });
+  if (!go) return;
+  ps.busy = true;
+  ps.result = null;
+  drawPeriods();
+  try {
+    const r = await postJSON("/api/robot/charging", { ...body, confirm: true });
+    ps.result = r.ok ? { kind: "ok", text: "Saved and read back." }
+      : r.unverified ? { kind: "warn", text: `Sent, but not checked: ${r.error}. Refresh to read the robot again.` }
+      : { kind: "bad", text: `${edCap(r.error)}.${r.rollback_ok === true ? " Put back as it was." : r.rollback_ok === false ? " Could not be put back: check it in the Yarbo app." : ""}` };
+    if (Array.isArray(r.periods)) ps.list = r.periods;
+    if (r.ok) ps.form = null;
+  } catch (e) {
+    // A refusal (4xx) is the server's before anything went. A lost answer or a server error may come after the send:
+    // the period may have changed, so it is not called "not saved".
+    ps.result = e.status >= 400 && e.status < 500 ? { kind: "bad", text: `${e.message}. Nothing was sent.` }
+      : { kind: "warn", text: `${String(e.message || "no answer").replace(/\.$/, "")}: the period may have changed. Refresh to read the robot again.` };
+  }
+  ps.busy = false;
+  if (rset.eds.charging) rset.eds.charging.refresh();       // the list above follows what the robot has now
+  drawPeriods();
+}
+
+function periodForm(p) {
+  const ps = rset.periods, f = ps.form, op = p ? "change" : "add";
+  const time = (key, label) => h("label", { class: "fld" }, h("span", { class: "fld-label" }, label),
+    h("input", { class: "field", type: "time", value: f[key] || "", "data-key": `period:${key}`,
+                 oninput: (e) => { f[key] = e.target.value; } }));
+  return h("div", { class: "row gap wrap", role: "group", "aria-label": p ? `Change period ${p.id}` : "New period" },
+    time("start", "Starts"), time("end", "Ends"),
+    p ? null : h("label", { class: "row gap" }, h("input", { type: "checkbox", checked: !!f.enable, "data-key": "period:enable",
+      onchange: (e) => { f.enable = e.target.checked; } }), "Switched on"),
+    btn(p ? "Save" : "Add", () => periodSend(op, p), "btn slim pri", { "data-key": `period:${op}:${p ? p.id : "new"}` }),
+    btn("Cancel", () => { ps.form = null; ps.result = null; drawPeriods(); }, "btn slim", { "data-key": "period:cancel" }));
+}
+
+function drawPeriods() {
+  const ps = rset.periods;
+  if (!ps.box) ps.box = h("div", { class: "scard" });
+  const why = robotOffline() ? "the robot is offline" : ps.blocked;
+  const off = !!why || !ps.read || ps.busy;
+  const list = ps.list || [], f = ps.form, r = ps.result;
+  const row = (p) => {
+    const editing = f && f.op === "change" && f.id === p.id;
+    return srow(`${p.start || "?"}–${p.end || "?"}${p.next_day ? " next day" : ""}`, `Period ${p.id} · ${onOff(p.enabled)}`,
+      editing ? periodForm(p) : h("span", { class: "row gap wrap" },
+        disable(btn(p.enabled ? "Switch off" : "Switch on", () => periodSend("switch", p), "btn slim",
+                    { "data-key": `period:switch:${p.id}` }), off || p.enabled == null || !p.start || !p.end),
+        disable(btn("Change", () => { ps.form = { op: "change", id: p.id, start: p.start, end: p.end }; ps.result = null; drawPeriods(); },
+                    "btn slim", { "data-key": `period:edit:${p.id}` }), off || p.enabled == null || !p.start || !p.end || p.utc_offset_min == null),
+        disable(btn("Delete", () => periodSend("delete", p), "btn slim", { "data-key": `period:delete:${p.id}` }), off)));
+  };
+  // The result is said by the card's own live region, kept across redraws (fillAround; docs/dev/ui-design.md).
+  if (!ps.live) ps.live = liveRegion({ class: "edresult" });
+  fill(ps.live, !r ? null : r.kind === "ok" ? h("p", { class: "stateline" }, tag("saved", "ok"), ` ${r.text}`)
+    : note(r.kind, h("b", null, r.kind === "bad" ? "Not saved." : "Not checked."), ` ${r.text}`));
+  fillAround(ps.box, ps.live, [cardHead("Change periods", ps.untested ? tag("untested on a robot", "warn") : null),
+    h("p", { class: "shelp" }, "One period at a time, as the Yarbo app saves them. The panel reads the list back " +
+      "after each change and puts it back if the robot lists something else." +
+      (ps.offset && !ps.zone ? ` New periods use the panel's time zone, UTC${ps.offset}; a change keeps the period's own.` : "")),
+    ...list.map(row),
+    f && f.op === "add" ? periodForm(null)
+      : disable(btn("Add a period", () => { ps.form = { op: "add", start: "", end: "", enable: false }; ps.result = null; drawPeriods(); },
+                    "btn slim", { "data-key": "period:new" }), off || !Array.isArray(ps.list) || !!ps.zone),
+    ps.zone && !why ? h("p", { class: "shelp" }, `Adding: ${ps.zone}.`) : null,
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
+      : !ps.read && ps.error ? stateLine("error", `Could not read the periods: ${String(ps.error).replace(/\.$/, "")}. Refresh above to try again.`)
+      : !ps.read ? stateLine("loading", "Loading…") : null,
+    ps.busy ? stateLine("loading", "Saving and reading back…") : null], []);
+  return ps.box;
+}
 
 /* ------------------------------------------------------------- the identity replay */
 // ADR 0025: the first proof for the robot's global settings, which have no harmless copy to try a change on. One
@@ -462,7 +585,7 @@ function drawRobotSettingsSection() {
   }
   const ed = rsEditor(id), fence = id === "security" ? rsEditor("fence") : null;
   fill(sec, head, ed.box, fence ? fence.box : null, id === "security" ? drawFind() : null,
-       id === "snow" ? drawReplay() : null);
+       id === "snow" ? drawReplay() : null, id === "charging" ? drawPeriods() : null);
   if (!ed.busy) ed.open();                       // read the robot each time the section opens; edits stay
   if (fence && !fence.busy) fence.open();
 }

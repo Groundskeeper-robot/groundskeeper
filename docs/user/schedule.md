@@ -3,7 +3,8 @@
 
 The panel does the scheduling. The robot keeps schedules of its own only if you save one in the Yarbo app, and
 those start runs **without** any of the run rules (dry lawn, yard clear, someone home, daylight). The panel never
-makes them; when the robot has one, this page shows it under **On the robot itself** and Events notes it. Remove it
+makes them; when the robot has one, this page shows it under **On the robot itself** and Events notes it.
+Smart Cover patrol schedules made in the app are listed apart there, as patrols. Remove it
 in the app to let the panel decide.
 
 - A **window** is days, a start and end time, a plan, and a head (mower: the lawn mower, Mower Pro or Lawn Mini;

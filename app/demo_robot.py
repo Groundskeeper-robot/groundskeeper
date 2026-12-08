@@ -246,6 +246,16 @@ def snow_params(cmd: str = "read_area_params") -> dict:
             "double_clean_params": {**snow, "roller_speed": 1300}}
 
 
+def smart_cover_params() -> dict:
+    """read_sam_area_params / read_sam_pathway_params ([static read], docs/dev/protocol.md → Smart Cover): id 0, the
+    robot's defaults, for every feature, as nothing was saved. The values are made up within the app's ranges."""
+    first = {"plan_speed": 0.4, "en_trimmer": False}
+    return {"id": 0, "first_clean_params": first, "double_clean_params": first, "clean_times": 1, "patrol_level": 2,
+            "patrol_turn_mode": 0, "patrol_custom_push_freq": 600, "patrol_ped_or_ani": 3, "patrol_photo": 0,
+            "single_alert_or_five_sec": 1, "detected_abnormal_push_options": 2, "turning_mode": 0,
+            "mapping_module_type": 0, "custom_app_title": "", "contract_dis": 0, "plan_speed": 0.4, "en_trimmer": False}
+
+
 def no_charge_periods(now: float) -> list[dict]:
     """Made-up no-charging periods in read_no_charge_period's shape (protocol.md): one overnight period that is on,
     one afternoon period that is off, both at the demo machine's own UTC offset (as the app saves the phone's).
@@ -744,6 +754,8 @@ class DemoTransport:
             return -1, "dead end not found", None
         if cmd in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
             return 0, "", snow_params(cmd)
+        if cmd in ("read_sam_area_params", "read_sam_pathway_params"):
+            return 0, "", smart_cover_params()
         if cmd == "read_global_params":
             return 0, "", global_params()
         if cmd == "read_tow_params":

@@ -20,6 +20,7 @@ TELEMETRY_COLS = [
     "halow", "rain", "head_type", "chute_angle", "blade_rpm_l", "blade_rpm_r", "blade_cur_l", "blade_cur_r",
     "blade_temp_l", "blade_temp_r", "cell_temp_max", "cpu_temp", "odo_l", "odo_r",
     "planning_paused", "car_controller", "recharging", "odom_conf", "heading_obs", "heading_multi", "hgt",
+    "mul_points", "follow",
     "odom_ts",          # the robot's own time for the pose: rows are stamped (ts) when they arrive, which bunches up
 ]                       # after a link gap; order and speeds use odom_ts where it is there
 log = logging.getLogger(__name__)
@@ -28,7 +29,8 @@ log = logging.getLogger(__name__)
 RECOMPUTE_COLS = ("ts", "x", "y", "odom_ts", "rtk_status", "battery", "error_code", "speed_l", "speed_r", "planning",
                   "planning_paused", "recharging", "charging", "working_state", "car_controller")
 # Columns added to runs after the first release (name -> SQL type).
-RUN_EXTRA_COLS = {"plan_session": "TEXT", "plan_progress_pct": "REAL", "working_s": "REAL"}
+# kind: None for a plan's run, "waypoint" or "follow" for a drive started in the Yarbo app (ADR 0028).
+RUN_EXTRA_COLS = {"plan_session": "TEXT", "plan_progress_pct": "REAL", "working_s": "REAL", "kind": "TEXT"}
 
 WEATHER_COLS = [
     "ts", "temp_c", "rh", "dew_c", "rain_mm", "precip_type", "solar", "uv", "wind_avg", "wind_gust", "pressure",
@@ -306,6 +308,10 @@ class Store:
         r = self.db.execute(f"SELECT head_type FROM runs WHERE head_type IN ({','.join('?' * len(heads))}) "
                             "ORDER BY started DESC LIMIT 1", heads).fetchone()
         return r["head_type"] if r else None
+
+    def set_run_kind(self, run_id: int, kind: str) -> None:
+        """Name a run a drive from the app (ADR 0028). The first kind seen sticks: a waypoint drive stays one."""
+        self.db.execute("UPDATE runs SET kind=? WHERE id=? AND kind IS NULL", (kind, run_id))
 
     def end_run(self, run_id: int, ended: float, reason: str, stats) -> None:
         self.run_ends()                     # the count starts from the runs on record, before this one ends

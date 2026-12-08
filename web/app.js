@@ -56,6 +56,7 @@ const MAP = {
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
   obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
   edit: tok("--edit", "#7CFC00"),        // Map Studio: selected, under the pointer, being drawn
+  dockOn: tok("--dock-on", "#F2F5F3"), dockOff: tok("--dock-off", "#9AA7B4"),   // charging and start points, on / off
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -1136,8 +1137,19 @@ async function loadZones() {
       paint: { "line-color": MAP.road, "line-opacity": 0.95, "line-width": wide(0.9, 3.5) } },
     { id: "paths", type: "line", filter: roads, layout: { "line-join": "round" },
       paint: { "line-color": MAP.onmap, "line-width": ["interpolate", ["linear"], ["zoom"], 17, 1, 22, 2.5], "line-dasharray": [2, 2] } },
+    // Charging and start points (#327, set in the Yarbo app): a dock is a ringed dot, its start point a small one; a
+    // point switched off in the app is muted; each one's heading is an arrowhead (geo.py, inferred frame).
     { id: "charging", type: "circle", filter: kind("charging"),
-      paint: { "circle-radius": 6, "circle-color": MAP.ink, "circle-stroke-color": GREEN, "circle-stroke-width": 2.5 } },
+      paint: { "circle-radius": 6, "circle-color": MAP.ink, "circle-stroke-width": 2.5,
+               "circle-stroke-color": ["case", ["==", ["get", "enable"], false], MAP.dockOff, MAP.dockOn],
+               "circle-opacity": ["case", ["==", ["get", "enable"], false], 0.5, 1] } },
+    { id: "startpoints", type: "circle", filter: kind("startpoint"),
+      paint: { "circle-radius": 4, "circle-color": ["case", ["==", ["get", "enable"], false], MAP.dockOff, MAP.dockOn],
+               "circle-stroke-color": MAP.ink, "circle-stroke-width": 1.5 } },
+    { id: "dock-heading", type: "symbol", filter: ["all", ["in", ["get", "kind"], ["literal", ["charging", "startpoint"]]],
+                                                   ["has", "heading"]],
+      layout: { "icon-image": headingArrow(map), "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map",
+                "icon-offset": [0, -14], "icon-allow-overlap": true, "icon-ignore-placement": true } },
   ];
   // Area fill sits under the run layers; every outline sits above them.
   map.addLayer({ ...layers[0], source: "zones" }, "swath-line");
@@ -1200,12 +1212,17 @@ function addZoneLabels(fc) {
       at = centroid(f.geometry.coordinates[0]);
     } else if (f.geometry.type === "LineString" && (p.kind === "sidewalks" || p.kind === "pathways")) {
       at = lineMid(f.geometry.coordinates);
+    } else if (f.geometry.type === "Point" && (p.kind === "charging" || p.kind === "startpoint")) {
+      at = f.geometry.coordinates;
     }
     if (!at || !p.name) continue;
-    // A pathway is a short line: its name sits just above the middle, so it never hides the line itself.
-    const path = p.kind === "pathways";
-    const el = h("div", { class: `zlabel${p.kind === "nogozones" ? " nogo" : path ? " path" : ""}` }, p.name);
-    state.zoneMarkers.push(new maplibregl.Marker({ element: el, ...(path ? { anchor: "bottom", offset: [0, -8] } : {}) })
+    // A pathway is a short line: its name sits just above the middle, so it never hides the line itself. A charging
+    // or start point's name sits under its dot, always shown (mockup Q4), "off" when switched off in the app.
+    const path = p.kind === "pathways", dock = p.kind === "charging" || p.kind === "startpoint";
+    const name = !dock ? p.name : `${p.kind === "startpoint" ? "Start · " : ""}${p.name}${p.enable === false ? " (off)" : ""}`;
+    const el = h("div", { class: `zlabel${p.kind === "nogozones" ? " nogo" : path ? " path" : dock ? " dock" : ""}` }, name);
+    state.zoneMarkers.push(new maplibregl.Marker({ element: el, ...(path ? { anchor: "bottom", offset: [0, -8] }
+      : dock ? { anchor: "top", offset: [0, 8] } : {}) })
       .setLngLat(at).addTo(state.map));
   }
   applyLayerVisibility();
@@ -1306,7 +1323,8 @@ function applyLayerVisibility() {
   set("ctx", state.layers.imagery);
   for (const id of ["areas-fill", "areas-line", "areas-line-multi", "areas-line-none", "snow-line-casing", "snow-line",
                     "snow-arrows", "nogo-fill", "nogo-line", "novis-line",
-                    "fence-line", "sidewalks", "paths-edge", "paths-road", "paths", "charging"]) set(id, state.layers.zones);
+                    "fence-line", "sidewalks", "paths-edge", "paths-road", "paths", "charging", "startpoints",
+                    "dock-heading"]) set(id, state.layers.zones);
   applyHeadDim(state.status);                  // Live dims other heads' areas; Map Studio shows every area alike
   // Map Studio shows the shapes: the run layers step aside there (their tools are hidden too).
   const studioOn = state.view === "studio";
@@ -1852,6 +1870,7 @@ async function copyText(text) {
    terrain. Say which, so the stray can be fixed or deleted in the Yarbo app. */
 const FAR_KIND = { areas: "area", nogozones: "no-go zone", novisionzones: "no-vision zone", elec_fence: "fence",
                    pathways: "pathway", sidewalks: "sidewalk", deadends: "dead end", charging: "charging point",
+                   startpoint: "start point",
                    snowpiles: "snow-throw line" };
 function farNote(far) {
   if (!far || !far.length) return null;
@@ -2132,7 +2151,7 @@ function beginAlign() {
 
 /* ------------------------------------------------------------- status */
 // Busy = sky, held mid-plan (paused, charging break) = amber, at rest = green.
-const BUSY = new Set(["mowing", "transit", "planning", "moving", "returning", "docking"]);
+const BUSY = new Set(["mowing", "transit", "planning", "moving", "returning", "docking", "waypoint"]);
 const HELD = new Set(["paused", "charging_break"]);
 function stateColor(s) {
   if (!s) return MUTED;
@@ -2152,8 +2171,26 @@ function stateColor(s) {
 function statusCardShown(s) {
   const r = s.robot || {};
   const atRest = !s.run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
-  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress) || stopOn(r);
+  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress) || stopOn(r) || driftOn(r) || fenceOut(r)
+    || ["waypoint", "follow"].includes(s.app_drive);    // ADR 0028: Follow Me standing still is shown too
 }
+// ADR 0027: the robot reports map drift (bit 53 of its status word, as the Yarbo app reads it). The panel only says
+// so: the correction is the app's, with the robot docked and charging, and the panel never sends it.
+const driftOn = (r) => !!(r && r.map_drift && r.map_drift.drift === true);
+const DRIFT_FIX = "Correct it in the Yarbo app: More → Correct Map Drift, with the robot docked and charging. The panel never sends the correction.";
+// #322: the Smart Cover's patrol messages say it left its electronic fence (patrol_feedback; untested on a robot).
+const fenceOut = (r) => !!(r && r.out_of_fence && r.out_of_fence.out === true);
+const fenceNote = () => note("warn", h("b", null, "Left its electronic fence."), " The Smart Cover reported it is " +
+  "outside the fence (from the robot's patrol messages). Untested on a robot: no patrol has been recorded yet.");
+const driftNote = () => note("warn", h("b", null, "Map drift detected."), ` ${DRIFT_FIX}`);
+// ADR 0028: a drive the Yarbo app started. The panel names it and never starts one; its guards act on a waypoint drive.
+const APP_DRIVES = {
+  waypoint: ["Waypoint drive (from the app).", "The panel recognises it and never starts one. Guards act on it as on a plan."],
+  follow: ["Following a person (from the app).", "The robot follows whoever its cameras pick. Stop and Return to dock still go; what the robot does with them mid-follow is not yet known."],
+};
+const appDriveNote = (s) => (APP_DRIVES[s.app_drive]
+  ? note(s.app_drive === "follow" ? "warn" : "info", h("b", null, APP_DRIVES[s.app_drive][0]), ` ${APP_DRIVES[s.app_drive][1]}`) : null);
+const RUN_KINDS = { waypoint: "waypoint drive", follow: "follow me" };
 
 // Live's first card: what the robot is doing, and while a run goes, how it goes.
 function statusCard(s) {
@@ -2162,6 +2199,9 @@ function statusCard(s) {
   if (!statusCardShown(s)) return null;
   const held = HELD.has(s.activity);
   return h("div", { class: "card" },
+    driftOn(r) ? driftNote() : null,
+    fenceOut(r) ? fenceNote() : null,
+    appDriveNote(s),
     h("div", { class: "row gap items-baseline wrap" },
       h("span", { class: "big", style: `color:${stateColor(s)}` }, s.pause_reason ? `paused: ${s.pause_reason}` : s.state),
       h("span", { class: "muted" }, `${num(r.battery)}% · ${r.head}`)),
@@ -2196,6 +2236,15 @@ const chargingNote = (r) => titled(chargingAlert(r) ? colored(r.charging_status 
 const stopOn = (r) => !!(r && r.stop_button) && ["pressed", "locked"].includes(r.stop_button.label);
 const stopFix = (r) => `To clear it: ${r.stop_button.fix}. The panel cannot.`;
 // Health's line: unknown says why (no recent report, or a value with no meaning here), never "off".
+// Health's line for map drift (ADR 0027): reported, not reported, or not known (no message with the word yet).
+function driftText(r) {
+  const md = (r && r.map_drift) || { drift: null };
+  // The explanations sit behind ⓘ, so a touch screen can read them too.
+  if (md.drift === true) return h("span", null, colored(AMBER, "drift reported"), " ", tip(DRIFT_FIX));
+  if (md.drift === false) return h("span", null, "none reported ",
+    tip("From the robot's status word, which only some of its messages carry; the panel keeps the last one."));
+  return colored(MUTED, "not known (not reported yet)");
+}
 function stopText(r) {
   const sb = (r && r.stop_button) || { state: null, label: "unknown" };
   if (stopOn(r)) return titled(colored(CORAL, sb.label), stopFix(r));
@@ -2212,9 +2261,9 @@ const noChargeLine = (p, here = -new Date().getTimezoneOffset()) =>
   `${p.utc_offset_min !== here ? ` · ${utcOffsetText(p.utc_offset_min)}` : ""}` +
   ` · ${p.enabled == null ? "?" : p.enabled ? "on" : "off"}`;
 const noChargeRows = (list) => (!list ? null : kv("No-charging periods", ...(!list.length ? ["none"]
-  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p)),      // one line each
-    `Every day, at UTC${p.timezone || " (offset not given)"}. Set in the Yarbo app (Work Preference); ` +
-    "the panel only reads it.")))));
+  : list.map((p) => h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p), " ",      // one line each
+    tip(`Every day, at UTC${p.timezone || " (offset not given)"}. Changed in Robot → Settings → Charging ` +
+        "or the Yarbo app."))))));
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;
@@ -2613,7 +2662,7 @@ async function renderRunPanel() {
   const items = runs.map((r) => {
     const length = r.ended ? dur(r.working_s ?? (r.ended - r.started)) : "running";
     const fixed = r.rtk_fixed_pct === null ? "" : ` · RTK ${num(r.rtk_fixed_pct)}%`;
-    return runButton(r.id, [h("b", null, when(r.started)), ` · ${headName(r.head_type)}`],
+    return runButton(r.id, [h("b", null, when(r.started)), ` · ${RUN_KINDS[r.kind] || headName(r.head_type)}`],
                      `${r.end_reason || "in progress"} · ${num(r.distance_m)} m${fixed}`, length);
   });
   const shown = state.run && String(state.run.id) === state.runsSub;
@@ -2648,14 +2697,23 @@ function drawRunsOverview(panel, runs, d) {
   const mows = ready ? d.mows : [], t = ready ? d.totals : null, few = mows.length < 2;
   const w = headWords(mows.map((m) => m.head_type));        // mows, snow runs, or runs when the year holds both
   const byId = Object.fromEntries(mows.map((m) => [String(m.id), m]));
-  const list = Array.isArray(runs) ? runs : [];
+  const all = Array.isArray(runs) ? runs : [];
+  const kinds = [...new Set(all.map((r) => r.kind).filter(Boolean))];
+  const pick = state.runKind && (state.runKind === "plans" || kinds.includes(state.runKind)) ? state.runKind : "all";
+  const list = all.filter((r) => pick === "all" || (pick === "plans" ? !r.kind : r.kind === pick));
+  // ADR 0028: drives the Yarbo app started are runs of their own kind; a filter shows them apart (only once there is one).
+  const kindFilter = kinds.length ? h("div", { class: "seg", role: "group", "aria-label": "Show runs" },
+    [["all", "All"], ["plans", "Plans"], ...kinds.map((k) => [k, capFirst(RUN_KINDS[k] || k)])].map(([v, t]) =>
+      h("button", { type: "button", class: v === pick ? "on" : "", "aria-pressed": String(v === pick),
+                    onclick: () => { state.runKind = v; drawRunsOverview(panel, runs, d); } }, t))) : null;
   const pts = (key) => mows.filter((m) => m[key] !== null && m[key] !== undefined).map((m) => [m.started, m[key]]);
   const row = (r) => {
     const m = byId[String(r.id)], used = r.battery_start !== null && r.battery_end !== null ? r.battery_start - r.battery_end : null;
     return h("tr", { class: `click${m ? "" : " dim"}`, title: m ? "Open this run" : `Open this run (under ${ready ? d.min_run_m : 50} m, so not in the totals)`,
                      tabindex: "0", onclick: () => openRun(r.id), onkeydown: (e) => { if (e.key === "Enter") openRun(r.id); } },
       h("td", null, `${day(r.started)} ${clock(r.started)}`),
-      h("td", { class: "opt" }, headName(r.head_type)),
+      h("td", { class: "opt" }, r.kind ? h("span", { class: `tag ${r.kind === "follow" ? "warn" : "info"}` }, RUN_KINDS[r.kind] || r.kind)
+                                       : headName(r.head_type)),
       h("td", { class: "num", title: pausedFor(r) ? `${dur(r.ended - r.started)} start to end, ${pausedFor(r)} of it paused or charging` : null },
         r.ended ? dur(r.working_s ?? (r.ended - r.started)) : "running"),
       h("td", { class: "num" }, kmOrM(r.distance_m)),
@@ -2676,7 +2734,7 @@ function drawRunsOverview(panel, runs, d) {
               : `${list.length} run${list.length === 1 ? "" : "s"} recorded`,
         " · a run is one plan; pauses and charging breaks stay inside it")),
     h("div", { class: "card m-12 mb-0" },
-      h("p", { class: "label" }, "Every run"),
+      h("div", { class: "cardhead" }, h("p", { class: "label m-0" }, "Every run"), kindFilter),
       runs && runs.error ? stateLine("error", `Could not load the runs: ${runs.error}`)
       : !list.length ? stateLine("empty", "No runs yet. A run starts when the wheels turn or the robot reports a plan, so the first mow or snow run will appear here with its track.")
       : h("div", { class: "tablewrap" }, h("table", { class: "tbl" },
@@ -3466,6 +3524,7 @@ async function renderHealth() {
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
+        r ? driftRow(r) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
                      : stateLine("empty", "No error codes recorded."),
         fold({ summary: "Plan and recharge status dictionary" },
@@ -3491,6 +3550,21 @@ function restartRowBody(s) {
   return h("div", { class: "row gap items-center wrap mt-8" },
     btn("Restart the robot…", restartRobot, "btn slim", { "data-key": "restart-robot" }),
     rs && rs.back_at ? h("span", { class: "muted small" }, `Back from a restart ${when(rs.back_at)}`) : null);
+}
+
+// Health's map-drift line follows the robot's report both ways without reloading the charts (ADR 0027). Whatever
+// draws the row records what it drew (driftRow), so a report that changed while Health was closed is not missed.
+const driftKey = (r) => String(r && r.map_drift ? r.map_drift.drift : null);
+function driftRow(r) {
+  state.driftKey = driftKey(r);
+  return h("div", { id: "drift-row" }, kv("Map drift", driftText(r)));
+}
+function updateDriftRow(s) {
+  const r = s && s.robot;
+  if (state.view !== "health" || !r || driftKey(r) === state.driftKey) return;
+  state.driftKey = driftKey(r);
+  const el = document.getElementById("drift-row");
+  if (el) fill(el, kv("Map drift", driftText(r)));
 }
 
 function updateRestartRow(s) {
@@ -3827,7 +3901,7 @@ function connectStream() {
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (healthHeadChanged(s)) renderHealth();
-    else updateRestartRow(s);
+    else { updateRestartRow(s); updateDriftRow(s); }
     robotSettingsStatus(s);                                // the head or the link changed: Robot → Settings follows
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();

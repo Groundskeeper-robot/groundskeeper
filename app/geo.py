@@ -86,13 +86,32 @@ def map_to_geojson(raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:
                     kind=kind, id=f.get("id"), name=f.get("name") or "", points=len(points))
             snow_lines(f, ref, add)
     for f in raw_map.get("allchargingData") or []:
+        if not isinstance(f, dict):
+            continue
         ref = ref_of(f, gps_ref)
+        on = f.get("enable", True) is not False           # switched off in the app: drawn muted
+        name = f.get("name") or "charging point"
         cp = f.get("chargingPoint") or {}
-        if ref and "x" in cp and "y" in cp:
+        if ref and isinstance(cp, dict) and _finite(cp.get("x")) and _finite(cp.get("y")):
             add({"type": "Point", "coordinates": to_lonlat(ref, cp["x"], cp["y"])},
-                kind="charging", id=f.get("id"), name=f.get("name") or "charging point",
-                station=bool(f.get("hasChargingStation")))
+                kind="charging", id=f.get("id"), name=name, station=bool(f.get("hasChargingStation")), enable=on,
+                **_heading(cp.get("phi")))
+        # The start point the robot leaves the dock for, with its own heading (`straightPhi`, else its phi;
+        # inferred: the same frame and units as the map's points, docs/dev/protocol.md → Charging points).
+        sp = f.get("startPoint") or {}
+        if ref and isinstance(sp, dict) and _finite(sp.get("x")) and _finite(sp.get("y")):
+            phi = f.get("straightPhi") if _finite(f.get("straightPhi")) else sp.get("phi")
+            add({"type": "Point", "coordinates": to_lonlat(ref, sp["x"], sp["y"])},
+                kind="startpoint", id=f.get("id"), name=name, enable=on, **_heading(phi))
     return {"type": "FeatureCollection", "features": features}
+
+
+def _heading(phi) -> dict:
+    """{"heading": compass bearing} for a point's phi, as telemetry.heading_deg reads the robot's own (radians, in
+    the map's frame); nothing for a phi that is not a finite number."""
+    if not _finite(phi):
+        return {}
+    return {"heading": round(math.degrees(math.atan2(-math.cos(phi), math.sin(phi))), 1) % 360.0}
 
 
 def obstacles_to_geojson(items: list[dict], raw_map: dict, gps_ref: tuple[float, float] | None) -> dict:

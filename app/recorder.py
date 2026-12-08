@@ -31,6 +31,7 @@ from .config import Config
 from .ha import HAPublisher, entities_from
 from .imagery import Imagery
 from .runs import (HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
+                   app_drive, plan_under_way,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
 from .store import Store
@@ -62,6 +63,7 @@ NOT_CAPTURED = {"cmd_vel", "heart_beat", "set_working_state"}
 # which are only counted. Replies to the panel's own periodic reads are skipped too (they are huge and not news).
 SESSION_COUNT_ONLY = {("app", "cmd_vel"), ("app", "heart_beat"), ("app", "set_working_state"), ("device", "DeviceMSG"),
                       ("device", "heart_beat")}
+PATROL_TOPIC = "patrol_feedback"    # the Smart Cover's patrol messages on device/ (#322; [static read], unproved)
 SESSION_SKIP_REPLIES = {"get_device_msg", "get_map", "get_plan_feedback", "read_gps_ref", "read_all_plan",
                         "read_low_cfd_config", "get_wifi_list", "get_connect_wifi_name", "get_grid_map_mirror"}
 SESSION_MAX_ENTRIES = 3000
@@ -255,6 +257,11 @@ class Recorder:
         # The robot's own settings (telemetry.DEVICE_SETTINGS: Sentry Mode, the child lock, sound...) the same way:
         # name -> (value, when the last message that carried it came). Sentry Mode is a start check (control).
         self.device: dict[str, tuple] = {}
+        # ADR 0027: map drift (bit 53 of `bds`) the same way. Only some messages carry `bds`, so the last one counts.
+        self.map_drift, self.drift_at = None, 0.0
+        # #322: the Smart Cover's patrol messages (device/patrol_feedback, [static read] app 3.20.2) carry one key,
+        # is_out_elec_fence. Untested on a robot: no patrol has been recorded. None = never reported.
+        self.out_of_fence, self.fence_at = None, 0.0
         self.update_at = 0.0            # last update of any kind
         self.heartbeat: dict = {}
         self.heartbeat_at = 0.0
@@ -283,6 +290,8 @@ class Recorder:
         self.run_stats: RunStats | None = None
         self.run_started = 0.0
         self.run_head: int | None = None  # the head the open run was recorded with (a change ends the run)
+        self.run_kind: str | None = None  # ADR 0028: "waypoint" / "follow" once the open run is seen to be one
+        self._run_planned = False         # the open run has seen the robot's planning flag up (a plan's run)
         self.activity = "idle"            # runs.activity() of the latest snapshot
         self.activity_at = 0.0            # when it last changed
         self.plan: PlanStatus | None = None   # latest get_plan_feedback, parsed
@@ -622,8 +631,9 @@ class Recorder:
         robot's defaults) can't say which feature it is for, and while an earlier read of the same command timed out
         within SNOW_STALE_S (its answer, or the phone app's, may still come), an answer that isn't for this id is
         dropped and the read asked again. Otherwise the reply is returned as it came; the caller checks it."""
-        if cmd not in ("read_area_params", "read_pathway_params", "read_sidewalk_params"):
-            raise ValueError(f"not a snow settings read: {cmd}")
+        if cmd not in ("read_area_params", "read_pathway_params", "read_sidewalk_params", "read_sam_area_params",
+                       "read_sam_pathway_params"):        # the Smart Cover's reads: the same id-0 answer inferred (#321)
+            raise ValueError(f"not a snow or Smart Cover settings read: {cmd}")
         async with self._snow_lock:
             for _ in range(3):
                 try:
@@ -820,18 +830,19 @@ class Recorder:
             raise ValueError(f"the robot answered for pathway {data.get('id')} instead of {pid}; try again")
         return data
 
-    async def read_no_charge_periods(self, timeout: float = 15) -> list | None:
-        """Read the robot's no-charging periods (#246), at each map refresh and when charging_status turns 4.
-        Serialised: replies are matched by topic only. No reply or an unusable one keeps what was known."""
+    async def read_no_charge_periods(self, timeout: float = 15, strict: bool = False) -> list | None:
+        """Read the robot's no-charging periods (#246), at each map refresh, when charging_status turns 4, and around
+        a period write (app/nocharge.py). Serialised: replies are matched by topic only. No reply or an unusable one
+        keeps what was known, and returns it, or None when `strict` (a write must compare what the robot says now)."""
         async with self._no_charge_lock:
             try:
                 found = scheduler.no_charge_periods(await self.request("read_no_charge_period", timeout=timeout))
             except asyncio.TimeoutError:
                 log.info("read_no_charge_period: no reply")
-                return self.no_charge_periods
+                return None if strict else self.no_charge_periods
         if found is not None:
             self.no_charge_periods = found
-        return self.no_charge_periods
+        return found if strict else self.no_charge_periods
 
     def _read_on_no_charge(self) -> asyncio.Task | None:
         """On entering charging_status 4 (a no-charging period) read the periods once, so Live can say when it ends."""
@@ -962,6 +973,8 @@ class Recorder:
             self.heartbeat, self.heartbeat_at = data, ts
         elif channel == "device" and name == "ota_feedback":
             self._on_ota(data, ts)
+        elif channel == "device" and name == PATROL_TOPIC:
+            self._on_patrol(data, ts)
         elif channel == "app":
             if not ours and name in PEOPLE_COMMANDS:
                 self.foreign_cmd_at = ts
@@ -978,6 +991,16 @@ class Recorder:
             if not ours and not name.startswith(("get_", "read_")) and name not in NOT_CAPTURED:
                 self.store.add_capture(name, ts, safe)
 
+    def _on_patrol(self, data, ts: float) -> None:
+        """A patrol message (#322): `is_out_elec_fence` true or false, as the app reads it. Anything else in it, or a
+        value that is not a bool, changes nothing. Ops notifies on leaving and on coming back (_check_fence), and the
+        notification is the event: logged once, never twice."""
+        data = decode_any(data)
+        out = data.get("is_out_elec_fence") if isinstance(data, dict) else None
+        if not isinstance(out, bool):
+            return
+        self.out_of_fence, self.fence_at = out, ts
+
     def _ingest(self, snap: dict, ts: float, full: bool) -> None:
         telemetry.deep_merge(self.snapshot, snap)
         self.update_at = ts
@@ -989,6 +1012,11 @@ class Recorder:
             self.stop_button, self.stop_at = telemetry.whole_number(stop), ts
         for name, value in telemetry.device_settings(snap).items():
             self.device[name] = (value, ts)
+        drift = telemetry.map_drift(snap)
+        if drift is not telemetry._NO_BDS:
+            if drift and not self.map_drift and self.drift_at:
+                self.store.event("map_drift", "the robot reports map drift (correct it in the Yarbo app)")
+            self.map_drift, self.drift_at = drift, ts
         if full:
             self.snapshot_at = ts
         t = telemetry.extract(self.snapshot)
@@ -1247,15 +1275,27 @@ class Recorder:
             # the next, recorded as the head it started with.
             self.detector.close()
             self._end_run("head changed")
+        kind, planned = app_drive(t), plan_under_way(t)
+        if self.run_id is not None and ((self.run_kind and planned) or (kind and self._run_planned)):
+            # ADR 0028: a plan and a drive from the app are runs of their own. One that starts within the idle time
+            # of the other ends that run here, so a mow is never kept in a drive's run or tagged as one.
+            self.detector.close()
+            self._end_run("a plan started" if planned else "a drive from the Yarbo app started")
         change = self.detector.update(ts, t, self.plan_active(ts))
         if change == "start":
             # The plan's name comes with its first plan reply (_on_plan). StateMSG.plan_msg is not a name: it is
             # the robot's status text ("Goal canceled ", a route error's advice, a snow head's NO_THROW_ZONE …).
             self.run_id = self.store.start_run(ts, t.get("head_type"), None)
+            self.run_kind, self._run_planned = None, False
             self.run_stats, self.run_started, self.run_plan, self._plan_due = RunStats(), ts, None, True
             head = t.get("head_type")
             self.run_head = head if type(head) is int else None
             self.store.event("run_started", f"run {self.run_id} ({telemetry.head_label(t.get('head_type'))})")
+        if self.run_id is not None:
+            self._run_planned = self._run_planned or planned
+            if kind and self.run_kind is None and not self._run_planned:
+                self.store.set_run_kind(self.run_id, kind)       # ADR 0028: the first kind seen sticks
+                self.run_kind = kind
         if self.run_id is not None and self.run_stats is not None:
             if act not in HELD or is_moving(t):
                 self.run_stats.add(t)
@@ -2114,6 +2154,8 @@ class Recorder:
             "state": state,
             "activity": act,
             "pause_reason": pause_reason,     # the state stays "paused"; why, when the robot paused itself
+            # ADR 0028: "waypoint" or "follow" while the robot drives for the Yarbo app; never started by the panel
+            "app_drive": app_drive(t),
             "plan_error": plan_error,
             "recharge_error": recharge_error,
             "activity_since": self.activity_at or None,
@@ -2136,6 +2178,11 @@ class Recorder:
                 # #236: off, pressed, locked or unknown (no recent report, or a value without a meaning here)
                 "stop_button": {"state": stop, "label": telemetry.stop_button(stop),
                                 "fix": telemetry.STOP_BUTTON_FIX.get(stop)},
+                # ADR 0027: as the last message with `bds` said (True, False, or None: never reported / unreadable)
+                "out_of_fence": {"out": self.out_of_fence,
+                                 "age_s": round(now - self.fence_at) if self.fence_at else None},
+                "map_drift": {"drift": self.map_drift,
+                              "age_s": round(now - self.drift_at) if self.drift_at else None},
                 # #246: when the no-charging period it is in now ends (epoch s), and the periods as read
                 "no_charge_until": scheduler.no_charge_until(self.no_charge_periods, now),
                 "no_charge_periods": self.no_charge_periods,

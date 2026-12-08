@@ -48,7 +48,7 @@ NOT_PAUSABLE = {"paused", "charging_break", "returning", "docking", "docked", "i
 NOT_DOCKABLE = {"charging_break", "returning", "docking", "docked"}
 RESTART_CHARGE_CHECK_S = 120   # #55: how long after the robot is back from a restart its charging is looked at
 RESTART_SHOW_S = 15 * 60       # a restart shows in the status this long after it was sent
-BUSY = {"mowing", "transit", "planning", "moving"}
+BUSY = {"mowing", "transit", "planning", "moving", "waypoint"}   # waypoint: ADR 0028, the guards act on it
 # How each guard is named in Settings → Run rules → During a run, for its notices (#54).
 GUARD_RULES = {"person": "person guard", "rain": "rain guard", "away": "everyone-left guard", "dark": "after-dark guard"}
 CONNECTIVITY_REUSE_S = 60  # a start check's answer from the robot that a preview may reuse (a start always asks again)
@@ -131,6 +131,7 @@ class Ops:
         self._stuck_at: tuple | None = None   # (x, y) where the stuck alert fired
         self._lost_since: float | None = None
         self._rtk_wait = False                # told that the robot is standing still waiting for an RTK fix
+        self._fence_out = False               # told that the Smart Cover left its electronic fence (#322)
         self._codes: dict = {}                # last plan / recharge error code reported, so each alerts once
         self._pause_code = None               # the robot's own pause reason last seen, so each pause alerts once
         self._charge_code = _UNSEEN           # charging_status last seen, so entering 3, 4 or 5 is said once
@@ -369,7 +370,7 @@ class Ops:
             "plans": r.plans,
             "error_code": int(t.get("error_code") or 0),
             "battery": t.get("battery"),
-            "running": bool(r.run_id) or bool(r.plan_active()),
+            "running": bool(r.run_id) or bool(r.plan_active()) or r.activity == "waypoint",
             "plan_active": r.plan_active(),             # None = not known (a restart needs False, #55)
             "on_charger": on_charger(t) if t.get("charging") is not None else None,
             "restarting": self.restarting(),
@@ -776,7 +777,9 @@ class Ops:
 
     async def _guard_tick(self) -> None:
         r = self.rec
-        if not (r.run_id or r.plan_active()):
+        # ADR 0028: a waypoint drive started in the app is guarded from the start, as a plan is, before it moves and
+        # opens a run (manual driving is not: no activity of its own).
+        if not (r.run_id or r.plan_active() or r.activity == "waypoint"):
             self.guards.clear()
             self._resume = None
             self._blind_run, self._blind_since = None, None      # an outage is timed afresh in the next run
@@ -910,6 +913,9 @@ class Ops:
             return
         if now - st["tried_at"] < min(GUARD_RETRY_MAX_S, GUARD_RETRY_S * 2 ** max(0, st["tries"] - 1)):
             return
+        r = self.rec
+        if not (r.run_id or r.plan_active() or r.activity == "waypoint"):
+            return       # the run, plan or drive that let this tick in has ended during its awaits: nothing to hold
         st["tried_at"] = now
         st["tries"] += 1
         cmd = "pause" if action == "pause" else "cmd_recharge"
@@ -1084,6 +1090,7 @@ class Ops:
                     await self.notifier.send("robot_error", "Yarbo error", f"error code {err}")
                 self._last_error = err
                 await self._check_robot_alerts()
+                await self._check_fence()
                 await self._check_charging()
                 await self._check_restart()
                 head = t.get("head_type")
@@ -1109,6 +1116,20 @@ class Ops:
                                                  ", ".join(f"{i['name']} ({i['due']})" for i in due))
             except Exception:
                 log.exception("alert check failed")
+
+    async def _check_fence(self) -> None:
+        """#322: notify once when the Smart Cover reports it left its electronic fence (patrol_feedback), once more
+        when it reports it is back. Untested on a robot: the message is a static read, never seen here yet."""
+        out = getattr(self.rec, "out_of_fence", None)
+        if out is True and not self._fence_out:
+            url = f"{self.cfg.panel_url}/#live" if self.cfg.panel_url else None
+            await self.notifier.send("out_of_fence", "Smart Cover left its electronic fence",
+                                     "reported by its patrol messages (untested on a robot); check the map and cameras",
+                                     url=url)
+        elif out is False and self._fence_out:
+            await self.notifier.send("back_in_fence", "Smart Cover is back inside its electronic fence",
+                                     "reported by its patrol messages")
+        self._fence_out = out is True
 
     async def _check_robot_alerts(self) -> None:
         """Stuck (the robot's flag, or progressing without getting anywhere) and lost contact during a run. Each

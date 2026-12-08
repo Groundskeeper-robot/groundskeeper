@@ -27,12 +27,14 @@ log = logging.getLogger(__name__)
 PENDING_TTL_S = 30 * 60
 REPEAT_GAP_S = startconds.REPEAT_GAP_S
 DAY_BITS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")    # read_schedules' week_day: bit 0 = Sunday (map-writes.md)
+PATROL_TYPE = 4               # read_schedules' schedule_type for a Smart Cover patrol ([static read], tentative; #321)
 
 
 def robot_schedules(reply) -> list[dict] | None:
     """The robot's own schedules from a read_schedules reply (None = no usable answer). The panel never writes them
     (design §8.1): one saved in the Yarbo app starts mows without the run rules, so the Schedule page warns about it.
-    Times are the robot's UTC "HH:MM:SS", shown as they are."""
+    Times are the robot's UTC "HH:MM:SS", shown as they are. `patrol`: a Smart Cover patrol schedule (`schedule_type`
+    4; [static read] app 3.20.2, the decoding tentative: docs/dev/protocol.md → Smart Cover), listed apart (#321)."""
     if not isinstance(reply, dict) or reply.get("state") not in (None, 0):
         return None
     data = reply.get("data")
@@ -46,7 +48,8 @@ def robot_schedules(reply) -> list[dict] | None:
         mask = it.get("week_day") if isinstance(it.get("week_day"), int) else 0
         out.append({"id": it.get("id"), "name": str(it.get("name") or ""), "enabled": bool(it.get("enable")),
                     "plan_id": it.get("plan_id"), "days": [d for i, d in enumerate(DAY_BITS) if mask >> i & 1],
-                    "start_utc": it.get("start_time"), "end_utc": it.get("end_time")})
+                    "start_utc": it.get("start_time"), "end_utc": it.get("end_time"),
+                    "patrol": type(it.get("schedule_type")) is int and it.get("schedule_type") == PATROL_TYPE})
     return out
 
 
@@ -91,8 +94,8 @@ def _utc_offset(value) -> int | None:
 
 def no_charge_periods(reply) -> list[dict] | None:
     """The robot's no-charging periods from a read_no_charge_period reply (None = no usable answer; [] = none).
-    Each is daily (protocol.md); one whose end is before its start runs into the next day. The panel never writes
-    them. `judged` is False when a time or the offset can't be read, or start and end are equal: such a period is
+    Each is daily (protocol.md); one whose end is before its start runs into the next day. A person may change them
+    from Robot → Settings → Charging (app/nocharge.py, ADR 0029). `judged` is False when a time or the offset can't be read, or start and end are equal: such a period is
     listed but never used to say the robot is in one. A missing `enable` is on, as the app reads it; one that is
     neither a bool nor a whole number is not known (`enabled` None) and not judged either."""
     if not isinstance(reply, dict) or reply.get("state") not in (None, 0):

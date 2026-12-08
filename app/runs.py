@@ -34,6 +34,7 @@ ACTIVITY_LABELS = {
     "returning": "returning to dock",
     "docking": "docking",
     "moving": "moving",
+    "waypoint": "waypoint drive (from the app)",
     "docked": "docked, charging",
     "idle": "idle",
 }
@@ -73,12 +74,18 @@ def activity(t: dict) -> str:
         return "returning"
     if recharging in (3, 99):        # 3 repositioning onto the dock, 99 verifying
         return "docking"
-    if paused and paused > 0:        # 1 manual, 3 power restart, 4 e-stop, 5 bumper, 6 stuck, 7 fault, 9 rain
+    if paused and paused > 0:        # 1 manual, 3 power restart, 4 e-stop, 5 bumper, 6 stuck, 7 fault, 9 rain,
+        #                              13 the app's "Waypoint Navigation" pause (ADR 0028)
         # A reason code other than 1 can linger after the robot carried on by itself; wheels driving the plan win.
         speeds = [abs(v) for v in (t.get("speed_l"), t.get("speed_r")) if v is not None]
         driving = planning in (1, 3) and bool(speeds) and max(speeds) > MOVING_SPEED
         if paused == 1 or not driving:
             return "paused"
+    # ADR 0028: a waypoint drive started in the app (on_mul_points 1). It moves the robot like a plan, so it is a run
+    # of its own kind and the guards act on it; the panel never starts one. The flag counts only off the charger and
+    # with no plan under way: one left at 1 after a drive must not make a docked robot or a mow look like a drive.
+    if _waypoint_flag(t):
+        return "waypoint"
     if planning == 1:
         return "mowing"
     if planning == 3:
@@ -92,7 +99,30 @@ def activity(t: dict) -> str:
     return "idle"
 
 
-PROGRESSING = {"mowing", "transit", "returning"}
+PROGRESSING = {"mowing", "transit", "returning", "waypoint"}
+
+
+def plan_under_way(t: dict) -> bool:
+    """The robot's planning flag says a plan is mowing (1), planning its route (2) or between areas (3)."""
+    return _int(t.get("planning")) in (1, 2, 3)
+
+
+def _waypoint_flag(t: dict) -> bool:
+    """on_mul_points 1, believed only off the charger with no plan under way (a flag left over must not count)."""
+    return _int(t.get("mul_points")) == 1 and not on_charger(t) and not plan_under_way(t)
+
+
+def app_drive(t: dict) -> str | None:
+    """"waypoint" while a waypoint drive started in the Yarbo app runs or is paused (pause 13), "follow" while Follow
+    Me runs, else None (ADR 0028; read only, the panel starts neither). Neither while a plan is under way, so a flag
+    left over from an earlier drive never tags a mow."""
+    if plan_under_way(t):
+        return None
+    if _waypoint_flag(t) or _int(t.get("planning_paused")) == 13:
+        return "waypoint"
+    if _int(t.get("follow")) == 1:
+        return "follow"
+    return None
 
 
 def progressing(t: dict, act: str | None = None) -> bool:

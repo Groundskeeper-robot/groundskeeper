@@ -1,6 +1,6 @@
 # 0028. Waypoint navigation and Follow Me: the panel recognises them and never starts them
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Links:** #331, #22; ADR 0002, 0005, 0014, 0023; `docs/dev/protocol.md` → Waypoint navigation and Follow Me
 
@@ -31,14 +31,17 @@ Both move a bladed robot to where a person points it, and Follow Me needs the pe
 ## Decision
 Agreed by the maintainer on 2026-12-08, as recommended except for the guards on a waypoint drive, which stay:
 - **Recognise, read only.** The panel reads `on_mul_points` and `robot_follow_state` (tolerating their absence) and
-  names pause 13. Live says "Waypoint drive (from the app)" or "Following a person (from the app)"; a stretch of
-  either is labelled as such in the history, not counted as a mow or an unknown run. No new request is needed: both
-  are in the device message the panel already reads.
+  names pause 13. `on_mul_points` 1 counts only off the charger with no plan under way (`planning` 1, 2 or 3): a flag
+  left over after a drive must not make a docked robot a drive, nor tag a mow (maintainer's call, 2026-12-08). Live says "Waypoint drive (from the app)" or "Following a person (from the app)"; a stretch of
+  either is labelled as such in the history, not counted as a mow or an unknown run. A plan and a drive from the app
+  are runs of their own: one that starts within the idle time of the other ends that run, so a mow is never kept in a
+  drive's run. No new request is needed: both are in the device message the panel already reads.
 - **Never start them.** `start_way_point`, `resume_way_point`, `set_follow_state` and `hands_free_follow` stay out of
   the catalogue for every actor. Follow Me is out for good: the panel has no view of whom the robot follows.
 - **The guards stay on a waypoint drive.** A detected waypoint drive moves a bladed robot as a plan does, so every
   guard that acts on a run acts on it the same way (a person or pet in view, rain, everyone leaving), and resuming
-  after one stays opt-in (ADR 0005, unchanged). Recognising a drive only adds coverage; nothing is exempted. What the
+  after one stays opt-in (ADR 0005, unchanged). They watch it from when it is recognised, before it moves and opens
+  a run, as they watch a plan. Recognising a drive only adds coverage; nothing is exempted. What the
   robot does with a guard's pause or dock mid-drive needs a capture; until then the guard's own retry and its
   notification say what it saw.
 - **Follow Me** keeps whatever guard coverage it gets today: this ADR adds none and removes none. Whether a guard
@@ -57,11 +60,15 @@ planning fields, and what Stop and a no-go point do) and a use the panel needs; 
 checks on the server. For Follow Me, nothing short of the panel seeing what the robot follows.
 
 ## Enforced by
-Today: `app/control.py` (`CATALOGUE` has none of the four) and `app/commands.py` (`check_command`);
-`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The "never start them"
-part already holds.
+`app/control.py` (`CATALOGUE` has none of the four) and `app/commands.py` (`check_command`);
+`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`;
+`tests/test_app_drives.py`.
 
-**Still Proposed** because recognition is not built: the panel reads neither `on_mul_points` nor
-`robot_follow_state` and has no name for pause 13. Building it means reading both (tolerating their absence), naming
-pause 13, the Live labels and the history's, and the guards treating a detected waypoint drive as a run, each with a
-test. The PR that builds those marks this Accepted.
+## Built
+- `app/telemetry.py` reads `StateMSG.on_mul_points` and `StateMSG.robot_follow_state` (absent is unknown) and names
+  pause 13 "waypoint navigation" (`app/why.py`: resume or end it in the app).
+- `app/runs.py`: a waypoint drive is its own activity, "waypoint drive (from the app)", even standing still; the
+  guards act on it with no plan open (`app/ops.py` `BUSY`), and a start is refused while one runs (Not already
+  running). Follow Me keeps the activity it had, and the guard coverage with it; it is named on Live only.
+- A run started by either is stored with its kind (`runs.kind`); Runs tags it and filters by it, and Insights leaves
+  those runs out.

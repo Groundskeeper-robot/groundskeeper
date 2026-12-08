@@ -34,6 +34,12 @@ def test_plain_rest_leaves_it_out():
     r = shown()
     assert r["docked"] is False
     assert r["charging"] is False
+    assert r["idle"] is False
+
+
+def test_follow_me_or_a_waypoint_drive_standing_still_keeps_it():
+    r = shown()
+    assert r["followStill"] is True and r["waypointStill"] is True
 
 
 def test_an_emergency_stop_that_is_on_keeps_the_card_and_off_or_unknown_does_not():
@@ -50,3 +56,14 @@ def test_health_says_unknown_for_an_unknown_emergency_stop_never_off():
     for k in ("unknown", "odd", "missing"):
         assert t[k].startswith("muted:unknown"), k
     assert "state 2" in t["odd"]
+
+
+def test_healths_drift_line_follows_the_report_both_ways_only_when_it_changes():
+    assert shown()["driftRow"] == ["Map drift: none reported", "Map drift: drift reported", "Map drift: none reported",
+                                   "Map drift: not known"]
+
+
+def test_healths_drift_line_is_right_after_leaving_and_coming_back():
+    r = shown()
+    assert r["reopened"] == "Map drift: none reported"
+    assert r["afterReopen"] == ["Map drift: drift reported", "Map drift: drift reported"]

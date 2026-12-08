@@ -25,7 +25,9 @@ READ_ONLY_COMMANDS = frozenset({
     "read_no_charge_period",     # its no-charging periods (made in the app): Health lists them, Schedule warns (#246)
     "read_area_params",          # a snow blower area's settings, by id (Map Studio's Snow tab shows them)
     "read_pathway_params",       # a pathway's snow blower settings, by id
-    "read_sidewalk_params",      # a snow blower sidewalk's settings, by id
+    "read_sidewalk_params",      # a snow blower sidewalk's or a Smart Cover patrol line's settings, by id
+    "read_sam_area_params",      # an area's Smart Cover settings, by id (Map Studio's Smart Cover rows, read only; #321)
+    "read_sam_pathway_params",   # a pathway's Smart Cover settings, by id
     "read_global_params",        # the global settings ({"id": 1}, as the app reads them): snow switches, snow preferences
     "get_grid_map_mirror",       # the obstacles the robot detected (polygons), read when someone presses Refresh
 }) | {

@@ -238,3 +238,14 @@ def test_health_is_drawn_again_for_a_new_head_and_an_older_draw_is_dropped():
     assert "snow blower" in swap["drawn"] and "Blade motors" not in swap["drawn"]
     assert swap["firstHeard"]                                      # opened before any head was heard
     assert not swap["sameAgain"] and not swap["notOnHealth"]
+
+
+@needs_node
+def test_the_runs_filter_shows_plans_and_each_app_drive_apart():
+    k = flow()["byKind"]
+    assert k["all"] == [1, 2, 3, 4] and k["buttons"] == ["All", "Plans", "Waypoint drive", "Follow me"]
+    assert k["Plans"] == {"shown": [1, 4], "pressed": ["Plans"]}
+    assert k["Waypoint drive"] == {"shown": [2], "pressed": ["Waypoint drive"]}
+    assert k["Follow me"] == {"shown": [3], "pressed": ["Follow me"]}
+    assert k["All"] == {"shown": [1, 2, 3, 4], "pressed": ["All"]}
+    assert k["noKinds"] == 0                                   # no app drive yet: no filter

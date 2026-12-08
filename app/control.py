@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import random
+import re
 import time
 
 from . import heads, telemetry, why
@@ -57,8 +58,18 @@ CATALOGUE = {
     "set_sentry_mode": {"label": "Sentry Mode", "args": ("state",)},
     "set_child_lock": {"label": "Child lock", "args": ("state",)},
     "set_person_detect": {"label": "Person detection on", "args": ("state",)},
+    # No-charging periods ([static read] app 3.20.2; ADR 0029, #324): one period a message, as the app sends them, each
+    # answered; app/nocharge.py reads the list again after each, and puts a change back or deletes an add that read
+    # back wrong. A person only, on the charger, with no plan open, and only with a head the app offers them for.
+    "save_no_charge_period": {"label": "Save a no-charging period", "args": ("id",)},
+    "enable_no_charge_period": {"label": "Switch a no-charging period", "args": ("id",)},
+    "del_no_charge_period": {"label": "Delete a no-charging period", "args": ("id",)},
 }
 DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect"})
+# ADR 0029's no-charging period writes: a class of their own beside DEVICE (tests/test_guards.py pins DEVICE to ADR
+# 0024's five), held to all of DEVICE's rules (PERSON below) and more (check: head, charger, no plan).
+PERIODS = frozenset({"save_no_charge_period", "enable_no_charge_period", "del_no_charge_period"})
+PERSON = DEVICE | PERIODS           # a person only, behind the map-writing switch, never Control's
 # Sent from here with no **Replayed on a robot** line yet (AGENTS.md, ADR 0014): the page marks each "untested on a
 # robot", in its row and its confirm, until a maintainer records its first send in docs/dev/protocol.md → Device
 # settings and takes it out of this set. The geo-fence alert is named by its key: it goes out in save_global_params.
@@ -66,10 +77,13 @@ DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child
 # in docs/dev/protocol.md → Work Preferences of heads nobody here owns. Writes for a head nobody here owns carry
 # their own mark (app/heads.py `untested`), which comes off only with an owner's proof on that head.
 UNPROVED = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect",
-                      "enable_elec_fence", "global_params_replay"})
+                      "enable_elec_fence", "global_params_replay", "sort_plan"}) | PERIODS
 # The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
 SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
          "set_person_detect": "Security"}
+# Where each command that is sent only from its own save is saved: SAVED, and the periods (app/nocharge.py, which
+# sends through the same device save).
+SAVED_AT = {**SAVED, **{c: "Charging" for c in PERIODS}}
 LOCKS_ON = ("set_sentry_mode", "set_child_lock")         # switched on only with no plan open (see check)
 FIND_SONGS = {"find yarbo": "play", "null": "stop"}     # the only two song names the app sends
 # The voices the app offers, by the name it sends ([static read] app 3.20.2), as the app shows them.
@@ -93,6 +107,62 @@ def sound_problem(args: dict) -> str | None:
     if abs(round(v, 2) - v) > 1e-9:
         return "vol: in hundredths, as the app sends it"
     return None
+
+
+_PERIOD_TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d:00")
+_PERIOD_TZ = re.compile(r"[+-](1[0-4]|\d):[0-5]\d")
+
+
+def period_args_problem(cmd: str, args: dict) -> str | None:
+    """Why a period command's arguments are not exactly what the app sends, or None. Nothing is rounded or filled in."""
+    pid = args.get("id")
+    if type(pid) is not int or pid < 1:
+        return "id: a whole number from 1"
+    if cmd == "del_no_charge_period":
+        return None if set(args) == {"id"} else "only {id}, as the app sends it"
+    if cmd == "enable_no_charge_period":
+        return None if set(args) == {"id", "enable"} and isinstance(args["enable"], bool) else \
+            "only {id, enable: true or false}, as the app sends it"
+    if set(args) != {"id", "start_time", "end_time", "enable", "timezone"}:
+        return "only {id, start_time, end_time, enable, timezone}, as the app sends them"
+    for k in ("start_time", "end_time"):
+        if not isinstance(args[k], str) or not _PERIOD_TIME.fullmatch(args[k]):
+            return f"{k}: a time as HH:MM:00"
+    if args["start_time"] == args["end_time"]:
+        return "start and end: not the same time"
+    if not isinstance(args["enable"], bool):
+        return "enable: true or false"
+    if not isinstance(args["timezone"], str) or not _PERIOD_TZ.fullmatch(args["timezone"]):
+        return "timezone: a UTC offset as the app writes it (\"-5:00\", \"+5:30\")"
+    return None
+
+
+def period_problem(ctx: dict) -> str | None:
+    """Why the robot's no-charging periods can't be changed now (ADR 0029), or None: the head, the charger and no plan,
+    as check() asks them for the period commands. Shown beside the list, which stays read only with this reason."""
+    head, age = ctx.get("head_type"), ctx.get("head_age_s")
+    fresh = isinstance(age, (int, float)) and not isinstance(age, bool) and 0 <= age < ONLINE_S
+    if type(head) is not int or not fresh:
+        return "the attached head is not known (no recent report of it)"
+    if head not in heads.ids(periods=True):
+        return (f"the Yarbo app offers no-charging periods only with a mower, Mower Pro, Lawn Mini or plower head on "
+                f"(now: {heads.BY_ID[head].name if head in heads.BY_ID else f'head {head}'})")
+    on = ctx.get("on_charger")
+    if on is not True:
+        return "the robot is not on its charger" if on is False else "whether the robot is on its charger is not known"
+    active = ctx.get("plan_active")
+    planning = telemetry.whole_number(ctx.get("planning"))
+    if ctx.get("start_settling"):
+        return ctx.get("start_settling")
+    if planning is not None and planning > 0:
+        return "the robot reports a plan under way"
+    if active is None or planning is None:
+        return "whether a plan is open is not known"
+    if active is not False or ctx.get("running"):
+        return "a plan is open (running or paused)"
+    return None
+
+
 RESTART = "restart_container"
 RESTART_GAP_S = 30            # this long without a word after the restart was sent = the robot went quiet (it restarted)
 RESTART_MAX_S = 5 * 60        # after this long the restart is over either way (the robot is then simply offline)
@@ -118,7 +188,7 @@ IN_DEVICE_SAVE = contextvars.ContextVar("device_save", default=False)
 
 
 def saved_elsewhere(cmd: str) -> str:
-    return (f"{CATALOGUE[cmd]['label'].lower()} is saved from Robot → Settings → {SAVED[cmd]}, which reads it back and "
+    return (f"{CATALOGUE[cmd]['label'].lower()} is saved from Robot → Settings → {SAVED_AT[cmd]}, which reads it back and "
             "puts it back on a mismatch")
 
 GATE_DEFAULTS = {
@@ -410,6 +480,7 @@ CONFIRM = {
     "set_sentry_mode": (15, None, "the robot replied OK"),
     "set_child_lock": (15, None, "the robot replied OK"),
     "set_person_detect": (15, None, "the robot replied OK"),
+    **{c: (15, None, "the robot replied OK") for c in PERIODS},     # the app waits 15 s [static read]; read back after
 }
 
 
@@ -439,6 +510,11 @@ def payload_for(cmd: str, args: dict) -> dict:
         if set(args) != {"state"} or type(args["state"]) is not int or args["state"] != 1:
             raise Refused("Person detection: on only")                      # never an off, whoever built it
         return {"state": 1}
+    if cmd in PERIODS:
+        problem = period_args_problem(cmd, args)        # check() refused it already; a bad one is never built
+        if problem:
+            raise Refused(f"{CATALOGUE[cmd]['label']}: {problem}")
+        return dict(args)
     if cmd == "song_cmd":
         if args.get("song_name") not in FIND_SONGS:     # check() refused it already; nothing else is ever built
             raise Refused("Find my Yarbo only: not a song name the app sends")
@@ -509,7 +585,7 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
         if cold_floor_applies(ctx.get("head_type"), ctx.get("head_age_s")):
             out.append(cold_check(ctx, cfg, actor))
         return out
-    if cmd in DEVICE:
+    if cmd in PERSON:
         # ADR 0024: a person at the panel only (no scheduler, guard, assistant or token), wherever the robot is (no
         # charger, no plan check), and never while a restart is under way. Sentry Mode doesn't hold these: the app
         # keeps Find my Yarbo on its Sentry screen.
@@ -539,6 +615,29 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             # on only with no plan open, a paused one included, no start of this panel's still settling and the robot's
             # planning flag down (as the writer's hold, ops.write_hold). Unknown fails closed, a planning flag missing
             # or not a whole number too; 0 and a negative one (the last plan's error code) are idle. Off always goes.
+            active, settling = ctx.get("plan_active"), ctx.get("start_settling")
+            planning = telemetry.whole_number(ctx.get("planning"))
+            flag = planning is not None and planning > 0
+            ok = active is False and planning is not None and not ctx.get("running") and not settling and not flag
+            add("No plan", ok, "no plan" if ok else settling or ("the robot reports a plan under way" if flag
+                else "unknown" if active is None or planning is None else "a plan is open (running or paused)"))
+        if cmd in PERIODS:
+            # ADR 0029: stricter than the rest of the class. Only with a head the app offers the page for, on the
+            # charger, with no plan open (a paused one included) and no start of this panel's still settling. Unknown
+            # fails closed.
+            problem = period_args_problem(cmd, args)
+            add("As the Yarbo app sends it", problem is None, "as the app sends it" if problem is None else problem)
+            head, age = ctx.get("head_type"), ctx.get("head_age_s")
+            fresh = isinstance(age, (int, float)) and not isinstance(age, bool) and 0 <= age < ONLINE_S
+            ok = type(head) is int and fresh and head in heads.ids(periods=True)
+            add("A head the app offers periods for", ok,
+                "mower, Mower Pro, Lawn Mini or plower" if ok else "the attached head is not known" if not fresh
+                or type(head) is not int else "only with a mower, Mower Pro, Lawn Mini or plower head on")
+            on = ctx.get("on_charger")
+            add("On its charger", on is True, "docked" if on is True else "not on its charger" if on is False
+                else "unknown")
+            # The robot's planning flag too (as the writer's hold, ops.write_hold): a "no plan working" reply can be
+            # newer than a plan's start. Missing or not a whole number fails closed; 0 and a negative one are idle.
             active, settling = ctx.get("plan_active"), ctx.get("start_settling")
             planning = telemetry.whole_number(ctx.get("planning"))
             flag = planning is not None and planning > 0
@@ -969,12 +1068,12 @@ class Controller:
                 missing = [a for a in CATALOGUE[cmd]["args"] if args.get(a) is None]
                 if missing:
                     raise Refused(f"missing {', '.join(missing)}")
-                if cmd in DEVICE:
+                if cmd in PERSON:
                     # ADR 0024: map writing is their switch, not Control.
                     gate = self.device_gate()
                     if gate:
                         raise Refused(gate)
-                    if cmd in SAVED and not IN_DEVICE_SAVE.get():
+                    if cmd in SAVED_AT and not IN_DEVICE_SAVE.get():
                         raise Refused(saved_elsewhere(cmd))
                 elif not self.enabled():
                     raise Refused("control is switched off (Settings → Safety)")
@@ -1001,6 +1100,12 @@ class Controller:
                     # Asked again now, with no await before the send: the context above was read before a write
                     # could have taken the writer's lock (#69).
                     raise Refused("a write to the robot is in progress")
+                if cmd in PERSON:
+                    # The map-writing switch again, with no await before the send: it can be switched off (without
+                    # this lock) while the context above was gathered.
+                    gate = self.device_gate()
+                    if gate:
+                        raise Refused(gate)
                 payload = payload_for(cmd, args)
                 fut = self._expect(cmd)
                 if cmd in ("start_plan", "resume"):
@@ -1013,11 +1118,11 @@ class Controller:
                 route = self.link.command(cmd, payload)
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
-                if actor != "guard" and cmd not in RUN_NEUTRAL | DEVICE:
+                if actor != "guard" and cmd not in RUN_NEUTRAL | PERSON:
                     self.last_human_cmd_at = time.time()
                 result = {"sent": True, "cmd": cmd, "payload": payload, "checks": checks, "route": route}
             except Refused as r:
-                off = cmd not in DEVICE and not self.enabled()       # Control is no switch of the device class
+                off = cmd not in PERSON and not self.enabled()       # Control is no switch of the device class
                 result = {"sent": False, "cmd": cmd, "refused": r.reason, "checks": r.checks,
                           "why": ([why.control_off()] if off else [])
                           + (why.from_checks(r.checks, override=override and actor == "user") if r.checks else
@@ -1031,7 +1136,7 @@ class Controller:
         background = result["sent"] and wait == "background"
         if background:
             last = {"cmd": cmd, "at": started, "actor": actor, "confirmed": None, "confirm": "checking", "done": False}
-            if cmd not in RUN_NEUTRAL | DEVICE:
+            if cmd not in RUN_NEUTRAL | PERSON:
                 self.last = last        # else a camera-on would hide a Pause's result from the panel's toast
             result.update(confirmed=None, confirm="checking", at=started)
         elif result["sent"] and not wait:
@@ -1046,11 +1151,13 @@ class Controller:
                 self.sentry_on_at = None        # the robot refused it (state not 0): it is not switching on
             result.update(state=reply.get("state"), msg=reply.get("msg") or result["confirm"])
         result["latency_ms"] = round((time.time() - started) * 1000)
-        rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)
+        # A command not yet proved on a robot says so in its log entry (ADR 0014, ADR 0025).
+        logged = {**result, "untested": "untested on a robot"} if cmd in UNPROVED else result
+        rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), logged)
         if background:
-            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(result), hold))
+            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(logged), hold))
         elif result.get("confirmed") is False and not result.get("reply"):
-            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(result), result, {}, hold))
+            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(logged), result, {}, hold))
         else:
             task = None
         if task is not None:

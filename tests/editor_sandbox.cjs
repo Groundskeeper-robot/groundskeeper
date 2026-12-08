@@ -50,7 +50,9 @@ function sandbox() {
     // Robot → Settings → Security's Find my Yarbo card is drawn by the page, not the editor: its state and helpers
     // ... and the Snow preferences' Proof save card (drawn only once its box exists)
     rset: { find: { box: null, blocked: null, sent: null, busy: false },
-      replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false } },
+      replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
+      periods: { box: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
+                 form: null, result: null } },
     srow: (name, help, ...ctl) => ({ tag: "srow", attrs: {}, kids: flat([name, help, ctl]) }),
     disable: (el, off) => { el.disabled = Boolean(off); return el; },
     utcOffsetText: (m) => (m == null ? "UTC?" : `UTC${m < 0 ? "-" : "+"}${Math.floor(Math.abs(m) / 60)}:00`),
@@ -61,7 +63,8 @@ function sandbox() {
     + cut("robotsettings.js", "const SNOW_BLOWER", "/* ------------------------------------------------------------- the page */")
     + "\nthis.settingsEditor = settingsEditor; this.snowSpec = snowSpec; this.cfdSpec = cfdSpec;"
     + " this.securitySpec = securitySpec; this.soundSpec = soundSpec; this.drawFind = drawFind;"
-    + " this.fenceSpec = fenceSpec; this.chargingSpec = chargingSpec;", box);
+    + " this.fenceSpec = fenceSpec; this.chargingSpec = chargingSpec;"
+    + " this.drawPeriods = drawPeriods;", box);
   // The specs ask robotOffline() by name: point it at the sandbox's switch.
   vm.runInContext("robotOffline = () => this.offline;", box);
   return box;

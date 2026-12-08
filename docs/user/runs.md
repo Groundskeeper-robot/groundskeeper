@@ -8,7 +8,8 @@ Every run, and how each one went.
 One table of every run (short runs are dimmed), then totals, trends over time, and the problem spots that keep
 coming back across runs. Trends need two runs or more. The words follow the head: a year of mowing reads "Mows" and
 "Time mowing", snow runs read "Snow runs" and "Time clearing", and when both are counted the page says "Runs" and
-"Time working".
+"Time working". Drives the Yarbo app started (a waypoint drive, Follow Me) are tagged in the table, and **Plans**,
+**All** and a button for each kind show them apart.
 
 ## A run
 

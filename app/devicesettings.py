@@ -10,7 +10,7 @@ Protections ([static read] app 3.20.2): `set_sentry_mode {state: bool}`, `set_ch
 a Yarbo Mini) and `set_person_detect {state: 1}`, each answered, read back from StateMSG (`sentry_mode_status`,
 `child_lock_status`, `person_detect_status`). Sentry Mode and the child lock go both ways; person detection only on.
 
-Everything goes out through the controller (control.DEVICE: a person only, the map-writing switch and the route,
+Everything goes out through the controller (control.PERSON: a person only, the map-writing switch and the route,
 anywhere the robot is; control.SAVED: only from here) and so into the control log; one save at a time. The page shows
 the volume as a whole percentage, as the app does (it sends hundredths)."""
 import asyncio

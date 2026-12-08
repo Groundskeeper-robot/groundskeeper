@@ -440,8 +440,9 @@ What the app's code adds **[static read]**:
   non-zero state shows the reply's message.
 - **Drift detected.** The app shows "Map drift detected, please correct before proceeding" (titled "Map Drift") when
   bit 53 of the robot's compact status word `bds` is 1 (counted as for the emergency stop's bits 36–37,
-  `robot-states.md`). No named field for it was found in the JSON device message. Whether the device message the
-  panel receives through the cloud carries `bds` was not established.
+  `robot-states.md`). No named field for it was found in the JSON device message. The device message the panel
+  receives through the cloud carries `bds` as a top-level whole number in some snapshots only (seen in the
+  maintainer's recordings), so the panel holds the last value seen (`telemetry.map_drift`).
 - **Inferred, not read:** what the robot changes. It most likely re-anchors the map to the dock as it now measures it
   (every feature moved at once) or moves the dock's recorded position. Whether a robot backup taken before it
   (`map_recovery`) restores the old map is not known.
@@ -471,6 +472,9 @@ panel sends none of these.
   `planning_paused` 13 is a paused one, titled "Waypoint Navigation" (`robot-states.md`). `StateMSG.robot_follow_state`
   is stored by the app with no reader found; the SDK presents it as an on/off "Follow Mode" (**inferred** 1 following,
   0 not).
+- **What the panel does with them (ADR 0028):** a waypoint drive (`on_mul_points` 1, believed only off the charger
+  with no plan under way, so a flag left over is not a drive) is its own activity and the guards act on it; pause 13 is named; Follow Me is named on Live with its activity unchanged. A
+  run either one starts is stored with its kind.
 - **Needs a capture:** whether the blades or the head run during either; whether a waypoint drive also shows in
   `on_going_planning`; what the robot does with a point in a no-go zone or off the map when no app checks it; what
   `stop` and `pause` do mid-drive.
@@ -575,7 +579,10 @@ route but not the charger (ADR 0024), and never while a restart is under way. It
 ### No-charging periods: the app's writes
 
 **[static read]** (Yarbo app 3.20.2; #324, ADR 0029). The read, `read_no_charge_period`, and the period's shape are
-under [Read commands](#read-commands). None of the writes is a capture, and the panel sends none of them.
+under [Read commands](#read-commands). None of the writes is a capture. The panel sends all three, as the app does,
+from Robot → Settings → Charging (`app/nocharge.py`, ADR 0029), each marked untested on a robot until its first
+proof (a new period, switched off, at a free id; then switching, changing and deleting it). **Replayed on a robot:**
+not yet.
 
 | Action | Command | Payload |
 |---|---|---|
@@ -592,6 +599,56 @@ under [Read commands](#read-commands). None of the writes is a capture, and the 
   (above). What `cmd` 2 does was not read.
 - **Needs a capture:** whether the robot keeps a period with the snow blower attached, whether it uses the stored
   `timezone` or its own offset, and what it does with a period changed while it is inside one.
+
+## Plan order (`sort_plan`)
+
+**[static read]** (Yarbo app 3.20.2; #325, ADR 0033). `sort_plan {"ids": [every plan id, in the new order]}`, the
+whole list, not only the plan moved. The app checks nothing first, applies the move on screen, and puts its list
+back if the reply fails (−1 "failed to sort plan", −2 unknown); it does not read the plans again. **Inferred:** the
+order only changes how the list is shown. The panel sends it from Map Studio → Plans (↑, ↓ or a drag), reads the
+plans back, and reports a different order without sending anything back. **Replayed on a robot:** not yet.
+
+## Charging points
+
+**[static read]** (Yarbo app 3.20.2; #327). The map's `allchargingData` is a list of `{id, name, enable,
+chargingPoint {x, y, phi}, startPoint {x, y, phi}, straightPhi, hasChargingStation}`; the points are in the map's
+frame and units (**inferred**, as a feature's `range`). The panel draws each charging point, its start point, the
+heading of each (`chargingPoint.phi`; `straightPhi`, else `startPoint.phi`, read as the robot's own phi,
+`telemetry.heading_deg`) and its name; a point with `enable` false is muted. The app changes them with
+`cmd_charging_point`, `save_charging_point` and `del_charging_point`; the panel sends none of these.
+
+## Smart Cover
+
+**[static read]** (Yarbo app 3.20.2; #321, #322). Nothing here writes; the panel reads and shows.
+
+- `read_sam_area_params {id}` and `read_sam_pathway_params {id}` answer `{id, first_clean_params, double_clean_params,
+  clean_times, patrol_level, patrol_turn_mode, patrol_custom_push_freq, patrol_ped_or_ani, patrol_photo,
+  single_alert_or_five_sec, detected_abnormal_push_options, turning_mode, mapping_module_type, custom_app_title,
+  contract_dis, plan_speed, en_trimmer}`. A patrol line (a sidewalk with `head_type` 4) is read with
+  `read_sidewalk_params {id}`; the app shows its turn mode, trimmer and speed.
+- **Inferred:** an answer with `id` 0 means nothing is saved for that feature, as the mower and snow reads answer
+  (captured). The app doesn't settle it: it never looks at the answer's `id`, and a save sets `id` to the feature's
+  own. The panel says the answer came with id 0 and marks this as inferred.
+- **Inferred:** Speed (`plan_speed`) and Trimmer (`en_trimmer`) can come both at the top of the answer and under
+  `first_clean_params`; the panel shows the nested one when there is one, and marks the rows so.
+
+  | Key | The app's meaning | Status |
+  |---|---|---|
+  | `patrol_level` | 1–4: Low, Medium, High, Customize | inferred from the widget's index |
+  | `custom_app_title` | the custom level's name | |
+  | `patrol_ped_or_ani` | 1 people, 2 animals, 3 both | inferred |
+  | `single_alert_or_five_sec` | 1 Instant, 2 Continuously | |
+  | `detected_abnormal_push_options` | bits: voice prompt, app push, email; 0 none | the bit order is inferred |
+  | `patrol_custom_push_freq` | seconds (the app shows h, min or s) | |
+  | `patrol_turn_mode` | zero-turn or three-point | values not read: shown raw |
+  | `patrol_photo` | no page in the app sets it | shown raw |
+
+- Patrol schedules are in `read_schedules` with `schedule_type` 4 (the decoding is tentative), with `week_day` and
+  `end_time`; the Schedule page lists them apart, as made in the app.
+- `snowbot/{sn}/device/patrol_feedback` carries one key the app reads, `is_out_elec_fence` (bool), for an "out of the
+  electronic fence" warning: no detection type, photo or time. The panel records leaving and coming back as events,
+  shows "Left its electronic fence" on Live and notifies. **Seen on a robot:** not yet. Detection alerts and photos
+  reach the owner through Yarbo's own push and email (**inferred**, `detected_abnormal_push_options`), not this topic.
 
 ## Work Preferences of heads nobody here owns
 

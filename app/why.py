@@ -80,6 +80,7 @@ PAUSES = {
     6: ("stuck", "Track slippage: it may be stuck", "Free it (see the map and cameras), then resume", "block"),
     7: ("fault", "The robot reports a fault", "See Health for the error, fix it, then resume", "block"),
     9: ("rain", "The robot's rain sensor stopped it", "Wait for the rain to pass and the lawn to dry", "block"),
+    13: ("waypoint", "Paused by the robot: waypoint navigation", "Resume or end it in the Yarbo app", "info"),
 }
 
 
