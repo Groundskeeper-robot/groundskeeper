@@ -1,7 +1,7 @@
 # 0014. Robot commands from a capture or a static read of the official app; writes proved, read back and undone
 
 - **Status:** Accepted
-- **Amended by:** 0017, 0025
+- **Amended by:** 0017, 0025, 0033
 - **Date:** 2026-11-28
 - **Links:** supersedes [0004](0004-writes-from-captures-read-back.md); `docs/dev/protocol.md` (the **[static read]** label)
 

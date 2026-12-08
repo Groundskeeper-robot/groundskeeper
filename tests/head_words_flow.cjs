@@ -47,7 +47,7 @@ const box = {
 };
 vm.createContext(box);
 vm.runInContext([
-  fn("headName"), cut("const HEAD_KIND", "?? null) === null;\n"),
+  fn("headName"), cut("const HEAD_KIND", "?? null) === null;\n"), cut("const RUN_KINDS", ";\n"),
   cut("const METRICS", "\n};\n"), cut("const OPT_COLS", ";\n"), cut("const kmOrM", ";\n"),
   fn("renderColourControl"), fn("lawnSummary"), fn("drawRunsOverview"), fn("pausedFor"), fn("runDuration"), fn("stat"),
   fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"), fn("runMetric"),
@@ -79,6 +79,29 @@ const overview = (heads) => {
     recurring: [{ cause: "stuck", runs: 2, evidence: "stood still twice", lon: 0, lat: 0 }] };
   api.drawRunsOverview({ id: "runs" }, runs, d);
   return text(drawn.runs);
+};
+
+// --- Runs → overview's filter by kind (ADR 0028): plans, waypoint drives and Follow Me, each selection in turn
+const byKind = () => {
+  const one = (id, kind) => ({ id, started: 1000 + id, ended: 2000 + id, head_type: 5, working_s: 600, distance_m: 90,
+    rtk_fixed_pct: 99, battery_start: 90, battery_end: 80, end_reason: `reason-${id}`, kind });
+  const runs = [one(1, null), one(2, "waypoint"), one(3, "follow"), one(4, null)];
+  const d = { mows: [], min_run_m: 50, totals: { mows: 0 }, recurring: [] };
+  const shown = () => [1, 2, 3, 4].filter((id) => text(drawn.runs).includes(`reason-${id}`));
+  const find = (n, test) => (n && typeof n === "object"
+    ? (Array.isArray(n) ? [] : test(n) ? [n] : []).concat(...(Array.isArray(n) ? n : n.kids || []).map((k) => find(k, test))) : []);
+  const buttons = () => find(drawn.runs, (x) => x.tag === "button" && x.attrs["aria-pressed"] !== undefined);
+  box.state.runKind = null;
+  api.drawRunsOverview({ id: "runs" }, runs, d);
+  const out = { all: shown(), buttons: buttons().map(text) };
+  for (const label of ["Plans", "Waypoint drive", "Follow me", "All"]) {
+    buttons().find((b) => text(b) === label).attrs.onclick();
+    out[label] = { shown: shown(), pressed: buttons().filter((b) => b.attrs["aria-pressed"] === "true").map(text) };
+  }
+  box.state.runKind = null;
+  api.drawRunsOverview({ id: "runs" }, [one(1, null)], d);
+  out.noKinds = buttons().length;
+  return out;
 };
 
 // --- a run's page: the same synthetic run, driven with each head
@@ -157,7 +180,7 @@ const swap = async () => {
   lawn: { mower: lawn(5), snow: lawn(1), none: lawn(0), unknown: lawn(7), notHeard: lawn(null), noStatus: lawn(undefined) },
   tiles: { mower: tiles(5, temps), snow: tiles(1, null), none: tiles(0, null), unknown: tiles(7, null),
            notHeard: tiles(null, null) },
-  metrics: metrics(),
+  metrics: metrics(), byKind: byKind(),
   health: { mower: await health(5), snow: await health(1), none: await health(0), noStatus: await health(undefined) },
   swap: await swap(),
 })))();

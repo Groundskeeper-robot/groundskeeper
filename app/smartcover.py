@@ -50,15 +50,19 @@ def _push(v) -> str | None:
     return "None" if v == 0 else ", ".join(name for bit, name in PUSH_BITS if v & bit)
 
 
-def _speed(rec: dict):
+def _first(rec: dict, key: str):
+    """The value the robot uses: first_clean_params' own when it has one, else the top-level key."""
     first = rec.get("first_clean_params")
-    v = first.get("plan_speed") if isinstance(first, dict) and "plan_speed" in first else rec.get("plan_speed")
+    return first.get(key) if isinstance(first, dict) and key in first else rec.get(key)
+
+
+def _speed(rec: dict):
+    v = _first(rec, "plan_speed")
     return f"{v:g} m/s" if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _trimmer(rec: dict):
-    first = rec.get("first_clean_params")
-    v = first.get("en_trimmer") if isinstance(first, dict) and "en_trimmer" in first else rec.get("en_trimmer")
+    v = _first(rec, "en_trimmer")
     return {True: "On", False: "Off"}.get(v) if isinstance(v, bool) else None
 
 
@@ -73,8 +77,8 @@ def rows(kind: str, rec: dict) -> list[dict]:
     get = rec.get
     turn = _row("patrol_turn_mode", "Turn", None, get("patrol_turn_mode"))
     if kind == "sidewalks":
-        return [turn, _row("en_trimmer", "Trimmer", _trimmer(rec), get("en_trimmer")),
-                _row("plan_speed", "Speed", _speed(rec), get("plan_speed"))]
+        return [turn, _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer")),
+                _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed"))]
     level = get("patrol_level")
     out = [_row("patrol_level", "Patrol level", _named(level, LEVELS), level, INFERRED)]
     if level == 4 or get("custom_app_title"):
@@ -92,8 +96,8 @@ def rows(kind: str, rec: dict) -> list[dict]:
              get("patrol_custom_push_freq")),
         turn,
         _row("patrol_photo", "Photo", None, get("patrol_photo")),
-        _row("en_trimmer", "Trimmer", _trimmer(rec), get("en_trimmer")),
-        _row("plan_speed", "Speed", _speed(rec), get("plan_speed")),
+        _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer")),
+        _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed")),
     ]
     out[-3]["note"] = "no page in the Yarbo app sets it; the robot's number is shown"
     return out

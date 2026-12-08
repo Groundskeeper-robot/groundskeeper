@@ -22,6 +22,8 @@ Agreed by the maintainer on 2026-12-08 (audit Q6, Q7):
 - Read back afterwards. A different order is reported, and nothing is sent back for order alone: the order is
   display only (inferred), and a second reorder would be a guess. No robot backup first: a restore would wipe plans
   and area settings to undo something that only orders a list.
+- This amends ADR 0014's rule that a mismatch is undone where the panel can put the old state back: for
+  `sort_plan` the panel could send the old order, but a mismatch is only reported.
 - Each ↑ or ↓ (or a drag) sends the whole order at once, as the app does; no dialog, since nothing runs from it.
 - Marked "untested on a robot" (`control.UNPROVED` names it) until a reorder at the robot is recorded (ADR 0014).
 

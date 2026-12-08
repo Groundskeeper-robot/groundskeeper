@@ -226,6 +226,31 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   pc = box.drawPeriods();
   await byKey(pc, "period:delete:2").attrs.onclick();
   out.periodFailed = text(box.drawPeriods());
+  // The result is said by the card's own live region, the same node across redraws (fillAround)
+  const live = box.rset.periods.live;
+  box.drawPeriods();
+  out.periodLive = { role: live.attrs.role, kept: box.kept.at(-1) === live && box.kept.at(-2) === live,
+                     text: text(live) };
+  // A switched-off period changed stays off, and the confirm says so
+  box.answer = (method) => Promise.resolve(method === "GET"
+    ? { answered: true, periods: two, blocked: null, offset: "-5:00", untested: true } : { ok: true, periods: two });
+  pc = box.drawPeriods();
+  byKey(pc, "period:edit:2").attrs.onclick();
+  pc = box.drawPeriods();
+  byKey(pc, "period:start").attrs.oninput({ target: { value: "11:00" } });
+  await byKey(pc, "period:change:2").attrs.onclick();
+  out.periodChangeOff = box.asked.at(-1).text;
+  // A lost answer (no status) or a server error may come after the send: not "Not saved"
+  for (const [label, err] of [["lost", Object.assign(new Error("Failed to fetch"), {})],
+                              ["server", Object.assign(new Error("Internal Server Error"), { status: 500 })],
+                              ["refused", Object.assign(new Error("Not on its charger"), { status: 409 })]]) {
+    box.answer = (method) => (method === "GET"
+      ? Promise.resolve({ answered: true, periods: two, blocked: null, offset: "-5:00", untested: true })
+      : Promise.reject(err));
+    pc = box.drawPeriods();
+    await byKey(pc, "period:delete:2").attrs.onclick();
+    out[`periodError_${label}`] = text(box.drawPeriods());
+  }
 
   // The section list's line for Charging: a count only from an answered read, never "0" from an unanswered one
   const fs = require("fs"), path = require("path"), vm = require("vm");

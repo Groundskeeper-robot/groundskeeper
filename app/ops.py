@@ -777,7 +777,9 @@ class Ops:
 
     async def _guard_tick(self) -> None:
         r = self.rec
-        if not (r.run_id or r.plan_active()):
+        # ADR 0028: a waypoint drive started in the app is guarded from the start, as a plan is, before it moves and
+        # opens a run (manual driving is not: no activity of its own).
+        if not (r.run_id or r.plan_active() or r.activity == "waypoint"):
             self.guards.clear()
             self._resume = None
             self._blind_run, self._blind_since = None, None      # an outage is timed afresh in the next run

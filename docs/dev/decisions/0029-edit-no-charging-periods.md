@@ -30,7 +30,9 @@ Agreed by the maintainer on 2026-12-08, as recommended except that every write n
   panel only (no scheduler, guard, assistant or API token), behind the map-writing switch, through `RobotLink` and the
   control log.
 - **As the app allows:** only while a mower, Mower Pro, Lawn Mini or plower head is reported. Any other head, or none,
-  keeps the read-only list with the reason. **No plan open** (a paused one included).
+  keeps the read-only list with the reason. **No plan open** (a paused one included), and the robot's own planning
+  flag down, as the writer's hold reads it (unknown blocks). The save holds the writer's lock from its first read to
+  its last put-back, so no start goes out mid-save; a save while another write holds it is refused.
 - **On the charger, no exception.** Every one of the four writes needs the robot on its charger, as the global record
   does (ADR 0017). This is stricter than ADR 0024's device settings (child lock, Sentry Mode, person detection), which
   may be sent away from the charger; nothing here loosens either rule.
@@ -71,7 +73,7 @@ charger and No plan, unknown failing closed; `payload_for` builds only the app's
 ## Built
 - `app/nocharge.py`: add (lowest free id, the panel's offset, refused while the panel's zone is unset), change (keeps the
   switch and the period's own offset),
-  switch and delete, one period a message; the list read fresh before (and compared with what the page showed),
+  switch and delete, one period a message; the list read fresh before (and compared with what the page showed, its offset too),
   kept as a version, read back after. A change or switch that reads back wrong is sent back as it was (its own
   offset); an add that reads back wrong is deleted; a period still listed after a delete is reported, not sent again.
   A period the panel can't read in full may only be deleted. No answer after the send is reported as unverified.

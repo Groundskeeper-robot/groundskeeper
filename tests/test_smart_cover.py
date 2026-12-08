@@ -42,6 +42,15 @@ def test_push_options(v, word):
     assert smartcover._push(v) == word
 
 
+@pytest.mark.parametrize("kind", ["sidewalks", "areas", "pathways"])
+def test_a_nested_value_it_cant_name_shows_that_number_not_a_dash(kind):
+    rec = {"id": 3, "en_trimmer": None, "first_clean_params": {"plan_speed": "fast", "en_trimmer": 2}}
+    rows = shown(smartcover.rows(kind, rec))
+    assert rows["en_trimmer"] == "en_trimmer 2" and rows["plan_speed"] == "plan_speed fast"
+    top = shown(smartcover.rows(kind, {"id": 3, "en_trimmer": 3, "plan_speed": 0.4}))      # no nested record
+    assert top["en_trimmer"] == "en_trimmer 3" and top["plan_speed"] == "0.4 m/s"
+
+
 def test_a_patrol_line_shows_turn_trimmer_and_speed():
     rows = smartcover.rows("sidewalks", {"id": 3, "patrol_turn_mode": 0, "first_clean_params": {"plan_speed": 0.5,
                                                                                                   "en_trimmer": True}})

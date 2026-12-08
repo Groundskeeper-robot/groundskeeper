@@ -31,7 +31,7 @@ from .config import Config
 from .ha import HAPublisher, entities_from
 from .imagery import Imagery
 from .runs import (HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
-                   app_drive,
+                   app_drive, plan_under_way,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
 from .store import Store
@@ -291,6 +291,7 @@ class Recorder:
         self.run_started = 0.0
         self.run_head: int | None = None  # the head the open run was recorded with (a change ends the run)
         self.run_kind: str | None = None  # ADR 0028: "waypoint" / "follow" once the open run is seen to be one
+        self._run_planned = False         # the open run has seen the robot's planning flag up (a plan's run)
         self.activity = "idle"            # runs.activity() of the latest snapshot
         self.activity_at = 0.0            # when it last changed
         self.plan: PlanStatus | None = None   # latest get_plan_feedback, parsed
@@ -1274,19 +1275,25 @@ class Recorder:
             # the next, recorded as the head it started with.
             self.detector.close()
             self._end_run("head changed")
+        kind, planned = app_drive(t), plan_under_way(t)
+        if self.run_id is not None and ((self.run_kind and planned) or (kind and self._run_planned)):
+            # ADR 0028: a plan and a drive from the app are runs of their own. One that starts within the idle time
+            # of the other ends that run here, so a mow is never kept in a drive's run or tagged as one.
+            self.detector.close()
+            self._end_run("a plan started" if planned else "a drive from the Yarbo app started")
         change = self.detector.update(ts, t, self.plan_active(ts))
         if change == "start":
             # The plan's name comes with its first plan reply (_on_plan). StateMSG.plan_msg is not a name: it is
             # the robot's status text ("Goal canceled ", a route error's advice, a snow head's NO_THROW_ZONE …).
             self.run_id = self.store.start_run(ts, t.get("head_type"), None)
-            self.run_kind = None
+            self.run_kind, self._run_planned = None, False
             self.run_stats, self.run_started, self.run_plan, self._plan_due = RunStats(), ts, None, True
             head = t.get("head_type")
             self.run_head = head if type(head) is int else None
             self.store.event("run_started", f"run {self.run_id} ({telemetry.head_label(t.get('head_type'))})")
         if self.run_id is not None:
-            kind = app_drive(t)
-            if kind and self.run_kind is None:
+            self._run_planned = self._run_planned or planned
+            if kind and self.run_kind is None and not self._run_planned:
                 self.store.set_run_kind(self.run_id, kind)       # ADR 0028: the first kind seen sticks
                 self.run_kind = kind
         if self.run_id is not None and self.run_stats is not None:

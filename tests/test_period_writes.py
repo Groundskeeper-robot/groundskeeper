@@ -82,7 +82,7 @@ def save(robot, c, op, **body):
     return run(nocharge.save(robot, c, asyncio.Lock(), op, body, tries=2, every=0))
 
 
-SHOWN = {"start": "22:00", "end": "06:00", "enabled": True}
+SHOWN = {"start": "22:00", "end": "06:00", "enabled": True, "utc_offset_min": -300}   # the default robot's
 
 
 def events(store, kind):
@@ -136,6 +136,26 @@ def test_bad_input_is_refused_before_anything_goes(tmp_path, op, body):
     with pytest.raises(ValueError):
         save(robot, c, op, **body)
     assert robot.sent == []
+
+
+def test_a_period_whose_time_zone_changed_since_the_page_read_it_sends_nothing(tmp_path):
+    robot, store, c = setup(tmp_path)
+    for op, body in (("change", {"id": 1, "start": "01:00", "end": "02:00"}), ("switch", {"id": 1, "enable": False}),
+                     ("delete", {"id": 1})):
+        with pytest.raises(nocharge.Refused):
+            save(robot, c, op, **body, expect={**SHOWN, "utc_offset_min": -240})
+    assert robot.sent == []
+
+
+def test_every_outcome_event_and_the_control_log_say_untested(tmp_path):
+    robot, store, c = setup(tmp_path)
+    assert save(robot, c, "switch", id=1, enable=False, expect=SHOWN)["ok"]
+    robot.refuse.add("del_no_charge_period")
+    save(robot, c, "delete", id=1, expect={**SHOWN, "enabled": False})
+    for kind in ("no_charge_written", "no_charge_failed"):
+        assert all("untested on a robot" in e["detail"] for e in events(store, kind)) and events(store, kind)
+    logged = store.control_log(10)
+    assert logged and all(r["result"].get("untested") == "untested on a robot" for r in logged)
 
 
 def test_a_period_changed_since_the_page_read_it_sends_nothing(tmp_path):
@@ -316,6 +336,9 @@ def test_each_is_a_marked_untested_device_command_for_people_only(cmd):
 @pytest.mark.parametrize("over, word", [
     ({"on_charger": False}, "On its charger"), ({"on_charger": None}, "On its charger"),
     ({"plan_active": True}, "No plan"), ({"plan_active": None}, "No plan"), ({"running": True}, "No plan"),
+    # the robot's own planning flag, as the writer's hold reads it: up, missing or not a whole number blocks
+    ({"planning": 1}, "No plan"), ({"planning": 3}, "No plan"), ({"planning": None}, "No plan"),
+    ({"planning": "0"}, "No plan"),
     ({"head_type": 1}, "head"), ({"head_type": 4}, "head"), ({"head_type": None}, "head"),
     ({"head_age_s": 9999}, "head"), ({"head_type": True}, "head")])
 def test_the_charger_no_plan_and_the_head_are_needed_and_unknown_fails_closed(cmd, over, word):
@@ -355,8 +378,16 @@ def test_the_map_writing_switch_holds_them(tmp_path):
     assert robot.sent == []
 
 
+@pytest.mark.parametrize("planning", [0, -3])
+def test_a_planning_flag_down_or_the_last_plans_error_code_is_idle(planning):
+    assert _verdict("del_no_charge_period", planning=planning)[0] is True
+    assert control.period_problem(good_ctx(**{**DOCKED, "planning": planning})) is None
+
+
 def test_the_page_reason_reads_as_the_check(tmp_path):
     assert control.period_problem(good_ctx(**DOCKED)) is None
+    assert "plan under way" in control.period_problem(good_ctx(**{**DOCKED, "planning": 1}))
+    assert "not known" in control.period_problem(good_ctx(**{**DOCKED, "planning": None}))
     assert "charger" in control.period_problem(good_ctx(**{**DOCKED, "on_charger": False}))
     assert "Snow Blower" in control.period_problem(good_ctx(**{**DOCKED, "head_type": 1}))
 
@@ -386,8 +417,14 @@ def route(tmp_path, monkeypatch):
     old = {k: getattr(main.app.state, k, None) for k in ("auth", "rec", "ops")}
     main.app.state.auth = auth.Auth(Store(str(tmp_path)))
     main.app.state.rec = SimpleNamespace()
-    main.app.state.ops = SimpleNamespace(controller=None, device_lock=asyncio.Lock())
-    yield SimpleNamespace(c=TestClient(main.app, base_url="http://panel.test"), calls=calls, gate=gate)
+    writer = SimpleNamespace(lock=asyncio.Lock())
+    main.app.state.ops = SimpleNamespace(controller=None, device_lock=asyncio.Lock(), map_writer=writer)
+
+    async def fake_save(rec, controller, lock, op, body, *a, **k):
+        calls.append((op, body, writer.lock.locked()))
+        return {"ok": True}
+    monkeypatch.setattr(nocharge, "save", fake_save)
+    yield SimpleNamespace(c=TestClient(main.app, base_url="http://panel.test"), calls=calls, gate=gate, writer=writer)
     for k, v in old.items():
         setattr(main.app.state, k, v)
 
@@ -397,7 +434,15 @@ ADD = {"op": "add", "start": "13:00", "end": "15:00", "enable": False, "confirm"
 
 def test_the_route_saves_for_a_person_after_the_confirm(route):
     assert route.c.post("/api/robot/charging", json=ADD).json() == {"ok": True}
-    assert route.calls == [("add", ADD)]
+    assert route.calls == [("add", ADD, True)]          # under the writer's lock: no start goes out mid-save
+
+
+def test_the_route_refuses_while_another_write_holds_the_writer(route):
+    async def held():
+        async with route.writer.lock:
+            return await asyncio.to_thread(route.c.post, "/api/robot/charging", json=ADD)
+    r = asyncio.run(held())
+    assert r.status_code == 409 and "another write" in r.json()["detail"] and route.calls == []
 
 
 def test_the_route_refuses_the_gate_anyone_but_a_person_and_no_confirm(route):

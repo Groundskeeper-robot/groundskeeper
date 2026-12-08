@@ -151,9 +151,15 @@ def period_problem(ctx: dict) -> str | None:
     if on is not True:
         return "the robot is not on its charger" if on is False else "whether the robot is on its charger is not known"
     active = ctx.get("plan_active")
-    if active is not False or ctx.get("running") or ctx.get("start_settling"):
-        return ctx.get("start_settling") or ("whether a plan is open is not known" if active is None
-                                             else "a plan is open (running or paused)")
+    planning = telemetry.whole_number(ctx.get("planning"))
+    if ctx.get("start_settling"):
+        return ctx.get("start_settling")
+    if planning is not None and planning > 0:
+        return "the robot reports a plan under way"
+    if active is None or planning is None:
+        return "whether a plan is open is not known"
+    if active is not False or ctx.get("running"):
+        return "a plan is open (running or paused)"
     return None
 
 
@@ -630,10 +636,14 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
             on = ctx.get("on_charger")
             add("On its charger", on is True, "docked" if on is True else "not on its charger" if on is False
                 else "unknown")
+            # The robot's planning flag too (as the writer's hold, ops.write_hold): a "no plan working" reply can be
+            # newer than a plan's start. Missing or not a whole number fails closed; 0 and a negative one are idle.
             active, settling = ctx.get("plan_active"), ctx.get("start_settling")
-            ok = active is False and not ctx.get("running") and not settling
-            add("No plan", ok, "no plan" if ok else settling or ("unknown" if active is None
-                                                                  else "a plan is open (running or paused)"))
+            planning = telemetry.whole_number(ctx.get("planning"))
+            flag = planning is not None and planning > 0
+            ok = active is False and planning is not None and not ctx.get("running") and not settling and not flag
+            add("No plan", ok, "no plan" if ok else settling or ("the robot reports a plan under way" if flag
+                else "unknown" if active is None or planning is None else "a plan is open (running or paused)"))
         if cmd == "set_person_detect":
             st = args.get("state")
             add("Person detection on only", set(args) == {"state"} and type(st) is int and st == 1,
@@ -1135,11 +1145,13 @@ class Controller:
                 self.sentry_on_at = None        # the robot refused it (state not 0): it is not switching on
             result.update(state=reply.get("state"), msg=reply.get("msg") or result["confirm"])
         result["latency_ms"] = round((time.time() - started) * 1000)
-        rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)
+        # A command not yet proved on a robot says so in its log entry (ADR 0014, ADR 0025).
+        logged = {**result, "untested": "untested on a robot"} if cmd in UNPROVED else result
+        rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), logged)
         if background:
-            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(result), hold))
+            task = asyncio.get_running_loop().create_task(self._watch(cmd, fut, last, rowid, dict(logged), hold))
         elif result.get("confirmed") is False and not result.get("reply"):
-            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(result), result, {}, hold))
+            task = asyncio.get_running_loop().create_task(self._watch_late(cmd, rowid, dict(logged), result, {}, hold))
         else:
             task = None
         if task is not None:

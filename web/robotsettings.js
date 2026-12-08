@@ -33,7 +33,7 @@ const rset = { section: "snow", eds: {}, head: undefined, offline: false,
                replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
                // periods: the card under the no-charging list (ADR 0029): the list as last read, why it can't be
                // changed now, the offset a save carries, the open form ({op, id, start, end, enable}) and the last result.
-               periods: { box: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
+               periods: { box: null, live: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
                           form: null, result: null } };
 // HeadMsg.head_type values (app/heads.py; tests/test_heads.py keeps these equal to it).
 const SNOW_BLOWER = 1;
@@ -308,7 +308,8 @@ const RS_SPECS = { snow: snowSpec, security: securitySpec, fence: fenceSpec, sou
 // deletes an add) that the robot lists differently. Each asks first, in words, with the plain confirm.
 const PERIOD_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const periodWords = (start, end) => `won't charge from ${start} to ${end}${end < start ? " the next day" : ""}, every day`;
-const shownPeriod = (p) => ({ start: p.start ?? null, end: p.end ?? null, enabled: p.enabled ?? null });
+const shownPeriod = (p) => ({ start: p.start ?? null, end: p.end ?? null, enabled: p.enabled ?? null,
+                               utc_offset_min: p.utc_offset_min ?? null });
 
 async function periodSend(op, p = null) {
   const ps = rset.periods;
@@ -322,7 +323,9 @@ async function periodSend(op, p = null) {
     if (!PERIOD_RE.test(f.start || "") || !PERIOD_RE.test(f.end || "")) { ps.result = { kind: "bad", text: "Starts and Ends: a time as HH:MM." }; drawPeriods(); return; }
     if (f.start === f.end) { ps.result = { kind: "bad", text: "Starts and Ends can't be the same time." }; drawPeriods(); return; }
     title = op === "add" ? "Add this no-charging period?" : `Change period ${p.id}?`;
-    text = `The robot ${periodWords(f.start, f.end)}` + (op === "add" && !f.enable ? " once it is switched on (it is added switched off)." : ".") + tz;
+    const off = op === "add" ? !f.enable : p.enabled === false;      // a change keeps the period switched as it is
+    text = `The robot ${periodWords(f.start, f.end)}` + (!off ? "." : op === "add" ? " once it is switched on (it is added switched off)."
+      : " once it is switched on (it stays switched off).") + tz;
     body = op === "add" ? { op, start: f.start, end: f.end, enable: !!f.enable } : { op, id: p.id, start: f.start, end: f.end, expect: shownPeriod(p) };
   } else if (op === "switch") {
     const on = !p.enabled;
@@ -349,7 +352,10 @@ async function periodSend(op, p = null) {
     if (Array.isArray(r.periods)) ps.list = r.periods;
     if (r.ok) ps.form = null;
   } catch (e) {
-    ps.result = { kind: "bad", text: `${e.message}. ${e.status >= 400 && e.status < 500 ? "Nothing was sent." : ""}` };
+    // A refusal (4xx) is the server's before anything went. A lost answer or a server error may come after the send:
+    // the period may have changed, so it is not called "not saved".
+    ps.result = e.status >= 400 && e.status < 500 ? { kind: "bad", text: `${e.message}. Nothing was sent.` }
+      : { kind: "warn", text: `${String(e.message || "no answer").replace(/\.$/, "")}: the period may have changed. Refresh to read the robot again.` };
   }
   ps.busy = false;
   if (rset.eds.charging) rset.eds.charging.refresh();       // the list above follows what the robot has now
@@ -385,7 +391,11 @@ function drawPeriods() {
                     "btn slim", { "data-key": `period:edit:${p.id}` }), off || p.enabled == null || !p.start || !p.end || p.utc_offset_min == null),
         disable(btn("Delete", () => periodSend("delete", p), "btn slim", { "data-key": `period:delete:${p.id}` }), off)));
   };
-  fill(ps.box, cardHead("Change periods", ps.untested ? tag("untested on a robot", "warn") : null),
+  // The result is said by the card's own live region, kept across redraws (fillAround; docs/dev/ui-design.md).
+  if (!ps.live) ps.live = liveRegion({ class: "edresult" });
+  fill(ps.live, !r ? null : r.kind === "ok" ? h("p", { class: "stateline" }, tag("saved", "ok"), ` ${r.text}`)
+    : note(r.kind, h("b", null, r.kind === "bad" ? "Not saved." : "Not checked."), ` ${r.text}`));
+  fillAround(ps.box, ps.live, [cardHead("Change periods", ps.untested ? tag("untested on a robot", "warn") : null),
     h("p", { class: "shelp" }, "One period at a time, as the Yarbo app saves them. The panel reads the list back " +
       "after each change and puts it back if the robot lists something else." +
       (ps.offset && !ps.zone ? ` New periods use the panel's time zone, UTC${ps.offset}; a change keeps the period's own.` : "")),
@@ -397,9 +407,7 @@ function drawPeriods() {
     why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
       : !ps.read && ps.error ? stateLine("error", `Could not read the periods: ${String(ps.error).replace(/\.$/, "")}. Refresh above to try again.`)
       : !ps.read ? stateLine("loading", "Loading…") : null,
-    ps.busy ? stateLine("loading", "Saving and reading back…") : null,
-    !r ? null : r.kind === "ok" ? h("p", { class: "stateline" }, tag("saved", "ok"), ` ${r.text}`)
-      : note(r.kind, h("b", null, r.kind === "bad" ? "Not saved." : "Not checked."), ` ${r.text}`));
+    ps.busy ? stateLine("loading", "Saving and reading back…") : null], []);
   return ps.box;
 }
 

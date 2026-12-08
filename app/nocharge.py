@@ -140,7 +140,10 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
             if old is None:
                 raise Refused(f"the robot has no period {pid} now; check the list and try again")
             exp = body.get("expect")
-            if not isinstance(exp, dict) or any(old.get(k) != exp.get(k) for k in ("start", "end", "enabled")):
+            # Its time zone too: a change keeps it, so one changed in the app since would save at an offset the
+            # page didn't show.
+            if not isinstance(exp, dict) or any(old.get(k) != exp.get(k)
+                                                for k in ("start", "end", "enabled", "utc_offset_min")):
                 raise Refused("the robot's no-charging periods changed since the page read them; check them and try again")
             if op != "delete" and (not old.get("start") or not old.get("end") or old.get("enabled") is None):
                 # Nothing to put back from: a period the panel can't read is deleted here or changed in the app.
@@ -186,6 +189,8 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
             what = f"period {pid} switched {'on' if enable else 'off'}"
         else:
             what = f"period {pid} deleted"
+        if cmd in control.UNPROVED:
+            what += " (untested on a robot)"          # every outcome's event keeps the mark (ADR 0029)
         if problem and not taken:
             # The robot refused it: by its answer nothing changed, and nothing more is sent.
             store.event("no_charge_failed", f"{what}: {problem}")

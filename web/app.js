@@ -56,6 +56,7 @@ const MAP = {
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
   obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
   edit: tok("--edit", "#7CFC00"),        // Map Studio: selected, under the pointer, being drawn
+  dockOn: tok("--dock-on", "#8BD49A"), dockOff: tok("--dock-off", "#9AA7B4"),   // charging and start points, on / off
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -1140,10 +1141,10 @@ async function loadZones() {
     // point switched off in the app is muted; each one's heading is an arrowhead (geo.py, inferred frame).
     { id: "charging", type: "circle", filter: kind("charging"),
       paint: { "circle-radius": 6, "circle-color": MAP.ink, "circle-stroke-width": 2.5,
-               "circle-stroke-color": ["case", ["==", ["get", "enable"], false], MUTED, GREEN],
+               "circle-stroke-color": ["case", ["==", ["get", "enable"], false], MAP.dockOff, MAP.dockOn],
                "circle-opacity": ["case", ["==", ["get", "enable"], false], 0.5, 1] } },
     { id: "startpoints", type: "circle", filter: kind("startpoint"),
-      paint: { "circle-radius": 4, "circle-color": ["case", ["==", ["get", "enable"], false], MUTED, GREEN],
+      paint: { "circle-radius": 4, "circle-color": ["case", ["==", ["get", "enable"], false], MAP.dockOff, MAP.dockOn],
                "circle-stroke-color": MAP.ink, "circle-stroke-width": 1.5 } },
     { id: "dock-heading", type: "symbol", filter: ["all", ["in", ["get", "kind"], ["literal", ["charging", "startpoint"]]],
                                                    ["has", "heading"]],
@@ -2171,7 +2172,8 @@ function stateColor(s) {
 function statusCardShown(s) {
   const r = s.robot || {};
   const atRest = !s.run && !r.error_code && s.state !== "error" && ["docked", "idle"].includes(s.activity);
-  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress) || stopOn(r) || driftOn(r) || fenceOut(r);
+  return !atRest || !!r.charging_label || !!(s.ota && s.ota.in_progress) || stopOn(r) || driftOn(r) || fenceOut(r)
+    || ["waypoint", "follow"].includes(s.app_drive);    // ADR 0028: Follow Me standing still is shown too
 }
 // ADR 0027: the robot reports map drift (bit 53 of its status word, as the Yarbo app reads it). The panel only says
 // so: the correction is the app's, with the robot docked and charging, and the panel never sends it.
@@ -3523,7 +3525,7 @@ async function renderHealth() {
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
-        r ? kv("Map drift", driftText(r)) : null,
+        r ? h("div", { id: "drift-row" }, kv("Map drift", driftText(r))) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
                      : stateLine("empty", "No error codes recorded."),
         fold({ summary: "Plan and recharge status dictionary" },
@@ -3549,6 +3551,16 @@ function restartRowBody(s) {
   return h("div", { class: "row gap items-center wrap mt-8" },
     btn("Restart the robot…", restartRobot, "btn slim", { "data-key": "restart-robot" }),
     rs && rs.back_at ? h("span", { class: "muted small" }, `Back from a restart ${when(rs.back_at)}`) : null);
+}
+
+// Health's map-drift line follows the robot's report both ways without reloading the charts (ADR 0027).
+const driftKey = (r) => String(r && r.map_drift ? r.map_drift.drift : null);
+function updateDriftRow(s) {
+  const r = s && s.robot;
+  if (state.view !== "health" || !r || driftKey(r) === state.driftKey) return;
+  state.driftKey = driftKey(r);
+  const el = document.getElementById("drift-row");
+  if (el) fill(el, kv("Map drift", driftText(r)));
 }
 
 function updateRestartRow(s) {
@@ -3885,7 +3897,7 @@ function connectStream() {
     $("#rc-sn").textContent = s.sn;
     $("#rc-head").textContent = `Core · ${s.robot.head}`;
     if (healthHeadChanged(s)) renderHealth();
-    else updateRestartRow(s);
+    else { updateRestartRow(s); updateDriftRow(s); }
     robotSettingsStatus(s);                                // the head or the link changed: Robot → Settings follows
     if (Date.now() - lastRender > 5000) {
       lastRender = Date.now();

@@ -3096,7 +3096,7 @@ def _period_block(request: Request) -> str | None:
         "head_type": r.head_type, "head_age_s": time.time() - r.head_at if r.head_at else None,
         "on_charger": on_charger(t) if t.get("charging") is not None else None,
         "plan_active": r.plan_active(), "running": bool(r.run_id) or r.activity == "waypoint",
-        "start_settling": ops(request).controller.start_showing()})
+        "planning": t.get("planning"), "start_settling": ops(request).controller.start_showing()})
 
 
 @app.get("/api/robot/charging")
@@ -3133,9 +3133,15 @@ async def post_robot_charging(request: Request, body: dict = Body(...)):
         raise HTTPException(403, "only a person at the panel changes the robot's no-charging periods")
     if body.get("confirm") is not True:
         raise HTTPException(400, "a no-charging period is changed only after the page's confirm (confirm: true)")
+    # The writer's lock is held from the first read to the last put-back, so no start goes out mid-save (a start
+    # waits on it: "No write to the robot in progress"). Another write holding it refuses this one, not queues it.
+    writer = ops(request).map_writer
+    if writer.lock.locked():
+        raise HTTPException(409, "another write to the robot is in progress; try again when it is done")
     try:
-        return await nocharge.save(rec(request), ops(request).controller, ops(request).device_lock,
-                                   body.get("op"), body)
+        async with writer.lock:
+            return await nocharge.save(rec(request), ops(request).controller, ops(request).device_lock,
+                                       body.get("op"), body)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except devicesettings.Refused as exc:

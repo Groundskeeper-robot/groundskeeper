@@ -96,6 +96,13 @@ def test_pause_13_is_a_paused_waypoint_drive_and_is_named():
     assert w["code"] == "waypoint" and "waypoint navigation" in w["title"] and w["severity"] == "info"
 
 
+@pytest.mark.parametrize("planning, act", [(1, "mowing"), (3, "transit")])
+def test_a_pause_13_left_over_does_not_stop_a_plan_the_wheels_are_driving(planning, act):
+    t = {"planning": planning, "planning_paused": 13, "recharging": 0, "charging": 0, "speed_l": 0.2, "speed_r": 0.2}
+    assert runs.activity(t) == act                  # as every reason code but 1: wheels driving the plan win
+    assert runs.activity({**t, "speed_l": 0, "speed_r": 0}) == "paused"
+
+
 def test_follow_me_is_named_but_its_activity_is_unchanged():
     t = {"planning": 0, "planning_paused": 0, "recharging": 0, "charging": 0, "follow": 1, "speed_l": .3, "speed_r": .3}
     assert runs.app_drive(t) == "follow"
@@ -137,6 +144,15 @@ def test_the_guards_act_on_a_waypoint_drive_with_no_plan(tmp_path, monkeypatch):
     assert o.controller.sent and o.controller.sent[0] == "pause"
 
 
+def test_the_guards_act_on_a_waypoint_drive_before_it_moves_and_opens_a_run(tmp_path, monkeypatch):
+    o, clock = guard_ops(tmp_path, monkeypatch, {"guard_person": "pause"})
+    o.rec.set({**WAYPOINT, "speed_l": 0, "speed_r": 0}, "waypoint")
+    o.rec.run_id, o.rec.in_plan = None, False      # no movement yet, so no run; no plan flags either
+    o.yard["person"] = True
+    _tick(o, clock, n=3)
+    assert o.controller.sent and o.controller.sent[0] == "pause"
+
+
 def test_the_guards_still_leave_a_hand_driven_robot_alone(tmp_path, monkeypatch):
     o, clock = guard_ops(tmp_path, monkeypatch, {"guard_person": "pause"})
     o.rec.set({**WAYPOINT, "mul_points": 0}, "moving")
@@ -144,6 +160,35 @@ def test_the_guards_still_leave_a_hand_driven_robot_alone(tmp_path, monkeypatch)
     o.yard["person"] = True
     _tick(o, clock, n=3)
     assert not o.controller.sent
+
+
+def _snap(planning=0, mul=0, follow=False, speed=0.4, charging=0):
+    return {"StateMSG": {"on_going_planning": planning, "planning_paused": 0, "on_going_recharging": 0,
+                         "charging_status": charging, "on_mul_points": mul, "robot_follow_state": follow},
+            "WheelSpeedMSG": {"left": speed, "right": speed}, "CombinedOdom": {"x": 1.0, "y": 2.0, "phi": 0}}
+
+
+def test_a_plan_started_soon_after_a_waypoint_drive_is_a_run_of_its_own(tmp_path, monkeypatch):
+    o = _ops(tmp_path, monkeypatch)
+    r, now = o.rec, time.time()
+    r._ingest(_snap(mul=1), now - 60, full=True)
+    drive = r.run_id
+    assert drive is not None and r.store.run(drive)["kind"] == "waypoint"
+    r._ingest(_snap(mul=0, speed=0), now - 40, full=True)                   # the drive stops, within the idle time
+    r._ingest(_snap(planning=1), now - 20, full=True)                       # and a plan starts
+    assert r.run_id not in (None, drive) and r.store.run(r.run_id)["kind"] is None
+    assert r.store.run(drive)["ended"] is not None
+
+
+def test_a_waypoint_drive_soon_after_a_mow_never_tags_the_mow(tmp_path, monkeypatch):
+    o = _ops(tmp_path, monkeypatch)
+    r, now = o.rec, time.time()
+    r._ingest(_snap(planning=1), now - 60, full=True)
+    mow = r.run_id
+    r._ingest(_snap(planning=0, speed=0), now - 40, full=True)              # the plan ends off the dock
+    r._ingest(_snap(mul=1), now - 20, full=True)                            # a waypoint drive starts
+    assert r.store.run(mow)["kind"] is None and r.store.run(mow)["ended"] is not None
+    assert r.run_id not in (None, mow) and r.store.run(r.run_id)["kind"] == "waypoint"
 
 
 def test_a_start_is_refused_while_a_waypoint_drive_runs(tmp_path, monkeypatch):
