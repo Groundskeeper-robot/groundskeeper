@@ -5,6 +5,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+## 0.20.5 — 2026-12-07
+
 ### Changed
 
 - **The robot's own settings have their own tab: Robot → Settings.** Driving without RTK and the snow blower
