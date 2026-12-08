@@ -1,6 +1,6 @@
 # 0024. Robot device settings and one-shot commands: who, when, and which way
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Links:** #228, #323, #329, #330; ADR 0002, 0005, 0014, 0017, 0019, 0022
 
@@ -38,10 +38,11 @@ answers them together.
   with Sentry or the child lock switched on mid-run is a static-read question to settle before each is built.
 - Each command is still proved on the robot under ADR 0014 before it is offered (with the owner's go each time).
 
-## Built so far
-Everything in this decision except `clear_plan_state` is built; the status stays Proposed until the owner accepts
-it. On acceptance, ADR 0017 gains `- **Amended by:** 0024` (sound, Find my Yarbo and the protections are sent off the
-charger) and ADR 0003 gains `- **Amended by:** 0024` (ADR 0023), for the amendment below.
+## Built
+Accepted by the owner in the PR that built it. Everything in this decision except `clear_plan_state` is built;
+`clear_plan_state` waits for a capture (#228) and, when built, follows the rule above. ADR 0017 carries
+`- **Amended by:** 0024` (sound, Find my Yarbo and the protections are sent off the charger) and ADR 0003 carries
+`- **Amended by:** 0024` (ADR 0023), for the amendment below.
 - **The class:** `control.DEVICE` holds `song_cmd`, `set_sound_param`, `set_sentry_mode`, `set_child_lock` and
   `set_person_detect`, each in `CATALOGUE` with its own check. All are for a person only, refused while the robot
   restarts, and sent only while map writing is on and a route to the robot is known (the map-writing gate, without
