@@ -23,7 +23,7 @@ const sandbox = {
   refreshLive() {},
   setTimeout(f, ms) { timers.push({ f, at: now + ms }); },
   postJSON: async (url, body) => { sent.push([url, body.cmd, body.confirm]); return { sent: true, confirmed: true }; },
-  reportSend() {}, toast() {},
+  reportSend() {}, toast() {}, said: [], announce(t) { sandbox.said.push(t); },
   // What emergencyCard reads, so the real card can be rendered: a plain tree of tags, attributes and children.
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k) }),
   HELD: new Set(), NOT_PAUSABLE: new Set(), NOT_DOCKABLE: new Set(), routeOk: () => true, noRouteWhy: () => "",
@@ -52,5 +52,6 @@ const runTimers = () => { for (const t of timers.splice(0)) if (t.at <= now) t.f
   await tap("stop"); now += 4200; runTimers(); out.expired = { arm: sandbox.ops.arm };
   await tap("stop"); out.rearmNoSend = sent.length === 1 && !!sandbox.ops.arm;
   out.blurs = blurred;
+  out.said = sandbox.said;
   console.log(JSON.stringify(out));
 })();

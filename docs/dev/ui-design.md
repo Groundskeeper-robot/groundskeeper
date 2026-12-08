@@ -160,6 +160,7 @@ phone (≤ 700 px) every target is at least 32 px tall. Type, spacing and radius
 | Stat | `.stat` | a value with its name, in a grid |
 | Attention | `.card.attention` | a card that needs the user now (a run waiting to start) |
 | Message | `toast()` | the result of an action; the only floating element |
+| Live region | `announce(text, {urgent})`, `liveRegion(attrs, {urgent, tag})` | what a screen reader is told without moving focus (Accessibility below); never `aria-live` by hand |
 | Dialog | `confirmDialog()`, or `openDialog()` for a big one | a question or short form; Esc closes |
 | Settings row | `srow(name, help, control)` | every setting |
 | Robot settings editor | `settingsEditor(spec)`, `.scard.edcard` | a group of the robot's own settings (Robot → Settings): source and Refresh, rows, one Save; Saving below |
@@ -281,7 +282,13 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 - Focus: the 2 px `info` outline on every interactive part (`brand/GUIDELINES.md` → Colour).
 - Every control has a name a screen reader can say: the visible word, or an `aria-label` that names the item
   ("Show Back lawn on the map", not "Show"). Never the setting's key.
-- Status is a word as well as a colour. A live region announces changes, not every redraw.
+- Status is a word as well as a colour. A live region announces changes, not every redraw: `announce(text)` speaks
+  through the page's own region and only says text that is new; `urgent` interrupts. A card that keeps a result on
+  screen makes its own with `liveRegion()` and keeps it across redraws (`fillAround`). No page writes `aria-live` or
+  `role="status"` itself (`tests/test_live_regions.py`). Announced: a run starting or ending, a guard pausing or
+  docking the robot, a robot error, a run waiting for a yes (`statusAnnouncements` in `web/ops.js`), an emergency
+  button armed, a save's result, the value a stepper's button changed, the camera tile's and imagery wizard's
+  messages. Not announced: the top bar's chips, which redraw on every update.
 - Tabs that switch content are `role="tab"` with `aria-selected` and arrow keys, or links with `aria-current`.
 - Redraws keep focus (`fill()` and a stable `data-key`; `web/AGENTS.md`).
 - Motion: only the robot's ring and an armed button's countdown bar, and the ring stops under reduced motion. No

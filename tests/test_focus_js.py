@@ -21,7 +21,8 @@ def run_flow() -> dict:
 
 
 def run_emerg() -> dict:
-    out = subprocess.run(["node", str(ROOT / "tests" / "emerg_flow.cjs")], capture_output=True, text=True, check=True)
+    out = subprocess.run(["node", str(ROOT / "tests" / "emerg_flow.cjs")], capture_output=True, encoding="utf-8",
+                         check=True)
     return json.loads(out.stdout)
 
 
@@ -93,6 +94,12 @@ def test_the_emergency_card_marks_only_the_armed_button():
     r = run_emerg()
     assert r["cardUnarmed"] == []                                      # the real card from web/ops.js, nothing armed
     assert r["cardArmed"] == ["stop"]                                  # armed: that button alone is data-nofocus
+
+
+@needs_node
+def test_arming_an_emergency_button_is_announced():
+    """The armed button drops focus (above), so a screen reader is told what the next tap does (announce, app.js)."""
+    assert set(run_emerg()["said"]) == {"Armed: tap “Resume” again within 4 seconds to send it."}
 
 
 @needs_node

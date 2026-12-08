@@ -344,7 +344,8 @@ function slider(attrs, show = String) {
 function stepper(value, { min = -Infinity, max = Infinity, step = 1, show = String, onchange = null, label = "",
                           disabled = false, key = null } = {}) {
   let v = value;
-  const out = h("output", { "aria-live": "polite" }, show(v));
+  const out = liveRegion({}, { tag: "output" });          // the value a press changed is said; focus stays on the button
+  out.textContent = show(v);
   const set = (n) => {
     const next = Math.min(max, Math.max(min, Number((Math.round(n / step) * step).toFixed(6))));
     if (next === v) return;
@@ -476,6 +477,29 @@ function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
       h("i", { style: `width:${pct.toFixed(1)}%` })));
 }
 
+/* Live regions (docs/dev/ui-design.md → Accessibility): the one way a page tells a screen reader about a change it
+   did not ask for. announce(text) speaks through the page's own region, and only text that is new: a redraw that
+   draws the same message again says nothing. `urgent` interrupts (a guard holding the robot, an error). A card that
+   keeps its result on screen (the settings editor) makes its own with liveRegion() and keeps it across redraws
+   (fillAround). A page never writes aria-live itself: a region that is rebuilt on every redraw says nothing, or
+   everything again. What is announced: a run starting or ending, a guard pausing or docking the robot, an emergency
+   button armed, a save's result, a value a button just changed. */
+function liveRegion(attrs = {}, { urgent = false, tag = "div" } = {}) {
+  return h(tag, { ...attrs, role: urgent ? "alert" : "status", "aria-live": urgent ? "assertive" : "polite" });
+}
+const announcer = { polite: null, urgent: null, said: { polite: "", urgent: "" } };
+function announce(text, { urgent = false } = {}) {
+  const k = urgent ? "urgent" : "polite";
+  if (!text || text === announcer.said[k]) return;
+  announcer.said[k] = text;
+  const el = announcer[k];
+  if (el && el.isConnected) { el.textContent = text; return; }
+  // A region is heard only once it is in the page: the first text goes in a moment after it.
+  const made = announcer[k] = liveRegion({ class: "srlive" }, { urgent });
+  document.body.append(made);
+  setTimeout(() => { made.textContent = announcer.said[k]; }, 100);
+}
+
 // A popover's box (map popups, small floating panels). The ⓘ is tip(), not this.
 const popover = (...body) => h("div", { class: "pop" }, ...body);
 
@@ -520,7 +544,7 @@ function settingsEditor(spec) {
   let announced = null;            // the result the live region holds: it is filled again only when that changes
   // Kept across redraws: the live region (a new one would not be announced) and the action row's buttons, so a
   // number box's change on blur (in the mousedown on Save) never replaces the button the click lands on.
-  const live = h("div", { class: "edresult", role: "status", "aria-live": "polite" });
+  const live = liveRegion({ class: "edresult" });
   const lockLine = h("p", { class: "small m-0 warntext" });
   const save = btn("Save to the robot", () => doSave(), "btn slim pri", { "data-key": `${K}:save` });
   const reset = btn("Reset", () => { ed.edits = {}; ed.result = null; draw(); changed(); }, "btn slim",
@@ -3769,6 +3793,7 @@ function connectStream() {
     renderChips(s, true);
     setRobot(s.robot.position);
     robot3dLive(s.robot);
+    for (const a of statusAnnouncements(state.status, s)) announce(a.text, { urgent: a.urgent });
     styleRobot(s);
     applyHeadDim(s);
     applyWinter(s.robot.head_type);

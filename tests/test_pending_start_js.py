@@ -46,3 +46,8 @@ def test_waiting_cancels_and_a_later_tap_arms_again(r):
 @needs_node
 def test_the_button_never_keeps_focus(r):
     assert r["blurs"] >= 5
+
+
+@needs_node
+def test_arming_is_announced_since_the_button_lost_focus(r):
+    assert set(r["said"]) == {"Armed: tap “Start it” again within 4 seconds to start the robot."}

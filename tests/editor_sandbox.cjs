@@ -21,6 +21,7 @@ function sandbox() {
     state: { status: null },
     document: { activeElement: null },                       // no focus in the card: draw leaves focus alone
     h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: flat(kids), hidden: !!(attrs && attrs.hidden) }),
+    liveRegion: (attrs = {}) => ({ tag: "live", attrs: { ...attrs, role: "status" }, kids: [] }),
     append: (el, kids) => { el.kids.push(...flat(kids)); },
     fill: (el, ...kids) => { el.kids = flat(kids); },
     // kept: the node each fillAround left in place (the live region), in order

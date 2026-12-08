@@ -2605,7 +2605,7 @@ function planEditor(pl) {
     e.areaIds.some((id) => !known.has(id)) ? h("p", { class: "small planwarn" }, "This plan names an area or sidewalk that is no longer on the map.") : null,
     // a new plan says why only once something was picked or typed: "give the plan a name" first thing is noise
     c.ok === false && c.why && (e.touched || e.id != null)
-      ? h("p", { class: "small planwarn", role: "status" }, `Can't save: ${c.why}.`) : null,
+      ? h("p", { class: "small planwarn" }, `Can't save: ${c.why}.`) : null,
     pl.blocked ? h("p", { class: "muted small planwhy" }, `Saving is off: ${pl.blocked}.`) : null,
     h("div", { class: "row gap wrap planbtns" },
       btn(pl.saving ? "Saving…" : "Save to the robot…", savePlan, "btn pri", { disabled: !ok || null, "data-key": "plan:send",

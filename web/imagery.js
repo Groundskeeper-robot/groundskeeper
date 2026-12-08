@@ -608,14 +608,16 @@ function openWizard(d, saved) {
 
   function draw() {
     const body = { paste: pasteStep, review: reviewStep, try: tryStep, saved: savedStep, export: exportStep }[st.step]();
+    announce(st.busy);                                   // said once each (announce, app.js)
+    announce(st.error, { urgent: true });
     fill(box,
       h("div", { class: "row gap between" },
         h("h3", { id: "wiz-title", style: "margin:0;font-size:18px" }, st.step === "export" ? `Export ${st.saved?.name || ""} for sharing` : "Add a source"),
         h("button", { type: "button", class: "btn slim", onclick: () => close() }, "Close")),
       st.step === "export" && saved ? null : stepsBar(),
       h("div", { class: "wizbody" }, body),
-      st.busy ? h("p", { class: "small", style: `color:${AMBER};margin:0`, role: "status" }, st.busy) : null,
-      st.error ? h("p", { class: "small", style: `color:${CORAL};margin:0`, role: "alert" }, st.error) : null);
+      st.busy ? h("p", { class: "small", style: `color:${AMBER};margin:0` }, st.busy) : null,
+      st.error ? h("p", { class: "small", style: `color:${CORAL};margin:0` }, st.error) : null);
   }
 
   close = dialog(box, "wiz-title");

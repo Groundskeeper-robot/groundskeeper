@@ -52,6 +52,29 @@ function whyCard(w) {
 
 /* --------------------------------------------------------------- chips */
 const GUARD_NAMES = { person: "Person guard", rain: "Rain guard", away: "Everyone-left guard", dark: "After-dark guard" };
+/* What a screen reader is told when a status update changes something the reader did not ask for (announce() in
+   app.js): a run starting or ending, a guard pausing or docking the robot, the robot reporting an error, a run waiting
+   for a yes. `prev` is the status before (null on the first: nothing is said about what was already so). Returns
+   [{ text, urgent }]. */
+function statusAnnouncements(prev, s) {
+  if (!prev || !s) return [];
+  const out = [], say = (text, urgent = false) => out.push({ text, urgent });
+  if (s.run && (!prev.run || prev.run.id !== s.run.id)) say("A run started.");
+  else if (!s.run && prev.run) say("The run ended.");
+  const acted = (st) => Object.fromEntries(((st.ops && st.ops.guards) || []).filter((g) => g.acted).map((g) => [g.key, g]));
+  const was = acted(prev);
+  for (const [key, g] of Object.entries(acted(s))) {
+    if (was[key] && was[key].acted === g.acted) continue;
+    say(`${GUARD_NAMES[key] || "A guard"} ${g.acted === "dock" ? "sent the robot to its dock" : "paused the robot"}` +
+        `${g.why ? `: ${g.why}` : ""}.`, true);
+  }
+  const err = (st) => (st.state === "error" ? String((st.robot && st.robot.error_code) || "") || "unknown" : null);
+  if (err(s) && err(s) !== err(prev)) say(`The robot reports an error (code ${err(s)}).`, true);
+  const waiting = (st) => (st.ops && st.ops.pending ? st.ops.pending.plan : null);
+  if (waiting(s) && waiting(s) !== waiting(prev)) say(`A run is waiting for you to start it: ${waiting(s)}.`);
+  return out;
+}
+
 // The top bar's alerts from ops (a run waiting for a yes, guards); also where a command's result is announced.
 function opsAlerts(s) {
   const o = s.ops;
@@ -266,7 +289,7 @@ function emergencyCard(s, pinned = false) {
     return h("button", { type: "button", class: `btn ${cls}${armed ? " armed" : ""}`, "data-cmd": cmd,
       "data-key": `emerg-${cmd}`,
       "data-nofocus": armed ? "" : null,   // armed: a redraw must not leave focus on it (Space or Enter would send)
-      disabled: off || !can[cmd] || !!ops.sending || null, "aria-live": "polite",
+      disabled: off || !can[cmd] || !!ops.sending || null,
       onclick: () => emergencyTap(cmd, label) },
       icon ? h("span", { class: "eicon", "aria-hidden": "true" }, icon) : null,
       busy ? `${label}…` : armed ? h("span", { class: "armtext" }, h("b", null, `Tap again to ${label.toLowerCase()}`),
@@ -281,7 +304,7 @@ function emergencyCard(s, pinned = false) {
     button(main[0], main[1], main[2], held ? "pri huge" : "danger huge"),
     h("div", { class: "ehalf" }, button("stop", "Stop", "■", ""),
       button("cmd_recharge", pinned ? "Dock" : "Return to dock", "⌂", "")),          // pinned: a third of a phone
-    armedLabel ? h("p", { class: "armhint", role: "status" }, `Armed: tap “${armedLabel}” again within 4 seconds to send it.`)
+    armedLabel ? h("p", { class: "armhint" }, armedText(armedLabel))
       : h("p", { class: "muted small ehint m-0 mt-8" }, why || (pinned ? "Two taps: the first arms, the second sends."
         : "These need two taps: the first arms the button (it turns amber), the second sends.")));
 }
@@ -289,6 +312,7 @@ function emergencyCard(s, pinned = false) {
 // The second tap must come at least this long after the first: a bounce, a held key or a habitual double-click (500 ms
 // is the usual system double-click time) is not a decision.
 const ARM_MIN_GAP_MS = 600;
+const armedText = (label) => `Armed: tap “${label}” again within 4 seconds to send it.`;
 async function emergencyTap(cmd, label) {
   // Never leave a two-tap button focused, on any tap (an ignored one too): Space or Enter on it would be the next tap.
   const f = document.activeElement;
@@ -299,6 +323,7 @@ async function emergencyTap(cmd, label) {
   if (!a || a.cmd !== cmd || Date.now() > a.until) {
     ops.arm = { cmd, at: Date.now(), until: Date.now() + 4000 };
     refreshLive();
+    announce(armedText(label));                  // the button that was pressed has lost focus: say what it now does
     setTimeout(() => { if (ops.arm && ops.arm.cmd === cmd && Date.now() >= ops.arm.until) { ops.arm = null; refreshLive(); } }, 4100);
     return;
   }
@@ -419,7 +444,7 @@ function pendingStartButton(p) {
   const arm = ops.arm && ops.arm.cmd === PENDING && Date.now() < ops.arm.until ? ops.arm : null;
   const busy = ops.sending === PENDING;
   const el = h("button", { type: "button", class: `btn pri${arm ? " armed" : ""}`, "data-key": "pending-start",
-    "data-nofocus": arm ? "" : null, disabled: busy || null, "aria-live": "polite", onclick: () => pendingStartTap(p) },
+    "data-nofocus": arm ? "" : null, disabled: busy || null, onclick: () => pendingStartTap(p) },
     busy ? "Starting…" : arm ? h("span", { class: "armtext" }, h("b", null, "Tap again to start"),
       h("small", null, "or wait to cancel")) : "Start it",
     arm ? h("span", { class: "armbar", "aria-hidden": "true" }) : null);
@@ -435,6 +460,7 @@ async function pendingStartTap(p) {
   if (!a || a.cmd !== PENDING || Date.now() > a.until) {
     ops.arm = { cmd: PENDING, at: Date.now(), until: Date.now() + 4000 };
     redrawPending();
+    announce("Armed: tap “Start it” again within 4 seconds to start the robot.");
     setTimeout(() => {
       if (ops.arm && ops.arm.cmd === PENDING && Date.now() >= ops.arm.until) { ops.arm = null; redrawPending(); }
     }, 4100);

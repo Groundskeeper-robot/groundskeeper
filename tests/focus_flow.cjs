@@ -62,7 +62,7 @@ const h = (tag, attrs, ...kids) => {
 };
 
 const sandbox = {
-  window: { addEventListener() {} }, document: doc, h, dot: () => new El("span"),
+  window: { addEventListener() {} }, document: doc, h, dot: () => new El("span"), announce: () => {},
   localStorage: { getItem: () => null, setItem() {} },
   state: { view: "live", status: {} }, AMBER: "a", GREEN: "g", CORAL: "c", MUTED: "m", Promise, Date, Object, Array,
   JSON, Math, String, Number,

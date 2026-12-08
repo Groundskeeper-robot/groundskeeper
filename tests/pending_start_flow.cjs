@@ -23,7 +23,7 @@ const sandbox = {
   renderSchedule() { redraws.schedule++; },
   setTimeout(f, ms) { timers.push({ f, at: now + ms }); },
   postJSON: async (url) => { sent.push(url); return { sent: true }; },
-  toast() {},
+  toast() {}, said: [], announce(t) { sandbox.said.push(t); },
   h: (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat(Infinity).filter((k) => k),
                                   style: {}, get lastChild() { return this.kids[this.kids.length - 1]; } }),
 };
@@ -51,5 +51,6 @@ const runTimers = () => { for (const t of timers.splice(0)) if (t.at <= now) t.f
   view = "schedule"; const before = redraws.schedule; await tap();
   out.onSchedule = { redrawn: redraws.schedule > before, sent: sent.length };
   out.blurs = blurred;
+  out.said = sandbox.said;
   console.log(JSON.stringify(out));
 })();

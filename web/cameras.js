@@ -126,6 +126,7 @@ const CAM_PHASE_COLOR = { connecting: () => AMBER, waiting: () => AMBER, playing
 
 function camerasDraw() {
   if (!cams.card) return;
+  if (cams.message) announce(cams.message);        // said once (announce, app.js), not on every redraw
   const colour = (CAM_PHASE_COLOR[cams.phase] || (() => MUTED))();
   const label = { connecting: "Connecting…", waiting: "Waiting for the robot", playing: "Live", error: "Error",
                   closed: "Closed" }[cams.phase] || "Closed";
@@ -155,7 +156,7 @@ function camerasDraw() {
           onclick: () => camerasStop() }, "Close")),
       cams.stage,
       cams.statsEl,
-      cams.message ? h("p", { class: "small", style: `margin:6px 0 0;color:${colour}`, role: "status" },
+      cams.message ? h("p", { class: "small", style: `margin:6px 0 0;color:${colour}` },
                        cams.message) : null,
       cams.hint ? h("p", { class: "muted small m-0 mt-4", title: CAM_HELP[cams.hint] || null },
                     cams.hint) : null,
@@ -166,7 +167,7 @@ function camerasDraw() {
       h("div", { class: "row gap mt-6" },
         h("button", { type: "button", class: "btn slim", "data-key": "cam-open", onclick: () => camerasOpen(),
           title: "Switch the robot's cameras on and show one here. Needs Control on." }, "Open")),
-      cams.message ? h("p", { class: "muted small m-0 mt-6", role: "status" }, cams.message) : null]),
+      cams.message ? h("p", { class: "muted small m-0 mt-6" }, cams.message) : null]),
     after);
 }
 
