@@ -240,7 +240,11 @@ read from the robot only when asked (`get_grid_map_mirror`, `protocol.md` → De
 
 ### 7.4 Editing: safeguards, all mandatory
 1. Writes only while the robot is **docked and idle**, and only with the map-writing switch on. Plan and settings
-   writes too; only backup bookkeeping is exempt (ADR 0017).
+   writes too; only backup bookkeeping is exempt (ADR 0017). ADR 0024's device settings are the exception: the
+   robot's sound, Find my Yarbo and its protections (Sentry Mode, the child lock, person detection) go through the
+   controller with the switch on and the robot anywhere, not only on its charger. The geo-fence alert and the other
+   global-record writes keep the charger rule. The writer's first send asks the switch again, so turning it off while
+   a write reads the robot stops the write (a put-back after a failed write still goes).
 2. Snapshot the current map (and the full area records and settings) locally before writing.
 3. Validate: closed polygons, no new self-intersections, no-go zones inside an area, pathways joining areas, point
    counts within what the robot accepts (252 is the largest seen). Problems already on the robot are shown as

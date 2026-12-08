@@ -67,17 +67,18 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 ### Added
 
 - **Robot → Settings → Security and Sound, and Find my Yarbo** (ADR 0024). Security shows the robot's Sentry Mode,
-  child lock and person detection, read only, unknown shown as unknown. **Sentry Mode on refuses every start and
-  resume**, with the reason on the page; when it is unknown only a person's start goes ahead, as for the emergency
-  stop. Stop, Pause and Return to dock always go. Find my Yarbo plays and stops the robot's locating sound. Sound
-  saves the robot's sound on or off, volume and voice, read back and put back on a mismatch. Both need map writing
-  on and a person at the panel, not the charger.
+  child lock and person detection, unknown shown as unknown, and switches them (below). **Sentry Mode on refuses
+  every start and resume**, with the reason on the page; when it is unknown only a person's start goes ahead, as for
+  the emergency stop. Stop, Pause and Return to dock always go. Find my Yarbo plays and stops the robot's locating
+  sound. Sound saves the robot's sound on or off, volume and voice, read back and put back on a mismatch. All of
+  these need map writing on and a person at the panel, not the charger.
 - **Sentry Mode, the child lock, person detection and the geo-fence alert from Robot → Settings → Security** (ADR
   0024). Sentry Mode switches on and off with a red confirm that says what the robot will and won't do; on only with
   no plan open. The child lock does the same on a Yarbo Mini only (untested on a robot); other robots show it
   read-only with the reason. Person detection and the geo-fence alert switch on only, with the plain confirm; off
-  stays in the Yarbo app. The geo-fence alert needs the robot on its charger. Each is read back from the robot and
-  put back on a mismatch, and only a person at the panel can change them.
+  stays in the Yarbo app. The geo-fence alert needs the robot on its charger. Each is read back from the robot, and
+  on a mismatch the others are put back; person detection stays on even then, as the panel never switches it off,
+  and the confirm and the result say so. Only a person at the panel can change them.
 - **Robot → Settings → Charging** shows the robot's no-charging periods, read only (#324). Change them in the Yarbo
   app.
 - **You hear when the yard cameras can't be asked.** If Frigate is set up but stops answering during a run, one

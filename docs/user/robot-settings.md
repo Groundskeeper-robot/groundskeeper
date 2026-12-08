@@ -13,8 +13,8 @@ Every section is the same card:
 - **Read from the robot just now** (or *N min ago*) says when the values were read. They are read again each time
   you open the section; **Refresh** reads them now. After 10 minutes the line turns amber, as the values may be
   out of date. In Security and Sound, when the robot does not answer (asleep, say), the line says **The robot did not
-  answer: last reported N min ago** and shows what it last reported; a value older than two minutes shows as
-  unknown.
+  answer: last reported N min ago** and shows what it last reported; a value it last reported more than two minutes
+  before the section was opened or refreshed shows as unknown (it is not re-judged while the card stays open).
 - Each row has its name, a line of help and its control. A row you have changed is marked **changed** and says what
   the robot has ("The robot has 10 m.").
 - Changes wait in the card until you press **Save N changes to the robot**. Nothing is sent when you change a row
@@ -65,9 +65,10 @@ section reads the robot again when it is back.
 ## Security
 
 **Protections** shows the robot's own protections as the robot reports them, each **on**, **off** or **unknown**
-(the robot has not reported it in the last two minutes, or sent a value the panel does not know). Each saves as every
-section does, needs map writing on ([Settings → Safety](#settings/safety)) and the robot online, but not the charger,
-and only a person at the panel can change them: not the scheduler, an assistant or an API token.
+(the robot had not reported it in the two minutes before the section was read, or sent a value the panel does not
+know). Each saves as every section does, needs map writing on ([Settings → Safety](#settings/safety)) and the robot
+online, but not the charger, and only a person at the panel can change them: not the scheduler, an assistant or an
+API token.
 
 - **Sentry Mode:** the robot stays locked, connected and monitored while using little power. You can switch it on
   and off here; both ask with a red confirm that says what the robot will and won't do. It is switched on only with
@@ -79,7 +80,8 @@ and only a person at the panel can change them: not the scheduler, an assistant 
   why it is only shown (there the app's child lock is a lock in the phone). On a Mini it switches both ways as Sentry
   Mode does. It is **untested on a robot**.
 - **Person detection:** the robot's own person detection. The panel only switches it **on**, with the plain confirm;
-  switching it off stays in the Yarbo app.
+  switching it off stays in the Yarbo app. So it is never put back: if a save with it fails, the others are put back
+  and person detection stays on, as the confirm and the result say.
 
 **Geo-fence alert** is a card of its own: on, you get a notification if the robot leaves its geo-fence (the fence is
 drawn in the Yarbo app). The panel only switches it **on**, with the plain confirm, and only with the robot on its
@@ -88,8 +90,9 @@ charger and no plan, as for the other settings kept in the robot's settings reco
 **Find my Yarbo** is its own card in this section. **Play sound** has the robot play its locating sound, as the
 Yarbo app's Find my Yarbo does; **Stop sound** stops it. Neither moves the robot. The robot does not say whether it
 played, so the card says only when the panel sent it ("Play sent 10:42"). It needs map writing on and the robot
-online, but not the charger; otherwise the card says why and the buttons are off. Only a person at the panel can use
-it.
+online, but not the charger; otherwise the card says why and the buttons are off. The buttons stay off until the
+section has read the robot and found nothing in the way: while it reads they say **Loading…**, and if the read fails
+they say so, with **Try again**. Only a person at the panel can use it.
 
 ## Sound
 
