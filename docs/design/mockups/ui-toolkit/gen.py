@@ -60,8 +60,11 @@ def icon(name, size=18, extra=""):
 
 
 def tip(label):
-    return (f'<button type="button" class="tip" aria-label="{label}" style="border: 0; background: none; padding: 0">'
-            f'{icon("help", 14)}</button>')
+    # The markup web/app.js's tip() makes: a focusable span with the info glyph (.sico, 14 px in .tip). Its 32 px
+    # touch hit area comes from .tip::after (web/style.css; proposed.css draws it on every board).
+    return (f'<span class="tip" tabindex="0" role="note" aria-label="{label}">'
+            f'<svg viewBox="0 0 24 24" class="sico" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.01"/></svg>'
+            f'</span>')
 
 
 def note(kind, first, rest, actions=""):
