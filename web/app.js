@@ -2043,15 +2043,20 @@ function startAlign() {
       h("button", { type: "button", class: "btn", onclick: () => endAlign(false) }, "Cancel")));
   $(".mapwrap").append(panel);
   applyAlignment(state.align);
-  // Drag-to-slide: while aligning, a drag moves the imagery instead of panning the map.
+  // Drag-to-slide: while aligning, a drag moves the imagery instead of panning the map, with a mouse or one finger
+  // (two fingers still pinch to zoom; a second finger ends the slide). A tap still picks a point (click).
   const map = state.map;
   map.dragPan.disable();
   let from = null, base = null;
+  const fingers = (e) => (e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches.length : 1);
   state.alignHandlers = {
     click: onAlignClick,
-    down: (e) => { if (state.alignPick) return; from = e.lngLat; base = { ...state.align }; map.getCanvas().style.cursor = "grabbing"; },
+    down: (e) => {
+      if (state.alignPick || fingers(e) > 1) { from = null; return; }
+      from = e.lngLat; base = { ...state.align }; map.getCanvas().style.cursor = "grabbing";
+    },
     move: (e) => {
-      if (!from) return;
+      if (!from || fingers(e) > 1) return;
       const kx = M_PER_DEG * Math.cos((from.lat * Math.PI) / 180);
       state.align.east_m = base.east_m + (e.lngLat.lng - from.lng) * kx;
       state.align.north_m = base.north_m + (e.lngLat.lat - from.lat) * M_PER_DEG;
@@ -2059,11 +2064,15 @@ function startAlign() {
     },
     up: () => { from = null; map.getCanvas().style.cursor = ""; },
   };
-  map.on("mousedown", state.alignHandlers.down);
-  map.on("mousemove", state.alignHandlers.move);
-  map.on("mouseup", state.alignHandlers.up);
-  map.on("click", state.alignHandlers.click);
+  for (const [ev, fn] of alignEvents()) map.on(ev, fn);
 }
+
+// The map events aligning listens to: the mouse's and a finger's, and the click that picks a point.
+const alignEvents = () => {
+  const a = state.alignHandlers;
+  return [["mousedown", a.down], ["mousemove", a.move], ["mouseup", a.up], ["touchstart", a.down],
+          ["touchmove", a.move], ["touchend", a.up], ["touchcancel", a.up], ["click", a.click]];
+};
 
 async function endAlign(save) {
   const map = state.map;
@@ -2074,10 +2083,7 @@ async function endAlign(save) {
     } catch (e) { toast(`Could not save: ${e.message}`); return; }
   }
   applyAlignment(state.imagery.alignment);
-  map.off("mousedown", state.alignHandlers.down);
-  map.off("mousemove", state.alignHandlers.move);
-  map.off("mouseup", state.alignHandlers.up);
-  map.off("click", state.alignHandlers.click);
+  for (const [ev, fn] of alignEvents()) map.off(ev, fn);
   map.dragPan.enable();
   state.align = null;
   state.alignPairs = null;
@@ -3787,6 +3793,7 @@ function connectStream() {
   es.addEventListener("status", (ev) => {
     const s = JSON.parse(ev.data);
     reloadIfOutdated(s);
+    for (const a of statusAnnouncements(state.status, s)) announce(a.text, { urgent: a.urgent });
     state.status = s;
     if (wasRun && !s.run) refreshGround();                 // the run's heights are in: the 3D ground may be a new one
     wasRun = !!s.run;

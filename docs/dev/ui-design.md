@@ -275,7 +275,12 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
   a sideways scroller needs a visible fade.
 - On a phone the thing you came for leads: Live's run controls, the section you opened in Settings.
 - Information in a `title` doesn't exist on a touch screen. Anything a user needs to act is on screen or a tap away.
-- Map editing works with touch as well as a mouse: every right-click, Shift-drag or key has a button too.
+- Map editing works with touch as well as a mouse: every right-click, Shift-drag or key has a button too. Map Studio
+  and Align listen to MapLibre's touch events beside the mouse's (one finger drags; two still pan and pinch), a
+  finger reaches a handle 14 px away (`TOUCH_PAD`), and a tap on a corner picks it (Shift-click's touch version).
+  Delete corner, Pick all corners and Undo point are the buttons for right-click, Shift-drag and Backspace.
+  `tests/test_studio_touch_js.py` drives the real handlers. Not yet: the drawing aids that need a held key (Shift's
+  15° steps, Alt).
 
 ## Accessibility
 

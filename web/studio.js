@@ -199,7 +199,8 @@ function studioMapInit() {
 
   if (state.view === "studio") map.boxZoom.disable();   // a page opened on Studio: Shift-drag picks corners, not zooms
   map.on("click", onStudioClick);
-  map.on("mousedown", onStudioMouseDown);
+  map.on("mousedown", (e) => onStudioMouseDown(e, "mouse"));
+  map.on("touchstart", onStudioTouchStart);
   map.on("contextmenu", "studio-handles", onHandleRightClick);
   map.on("mousemove", onStudioHover);
   document.addEventListener("keydown", onStudioKey);
@@ -349,10 +350,23 @@ function pickFeature(lngLat) {
   return best && { kind: best.f.properties.kind, id: best.f.properties.id };
 }
 
-const handlesAt = (point) => (state.map.getLayer("studio-handles") ? state.map.queryRenderedFeatures(point, { layers: ["studio-handles"] }) : []);
+/* The corner and midpoint handles under a point, nearest first. A finger covers more than a pointer, so a touch looks
+   `pad` px around it (TOUCH_PAD). */
+const TOUCH_PAD = 14;
+function handlesAt(point, pad = 0) {
+  const map = state.map;
+  if (!map.getLayer("studio-handles")) return [];
+  const at = pad ? [[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]] : point;
+  const hits = map.queryRenderedFeatures(at, { layers: ["studio-handles"] });
+  if (!pad) return hits;
+  const away = (f) => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - point.x, q.y - point.y); };
+  return hits.map((f) => [away(f), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f);
+}
 
 function onStudioClick(e) {
   if (state.view !== "studio" || studio.mode !== "select") return;
+  // A touch on a handle was dealt with on touchend; the tap's click that follows must not select (or drop) a shape.
+  if (studio.touchedAt && Date.now() - studio.touchedAt < 700) return;
   if (handlesAt(e.point).length) return;   // corner and midpoint presses are handled on mousedown
   const picked = pickFeature(e.lngLat);
   if (picked) setStudioTab("yard", true);
@@ -367,12 +381,21 @@ function onStudioHover(e) {
   else canvas.style.cursor = pickFeature(e.lngLat) ? "pointer" : "";
 }
 
-/* ----------------------------------------------------- dragging: corners, midpoints, whole zones */
-function onStudioMouseDown(e) {
+/* ----------------------------------------------------- dragging: corners, midpoints, whole zones
+   By mouse or by touch (one finger; two fingers still pinch the map). A tap on a corner with a finger picks it (as
+   Shift-click does with a mouse), which brings up the panel that moves it by steps and deletes it. */
+const PRESS = { mouse: { move: "mousemove", end: ["mouseup"] }, touch: { move: "touchmove", end: ["touchend", "touchcancel"] } };
+const oneFinger = (e) => !e.originalEvent || !e.originalEvent.touches || e.originalEvent.touches.length <= 1;
+
+function onStudioTouchStart(e) {
+  if (oneFinger(e)) onStudioMouseDown(e, "touch");
+}
+
+function onStudioMouseDown(e, how = "mouse") {
   if (state.view !== "studio" || studio.mode !== "select" || !studio.edit || studio.edit.locked || studio.busy) return;
-  if (e.originalEvent && e.originalEvent.button !== 0) return;
-  if (e.originalEvent && e.originalEvent.shiftKey) { pickCornersBox(e); return; }
-  const w = studio.edit, hits = handlesAt(e.point);
+  if (how === "mouse" && e.originalEvent && e.originalEvent.button !== 0) return;
+  if (how === "mouse" && e.originalEvent && e.originalEvent.shiftKey) { pickCornersBox(e); return; }
+  const w = studio.edit, hits = handlesAt(e.point, how === "touch" ? TOUCH_PAD : 0);
   const v = hits.find((x) => x.properties.role === "vertex"), m = hits.find((x) => x.properties.role === "mid");
   const inside = MOVABLE.has(w.kind) && w.closed && inRing([e.lngLat.lng, e.lngLat.lat], w.coords);
   if (!v && !m && !inside) return;          // anywhere else the map pans as usual
@@ -403,20 +426,53 @@ function onStudioMouseDown(e) {
       drawSelection();
     };
   }
+  const ev = PRESS[how], follow = (x) => { if (oneFinger(x)) move(x); };
   studio.dragging = true;
   map.dragPan.disable();
   map.getCanvas().style.cursor = "grabbing";
-  map.on("mousemove", move);
-  map.once("mouseup", () => {
-    map.off("mousemove", move);
+  map.on(ev.move, follow);
+  const end = () => {
+    for (const name of ev.end) map.off(name, end);
+    map.off(ev.move, follow);
     map.dragPan.enable();
     studio.dragging = false;
     map.getCanvas().style.cursor = "";
-    if (!changed) return;
+    if (how === "touch" && (v || m)) studio.touchedAt = Date.now();
+    if (!changed) {
+      if (how === "touch" && v) togglePick(v.properties.idx);     // a tap on a corner, not a drag
+      return;
+    }
     if (m) clearPicks();          // a new corner shifts the indexes after it
     flushNudge();
     draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
-  });
+  };
+  for (const name of ev.end) map.on(name, end);
+}
+
+// Pick a corner, or drop it from the picks (Shift-click with a mouse, a tap with a finger).
+function togglePick(i) {
+  flushNudge();
+  if (studio.pts.has(i)) studio.pts.delete(i); else studio.pts.add(i);
+  markPickOrigin();
+  drawSelection();
+}
+
+/* Delete corners: the picked ones (the nudge panel's Delete), or the one right-clicked. A shape keeps at least 3
+   corners and a path 2; one edit, so one Undo puts them back. */
+function deleteCorners(idxs) {
+  const w = studio.edit;
+  if (!w || w.locked || !idxs.length) return;
+  const min = w.closed ? 3 : 2;
+  if (w.coords.length - idxs.length < min) {
+    toast(`A ${w.closed ? "shape" : "path"} needs at least ${min} corners.`);
+    return;
+  }
+  flushNudge();
+  clearPicks();
+  const gone = new Set(idxs);
+  w.coords = w.coords.filter((_, i) => !gone.has(i));
+  drawSelection();
+  draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
 }
 
 function onHandleRightClick(e) {
@@ -424,17 +480,12 @@ function onHandleRightClick(e) {
   const w = studio.edit;
   if (state.view !== "studio" || studio.mode !== "select" || !w || !f) return;
   e.preventDefault();
-  if (w.coords.length <= (w.closed ? 3 : 2)) { toast(`A ${w.closed ? "shape" : "path"} needs at least ${w.closed ? 3 : 2} corners.`); return; }
-  flushNudge();
-  clearPicks();
-  w.coords.splice(f.properties.idx, 1);
-  drawSelection();
-  draftEdit({ op: "shape", kind: w.kind, id: w.id, coords: w.coords });
+  deleteCorners([f.properties.idx]);
 }
 
 /* ------------------------------------------------- picking corners and nudging them
    With a shape selected, Shift-drag a box to pick the corners inside it (Ctrl+Shift adds to the picks), or
-   Shift-click a corner to add or drop it. The picked corners then move together by a set step (0.5 cm and up) with
+   Shift-click a corner (tap it, on a touch screen) to add or drop it. The picked corners then move together by a set step (0.5 cm and up) with
    the arrow keys or the panel's arrows, north / south / east / west. Nudges that follow each other quickly are sent
    as one draft edit, so one Undo takes back a burst of them. */
 const ARROWS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -475,8 +526,8 @@ function pickCornersBox(e) {
     if (Math.hypot(b.x - a.x, b.y - a.y) < 5) {   // a Shift-click: add or drop the corner under it
       const v = handlesAt(a).find((x) => x.properties.role === "vertex");
       if (!v) return;
-      const i = v.properties.idx;
-      if (studio.pts.has(i)) studio.pts.delete(i); else studio.pts.add(i);
+      togglePick(v.properties.idx);
+      return;
     } else {
       const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)], [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
       const inside = w.coords.map((c, i) => [map.project(c), i])
@@ -556,10 +607,13 @@ function drawNudgePanel(force = false) {
                    onchange: (e) => setNudgeCm(parseFloat(e.target.value)) }),
       h("span", { class: "muted small" }, "cm")),
     h("p", { class: "small" }, movedText()),
-    h("div", { class: "row gap" },
-      h("button", { type: "button", class: "btn slim", onclick: () => { flushNudge(); w.coords.forEach((_, i) => studio.pts.add(i)); markPickOrigin(); drawSelection(); } }, "Pick all corners"),
-      h("button", { type: "button", class: "btn slim", onclick: () => { flushNudge(); clearPicks(); drawSelection(); } }, "Done")),
-    h("p", { class: "muted small" }, "Arrow keys move them too. Shift-drag a box to pick corners, Ctrl+Shift-drag to add more, Shift-click one to add or drop it. Undo takes back a burst of moves."));
+    h("div", { class: "row gap wrap" },
+      btn("Pick all corners", () => { flushNudge(); w.coords.forEach((_, i) => studio.pts.add(i)); markPickOrigin(); drawSelection(); },
+          "btn slim", { "data-key": "nudge-all" }),
+      btn(n === 1 ? "Delete corner" : `Delete ${n} corners`, () => deleteCorners([...studio.pts]), "btn slim",
+          { "data-key": "nudge-delete" }),
+      btn("Done", () => { flushNudge(); clearPicks(); drawSelection(); }, "btn slim", { "data-key": "nudge-done" })),
+    h("p", { class: "muted small" }, "Arrow keys move them too. Tap a corner (or Shift-click it) to add or drop it; Shift-drag a box to pick corners, Ctrl+Shift-drag to add more. Undo takes back a burst of moves."));
   if (cur) cur.replaceWith(el); else { $(".studiopanel")?.remove(); $(".mapwrap").append(el); }
 }
 
@@ -583,14 +637,20 @@ function setMode(mode) {
   renderBar();
 }
 
+// Take back the last point placed (Backspace, or the panel's Undo point on a touch screen).
+function undoPoint() {
+  if (!studio.work?.pts?.length) return;
+  studio.work.pts.pop();
+  studio.work.redraw();
+}
+
 function onStudioKey(e) {
   if (confirmDialog.open) return;                   // a dialog is open: its keys are its own (app.js confirmDialog)
   if (e.defaultPrevented || state.view !== "studio" || e.target.closest?.("input, textarea, select")) return;
   const undoKey = e.key === "z" && (e.ctrlKey || e.metaKey);
   if (studio.work?.pts && (e.key === "Backspace" || undoKey)) {
     e.preventDefault();
-    studio.work.pts.pop();
-    studio.work.redraw();
+    undoPoint();
   } else if (e.key === "Enter" && studio.work?.finish) studio.work.finish();
   else if (ARROWS[e.key] && studio.mode === "select" && studio.pts.size && studio.edit && !studio.edit.locked) {
     e.preventDefault();
@@ -763,6 +823,7 @@ function startMeasure() {
   floatPanel(h("p", { class: "label" }, "Measure"),
     h("p", { class: "muted small" }, "Click points on the map. Backspace removes the last one; Esc ends."), read,
     h("div", { class: "row gap" },
+      btn("Undo point", () => undoPoint(), "btn", { "data-key": "measure-undo" }),
       h("button", { type: "button", class: "btn", onclick: () => { studio.work.pts = []; studio.work.redraw(); } }, "Clear"),
       h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Done")));
   pointTool({ closed: true, onRedraw: (w) => {
@@ -811,7 +872,9 @@ function startAdd(kind) {
   floatPanel(h("p", { class: "label" }, `New ${t.noun}`), seg,
     h("p", { class: "muted small" }, ...howTo),
     h("p", { class: "muted tiny" }, "New points land on nearby corners and edges; hold Shift for 15° steps, Alt to place freely. Backspace removes the last click; Esc cancels."),
-    tidyBox, status, h("div", { class: "row gap" }, finish, h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Cancel")));
+    tidyBox, status, h("div", { class: "row gap wrap" }, finish,
+      mode === "points" ? btn("Undo point", () => undoPoint(), "btn", { "data-key": "add-undo" }) : null,
+      h("button", { type: "button", class: "btn", onclick: () => setMode("select") }, "Cancel")));
   if (mode === "circle") {
     shapeTool({ need: 2, build: (p) => circleRing(p[0], p[1], kind === "nogozones"),
       describe: (w, ring) => {

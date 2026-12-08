@@ -34,16 +34,25 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
 
 ## Editing
 
-Click a shape and its corners are editable: drag a corner, drag an orange midpoint to add one, right-click to remove
-one. Delete removes the shape, Ctrl+Z undoes, Esc deselects. The bar under the map tools adds areas, no-go zones,
-no-vision zones, pathways, sidewalks and dead ends, as points, circles or rectangles. Shift snaps to 15° steps; Alt places freely.
+Click a shape and its corners are editable: drag a corner, drag a midpoint (a dark dot between two corners) to add
+one, right-click to remove one. The selected shape, the one under the pointer and one being drawn are chartreuse, a
+colour no shape on the map uses. Delete removes the shape, Ctrl+Z undoes, Esc deselects. The bar under the map tools
+adds areas, no-go zones, no-vision zones, pathways, sidewalks and dead ends, as points, circles or rectangles. Shift
+snaps to 15° steps; Alt places freely. **Undo point** (or Backspace) takes back the last point placed.
+
+**On a touch screen** it works the same with a finger: tap a shape to select it, drag a corner or a midpoint, or drag
+a no-go or no-vision zone from inside to move it whole; two fingers still pan and zoom the map. Tap a corner to pick
+it: the panel below opens, with **Delete corner** in place of the right-click. Holding Shift or Alt while drawing
+has no touch version yet.
 
 **Moving a group of corners a little at a time:** with a shape selected, Shift-drag a box over the corners to move
-(Ctrl+Shift-drag adds more, Shift-click one corner to add or drop it). The picked corners turn blue and a panel opens:
+(Ctrl+Shift-drag adds more, Shift-click one corner, or tap it, to add or drop it). The picked corners turn chartreuse
+and a panel opens:
 its arrows, or the arrow keys, move them north, south, east or west by the step you set (1, 2, 5, 10 or 25 cm, or
 type any value from 0.5 to 100 cm; the step is remembered). The panel shows how far they have moved since you picked
 them. Moves in quick succession are saved as one draft edit, so one Ctrl+Z takes back a burst. Esc or Done drops the
-picks; Pick all corners nudges the whole shape.
+picks; Pick all corners nudges the whole shape; **Delete corner** removes the picked ones (a shape keeps at least
+three, a path two), in one edit that one Ctrl+Z puts back.
 
 **Tidy** (Clean up, Straighten, Round, Smooth, Square) previews each change as a dashed outline first. A no-go zone
 only grows and an area only shrinks.
