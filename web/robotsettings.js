@@ -216,8 +216,9 @@ const chargingSpec = () => ({
 });
 
 // Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
+// The volume (0 to 100 %) is a slider, as in the app.
 const soundRow = (f) => ({ key: f.key, label: f.label, help: untestedHelp(f), value: f.value, why: f.why || null,
-  kind: f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
+  kind: f.key === "volume" && f.type === "number" ? "slider" : f.type, min: f.min, max: f.max, step: f.step, unit: f.unit, options: f.options, untested: !!f.untested });
 
 const soundSpec = () => ({
   key: "sound", title: "Sound", what: "the sound settings",

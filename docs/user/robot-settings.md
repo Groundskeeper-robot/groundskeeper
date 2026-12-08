@@ -101,7 +101,8 @@ they say so, with **Try again**. Only a person at the panel can use it.
 
 ## Sound
 
-The robot's voice and alerts, as in the Yarbo app: **Sound** on or off, **Volume** (0 to 100%) and **Voice**
+The robot's voice and alerts, as in the Yarbo app: **Sound** on or off, **Volume** (a slider, 0 to 100%; the arrow keys
+move it by 1%) and **Voice**
 (English, English (Amanda) or Japanese). It saves as every section does, needs map writing on, and can be saved
 with the robot anywhere, not only on its charger. The panel reads the robot back after a save and puts the old
 values back if it did not keep the change. Sound and volume save together, so both are read-only while the robot

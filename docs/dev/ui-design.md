@@ -223,7 +223,9 @@ Every card that loads something has four states, worded the same way everywhere,
   wait in the card, each changed row saying what the robot has, until one **Save N changes to the robot**, which
   lists them old → new in `confirmDialog` and saves them together. Opening another section saves nothing; the
   section list says how many changes wait. What the save did stays in the card, in a live region, until the next
-  change or Refresh.
+  change or Refresh. A row's `kind` picks its control: `bool` a switch, `number` a number box with its unit, `int`
+  or more than three options a stepper, `choice` a segmented row, `slider` a `slider()` on the row's min, max and
+  step (Sound's volume) that stages its value as it moves.
 
 ## Copy
 

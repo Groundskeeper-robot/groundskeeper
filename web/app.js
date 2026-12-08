@@ -518,7 +518,8 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
            ask(changes, byKey) → { title, text, danger, confirm, putBack (the put-back sentence, when it has an
            exception) }, offline() → bool, onchange() (the count changed),
            readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
-   A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
+   A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number" | "slider", min,
+            max, step,
             unit, options [[value, text]], invert (a switch stored the other way round), untested (the confirm says
             the change is not yet proved on a robot) }.
    Returns { box, open(), refresh(), count(), tick() }. */
@@ -598,6 +599,13 @@ function settingsEditor(spec) {
                 (row.step ? `, in steps of ${row.step} ${row.unit}` : ""));
           e.target.value = shown(row);
         } }, row.unit);
+    }
+    if (row.kind === "slider") {
+      // A range on the row's own min, max and step: the arrow keys, Page Up/Down, Home and End move it, its value
+      // shows beside it and is read out (aria-valuetext). Dragging updates the marks in place, never redraws.
+      const pick = (e) => set(row, Number(e.target.value), false);
+      return slider({ min: row.min, max: row.max, step: row.step || 1, value: v, "data-key": k, "aria-label": row.label,
+                      oninput: pick, onchange: pick }, (x) => edText(row, x));
     }
     if (row.kind === "int" || (row.options || []).length > 3) {
       const vals = row.kind === "int" ? null : row.options.map((o) => o[0]);
