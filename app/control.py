@@ -753,8 +753,7 @@ class Controller:
         self.light_context = None
 
     def _end_start_hold(self, hold: dict | None) -> None:
-        """The start or resume whose send set `hold` (its start_out entry) is settled: the robot shows the plan running,
-        or refused it in its reply (state not 0). A send that raised keeps it: nothing proves it never went out.
+        """The start or resume whose send set `hold` (its start_out entry) is settled: the robot shows the plan running.
         Only that entry ends; a newer start's hold stays. No await between the test and the clear, so on the event loop
         nothing runs in between, as with the set in send (the lock is not taken: a confirmation must never wait behind
         another command's context lookups)."""
@@ -806,8 +805,7 @@ class Controller:
     async def _confirm(self, cmd: str, fut: asyncio.Future, hold: dict | None = None) -> dict:
         """Wait for the robot to show the command took effect (or to reject it in a reply). The robot normally sends
         no reply to run commands, so the state change is the confirmation. hold: a start or resume's start_out entry,
-        ended once the robot shows the plan running (#69), so a pause after that doesn't leave a Resume refused, or
-        once the robot refuses it."""
+        ended once the robot shows the plan running (#69), so a pause after that doesn't leave a Resume refused."""
         timeout, test, meaning = CONFIRM.get(cmd, (15, None, ""))
         if self._state is None:
             test = None
@@ -817,7 +815,6 @@ class Controller:
             if fut.done() and reply is None:
                 reply = fut.result()
                 if reply.get("state") not in (0, None):
-                    self._end_start_hold(hold)      # the robot refused it: it is not starting
                     return {"confirmed": False, "reply": reply,
                             "confirm": f"the robot refused: {reply.get('msg') or reply.get('state')}"}
                 if test is None:
@@ -934,7 +931,7 @@ class Controller:
         """A start or resume this panel sent has not shown in the robot's state yet (#69). The robot can take a minute
         to act, so this holds for LATE_WATCH_S from the send. It ends when the robot shows the plan running, seen here
         or by the command's confirmation (_confirm, _watch_late), and a later pause does not bring it back: the plan
-        checks take over, the writer's own included. It ends too when the robot refuses it in its reply. None = no start in the way."""
+        checks take over, the writer's own included. None = no start in the way."""
         s = self.start_out
         if not s:
             return None

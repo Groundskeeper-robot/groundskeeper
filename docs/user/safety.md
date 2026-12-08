@@ -38,9 +38,8 @@ Each one is checked, in order:
 5. For a start or a resume: no map, settings or Wi-Fi change is being written to the robot (a Wi-Fi join can take
    a minute), the robot's emergency stop is off, its Sentry Mode is off, and no start or resume this panel sent is
    still waiting to show in the robot's state (**No start just sent**: the robot can take a minute to show a plan
-   running, so a second press in that time is refused, for everyone, until it shows, the robot refuses it, or 3
-   minutes pass; once it has shown, a pause doesn't bring the hold back, so Resume goes). Pause, stop and return to
-   dock never wait.
+   running, so a second press in that time is refused, for everyone, until it shows or 3 minutes pass; once it has
+   shown, a pause doesn't bring the hold back, so Resume goes). Pause, stop and return to dock never wait.
 
 **Emergency stop off** is hard: pressed (the button on the robot) or locked (a software lock) refuses, for everyone.
 The panel never unlocks it ([Live](#help/live) says how to clear it). When the robot has not reported it in the last

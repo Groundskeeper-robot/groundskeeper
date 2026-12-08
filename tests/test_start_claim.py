@@ -7,7 +7,6 @@ import pytest
 
 from app import control, scheduler
 from app.ops import Ops
-from tests.fakelink import FakeLink
 from tests.test_phase2 import good_ctx, make_controller, run
 
 
@@ -145,42 +144,3 @@ def test_an_older_starts_confirmation_leaves_a_newer_starts_hold(tmp_path):
         return newer
     newer = run(go())
     assert c.start_out is newer
-
-
-@pytest.mark.parametrize("wait", ["background", True])
-@pytest.mark.parametrize("cmd,args", [("start_plan", {"plan_id": 1}), ("resume", {})])
-def test_a_start_the_robot_refused_holds_nothing(tmp_path, wait, cmd, args):
-    """The robot's reply says no (state not 0): it is not starting, so the next start or resume is not held for
-    LATE_WATCH_S."""
-    store, cloud, c = make_controller(tmp_path, enabled=True, reply={"topic": cmd, "state": -1, "msg": "refused"})
-    c._state, c.poll_s = (lambda: {"planning": 0, "planning_paused": 0}), 0.01
-
-    async def go():
-        r = await c.send(cmd, args, wait=wait)
-        assert r["sent"]
-        await _until(lambda: all(t.done() for t in c._tasks))
-        return r
-    run(go())
-    assert c.start_out is None and c.start_showing() is None
-    again = run(c.send("start_plan", {"plan_id": 1}, wait=False))
-    assert again["sent"], again.get("refused")
-
-
-class _BrokenLink:
-    """A send that fails part-way: whether anything reached the robot is unknown."""
-    state = "connected"
-
-    def command(self, cmd, payload):
-        raise ConnectionError("lost part-way through")
-
-
-def test_a_start_whose_send_failed_part_way_still_holds(tmp_path):
-    store, cloud, c = make_controller(tmp_path, enabled=True)
-    c._state = lambda: {"planning": 0, "planning_paused": 0}
-    c.link = _BrokenLink()
-    r = run(c.send("start_plan", {"plan_id": 1}, wait=True))
-    assert not r["sent"] and "lost part-way" in r["error"]
-    assert c.start_out and c.start_showing()
-    c.link = FakeLink(cloud)                        # the route is back: the hold, not the link, refuses the next one
-    held = run(c.send("resume", wait=False))
-    assert not held["sent"] and any(x["name"] == "No start just sent" for x in held["checks"]) and cloud.sent == []
