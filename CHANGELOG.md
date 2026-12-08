@@ -5,8 +5,6 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
-## 0.20.6 — 2026-12-08
-
 ### Added
 
 - **Map drift, waypoint drives and Follow Me** (#326, ADRs 0027, 0028). Live and Health say when the robot reports
@@ -23,6 +21,10 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **Smart Cover, read only** (#321, #322). Map Studio's Smart Cover tab reads an area's, pathway's or patrol line's
   settings with the app's names (inferred ones marked); the Schedule page lists the app's patrol schedules apart; Live
   and a notification say when the robot reports it left its electronic fence (not yet seen on a robot).
+
+## 0.20.6 — 2026-12-08
+
+### Added
 
 - **The OIDC client secret is in Settings** (#313). With single sign-on on, Settings → Access shows it masked, with
   **Replace…** and **Delete…**, like every key the panel keeps; it is never shown again. `OIDC_CLIENT_SECRET` is used
