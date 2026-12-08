@@ -164,6 +164,7 @@ def test_track_steps_aside_for_snow_and_comes_back():
     assert f["backToMower"] == [False, True]               # the mower's Track as it was
     assert f["pressedWithMower"] == [False, 1]             # pressing Track without snow writes nothing
     assert f["snowAgain"] == [True, True]                  # the snow's own choice, remembered
+    assert f["depthAsks"] == 2                             # Live asks for the depth each time snow comes on (#155)
 
 
 def test_the_nav_shows_the_winter_mark_only_in_winter():
@@ -205,3 +206,8 @@ def test_a_replay_cuts_only_as_far_as_it_has_got(drawn):
 def test_no_snow_stays_on_the_map_once_no_area_is_for_the_snow_blower(drawn):
     left = drawn["noSnowLeft"]
     assert left["fills"] == 0 and left["strokes"] == [] and left["clears"] == 1 and left["pushed"] == 1
+
+
+@needs_node
+def test_3d_is_handed_every_drawing_and_told_when_there_is_none(drawn):
+    assert drawn["to3d"] == ["ensw", "ensw", None]          # each drawing with its box (#155), then nothing to raise

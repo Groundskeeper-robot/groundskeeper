@@ -7,6 +7,12 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Snow in 3D, and the snow blower's raw readings** (#155, #132). The 3D view draws the snow standing on the ground
+  at its depth, raised by the Height menu, with the cleared path cut down to the ground; the depth is the snow depth
+  sensor's, else the last measured in 2 h, else Settings → Weather's default, and the legend says which. Health and a snow
+  run's page show the snow blower's readings raw under the robot's own names (a run's follow the replay, with a chart
+  and a CSV download), marked "meaning not known"; nothing acts on them. Live's status card names the plan's own
+  waits for the auger, the chute and the blower, and a run's page lists them.
 - **Map drift, waypoint drives and Follow Me** (#326, ADRs 0027, 0028). Live and Health say when the robot reports
   its map has drifted (amber; the fix stays in the Yarbo app), and Map Studio's History names a map moved as a whole
   as one shift. A waypoint drive or Follow Me started in the app is named on Live, guarded like a plan (a waypoint

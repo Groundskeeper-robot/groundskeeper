@@ -139,6 +139,9 @@ recover, 11 adjusting the module, 12 chute over-current, 13 waiting for auger sp
 15 movement error, restart, 16 adjusting the blade, 17 waiting for blade speed, 19 dead-end obstacle, 20 blades
 cooling, 21 adjusting the path, 22 node communication error, 23 waiting for blower speed, 24 ultrasonic sensors
 active, 27 exploration mode, 50 blades not deployed, 51 blade speed setting, 70 trimmer angle limit.
+The panel reads it from `get_plan_feedback` `data.runningState` (app 3.20.2 reads it there, the same dict as the
+plan's progress) and names only the head's waits (`app/runs.py` PLAN_WAITS, #132): 7, 12 (a warning), 13 and 23. A
+run logs each as a `plan_wait` event when it starts; the plan is polled once a minute, so a short wait is missed.
 
 **`error_code`:** 902 = tilted or flipped.
 

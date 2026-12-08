@@ -31,7 +31,7 @@ from .config import Config
 from .ha import HAPublisher, entities_from
 from .imagery import Imagery
 from .runs import (HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
-                   app_drive, plan_under_way,
+                   app_drive, plan_under_way, PLAN_WAITS,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
 from .store import Store
@@ -297,6 +297,7 @@ class Recorder:
         self.plan: PlanStatus | None = None   # latest get_plan_feedback, parsed
         self.plan_at = 0.0
         self.run_plan: PlanStatus | None = None  # the last in-progress feedback seen during the open run
+        self._plan_wait: int | None = None  # the named plan wait (PLAN_WAITS) last logged for the open run
         self._plan_asked = 0.0
         self._plan_due = False            # ask for plan status soon (state changed)
         self._plan_silent = False         # warned that the flags say "plan" but no plan reply comes
@@ -1288,6 +1289,7 @@ class Recorder:
             self.run_id = self.store.start_run(ts, t.get("head_type"), None)
             self.run_kind, self._run_planned = None, False
             self.run_stats, self.run_started, self.run_plan, self._plan_due = RunStats(), ts, None, True
+            self._plan_wait = None
             head = t.get("head_type")
             self.run_head = head if type(head) is int else None
             self.store.event("run_started", f"run {self.run_id} ({telemetry.head_label(t.get('head_type'))})")
@@ -1376,6 +1378,15 @@ class Recorder:
                 self.store.save_version(key, {"ts": ts, "area_id": item["id"], "type": ptype, "session": session,
                                               "clean_index": item.get("clean_index"), "path": path})
 
+    def _log_plan_wait(self, plan: PlanStatus) -> None:
+        """A named plan wait (PLAN_WAITS: the auger or the chute) the open run's plan reports, as one event when it
+        starts, for the run's page and Events. The plan is asked about once a minute while a run goes, so a short
+        wait between two replies is not seen."""
+        n = plan.running_state if plan.running_state in PLAN_WAITS else None
+        if n is not None and n != self._plan_wait:
+            self.store.event("plan_wait", f"{PLAN_WAITS[n][0]} (plan state {n})")
+        self._plan_wait = n
+
     def _on_plan(self, plan: PlanStatus | None, ts: float) -> None:
         """A get_plan_feedback reply (ours or the phone app's). Tags the open run with its plan session, and joins it
         onto the previous run when that one was the same plan session (a resume after a pause or a charging break
@@ -1390,6 +1401,7 @@ class Recorder:
         if not plan.active or self.run_id is None or self.run_stats is None:
             return
         self.run_plan = plan
+        self._log_plan_wait(plan)
         name = next((p.get("name") for p in self.plans
                      if isinstance(p, dict) and p.get("id") == plan.plan_id and isinstance(p.get("name"), str)), None)
         self.store.set_run_plan(self.run_id, plan.session, plan.progress_pct, name=name)

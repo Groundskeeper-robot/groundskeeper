@@ -240,7 +240,13 @@ def test_health_asks_for_the_blade_motors_with_a_mower_only():
     for which in ("snow", "none", "noStatus"):
         assert not blades & set(health[which]["asked"]), which
         assert "lade" not in health[which]["drawn"], which
-    assert "Head Snow Blower No readings from the snow blower yet" in health["snow"]["drawn"]
+    snow = health["snow"]
+    drawn = " ".join(snow["drawn"].split())
+    assert "Head Snow Blower Snow blower readings Auger motor meaning not known" in drawn          # #132, raw
+    assert "snow_roller_motor 30" in snow["drawn"] and "Chute angle" in snow["drawn"]
+    assert {"snow_roller_motor", "current_chute", "chute_angle"} <= set(snow["asked"])
+    for which in ("mower", "none", "noStatus"):
+        assert "snow_roller_motor" not in health[which]["asked"] and "Snow blower readings" not in health[which]["drawn"]
     assert "The robot has not said which head it has yet." in health["noStatus"]["drawn"]
 
 
@@ -248,7 +254,7 @@ def test_health_asks_for_the_blade_motors_with_a_mower_only():
 def test_health_is_drawn_again_for_a_new_head_and_an_older_draw_is_dropped():
     swap = flow()["swap"]
     assert swap["changed"] and swap["draws"] == 1                 # the mower's draw, overtaken, drew nothing
-    assert "snow blower" in swap["drawn"] and "Blade motors" not in swap["drawn"]
+    assert "Snow blower readings" in swap["drawn"] and "Blade motors" not in swap["drawn"]
     assert swap["firstHeard"]                                      # opened before any head was heard
     assert not swap["sameAgain"] and not swap["notOnHealth"]
 

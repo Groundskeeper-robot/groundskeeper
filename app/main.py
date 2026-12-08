@@ -44,6 +44,7 @@ from .version import version_info
 from .conditions import ConditionsConfig
 from .elevation import Elevation
 from . import planned as planned_mod
+from . import store as store_mod
 from .imagery import DEFAULT_SOURCE, Imagery, ImageryError
 from .imagery import share
 from . import tidy
@@ -1546,6 +1547,59 @@ async def run_plan_feedback(request: Request, run_id: int, raw: bool = False):
         raise HTTPException(404, "no plan feedback was kept for this run")
     out = {"run_id": run_id, "at": got.get("ts")}
     return {**out, "data": got.get("data")} if raw else {**out, "shape": _shape(got.get("data"))}
+
+
+def _snow_readings(request: Request, run_id: int, max_points: int) -> tuple[dict, list[list]]:
+    store = rec(request).store
+    run = store.run(run_id)
+    if not run:
+        raise HTTPException(404, "no such run")
+    return run, store.run_rows(run_id, store_mod.SNOW_READINGS, max_points)
+
+
+@app.get("/api/runs/{run_id}/snow-readings")
+async def run_snow_readings(request: Request, run_id: int):
+    """#132: the snow blower's raw readings over a run (thinned to 600 rows), under the robot's own names, and the
+    plan's named waits (auger, chute) logged while it went. What the readings mean is not known yet: shown raw,
+    nothing acts on them."""
+    run, rows = _snow_readings(request, run_id, 600)
+    store = rec(request).store
+    # A run's `ended` is its last movement, and a wait is the robot standing: to the run's last row, or now if open.
+    last = store.run_stamps(0, run_id).get(run_id, (0, None))[1]
+    end = max(run["ended"], last or 0) if run.get("ended") else time.time()
+    waits = store.events_between("plan_wait", run["started"], end)
+    return {"fields": ["ts", *store_mod.SNOW_READINGS], "rows": rows,
+            "waits": [{"ts": e["ts"], "what": e["detail"]} for e in waits]}
+
+
+def _csv_number(v) -> str:
+    """A number as the robot sent it, in full (a Unix time keeps its seconds): 3 not 3.0, blank for none."""
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+@app.get("/api/runs/{run_id}/snow-readings.csv")
+async def run_snow_readings_csv(request: Request, run_id: int):
+    """The same readings, every row, as CSV (raw numbers; ts in Unix seconds)."""
+    _, rows = _snow_readings(request, run_id, 0)
+    lines = [",".join(["ts", *store_mod.SNOW_READINGS])]
+    lines += [",".join(_csv_number(v) for v in r) for r in rows]
+    return Response("\n".join(lines) + "\n", media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="run-{run_id}-snow-readings.csv"'})
+
+
+@app.get("/api/snow/drawn")
+async def snow_drawn(request: Request, at: float | None = None):
+    """#155: the snow depth the map draws, as of `at` (default now; a run's page asks for its start): measured, else
+    the last measured within 2 h, else Settings → Weather's default depth (weather.snow_now)."""
+    r = rec(request)
+    now = time.time() if at is None else at
+    wcfg = r.weather_config()
+    rows = [w for w in r.store.weather_since(now - 14 * 3600) if w["ts"] <= now]
+    return {**weather_mod.snow_now(rows, now, wcfg["snow_default_mm"]), "at": now, "units": wcfg.get("units")}
 
 
 @app.get("/api/runs/{run_id}/planned")

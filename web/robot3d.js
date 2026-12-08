@@ -281,6 +281,7 @@ function r3dLayer(THREE) {
     },
     render(gl, matrix) {
       const p = R3D.pose, map = this.map;
+      s3dRender(THREE, this, map, matrix);           // the snow first: the robot stands on it
       if (!p) return;
       const at = [p.lon, p.lat];
       const mc = maplibregl.MercatorCoordinate.fromLngLat(at, map.queryTerrainElevation(at) || 0);  // includes the height x
@@ -298,6 +299,191 @@ function r3dLayer(THREE) {
       this.renderer.render(this.scene, this.camera);
     },
   };
+}
+
+/* Snow in 3D (#155). The 2D view's snow canvas (web/app.js drawSnow: the clearing areas snow-white, the path driven
+   cut out at the head's width, a wall colour along the cut) is drawn here as a grid over the canvas's box: each
+   point sits on the drawn ground (queryTerrainElevation, so it follows the ground and is never cut off at a map
+   tile's edge, which is why the flat layer stays 2D) and is raised by the snow's depth times the Height menu where
+   the canvas has snow, so the cut goes down to the ground with a slope for a wall. The canvas is its texture, and
+   where it is see-through nothing is drawn. The depth is the one the panel works out (snowDepthM: measured, last
+   measured or the default). The grid is S3D_CELL_M, coarser on a yard so large it would pass S3D_MAX_POINTS. The
+   ground under it is read once per box and Height; a canvas redraw (at most every 250 ms) moves only the snow. */
+const S3D = { on: false, canvas: null, box: null, key: "", dirty: false, mesh: null, grid: null, tries: 0, recheck: null,
+              small: null, scene: null, camera: null };
+const S3D_CELL_M = 0.25;
+const S3D_MAX_POINTS = 60000;
+const S3D_GROUND_TRIES = 6;      // reads of the ground while its tiles are still loading, before giving up on a box
+const S3D_CHECK_MS = 1000;       // how often the ground under the snow is checked for a change
+const S3D_GROUND_TOL_M = 0.05;   // a change smaller than this (drawn metres) keeps the grid
+const S3D_SETTLE_MS = 10000;     // how long after reading the ground it is checked even with the map idle
+
+function snow3dShow(on) {
+  if (S3D.on === on) return;
+  S3D.on = on;
+  if (S3D.mesh) S3D.mesh.visible = on && !!S3D.canvas;
+  if (on) S3D.dirty = true;
+  if (state.map) state.map.triggerRepaint();
+}
+
+// A new snow drawing (canvas and its box), or none.
+function snow3dUpdate(canvas, box = null) {
+  S3D.canvas = canvas;
+  if (!canvas) { if (S3D.mesh) S3D.mesh.visible = false; }
+  else {
+    const key = `${box.w},${box.e},${box.s},${box.n}`;
+    if (key !== S3D.key) { S3D.key = key; S3D.box = box; S3D.grid = null; S3D.tries = 0; }
+  }
+  S3D.dirty = true;
+  if (S3D.on && state.map) state.map.triggerRepaint();
+}
+
+// The depth changed (Live's reading, or another run's page).
+function snow3dDepth() {
+  S3D.dirty = true;
+  if (S3D.on && state.map) state.map.triggerRepaint();
+}
+
+// The grid over the box and the ground under each point (metres, as queryTerrainElevation gives it: with the Height
+// menu in), and the triangles. Null while the ground's tiles have not come in (asked again on a later frame).
+function s3dGrid(THREE, map) {
+  const { w, e, s, n } = S3D.box;
+  const ky = 111320, kx = ky * Math.cos((((s + n) / 2) * Math.PI) / 180);
+  const W = (e - w) * kx, H = (n - s) * ky;
+  const cell = Math.max(S3D_CELL_M, Math.sqrt((W * H) / S3D_MAX_POINTS));
+  const nx = Math.max(2, Math.ceil(W / cell) + 1), ny = Math.max(2, Math.ceil(H / cell) + 1);
+  const ground = new Float32Array(nx * ny);
+  let base = map.queryTerrainElevation([w, s]);
+  if (typeof base !== "number") {
+    if (++S3D.tries < S3D_GROUND_TRIES) return null;
+    base = 0;                                    // no ground there: the snow lies on the map's flat level
+  }
+  let missing = 0;
+  for (let j = 0; j < ny; j++) {
+    const lat = n - ((n - s) * j) / (ny - 1);
+    for (let i = 0; i < nx; i++) {
+      const g = map.queryTerrainElevation([w + ((e - w) * i) / (nx - 1), lat]);
+      if (typeof g === "number") ground[j * nx + i] = g - base; else { ground[j * nx + i] = 0; missing++; }
+    }
+  }
+  if (missing && ++S3D.tries < S3D_GROUND_TRIES) return null;
+  const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    pos[3 * k] = (W * i) / (nx - 1);
+    pos[3 * k + 1] = H - (H * j) / (ny - 1);
+    pos[3 * k + 2] = ground[k];
+    uv[2 * k] = i / (nx - 1);
+    uv[2 * k + 1] = 1 - j / (ny - 1);
+  }
+  const idx = new Uint32Array((nx - 1) * (ny - 1) * 6);
+  let t = 0;
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+    idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const exag = (map.getTerrain() && map.getTerrain().exaggeration) || 1;
+  // A few points to check the ground against later (s3dGroundMoved): the corners and the middle.
+  const probe = [[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1], [nx >> 1, ny >> 1]].map(([i, j]) =>
+    ({ at: [w + ((e - w) * i) / (nx - 1), n - ((n - s) * j) / (ny - 1)], z: ground[j * nx + i] }));
+  const now = Date.now();
+  return { nx, ny, ground, geo, base, exag, origin: [w, s], probe, checked: now, built: now };
+}
+
+// The grid's corner, as MapLibre gives heights: from the height under the map's centre, so it changes as the map is
+// panned. Read each frame, as the robot's is; the grid's own heights are from its corner and keep.
+function s3dBase(grid, map) {
+  const b = map.queryTerrainElevation(grid.origin);
+  return typeof b === "number" ? b : grid.base;
+}
+
+// The ground under the grid changed since it was read: its tiles came in after (MapLibre answers 0 for a tile not
+// loaded yet, not null), or finer ones replaced them. Checked at most once a second, on a few points, each against
+// the grid's corner (a pan moves both alike).
+function s3dGroundMoved(grid, map) {
+  const now = Date.now();
+  if (now - grid.checked < S3D_CHECK_MS) return false;
+  grid.checked = now;
+  const base = s3dBase(grid, map);
+  return grid.probe.some((p) => {
+    const g = map.queryTerrainElevation(p.at);
+    return typeof g === "number" && Math.abs(g - base - p.z) > S3D_GROUND_TOL_M;
+  });
+}
+
+// Raise each point by the depth where the canvas has snow (its alpha, read from a copy shrunk to the grid's size).
+function s3dRaise(grid, exag) {
+  const { nx, ny, ground, geo } = grid;
+  const small = S3D.small || (S3D.small = document.createElement("canvas"));
+  if (small.width !== nx || small.height !== ny) { small.width = nx; small.height = ny; }
+  const g = small.getContext("2d", { willReadFrequently: true });
+  g.clearRect(0, 0, nx, ny);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(S3D.canvas, 0, 0, nx, ny);
+  const a = g.getImageData(0, 0, nx, ny).data;
+  const depth = (typeof snowDepthM === "function" ? snowDepthM() : 0.0762) * exag;
+  const pos = geo.attributes.position.array;
+  for (let k = 0; k < nx * ny; k++) pos[3 * k + 2] = ground[k] + (a[4 * k + 3] / 255) * depth;
+  geo.attributes.position.needsUpdate = true;
+  geo.computeVertexNormals();
+}
+
+function s3dRender(THREE, layer, map, matrix) {
+  if (!S3D.on || !S3D.canvas || !S3D.box) return;
+  const exag = (map.getTerrain() && map.getTerrain().exaggeration) || 1;
+  if (S3D.grid && (S3D.grid.exag !== exag || s3dGroundMoved(S3D.grid, map))) S3D.grid = null;   // read it again
+  if (!S3D.scene) {
+    S3D.scene = new THREE.Scene();
+    const sky = new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.7);
+    sky.position.set(0, 0, 1);
+    S3D.scene.add(sky);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+    sun.position.set(-1, 2, 3);                                      // from the same side as the robot's light
+    S3D.scene.add(sun);
+    S3D.camera = new THREE.Camera();
+  }
+  if (!S3D.grid) {
+    const grid = s3dGrid(THREE, map);
+    if (!grid) { setTimeout(() => map.triggerRepaint(), 500); return; }   // the ground's tiles are still coming
+    const mat = S3D.mesh ? S3D.mesh.material
+      : new THREE.MeshLambertMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
+    if (S3D.mesh) { S3D.scene.remove(S3D.mesh); S3D.mesh.geometry.dispose(); }
+    if (mat.map) mat.map.dispose();               // a new box can be a canvas of another size: a texture of its own
+    mat.map = new THREE.CanvasTexture(S3D.canvas);
+    mat.map.colorSpace = THREE.SRGBColorSpace;    // as the 2D layer shows it
+    // No mipmaps: in the map's shared WebGL context a mipmapped texture comes out incomplete (drawn black).
+    mat.map.generateMipmaps = false;
+    mat.map.minFilter = THREE.LinearFilter;
+    mat.needsUpdate = true;
+    S3D.grid = grid;
+    S3D.mesh = new THREE.Mesh(grid.geo, mat);
+    S3D.scene.add(S3D.mesh);
+    S3D.dirty = true;
+  }
+  const mat = S3D.mesh.material;
+  if (S3D.dirty) {
+    if (mat.map.image !== S3D.canvas) mat.map.image = S3D.canvas;
+    mat.map.needsUpdate = true;
+    s3dRaise(S3D.grid, exag);
+    S3D.dirty = false;
+  }
+  S3D.mesh.visible = true;
+  // For a while after the grid is read, look at the ground again even if nothing else redraws the map (an idle run
+  // page): its tiles are often still coming in.
+  if (Date.now() - S3D.grid.built < S3D_SETTLE_MS && !S3D.recheck) {
+    S3D.recheck = setTimeout(() => { S3D.recheck = null; map.triggerRepaint(); }, S3D_CHECK_MS);
+  }
+  const mc = maplibregl.MercatorCoordinate.fromLngLat(S3D.grid.origin, s3dBase(S3D.grid, map));
+  const k = mc.meterInMercatorCoordinateUnits();
+  const place = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(k, -k, k));
+  S3D.camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(place);
+  layer.renderer.resetState();
+  layer.renderer.render(S3D.scene, S3D.camera);
 }
 
 // The mower hangs on the core's hitch, so it lies on the ground under it rather than along the core: where the

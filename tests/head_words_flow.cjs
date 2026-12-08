@@ -49,7 +49,8 @@ const box = {
   getJSON: () => Promise.resolve(null),
   series: (metric) => { asked.push(metric); return new Promise((done) => setTimeout(() => done([[1, 30]]), 0)); },
   mono: (t) => t, rtkColor: () => "g", correctionsLate: () => false, networkCard: () => null, cfdCard: () => null, snowPrefsCard: () => null, brokerText: (b) => b,
-  chargingNote: () => null, noChargeRows: () => null, titled: (n) => n, otaLabel: () => "Update", CORAL: "c",
+  chargingNote: () => null, noChargeRows: () => null, titled: (n) => n, tag: (t) => h("span", null, t),
+  snowReadingsSection: () => [], otaLabel: () => "Update", CORAL: "c",
   stopText: () => null, restartRow: () => null, driftText: () => null, driftRow: () => null,   // Health's restart row (#55): not what these tests check
 };
 vm.createContext(box);
@@ -57,7 +58,8 @@ vm.runInContext([
   fn("headName"), cut("const HEAD_KIND", "?? null) === null;\n"), cut("const RUN_KINDS", ";\n"),
   cut("const METRICS", "\n};\n"), cut("const OPT_COLS", ";\n"), cut("const kmOrM", ";\n"),
   fn("renderColourControl"), fn("lawnSummary"), fn("drawRunsOverview"), fn("pausedFor"), fn("runDuration"), fn("stat"),
-  fn("replayText"), fn("runDetail"), fn("plannedSection"), fn("headTiles"), fn("runMetric"),
+  fn("replayText"), fn("runDetail"), fn("plannedSection"), cut("const SNOW_READINGS", "\n}\n"), fn("headTiles"),
+  fn("runMetric"),
   cut("const healthHeadChanged", ";\n"), cut("const HEALTH_RANGE", ".doing };\n}\n"),
   cut("async function renderHealth(", "\n}\n"),
   "this.api = { HEAD_KIND, headKind, headWords, runHasBlades, renderColourControl, lawnSummary, drawRunsOverview, runDetail,",
