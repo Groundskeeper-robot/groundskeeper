@@ -441,8 +441,8 @@ What the app's code adds **[static read]**:
 - **Drift detected.** The app shows "Map drift detected, please correct before proceeding" (titled "Map Drift") when
   bit 53 of the robot's compact status word `bds` is 1 (counted as for the emergency stop's bits 36–37,
   `robot-states.md`). No named field for it was found in the JSON device message. The device message the panel
-  receives through the cloud carries `bds` as a top-level whole number in some snapshots only (the maintainer's
-  recordings, read 2026-12-08), so the panel holds the last value seen (`telemetry.map_drift`).
+  receives through the cloud carries `bds` as a top-level whole number in some snapshots only (seen in the
+  maintainer's recordings), so the panel holds the last value seen (`telemetry.map_drift`).
 - **Inferred, not read:** what the robot changes. It most likely re-anchors the map to the dock as it now measures it
   (every feature moved at once) or moves the dock's recorded position. Whether a robot backup taken before it
   (`map_recovery`) restores the old map is not known.
