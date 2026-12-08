@@ -53,7 +53,7 @@ Accepted by the owner in the PR that built it. Everything in this decision excep
 - **Sentry Mode** goes both ways with a danger confirm, read back from `StateMSG`. On a mid-plan switch-on, the static
   read leaves what the robot does open (it needs a capture), so the panel switches Sentry Mode **on only with no plan
   open**, a paused one included, no start of the panel's still settling and the robot's planning flag down; unknown
-  refuses; off goes any time. Sentry Mode on refuses every start and resume as a hard check; unknown is handled as the
+  refuses, a planning flag missing or not a whole number too; off goes any time. Sentry Mode on refuses every start and resume as a hard check; unknown is handled as the
   emergency stop is. Stop, Pause and Return to dock are never checked against it.
 - **Sentry Mode on is held as on from the send.** Once the panel sends it, every start and resume is refused, from
   anyone, until a report stored after the send says what the robot has. A robot refusal (reply state not 0) or a send
