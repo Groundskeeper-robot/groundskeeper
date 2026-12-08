@@ -71,10 +71,20 @@ def test_the_fields_come_from_statemsg_and_a_bool_reads_as_1_or_0():
 def test_a_waypoint_drive_is_its_own_activity_even_standing_still():
     assert runs.activity(WAYPOINT) == "waypoint"
     assert runs.activity({**WAYPOINT, "speed_l": 0, "speed_r": 0}) == "waypoint"
-    assert runs.activity({**WAYPOINT, "planning": 3}) == "waypoint"          # named for what the app started
+    assert runs.activity({**WAYPOINT, "planning": 3}) == "transit"           # a plan under way wins: still guarded
     assert runs.activity({**WAYPOINT, "mul_points": 0}) == "moving"
     assert runs.activity_label("waypoint") == "waypoint drive (from the app)"
     assert "waypoint" in runs.PROGRESSING                                     # the stuck alert watches it too
+
+
+def test_a_waypoint_flag_left_over_on_the_dock_or_in_a_plan_is_not_a_drive():
+    docked = {**WAYPOINT, "charging": 1, "speed_l": 0, "speed_r": 0}
+    assert runs.activity(docked) == "docked" and runs.app_drive(docked) is None
+    for planning, act in ((1, "mowing"), (3, "transit"), (2, "planning")):
+        t = {**WAYPOINT, "planning": planning}
+        assert runs.activity(t) == act and runs.app_drive(t) is None, planning     # a mow is never tagged a drive
+    assert runs.app_drive({**WAYPOINT, "mul_points": 0, "follow": 1, "planning": 1}) is None
+    assert runs.app_drive(WAYPOINT) == "waypoint"
 
 
 def test_pause_13_is_a_paused_waypoint_drive_and_is_named():

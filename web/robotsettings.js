@@ -33,7 +33,7 @@ const rset = { section: "snow", eds: {}, head: undefined, offline: false,
                replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
                // periods: the card under the no-charging list (ADR 0029): the list as last read, why it can't be
                // changed now, the offset a save carries, the open form ({op, id, start, end, enable}) and the last result.
-               periods: { box: null, list: null, blocked: null, offset: null, untested: true, read: false, busy: false, error: null,
+               periods: { box: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
                           form: null, result: null } };
 // HeadMsg.head_type values (app/heads.py; tests/test_heads.py keeps these equal to it).
 const SNOW_BLOWER = 1;
@@ -253,7 +253,7 @@ const chargingSpec = () => ({
     }
     rset.periods.error = null;
     const known = Array.isArray(d.periods), list = known ? d.periods : [], quiet = d.answered === false;
-    Object.assign(rset.periods, { list: known ? list : null, blocked: d.blocked || null, offset: d.offset || null,
+    Object.assign(rset.periods, { list: known ? list : null, blocked: d.blocked || null, offset: d.offset || null, zone: d.zone || null,
                                   untested: d.untested !== false, read: true });
     if (rset.periods.box) drawPeriods();
     const here = -new Date().getTimezoneOffset();
@@ -315,14 +315,14 @@ async function periodSend(op, p = null) {
   if (ps.busy) return;
   const f = ps.form || {};
   let body, title, text;
-  const tz = ps.offset ? ` Saved at the panel's time zone, UTC${ps.offset}.` : "";
+  // A new period takes the panel's time zone; a change keeps the period's own (app/nocharge.py).
+  const tz = op === "add" && ps.offset ? ` Saved at the panel's time zone, UTC${ps.offset}.`
+    : op === "change" && p && p.utc_offset_min != null ? ` It keeps its time zone, ${utcOffsetText(p.utc_offset_min)}.` : "";
   if (op === "add" || op === "change") {
     if (!PERIOD_RE.test(f.start || "") || !PERIOD_RE.test(f.end || "")) { ps.result = { kind: "bad", text: "Starts and Ends: a time as HH:MM." }; drawPeriods(); return; }
     if (f.start === f.end) { ps.result = { kind: "bad", text: "Starts and Ends can't be the same time." }; drawPeriods(); return; }
-    const moved = op === "change" && p.utc_offset_min != null && ps.offset &&
-      utcOffsetText(p.utc_offset_min) !== `UTC${ps.offset}` ? ` Its time zone changes from ${utcOffsetText(p.utc_offset_min)} to UTC${ps.offset}.` : "";
     title = op === "add" ? "Add this no-charging period?" : `Change period ${p.id}?`;
-    text = `The robot ${periodWords(f.start, f.end)}` + (op === "add" && !f.enable ? " once it is switched on (it is added switched off)." : ".") + moved + tz;
+    text = `The robot ${periodWords(f.start, f.end)}` + (op === "add" && !f.enable ? " once it is switched on (it is added switched off)." : ".") + tz;
     body = op === "add" ? { op, start: f.start, end: f.end, enable: !!f.enable } : { op, id: p.id, start: f.start, end: f.end, expect: shownPeriod(p) };
   } else if (op === "switch") {
     const on = !p.enabled;
@@ -382,17 +382,18 @@ function drawPeriods() {
         disable(btn(p.enabled ? "Switch off" : "Switch on", () => periodSend("switch", p), "btn slim",
                     { "data-key": `period:switch:${p.id}` }), off || p.enabled == null || !p.start || !p.end),
         disable(btn("Change", () => { ps.form = { op: "change", id: p.id, start: p.start, end: p.end }; ps.result = null; drawPeriods(); },
-                    "btn slim", { "data-key": `period:edit:${p.id}` }), off || p.enabled == null || !p.start || !p.end),
+                    "btn slim", { "data-key": `period:edit:${p.id}` }), off || p.enabled == null || !p.start || !p.end || p.utc_offset_min == null),
         disable(btn("Delete", () => periodSend("delete", p), "btn slim", { "data-key": `period:delete:${p.id}` }), off)));
   };
   fill(ps.box, cardHead("Change periods", ps.untested ? tag("untested on a robot", "warn") : null),
     h("p", { class: "shelp" }, "One period at a time, as the Yarbo app saves them. The panel reads the list back " +
       "after each change and puts it back if the robot lists something else." +
-      (ps.offset ? ` New and changed periods use the panel's time zone, UTC${ps.offset}.` : "")),
+      (ps.offset && !ps.zone ? ` New periods use the panel's time zone, UTC${ps.offset}; a change keeps the period's own.` : "")),
     ...list.map(row),
     f && f.op === "add" ? periodForm(null)
       : disable(btn("Add a period", () => { ps.form = { op: "add", start: "", end: "", enable: false }; ps.result = null; drawPeriods(); },
-                    "btn slim", { "data-key": "period:new" }), off || !Array.isArray(ps.list)),
+                    "btn slim", { "data-key": "period:new" }), off || !Array.isArray(ps.list) || !!ps.zone),
+    ps.zone && !why ? h("p", { class: "shelp" }, `Adding: ${ps.zone}.`) : null,
     why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
       : !ps.read && ps.error ? stateLine("error", `Could not read the periods: ${String(ps.error).replace(/\.$/, "")}. Refresh above to try again.`)
       : !ps.read ? stateLine("loading", "Loading…") : null,

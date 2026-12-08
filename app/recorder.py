@@ -1286,9 +1286,9 @@ class Recorder:
             self.store.event("run_started", f"run {self.run_id} ({telemetry.head_label(t.get('head_type'))})")
         if self.run_id is not None:
             kind = app_drive(t)
-            if kind and kind != self.run_kind:
+            if kind and self.run_kind is None:
                 self.store.set_run_kind(self.run_id, kind)       # ADR 0028: the first kind seen sticks
-                self.run_kind = self.run_kind or kind
+                self.run_kind = kind
         if self.run_id is not None and self.run_stats is not None:
             if act not in HELD or is_moving(t):
                 self.run_stats.add(t)

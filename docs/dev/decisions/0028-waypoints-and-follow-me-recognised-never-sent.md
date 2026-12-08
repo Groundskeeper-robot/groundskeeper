@@ -31,7 +31,8 @@ Both move a bladed robot to where a person points it, and Follow Me needs the pe
 ## Decision
 Agreed by the maintainer on 2026-12-08, as recommended except for the guards on a waypoint drive, which stay:
 - **Recognise, read only.** The panel reads `on_mul_points` and `robot_follow_state` (tolerating their absence) and
-  names pause 13. Live says "Waypoint drive (from the app)" or "Following a person (from the app)"; a stretch of
+  names pause 13. `on_mul_points` 1 counts only off the charger with no plan under way (`planning` 1, 2 or 3): a flag
+  left over after a drive must not make a docked robot a drive, nor tag a mow (maintainer's call, 2026-12-08). Live says "Waypoint drive (from the app)" or "Following a person (from the app)"; a stretch of
   either is labelled as such in the history, not counted as a mow or an unknown run. No new request is needed: both
   are in the device message the panel already reads.
 - **Never start them.** `start_way_point`, `resume_way_point`, `set_follow_state` and `hands_free_follow` stay out of

@@ -51,7 +51,7 @@ function sandbox() {
     // ... and the Snow preferences' Proof save card (drawn only once its box exists)
     rset: { find: { box: null, blocked: null, sent: null, busy: false },
       replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
-      periods: { box: null, list: null, blocked: null, offset: null, untested: true, read: false, busy: false, error: null,
+      periods: { box: null, list: null, blocked: null, offset: null, zone: null, untested: true, read: false, busy: false, error: null,
                  form: null, result: null } },
     srow: (name, help, ...ctl) => ({ tag: "srow", attrs: {}, kids: flat([name, help, ctl]) }),
     disable: (el, off) => { el.disabled = Boolean(off); return el; },

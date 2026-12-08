@@ -12,6 +12,12 @@ from tests.test_phase2 import good_ctx, make_controller, run
 DOCKED = dict(plan_active=False, on_charger=True, head_type=5, head_age_s=5.0)
 
 
+@pytest.fixture(autouse=True)
+def zone_set(monkeypatch):
+    """The panel's time zone is set (as TZ), whatever the machine running the tests uses."""
+    monkeypatch.setenv("TZ", "America/Chicago")
+
+
 class Robot:
     """The robot's period list. refuse: commands it answers with state 1. ignore: commands it answers OK but doesn't
     act on. mangle: a save it keeps with its end an hour later. quiet: no answer to a read."""
@@ -194,6 +200,29 @@ def test_a_save_kept_at_another_offset_is_not_taken_as_done(tmp_path, monkeypatc
     robot.keep_offset = "+3:00"
     r = save(robot, c, "add", start="13:00", end="15:00")
     assert r["ok"] is False and robot.sent[-1] == ("del_no_charge_period", {"id": 2})
+
+
+def test_a_change_keeps_the_periods_own_offset_not_the_panels(tmp_path, monkeypatch):
+    robot, store, c = setup(tmp_path, Robot([{"id": 1, "start_time": "22:00:00", "end_time": "06:00:00",
+                                              "enable": True, "timezone": "-05:00"}]))
+    monkeypatch.setattr(nocharge, "panel_offset", lambda ts=None: "+0:00")
+    assert save(robot, c, "change", id=1, start="21:00", end="05:00", expect=SHOWN)["ok"]
+    assert robot.sent == [("save_no_charge_period", {"id": 1, "start_time": "21:00:00", "end_time": "05:00:00",
+                                                     "enable": True, "timezone": "-5:00"})]
+
+
+def test_an_add_is_refused_while_the_panel_runs_on_utc_with_no_tz(tmp_path, monkeypatch):
+    robot, store, c = setup(tmp_path)
+    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.setattr(nocharge, "panel_offset", lambda ts=None: "+0:00")
+    with pytest.raises(nocharge.Refused, match="TZ"):
+        save(robot, c, "add", start="13:00", end="15:00")
+    assert robot.sent == []
+    monkeypatch.setenv("TZ", "UTC")                                  # really on UTC: said so, and allowed
+    assert nocharge.zone_problem() is None
+    monkeypatch.delenv("TZ")
+    monkeypatch.setattr(nocharge, "panel_offset", lambda ts=None: "-6:00")   # a mounted localtime: allowed
+    assert nocharge.zone_problem() is None
 
 
 def test_an_add_is_refused_while_a_listed_id_is_not_a_whole_number(tmp_path):

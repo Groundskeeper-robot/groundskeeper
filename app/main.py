@@ -3103,7 +3103,8 @@ def _period_block(request: Request) -> str | None:
 async def robot_charging(request: Request):
     """The robot's no-charging periods (read_no_charge_period, a read; protocol.md). answered: whether the robot
     answered this read; if not, the periods last read (or null). blocked: why they can't be changed now (ADR 0029), or
-    null; offset: the UTC offset a save from here carries; untested: the writes have no robot proof yet."""
+    null; offset: the UTC offset a new period from here carries (a change keeps the period's own); zone: why a new
+    period can't be added now (the panel's time zone isn't set), or null; untested: the writes have no robot proof yet."""
     r = rec(request)
     if not r.can_read():
         raise HTTPException(409, "no route to the robot")
@@ -3114,7 +3115,7 @@ async def robot_charging(request: Request):
         periods = before
     # read_no_charge_periods keeps what was known when the robot gives no usable answer: a new list is a new answer
     return {"answered": periods is not None and periods is not before, "periods": periods,
-            "blocked": _period_block(request), "offset": nocharge.panel_offset(),
+            "blocked": _period_block(request), "offset": nocharge.panel_offset(), "zone": nocharge.zone_problem(),
             "untested": bool(control.PERIODS & control.UNPROVED)}
 
 

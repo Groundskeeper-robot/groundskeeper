@@ -472,8 +472,8 @@ panel sends none of these.
   `planning_paused` 13 is a paused one, titled "Waypoint Navigation" (`robot-states.md`). `StateMSG.robot_follow_state`
   is stored by the app with no reader found; the SDK presents it as an on/off "Follow Mode" (**inferred** 1 following,
   0 not).
-- **What the panel does with them (ADR 0028):** a waypoint drive (`on_mul_points` 1) is its own activity and the
-  guards act on it with no plan open; pause 13 is named; Follow Me is named on Live with its activity unchanged. A
+- **What the panel does with them (ADR 0028):** a waypoint drive (`on_mul_points` 1, believed only off the charger
+  with no plan under way, so a flag left over is not a drive) is its own activity and the guards act on it; pause 13 is named; Follow Me is named on Live with its activity unchanged. A
   run either one starts is stored with its kind.
 - **Needs a capture:** whether the blades or the head run during either; whether a waypoint drive also shows in
   `on_going_planning`; what the robot does with a point in a no-go zone or off the map when no app checks it; what

@@ -83,8 +83,9 @@ def activity(t: dict) -> str:
         if paused == 1 or not driving:
             return "paused"
     # ADR 0028: a waypoint drive started in the app (on_mul_points 1). It moves the robot like a plan, so it is a run
-    # of its own kind and the guards act on it; the panel never starts one.
-    if _int(t.get("mul_points")) == 1:
+    # of its own kind and the guards act on it; the panel never starts one. The flag counts only off the charger and
+    # with no plan under way: one left at 1 after a drive must not make a docked robot or a mow look like a drive.
+    if _waypoint_flag(t):
         return "waypoint"
     if planning == 1:
         return "mowing"
@@ -102,10 +103,22 @@ def activity(t: dict) -> str:
 PROGRESSING = {"mowing", "transit", "returning", "waypoint"}
 
 
+def _no_plan(t: dict) -> bool:
+    return _int(t.get("planning")) not in (1, 2, 3)
+
+
+def _waypoint_flag(t: dict) -> bool:
+    """on_mul_points 1, believed only off the charger with no plan under way (a flag left over must not count)."""
+    return _int(t.get("mul_points")) == 1 and not on_charger(t) and _no_plan(t)
+
+
 def app_drive(t: dict) -> str | None:
     """"waypoint" while a waypoint drive started in the Yarbo app runs or is paused (pause 13), "follow" while Follow
-    Me runs, else None (ADR 0028; read only, the panel starts neither)."""
-    if _int(t.get("mul_points")) == 1 or _int(t.get("planning_paused")) == 13:
+    Me runs, else None (ADR 0028; read only, the panel starts neither). Neither while a plan is under way, so a flag
+    left over from an earlier drive never tags a mow."""
+    if not _no_plan(t):
+        return None
+    if _waypoint_flag(t) or _int(t.get("planning_paused")) == 13:
         return "waypoint"
     if _int(t.get("follow")) == 1:
         return "follow"

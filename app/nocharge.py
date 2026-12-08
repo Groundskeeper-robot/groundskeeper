@@ -4,8 +4,9 @@
 end_time, enable, timezone}` adds a period (the lowest free id from 1) or changes one, one period a message;
 `enable_no_charge_period {id, enable}` switches one; `del_no_charge_period {id}` deletes one; each answered within
 15 s, after which the app reads the list again (`read_no_charge_period`). Times are "HH:MM:00", daily; an end before
-the start runs into the next day. `timezone` is the saving device's UTC offset ("-5:00", "+5:30"); the panel sends
-the offset of its own local time (the clock its schedule windows run on) at that moment.
+the start runs into the next day. `timezone` is the saving device's UTC offset ("-5:00", "+5:30"). A new period
+from the panel carries the offset of its own local time (the clock its schedule windows run on) at that moment, and
+none is added while that zone isn't set (zone_problem); a change keeps the period's own offset.
 
 ADR 0029: a person only, behind the map-writing switch, on the charger, with no plan open, and only with a head the
 app offers the page for (control.check, control.period_problem). The list is kept as a version before the send, read
@@ -14,6 +15,7 @@ reads back wrong is deleted; a period still listed after a delete is reported, n
 "untested on a robot" (control.UNPROVED) until its first proof on a disabled period at a free id.
 """
 import asyncio
+import os
 import re
 import time
 
@@ -38,6 +40,15 @@ def panel_offset(ts: float | None = None) -> str:
     """This panel's UTC offset now, as the app writes it."""
     lt = time.localtime(ts if ts is not None else time.time())
     return offset_text(round((lt.tm_gmtoff or 0) / 60))
+
+
+def zone_problem() -> str | None:
+    """Why a new period can't take this panel's time zone, or None. A container with no `TZ` runs on UTC whatever
+    the yard's clock: a period saved at "+0:00" there would hold charging at the wrong hours. A panel really on UTC
+    sets TZ=UTC; one whose clock comes from a mounted /etc/localtime has a non-zero offset."""
+    if os.environ.get("TZ") or panel_offset() != "+0:00":
+        return None
+    return "the panel's time zone isn't set (it runs on UTC); set TZ in its environment, or add the period in the Yarbo app"
 
 
 def _hhmm(v, what: str) -> str:
@@ -118,6 +129,9 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
             if any(type(p.get("id")) is not int or p.get("id") < 1 for p in before):
                 # free_id would pick an id the robot may already use, and the save would overwrite that period.
                 raise Refused("the robot lists a period without a whole-number id; add it in the Yarbo app")
+            zone = zone_problem()
+            if zone:
+                raise Refused(zone)
             pid, tz = free_id(before), panel_offset()
         else:
             if type(pid) is not int or pid < 1:
@@ -136,20 +150,22 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
                 start, end = _hhmm(body.get("start"), "Starts"), _hhmm(body.get("end"), "Ends")
                 if start == end:
                     raise ValueError("Starts and Ends: not the same time")
-                enable, tz = old["enabled"], panel_offset()
+                off = old.get("utc_offset_min")
+                if type(off) is not int:
+                    raise Refused(f"period {pid}'s time zone can't be read, so it could not be put back if the change "
+                                  "failed; change it in the Yarbo app")
+                # A change keeps the period's own time zone (in the app's form), never the panel's: the hours mean
+                # what they meant when it was saved.
+                enable, tz = old["enabled"], offset_text(off)
             elif op == "switch":
                 enable = body.get("enable")
                 if not isinstance(enable, bool):
                     raise ValueError("enable: true or false")
         undo_change = None
         if op == "change":
-            # What a change that reads back wrong is put back with, checked before anything goes: the period's own
-            # offset rebuilt in the app's form (the robot may list it as "-05:00"), else the panel's.
-            off = old.get("utc_offset_min")
-            if type(off) is not int:
-                raise Refused(f"period {pid}'s time zone can't be read, so it could not be put back if the change "
-                              "failed; change it in the Yarbo app")
-            undo_change = period_args(pid, old["start"], old["end"], old["enabled"], offset_text(off))
+            # What a change that reads back wrong is put back with, checked before anything goes: the period as it
+            # was, at its own offset in the app's form (the robot may list it as "-05:00").
+            undo_change = period_args(pid, old["start"], old["end"], old["enabled"], tz)
             if control.period_args_problem("save_no_charge_period", undo_change):
                 raise Refused(f"period {pid} could not be put back if the change failed; change it in the Yarbo app")
         if op in ("add", "change"):

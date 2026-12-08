@@ -155,8 +155,9 @@ offset when that differs from your browser's. With a mower, Mower Pro, Lawn Mini
 on its charger and no plan open, they can be changed here as in the app (Work Preference), one period at a time:
 **Add a period** (starts, ends, switched on or off), **Edit**, the switch, and **Delete**, each after a confirm.
 Every change reads the list back: a change that didn't take is put back, an added period that reads back wrong is
-deleted, and a period still listed after a delete is reported and not sent again. A saved period takes your
-panel's UTC offset. These writes are built from the Yarbo app's code and are **untested on a robot**: the card,
+deleted, and a period still listed after a delete is reported and not sent again. A new period takes your
+panel's time zone, and a change keeps the period's own; with no `TZ` set the panel runs on UTC and adds none until
+you set it. These writes are built from the Yarbo app's code and are **untested on a robot**: the card,
 each confirm and each event say so. Only a person at the panel can change them, with map writing on. The section
 shows the periods the robot reports; whether the robot keeps them when the head changes is
 not known yet (the app only hides them with the snow blower on), so a period made for mowing may still hold charging
