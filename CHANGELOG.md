@@ -51,7 +51,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 - **A start can't be sent twice.** Two **Start it** presses on a waiting schedule start (two phones, say) send one
   start: the first claims it and the second is told it is already being started. And while a start or resume the
   panel sent hasn't shown in the robot's state yet, another start or resume is refused for everyone, with the reason
-  **A start was just sent**; Stop, Pause and Return to dock still go (docs: Safety).
+  **A start was just sent**, until the robot shows the plan running (a pause after that doesn't bring it back) or 3
+  minutes pass; Stop, Pause and Return to dock still go (docs: Safety).
 - **A sound save whose read-back the panel can't read is "not checked", not "not kept".** A value the robot reports in
   a form the panel can't read no longer counts as a mismatch, so nothing is put back: the save says which setting the
   robot did not report and that what it has is not known, as the protections' save does.

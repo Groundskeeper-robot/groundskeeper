@@ -95,3 +95,52 @@ def test_the_preview_lists_the_settling_hold(tmp_path):
     c.start_out = {"cmd": "resume", "at": control.time.time()}
     p = run(c.preview("start_plan", {"plan_id": 1}))
     assert not p["would_send"] and any(w["code"] == "start_settling" for w in p["why"])
+
+
+async def _until(cond, limit=2.0):
+    end = asyncio.get_running_loop().time() + limit
+    while not cond():
+        assert asyncio.get_running_loop().time() < end, "timed out"
+        await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("wait", ["background", True])
+def test_a_resume_goes_after_the_start_was_confirmed_running_and_the_robot_paused(tmp_path, wait):
+    """Shown running, then paused (by the robot or the app) well inside LATE_WATCH_S: a Resume is not held, though
+    nothing asked start_showing while the plan was running. The confirmation itself ended the hold."""
+    state = {"planning": 0, "planning_paused": 0}
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state, c.poll_s = (lambda: state), 0.01
+
+    async def go():
+        async def show_running():
+            await asyncio.sleep(0.05)
+            state.update(planning=1)
+        shown = asyncio.create_task(show_running())
+        r = await c.send("start_plan", {"plan_id": 1}, wait=wait)
+        assert r["sent"]
+        await _until(lambda: c.start_out is None)
+        await shown
+        state.update(planning_paused=1)              # paused: the start's own test no longer passes
+        return await c.send("resume", wait=False)
+    r = run(go())
+    assert r["sent"], r.get("refused")
+    assert [cmd for cmd, _ in cloud.sent] == ["start_plan", "resume"]
+
+
+def test_an_older_starts_confirmation_leaves_a_newer_starts_hold(tmp_path):
+    state = {"planning": 0, "planning_paused": 0}
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state, c.poll_s = (lambda: state), 0.01
+
+    async def go():
+        assert (await c.send("start_plan", {"plan_id": 1}, wait="background"))["sent"]
+        c.start_out["at"] -= control.LATE_WATCH_S       # the first start's hold has run out; its watcher still looks
+        assert (await c.send("resume", wait=False))["sent"]
+        newer = c.start_out
+        assert newer["cmd"] == "resume"
+        state.update(planning=1)                         # the first start's watcher confirms it now
+        await _until(lambda: all(t.done() for t in c._tasks))
+        return newer
+    newer = run(go())
+    assert c.start_out is newer
