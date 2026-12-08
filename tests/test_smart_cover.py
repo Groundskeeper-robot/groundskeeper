@@ -141,3 +141,10 @@ def test_an_id_0_answer_is_reported_not_read_as_nothing_saved():
     studio = (Path(__file__).resolve().parent.parent / "web" / "studio.js").read_text(encoding="utf-8")
     card = studio[studio.index('d.id_zero ? h('):].split(": null,", 1)[0]
     assert "inferred, not confirmed" in card and "nothing is saved for this ${d.noun}" not in card
+
+
+@pytest.mark.parametrize("kind", ["sidewalks", "areas"])
+def test_which_speed_and_trimmer_is_shown_is_marked_inferred(kind):
+    rows = {r["key"]: r for r in smartcover.rows(kind, AREA)}
+    for key in ("en_trimmer", "plan_speed"):
+        assert rows[key]["note"] == smartcover.NESTED and "inferred" in rows[key]["note"], key

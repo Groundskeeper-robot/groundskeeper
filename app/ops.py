@@ -913,6 +913,9 @@ class Ops:
             return
         if now - st["tried_at"] < min(GUARD_RETRY_MAX_S, GUARD_RETRY_S * 2 ** max(0, st["tries"] - 1)):
             return
+        r = self.rec
+        if not (r.run_id or r.plan_active() or r.activity == "waypoint"):
+            return       # the run, plan or drive that let this tick in has ended during its awaits: nothing to hold
         st["tried_at"] = now
         st["tries"] += 1
         cmd = "pause" if action == "pause" else "cmd_recharge"

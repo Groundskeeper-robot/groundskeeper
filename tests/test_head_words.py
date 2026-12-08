@@ -240,6 +240,7 @@ def test_health_is_drawn_again_for_a_new_head_and_an_older_draw_is_dropped():
     assert not swap["sameAgain"] and not swap["notOnHealth"]
 
 
+@needs_node
 def test_the_runs_filter_shows_plans_and_each_app_drive_apart():
     k = flow()["byKind"]
     assert k["all"] == [1, 2, 3, 4] and k["buttons"] == ["All", "Plans", "Waypoint drive", "Follow me"]

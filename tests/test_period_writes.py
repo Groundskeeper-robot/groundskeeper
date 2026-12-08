@@ -378,6 +378,21 @@ def test_the_map_writing_switch_holds_them(tmp_path):
     assert robot.sent == []
 
 
+def test_the_switch_turned_off_while_the_checks_were_gathered_still_stops_the_send(tmp_path, monkeypatch):
+    robot, store, c = setup(tmp_path)
+    monkeypatch.setattr(nocharge, "panel_offset", lambda ts=None: "-5:00")
+    gate, gather = {"why": None}, c._context
+
+    async def switched_off_meanwhile(args):
+        out = await gather(args)
+        gate["why"] = "map writing is switched off"        # PUT /api/settings/map_write_enabled takes no lock
+        return out
+    c.device_gate, c._context = (lambda: gate["why"]), switched_off_meanwhile
+    with pytest.raises(nocharge.Refused):
+        save(robot, c, "add", start="13:00", end="15:00")
+    assert robot.sent == []
+
+
 @pytest.mark.parametrize("planning", [0, -3])
 def test_a_planning_flag_down_or_the_last_plans_error_code_is_idle(planning):
     assert _verdict("del_no_charge_period", planning=planning)[0] is True

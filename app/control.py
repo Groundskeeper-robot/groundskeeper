@@ -1100,6 +1100,12 @@ class Controller:
                     # Asked again now, with no await before the send: the context above was read before a write
                     # could have taken the writer's lock (#69).
                     raise Refused("a write to the robot is in progress")
+                if cmd in PERSON:
+                    # The map-writing switch again, with no await before the send: it can be switched off (without
+                    # this lock) while the context above was gathered.
+                    gate = self.device_gate()
+                    if gate:
+                        raise Refused(gate)
                 payload = payload_for(cmd, args)
                 fut = self._expect(cmd)
                 if cmd in ("start_plan", "resume"):

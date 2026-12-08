@@ -30,7 +30,7 @@
      shape, head, status or robot colour; tests/test_area_colours.py keeps it apart) */
   --edit: #7CFC00;
   --sidewalk: #C9D4CE; --route: #C3C9CC; --map-ink: #0E1311;   /* sidewalks, a planned route, dark outlines on the map */
-  --dock-on: #8BD49A; --dock-off: #9AA7B4;                      /* charging and start points: on, switched off in the app */
+  --dock-on: #F2F5F3; --dock-off: #9AA7B4;                      /* charging and start points: on, switched off in the app */
   /* snow on the map (#155): over the areas the snow blower clears, and the walls left along the cleared path */
   --snow: #F3F7FA; --snow-wall: #B9CCDC;
   --prob-stuck: #F08A6E; --prob-error: #E46FB8; --prob-steep: #F0B955; --prob-position: #9AA7FF; --prob-effort: #D9D46A;

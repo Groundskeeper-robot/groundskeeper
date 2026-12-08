@@ -629,6 +629,8 @@ heading of each (`chargingPoint.phi`; `straightPhi`, else `startPoint.phi`, read
 - **Inferred:** an answer with `id` 0 means nothing is saved for that feature, as the mower and snow reads answer
   (captured). The app doesn't settle it: it never looks at the answer's `id`, and a save sets `id` to the feature's
   own. The panel says the answer came with id 0 and marks this as inferred.
+- **Inferred:** Speed (`plan_speed`) and Trimmer (`en_trimmer`) can come both at the top of the answer and under
+  `first_clean_params`; the panel shows the nested one when there is one, and marks the rows so.
 
   | Key | The app's meaning | Status |
   |---|---|---|

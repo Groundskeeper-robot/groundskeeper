@@ -153,6 +153,22 @@ def test_the_guards_act_on_a_waypoint_drive_before_it_moves_and_opens_a_run(tmp_
     assert o.controller.sent and o.controller.sent[0] == "pause"
 
 
+def test_a_guard_sends_nothing_once_the_drive_ended_while_it_asked_the_cameras(tmp_path, monkeypatch):
+    o, clock = guard_ops(tmp_path, monkeypatch, {"guard_person": "dock"})
+    o.rec.set(WAYPOINT, "waypoint")
+    o.rec.run_id, o.rec.in_plan = None, False
+    o.yard["person"] = True
+    asked = o.yard_status
+
+    async def ends_meanwhile(minutes, labels):
+        out = await asked(minutes, labels)
+        o.rec.set({**WAYPOINT, "mul_points": 0, "speed_l": 0, "speed_r": 0}, "idle")      # the drive is over
+        return out
+    o.yard_status = ends_meanwhile
+    _tick(o, clock, n=3)
+    assert not o.controller.sent                 # no dock sent to an idle robot
+
+
 def test_the_guards_still_leave_a_hand_driven_robot_alone(tmp_path, monkeypatch):
     o, clock = guard_ops(tmp_path, monkeypatch, {"guard_person": "pause"})
     o.rec.set({**WAYPOINT, "mul_points": 0}, "moving")

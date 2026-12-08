@@ -51,7 +51,7 @@ of feature; track and analysis colours describe a measurement. Neutral data is d
 | | `--road` | grey `#69736E` road | pathways |
 | | `--sidewalk`, `--route` | pale grey | sidewalks; a planned route (Map Studio) |
 | | `--obstacle` | cyan `#22E0F0` | obstacles the robot detected: solid when on in the app's list, dashed when off |
-| | `--dock-on` / `--dock-off` | green / grey | charging and start points: on / switched off in the app |
+| | `--dock-on` / `--dock-off` | white / grey, dark outline | charging and start points: on / switched off in the app (never a status or track green) |
 | Heads | `--head-mower`, `-snow`, `-blower`, `-cover`, each `-fill` | magenta, blue, ochre, mauve; never a status, robot or other map colour | areas by head, the snow throw line, head tags |
 | Robot | `--robot` / `--robot-held` / `--robot-error` | sky / amber / coral | the marker: working, held, error |
 | On the map | `--onmap`, `--nogo-label`, `--cam-label`, `--camera`, `--map-ink` | white … dark | labels, handles |

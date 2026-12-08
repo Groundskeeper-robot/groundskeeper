@@ -61,3 +61,9 @@ def test_health_says_unknown_for_an_unknown_emergency_stop_never_off():
 def test_healths_drift_line_follows_the_report_both_ways_only_when_it_changes():
     assert shown()["driftRow"] == ["Map drift: none reported", "Map drift: drift reported", "Map drift: none reported",
                                    "Map drift: not known"]
+
+
+def test_healths_drift_line_is_right_after_leaving_and_coming_back():
+    r = shown()
+    assert r["reopened"] == "Map drift: none reported"
+    assert r["afterReopen"] == ["Map drift: drift reported", "Map drift: drift reported"]

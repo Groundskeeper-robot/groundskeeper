@@ -18,6 +18,8 @@ ALERT = {1: "Instant", 2: "Continuously"}
 PUSH_BITS = ((1, "Voice prompt"), (2, "App"), (4, "Email"))           # the bit order is inferred
 INFERRED = "inferred from the Yarbo app's code"
 RAW = "what this value means is not known yet; the robot's number is shown"
+# Inferred, not settled: the answer can carry Speed and Trimmer both at the top and under first_clean_params.
+NESTED = "inferred: the value under first_clean_params is shown when there is one, else the top-level one"
 
 __all__ = ["READS", "NOUN", "record_of", "SnowReadError", "rows"]
 
@@ -51,7 +53,7 @@ def _push(v) -> str | None:
 
 
 def _first(rec: dict, key: str):
-    """The value the robot uses: first_clean_params' own when it has one, else the top-level key."""
+    """first_clean_params' own value when it has one, else the top-level key (NESTED: inferred, not settled)."""
     first = rec.get("first_clean_params")
     return first.get(key) if isinstance(first, dict) and key in first else rec.get(key)
 
@@ -77,8 +79,8 @@ def rows(kind: str, rec: dict) -> list[dict]:
     get = rec.get
     turn = _row("patrol_turn_mode", "Turn", None, get("patrol_turn_mode"))
     if kind == "sidewalks":
-        return [turn, _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer")),
-                _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed"))]
+        return [turn, _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer"), NESTED),
+                _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed"), NESTED)]
     level = get("patrol_level")
     out = [_row("patrol_level", "Patrol level", _named(level, LEVELS), level, INFERRED)]
     if level == 4 or get("custom_app_title"):
@@ -96,8 +98,8 @@ def rows(kind: str, rec: dict) -> list[dict]:
              get("patrol_custom_push_freq")),
         turn,
         _row("patrol_photo", "Photo", None, get("patrol_photo")),
-        _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer")),
-        _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed")),
+        _row("en_trimmer", "Trimmer", _trimmer(rec), _first(rec, "en_trimmer"), NESTED),
+        _row("plan_speed", "Speed", _speed(rec), _first(rec, "plan_speed"), NESTED),
     ]
     out[-3]["note"] = "no page in the Yarbo app sets it; the robot's number is shown"
     return out

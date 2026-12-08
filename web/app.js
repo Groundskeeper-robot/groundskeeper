@@ -56,7 +56,7 @@ const MAP = {
   sidewalk: tok("--sidewalk", "#C9D4CE"), route: tok("--route", "#C3C9CC"), ink: tok("--map-ink", "#0E1311"),
   obstacle: tok("--obstacle", "#22E0F0"), snow: tok("--snow", "#F3F7FA"), snowWall: tok("--snow-wall", "#B9CCDC"),
   edit: tok("--edit", "#7CFC00"),        // Map Studio: selected, under the pointer, being drawn
-  dockOn: tok("--dock-on", "#8BD49A"), dockOff: tok("--dock-off", "#9AA7B4"),   // charging and start points, on / off
+  dockOn: tok("--dock-on", "#F2F5F3"), dockOff: tok("--dock-off", "#9AA7B4"),   // charging and start points, on / off
 };
 // Neutral data (neither good nor bad) is drawn in these, never in status colours.
 const SERIES = [tok("--series-1", "#79B8F0"), tok("--series-2", "#9AA7B4"), tok("--series-3", "#B79CF0"), tok("--series-4", "#4FD1C5")];
@@ -1220,8 +1220,7 @@ function addZoneLabels(fc) {
     // or start point's name sits under its dot, always shown (mockup Q4), "off" when switched off in the app.
     const path = p.kind === "pathways", dock = p.kind === "charging" || p.kind === "startpoint";
     const name = !dock ? p.name : `${p.kind === "startpoint" ? "Start · " : ""}${p.name}${p.enable === false ? " (off)" : ""}`;
-    const el = h("div", { class: `zlabel${p.kind === "nogozones" ? " nogo" : path ? " path" : dock ? " dock" : ""}`,
-                          title: dock ? "Set in the Yarbo app" : null }, name);
+    const el = h("div", { class: `zlabel${p.kind === "nogozones" ? " nogo" : path ? " path" : dock ? " dock" : ""}` }, name);
     state.zoneMarkers.push(new maplibregl.Marker({ element: el, ...(path ? { anchor: "bottom", offset: [0, -8] }
       : dock ? { anchor: "top", offset: [0, 8] } : {}) })
       .setLngLat(at).addTo(state.map));
@@ -3525,7 +3524,7 @@ async function renderHealth() {
       card("Errors",
         r ? kv("Now", r.error_code ? colored(CORAL, String(r.error_code)) : "none") : null,
         r ? kv("Emergency stop", stopText(r)) : null,
-        r ? h("div", { id: "drift-row" }, kv("Map drift", driftText(r))) : null,
+        r ? driftRow(r) : null,
         codes.length ? codes.map((c) => kv(`code ${c.code}`, `${c.samples} samples · last ${when(c.last)}`))
                      : stateLine("empty", "No error codes recorded."),
         fold({ summary: "Plan and recharge status dictionary" },
@@ -3553,8 +3552,13 @@ function restartRowBody(s) {
     rs && rs.back_at ? h("span", { class: "muted small" }, `Back from a restart ${when(rs.back_at)}`) : null);
 }
 
-// Health's map-drift line follows the robot's report both ways without reloading the charts (ADR 0027).
+// Health's map-drift line follows the robot's report both ways without reloading the charts (ADR 0027). Whatever
+// draws the row records what it drew (driftRow), so a report that changed while Health was closed is not missed.
 const driftKey = (r) => String(r && r.map_drift ? r.map_drift.drift : null);
+function driftRow(r) {
+  state.driftKey = driftKey(r);
+  return h("div", { id: "drift-row" }, kv("Map drift", driftText(r)));
+}
 function updateDriftRow(s) {
   const r = s && s.robot;
   if (state.view !== "health" || !r || driftKey(r) === state.driftKey) return;

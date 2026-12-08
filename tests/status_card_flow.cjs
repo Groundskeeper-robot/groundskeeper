@@ -65,5 +65,17 @@ out.text = {
   hb.state.view = "live";
   hb.updateDriftRow(at(true));                         // not on Health: nothing drawn
   out.driftRow = row.drawn;
+  // Leave Health with drift shown, drift clears meanwhile, Health is drawn again (driftRow), then drift comes back
+  hb.h = (tag, attrs, kid) => kid;
+  vm.runInContext("this.driftRow = driftRow;", hb);
+  row.drawn = [];
+  hb.state.view = "health";
+  hb.updateDriftRow(at(true));
+  hb.state.view = "live";
+  hb.updateDriftRow(at(false));
+  hb.state.view = "health";
+  out.reopened = hb.driftRow(at(false).robot);         // renderHealth's draw records what it drew
+  hb.updateDriftRow(at(true));
+  out.afterReopen = row.drawn;
 }
 process.stdout.write(JSON.stringify(out));
