@@ -39,23 +39,42 @@ answers them together.
 - Each command is still proved on the robot under ADR 0014 before it is offered (with the owner's go each time).
 
 ## Built so far
-The first part of this decision is built; the status stays Proposed until the owner accepts it. On acceptance,
-ADR 0017 gains `- **Amended by:** 0024` (ADR 0023): sound and Find my Yarbo are sent off the charger.
-- **The class:** `control.DEVICE` holds `song_cmd` (Find my Yarbo: play `find yarbo`, stop `null`) and
-  `set_sound_param` (`{enable, vol, mode: 0}` or `{voice_locale}`), each in `CATALOGUE` with its own check. Both are
-  for a person only, refused while the robot restarts, and sent only while map writing is on and a route to the
-  robot is known (the map-writing gate, without the charger). Control does not have to be on. `cmd_buzzer` is not
-  built.
+Everything in this decision except `clear_plan_state` is built; the status stays Proposed until the owner accepts
+it. On acceptance, ADR 0017 gains `- **Amended by:** 0024` (sound, Find my Yarbo and the protections are sent off the
+charger) and ADR 0003 gains `- **Amended by:** 0024` (ADR 0023), for the amendment below.
+- **The class:** `control.DEVICE` holds `song_cmd`, `set_sound_param`, `set_sentry_mode`, `set_child_lock` and
+  `set_person_detect`, each in `CATALOGUE` with its own check. All are for a person only, refused while the robot
+  restarts, and sent only while map writing is on and a route to the robot is known (the map-writing gate, without
+  the charger). Control does not have to be on. The ones that are settings (`control.SAVED`) go out only from
+  `app/devicesettings.py`'s saves, never from `/api/control/send`. `cmd_buzzer` is not built.
 - **Sound** is read from `StateMSG`, saved, read back, and put back on a mismatch.
 - **Find my Yarbo** is one-shot with no reply and no confirm: it moves nothing and the robot reports no playing state.
-- **Sentry Mode, the child lock and person detection** are read and shown, not written. Sentry Mode on refuses every
-  start and resume as a hard check; unknown is handled as the emergency stop is (a person's start goes ahead with it
-  listed, every unattended start is refused). Stop, Pause and Return to dock are never checked against it.
-- **Not built yet:** writing Sentry Mode, the child lock, person detection or the geo-fence; `clear_plan_state`.
-- **Not yet proved on the robot (ADR 0014):** neither command has been sent through the cloud; each needs a first
-  send with the owner's go.
+- **Sentry Mode** goes both ways with a danger confirm, read back from `StateMSG`. On a mid-plan switch-on, the static
+  read leaves what the robot does open (it needs a capture), so the panel switches Sentry Mode **on only with no plan
+  open**, a paused one included; unknown refuses; off goes any time. Sentry Mode on refuses every start and resume as
+  a hard check; unknown is handled as the emergency stop is. Stop, Pause and Return to dock are never checked
+  against it.
+- **The child lock** goes both ways the same way, **to a Yarbo Mini only** (the app sends it to no other model; an
+  unknown model refuses). Untested on a robot: nobody here has a Mini. Other robots show it read-only with the reason.
+- **Person detection** goes on only, with the plain confirm; a put-back never switches it off.
+- **The geo-fence alert** (`enable_elec_fence`, the switch whose text promises a notification when the robot leaves
+  its geo-fence) goes on only, with the plain confirm, through the global-record writer (`app/geofence.py`) and so on
+  the charger with no plan, read back and put back on a mismatch. A put-back restores the record as read, so it can
+  set the switch back to off; that is the restore, not an off from the panel.
+- **No-charging periods** are shown read-only in Robot → Settings → Charging. The panel sends no period command.
+- **Not built yet:** `clear_plan_state` (needs a capture first, #228).
+- **Not yet proved on the robot (ADR 0014):** none of these commands has been sent from the panel through the cloud;
+  each needs a first send with the owner's go.
+
+## Amends 0003
+A no-charging period (`save_no_charge_period` and its siblings, made in the Yarbo app) is a device setting, not a
+schedule in ADR 0003's sense: it starts nothing; it only keeps the robot from charging for a daily time range
+(**inferred** from the static read, app 3.20.2). 0003's "never writes a robot-side schedule" does not cover it. The
+panel still sends no period command; it shows them, and the existing no-charge check keeps a window from starting on
+a battery the robot was not allowed to top up.
 
 ## Enforced by
-`app/control.py` (`DEVICE`, `check`, `sentry_check`, `Controller.send`'s gate), `app/devicesettings.py` (the sound
-save and read-back), `tests/test_guards.py` (the class is closed and person-only), `tests/test_sentry.py`,
-`tests/test_sound.py`, `tests/test_find_yarbo.py`. Still to be built: protections only tighten.
+`app/control.py` (`DEVICE`, `SAVED`, `check`, `sentry_check`, `Controller.send`'s gates), `app/devicesettings.py`
+(the sound and protections saves and read-back), `app/geofence.py` (the one key, on only), `tests/test_guards.py`
+(the class is closed and person-only; protections only tighten), `tests/test_sentry.py`, `tests/test_sound.py`,
+`tests/test_find_yarbo.py`, `tests/test_protections.py`.

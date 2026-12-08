@@ -64,23 +64,32 @@ section reads the robot again when it is back.
 
 ## Security
 
-**Protections** shows three of the robot's own protections as the robot reports them, each **on**, **off** or
-**unknown** (the robot has not reported it in the last two minutes, or sent a value the panel does not know). The
-panel only shows them: switch them in the Yarbo app.
+**Protections** shows the robot's own protections as the robot reports them, each **on**, **off** or **unknown**
+(the robot has not reported it in the last two minutes, or sent a value the panel does not know). Each saves as every
+section does, needs map writing on ([Settings → Safety](#settings/safety)) and the robot online, but not the charger,
+and only a person at the panel can change them: not the scheduler, an assistant or an API token.
 
-- **Sentry Mode:** the robot stays locked, connected and monitored while using little power. **While it is on, the
-  panel refuses runs and resumes**, from you, the scheduler, an assistant, an API token and a guard's auto-resume
-  alike, and the card says so. Stop, Pause and Return to dock still work. When the panel does not know whether it is
-  on, it treats it as it treats an unknown emergency stop ([Safety](#help/safety)).
-- **Child lock:** the robot's own lock. On a robot other than a Yarbo Mini the row says why it is only shown: there
-  the app's child lock is a lock in the phone, not on the robot.
-- **Person detection:** the robot's own person detection.
+- **Sentry Mode:** the robot stays locked, connected and monitored while using little power. You can switch it on
+  and off here; both ask with a red confirm that says what the robot will and won't do. It is switched on only with
+  no plan open (running or paused), since what the robot does with it on mid-plan is not known yet; off goes any
+  time. **While it is on, the panel refuses runs and resumes**, from you, the scheduler, an assistant, an API token
+  and a guard's auto-resume alike, and the card says so. Stop, Pause and Return to dock still work. When the panel
+  does not know whether it is on, it treats it as it treats an unknown emergency stop ([Safety](#help/safety)).
+- **Child lock:** the robot's own lock of its controls. Only a Yarbo Mini takes it: on any other robot the row says
+  why it is only shown (there the app's child lock is a lock in the phone). On a Mini it switches both ways as Sentry
+  Mode does. It is **untested on a robot**.
+- **Person detection:** the robot's own person detection. The panel only switches it **on**, with the plain confirm;
+  switching it off stays in the Yarbo app.
+
+**Geo-fence alert** is a card of its own: on, you get a notification if the robot leaves its geo-fence (the fence is
+drawn in the Yarbo app). The panel only switches it **on**, with the plain confirm, and only with the robot on its
+charger and no plan, as for the other settings kept in the robot's settings record. Off stays in the Yarbo app.
 
 **Find my Yarbo** is its own card in this section. **Play sound** has the robot play its locating sound, as the
 Yarbo app's Find my Yarbo does; **Stop sound** stops it. Neither moves the robot. The robot does not say whether it
-played, so the card says only when the panel sent it ("Play sent 10:42"). It needs map writing on
-([Settings → Safety](#settings/safety)) and the robot online, but not the charger; otherwise the card says why and
-the buttons are off. Only a person at the panel can use it: not the scheduler, an assistant or an API token.
+played, so the card says only when the panel sent it ("Play sent 10:42"). It needs map writing on and the robot
+online, but not the charger; otherwise the card says why and the buttons are off. Only a person at the panel can use
+it.
 
 ## Sound
 
@@ -89,6 +98,14 @@ The robot's voice and alerts, as in the Yarbo app: **Sound** on or off, **Volume
 with the robot anywhere, not only on its charger. The panel reads the robot back after a save and puts the old
 values back if it did not keep the change. Sound and volume save together, so both are read-only while the robot
 has not reported one of them. Only a person at the panel can change these.
+
+## Charging
+
+**No-charging periods**, as the robot has them: each a daily time range in which it does not charge on its charger,
+with whether it is on. A period that ends before it starts runs into the next day. The time is shown with its UTC
+offset when that differs from your browser's. The panel only shows them: change them in the Yarbo app (Work
+Preference). Periods stay set when the head changes, so a period made for mowing may still hold charging with the
+snow blower on. A run the panel starts still checks the battery first.
 
 ## Driving without RTK
 

@@ -72,6 +72,14 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   stop. Stop, Pause and Return to dock always go. Find my Yarbo plays and stops the robot's locating sound. Sound
   saves the robot's sound on or off, volume and voice, read back and put back on a mismatch. Both need map writing
   on and a person at the panel, not the charger.
+- **Sentry Mode, the child lock, person detection and the geo-fence alert from Robot → Settings → Security** (ADR
+  0024). Sentry Mode switches on and off with a red confirm that says what the robot will and won't do; on only with
+  no plan open. The child lock does the same on a Yarbo Mini only (untested on a robot); other robots show it
+  read-only with the reason. Person detection and the geo-fence alert switch on only, with the plain confirm; off
+  stays in the Yarbo app. The geo-fence alert needs the robot on its charger. Each is read back from the robot and
+  put back on a mismatch, and only a person at the panel can change them.
+- **Robot → Settings → Charging** shows the robot's no-charging periods, read only (#324). Change them in the Yarbo
+  app.
 - **You hear when the yard cameras can't be asked.** If Frigate is set up but stops answering during a run, one
   notification per run says the person guard can't see the yard (it sends nothing to the robot, whose own person
   detection still works). An automatic start that went while the cameras couldn't be asked says so in its

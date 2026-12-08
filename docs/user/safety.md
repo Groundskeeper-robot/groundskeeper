@@ -47,12 +47,11 @@ refused. A window that asks first still sends its confirmation, with the check l
 the plan as a person's start. If your robot never reports its emergency stop at all, only a person can start or
 resume it: every automatic start and guard auto-resume is refused (Robot → Health shows it as unknown).
 
-**Sentry Mode off** works the same way. Sentry Mode on (switched on in the Yarbo app) refuses every start and resume,
-for everyone, with "Sentry Mode is on: turn it off in the Yarbo app"; the panel never switches it off. Unknown (not
-reported in the last 2 minutes, or a value the panel does not know) lets a person's start or resume go ahead with it
-listed and refuses the scheduler, an assistant, an API token and a guard's auto-resume. If your robot never reports
-Sentry Mode, only a person can start or resume it ([Robot → Settings → Security](#robot/settings/security) shows it
-as unknown).
+**Sentry Mode off** works the same way. Sentry Mode on refuses every start and resume, for everyone, with "Sentry
+Mode is on: turn it off in Robot → Settings → Security or the Yarbo app". Unknown (not reported in the last 2
+minutes, or a value the panel does not know) lets a person's start or resume go ahead with it listed and refuses the
+scheduler, an assistant, an API token and a guard's auto-resume. If your robot never reports Sentry Mode, only a
+person can start or resume it ([Robot → Settings → Security](#robot/settings/security) shows it as unknown).
 
 Hard checks can never be overridden. A wet lawn is a soft check you can override by hand; the scheduler cannot.
 **No firmware update in progress** is soft too: it fails while the robot has reported update progress between 0 and
