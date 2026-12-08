@@ -522,8 +522,9 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
            readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
    A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number" | "slider", min,
             max, step,
-            unit, options [[value, text]], invert (a switch stored the other way round), untested (the confirm says
-            the change is not yet proved on a robot) }.
+            unit, options [[value, text]], unlisted (a choice row's words for a value none of its options hold),
+            invert (a switch stored the other way round), untested (the confirm says the change is not yet proved on
+            a robot) }.
    Returns { box, open(), refresh(), count(), tick() }. */
 const EDITOR_STALE_S = 600;
 const edCap = (t) => (t ? `${String(t)[0].toUpperCase()}${String(t).slice(1)}` : "");
@@ -536,6 +537,7 @@ function edText(row, v) {
   if (row.kind === "bool") return (row.invert ? !v : v) ? "on" : "off";
   const opt = (row.options || []).find((o) => edSame(o[0], v));
   if (opt) return opt[1];
+  if (row.kind === "choice" && row.unlisted) return row.unlisted;      // none of its choices: "not set", say
   const n = num(v, Number.isInteger(Number(v)) ? 0 : 1);
   return row.unit ? `${n}${row.unit === "%" ? "" : " "}${row.unit}` : n;
 }

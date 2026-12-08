@@ -87,3 +87,6 @@ def test_the_web_head_names_kinds_and_labels_are_the_tables():
     pairs = re.search(r"const AREA_HEADS = \[(.*?)\];", studio).group(1)
     assert {int(k): v for k, v in re.findall(r"\[(\d+), \"([^\"]+)\"\]", pairs)} == mapstudio.AREA_HEADS
     assert re.search(r"const SNOW_BLOWER = (\d+);", rs).group(1) == str(heads.SNOW_BLOWER)
+    assert re.search(r"const BLOWER = (\d+);", rs).group(1) == str(heads.BLOWER)
+    hosts = re.search(r"const TRIMMER_HOSTS = \[([\d, ]+)\];", rs).group(1)
+    assert {int(x) for x in hosts.split(",")} == heads.ids(trimmer_host=True)

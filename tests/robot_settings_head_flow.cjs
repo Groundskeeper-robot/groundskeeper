@@ -22,6 +22,9 @@ const box = {
   stateLine: (kind, text) => ({ tag: "state", attrs: { kind }, kids: [text] }),
   headName: (t) => (t === 0 ? "the lawn mower" : `head ${t}`),
   getJSON: () => new Promise(() => {}), putJSON: () => new Promise(() => {}),
+  // the snow section's identity replay card (drawReplay) is drawn from these
+  srow: (name, help, ctl) => ({ tag: "srow", attrs: {}, kids: [name, help, ctl] }), disable: (el) => el,
+  btn: (label) => ({ tag: "button", attrs: {}, kids: [label] }), tag: (t) => t, note: (k, ...b) => ({ tag: k, kids: b }),
   MUTED: "m", AMBER: "a", GREEN: "g",
   settingsEditor: (spec) => {
     const ed = { key: spec.key, box: { tag: "editor", attrs: {}, kids: [] }, busy: null, edits: {}, d: null, opened: 0,

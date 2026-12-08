@@ -2742,7 +2742,8 @@ async def snow_preferences(request: Request):
         raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
     # the body picks the dock throw direction's values; only the rows leave, never the serial
     return {"fields": snowprefs.fields(record, robotbody.body_of(getattr(r, "sn", None))),
-            "blocked": _snow_prefs_block(request) or snowprefs.read_problem(record)}
+            "blocked": _snow_prefs_block(request) or snowprefs.read_problem(record),
+            "replay_untested": globalrecord.REPLAY in control.UNPROVED}      # the identity replay's mark (ADR 0025)
 
 
 @app.put("/api/snow-preferences")
