@@ -13,36 +13,100 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
 (async () => {
   const out = {};
 
+  // Security rows as the server lists them (app/devicesettings.py switch_fields)
+  const sec = (sentry, lock, person, more = {}) => ({
+    sentry, child_lock: lock, person_detect: person === null ? null : person ? 1 : 0, mini: more.mini ?? false,
+    find_blocked: more.find_blocked ?? null, blocked: more.blocked ?? null, answered: more.answered, age_s: more.age_s,
+    fields: [
+      { key: "sentry", label: "Sentry Mode", help: "Keeps the robot locked.", value: sentry, type: "bool",
+        why: sentry === null ? "the robot has not reported it" : null },
+      { key: "child_lock", label: "Child lock", help: "The robot's own lock of its controls.", value: lock,
+        type: "bool", untested: true, why: lock === null ? "the robot has not reported it" : more.mini ? null
+          : "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini" },
+      { key: "person_detect", label: "Person detection", help: "The robot's own person detection.", value: person,
+        type: "bool", why: person === null ? "the robot has not reported it"
+          : person ? "the panel only switches it on; switch it off in the Yarbo app" : null },
+    ] });
+
   // Security, Sentry on, the child lock not reported, not a Mini
-  box.answer = () => Promise.resolve({ sentry: true, child_lock: null, person_detect: 1, mini: false,
-                                       find_blocked: null });
+  box.answer = () => Promise.resolve(sec(true, null, true));
   let ed = box.settingsEditor(box.securitySpec());
   await ed.open();
   out.securityOn = { sentry: shown(ed, "sentry"), lock: shown(ed, "child_lock"), person: shown(ed, "person_detect"),
-                     lockWhy: text(row(ed, "child_lock")), all: text(ed.box), save: byKey(ed.box, "security:save").disabled,
+                     lockWhy: text(row(ed, "child_lock")), all: text(ed.box),
                      tip: find(row(ed, "sentry"), (n) => n.tag === "tip").length };
 
   // Security, nothing reported, a Mini
-  box.answer = () => Promise.resolve({ sentry: null, child_lock: false, person_detect: 2, mini: true,
-                                       find_blocked: "map writing is switched off (Settings → Safety)" });
+  box.answer = () => Promise.resolve(sec(null, false, null, { mini: true,
+                                         find_blocked: "map writing is switched off (Settings → Safety)" }));
   ed = box.settingsEditor(box.securitySpec());
   await ed.open();
   out.securityUnknown = { sentry: shown(ed, "sentry"), lock: shown(ed, "child_lock"), person: shown(ed, "person_detect"),
                           lockWhy: text(row(ed, "child_lock")), all: text(ed.box) };
 
   // The robot did not answer (asleep): what it last reported, and how long ago, not an error
-  box.answer = () => Promise.resolve({ answered: false, age_s: 300, sentry: false, child_lock: false, person_detect: 1,
-                                       mini: true, find_blocked: "map writing is switched off (Settings → Safety)" });
+  box.answer = () => Promise.resolve(sec(false, false, true, { mini: true, answered: false, age_s: 300,
+                                         find_blocked: "map writing is switched off (Settings → Safety)" }));
   ed = box.settingsEditor(box.securitySpec());
   await ed.open();
-  out.quiet = { sentry: shown(ed, "sentry"), all: text(ed.box),
-                src: find(ed.box, (n) => n.tag === "state")[0].attrs.kind };
+  out.quiet = { all: text(ed.box), src: find(ed.box, (n) => n.tag === "state")[0].attrs.kind };
   box.answer = () => Promise.resolve({ answered: false, age_s: null, fields: [], blocked: null });
   ed = box.settingsEditor(box.soundSpec());
   await ed.open();
   out.quietNone = text(ed.box);
 
+  // Switching: Sentry Mode on asks with the danger confirm and says what is not known; person detection on with the
+  // plain one; both at once with the danger one. What goes out carries confirm only for the danger one.
+  const saves = [];
+  for (const [label, edits] of [["sentryOn", { sentry: true }], ["sentryOff", { sentry: false }],
+                                ["person", { person_detect: true }], ["both", { sentry: true, person_detect: true }]]) {
+    const was = edits.sentry === false;
+    box.calls.length = 0;
+    box.answer = (method) => Promise.resolve(method === "GET" ? sec(was, false, false, { mini: true }) : { ok: true });
+    ed = box.settingsEditor(box.securitySpec());
+    await ed.open();
+    for (const [k, v] of Object.entries(edits)) byKey(ed.box, `security:${k}`).attrs.onchange(v);
+    await byKey(ed.box, "security:save").attrs.onclick();
+    const asked = box.asked.at(-1);
+    saves.push([label, { title: asked.title, danger: asked.danger, text: asked.text,
+                         put: box.calls.find((c) => c[0] === "PUT") }]);
+  }
+  out.saves = Object.fromEntries(saves);
+
+  // The geo-fence alert: off, so it may be switched on with the plain confirm; on, read-only with where to switch it off
+  box.calls.length = 0;
+  const fenceRow = (v) => ({ key: "enable_elec_fence", label: "Geo-fence alert", help: "h", value: v, type: "bool",
+                             why: v ? "the panel only switches it on; switch it off in the Yarbo app" : null });
+  box.answer = (method) => Promise.resolve(method === "GET" ? { fields: [fenceRow(false)], blocked: null }
+    : { ok: true, fields: [fenceRow(true)] });
+  ed = box.settingsEditor(box.fenceSpec());
+  await ed.open();
+  byKey(ed.box, "fence:enable_elec_fence").attrs.onchange(true);
+  await byKey(ed.box, "fence:save").attrs.onclick();
+  out.fence = { asked: box.asked.at(-1), put: box.calls.find((c) => c[0] === "PUT"), after: text(ed.box) };
+  box.answer = () => Promise.resolve({ fields: [fenceRow(false)], blocked: "the robot must be on its charger" });
+  ed = box.settingsEditor(box.fenceSpec());
+  await ed.open();
+  out.fenceDocked = text(ed.box);
+
+  // No-charging periods: read only, one row per period, empty and not-read states
+  box.answer = () => Promise.resolve({ answered: true, periods: [
+    { id: 1, start: "22:00", end: "06:00", next_day: true, enabled: true, utc_offset_min: 600 },
+    { id: 2, start: "12:00", end: "14:00", next_day: false, enabled: null, utc_offset_min: 600 }] });
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  out.charging = { all: text(ed.box), save: byKey(ed.box, "charging:save").disabled, n: ed.d.rows.length };
+  box.answer = () => Promise.resolve({ answered: true, periods: [] });
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  out.chargingNone = text(ed.box);
+  box.answer = () => Promise.resolve({ answered: false, periods: null });
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  out.chargingUnread = text(ed.box);
+
   // Find my Yarbo: blocked says why and offers nothing; then it plays and stops
+  box.rset.find.blocked = "map writing is switched off (Settings → Safety)";
   let card = box.drawFind();
   out.findBlocked = { text: text(card), play: byKey(card, "find:play").disabled, stop: byKey(card, "find:stop").disabled };
   box.rset.find.blocked = null;

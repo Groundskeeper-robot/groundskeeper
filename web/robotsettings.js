@@ -3,16 +3,19 @@
    until Save, which asks first; the server saves, reads back and puts the old values back on a mismatch. Edits stay
    in their card while another section is open, and the list says how many wait.
    Loaded after settings.js and uses its helpers (switchCtl, phoneNav, srow, disable) and app.js's (h, fill, fold,
-   dot, getJSON, putJSON, postJSON, stateLine, settingsEditor, headName). Nothing here sends anything but three saves
-   and Find my Yarbo, each captured or statically read and gated on the server: the snow blower's Work Preferences
-   (app/snowprefs.py, ADR 0022), the dead-reckoning limits (app/lowcfd.py), the robot's sound and its locating sound
-   (app/devicesettings.py, control.DEVICE, ADR 0024). Security only shows what the robot reports. */
+   dot, getJSON, putJSON, postJSON, stateLine, settingsEditor, headName, utcOffsetText). Nothing here sends anything
+   but the saves and Find my Yarbo, each captured or statically read and gated on the server: the snow blower's Work
+   Preferences (app/snowprefs.py, ADR 0022), the dead-reckoning limits (app/lowcfd.py), the robot's sound, its
+   protections and its locating sound (app/devicesettings.py, control.DEVICE, ADR 0024), and the geo-fence alert
+   (app/geofence.py, ADR 0024). The no-charging periods are only shown. */
 "use strict";
 
 const RSECTIONS = [
   ["snow", "Snow preferences", "The snow blower's Work Preferences, as the Yarbo app has them"],
-  ["security", "Security", "Sentry Mode, the child lock and person detection, as the robot reports them"],
+  ["security", "Security", "Sentry Mode, the child lock and the robot's protections, as the Yarbo app's General " +
+    "settings has them"],
   ["sound", "Sound", "The robot's voice, alerts and volume"],
+  ["charging", "Charging", "When the robot may not charge"],
   ["rtk", "Driving without RTK", "How far the robot may drive when it loses its RTK fix, before it stops"],
 ];
 // find: Find my Yarbo's card (kept, so its buttons keep focus), why it can't go (from the Security read), the last
@@ -81,12 +84,38 @@ function cfdSpec() {
   };
 }
 
-// Security (ADR 0024): Sentry Mode, the child lock and person detection, read only. Unknown is shown as unknown,
-// never as off. The robot takes the child lock command only on a Yarbo Mini (protocol.md → Device settings).
+// Security (ADR 0024): Sentry Mode and the child lock both ways (the child lock on a Yarbo Mini only), person detection
+// and the geo-fence alert on only. Unknown is shown as unknown, never as off. Sentry Mode and the child lock ask with
+// the danger confirm, saying what the robot will and won't do; switching a protection on asks with the plain one.
 const SHOWN = [["on", "on"], ["off", "off"], ["unknown", "unknown"]];
 const onOff = (v) => (v === true || v === 1 ? "on" : v === false || v === 0 ? "off" : "unknown");
 const shownRow = (key, label, help, value, more = {}) => ({ key, label, help, value, kind: "choice", options: SHOWN,
   why: null, ...more });
+const SENTRY_TIP = "While it is on, the panel refuses runs and resumes itself. Stop, Pause and Return to dock still work.";
+// A row as the server lists it: a switch, or "unknown" in words while the robot hasn't reported it.
+const secRow = (f) => {
+  const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null };
+  const help = f.untested ? `${f.help} Untested on a robot: built from the Yarbo app's code.` : f.help;
+  return f.value === null || f.value === undefined ? shownRow(f.key, f.label, help, "unknown", more)
+    : { key: f.key, label: f.label, help, value: f.value, kind: "bool", ...more };
+};
+// What each change does, as the Confirm board words it: what is known, and what is not known yet, in those words.
+const SECURITY_SAYS = {
+  "sentry:true": "Sentry Mode on: the robot stays locked and connected, tracking its GPS position, using little power; " +
+    "its cameras and Find my Yarbo keep working. It won't start a run or a resume from the panel while it is on: the " +
+    "panel refuses them itself. Whether the robot also refuses them, and whether it alerts you if it is moved, is not " +
+    "known yet.",
+  "sentry:false": "Sentry Mode off: the robot takes runs, schedules and commands again, with every check as usual. " +
+    "It won't stay locked: anyone at the robot can use its controls.",
+  "child_lock:true": "Child lock on (Yarbo Mini only, untested on a robot): the robot restricts its own controls, as " +
+    "the Yarbo app says. What it does mid-run is not known yet, so the panel switches it on only with no plan open.",
+  "child_lock:false": "Child lock off (untested on a robot): the robot's own controls work again.",
+  "person_detect:true": "Person detection on: the robot uses its own person detection. Switching it off stays in the " +
+    "Yarbo app.",
+};
+const SECURITY_TITLES = { "sentry:true": "Switch Sentry Mode on?", "sentry:false": "Switch Sentry Mode off?",
+  "child_lock:true": "Switch the child lock on?", "child_lock:false": "Switch the child lock off?",
+  "person_detect:true": "Switch person detection on?" };
 
 function securitySpec() {
   return {
@@ -94,30 +123,70 @@ function securitySpec() {
     read: async () => {
       const d = await getJSON("/api/robot/security");
       rset.find.blocked = d.find_blocked || null;
-      const lockWhy = d.mini === true ? null : d.mini === false
-        ? "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini"
-        : "the panel can't tell this robot's model, and the robot takes it only on a Yarbo Mini";
       return {
-        rows: [
-          shownRow("sentry", "Sentry Mode", "Keeps the robot locked, connected and monitored while using little power.",
-                   onOff(d.sentry), { tip: "While it is on, the panel refuses runs and resumes itself. Stop, Pause and " +
-                                           "Return to dock still work." }),
-          shownRow("child_lock", "Child lock", "The robot's own lock, as it reports it.", onOff(d.child_lock),
-                   { why: lockWhy }),
-          shownRow("person_detect", "Person detection", "The robot's own person detection, as it reports it.",
-                   onOff(d.person_detect)),
-        ],
-        blocked: "the panel only shows these; switch them in the Yarbo app",
+        rows: d.fields.map(secRow), blocked: d.blocked, sentry: d.sentry,
         foot: d.sentry === true ? note("warn", h("b", null, "Sentry Mode is on."), " The panel refuses runs and " +
-          "resumes until it is off: turn it off in the Yarbo app. Stop, Pause and Return to dock still work.") : null,
+          "resumes until it is off. Stop, Pause and Return to dock still work.") : null,
         unanswered: d.answered === false, age_s: d.age_s,
       };
     },
-    write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
+    // Danger for Sentry Mode and the child lock either way; plain for a protection switched on (Jeff's Q8).
+    ask: (edits) => {
+      const keys = Object.entries(edits).map(([k, v]) => `${k}:${v}`);
+      const danger = keys.some((k) => !k.startsWith("person_detect"));
+      return { danger, confirm: danger, title: keys.length === 1 ? SECURITY_TITLES[keys[0]] : null,
+               text: keys.map((k) => SECURITY_SAYS[k]).filter(Boolean).join(" ") };
+    },
+    write: (changes, expect, asked) => putJSON("/api/robot/security", { changes, expect, confirm: !!asked.confirm }),
+    after: () => null,                    // read the robot again: the Sentry note and the list follow what it has now
     offline: () => robotOffline(),
     onchange: () => { drawRobotSettingsNav(); drawFind(); },
   };
 }
+
+// The geo-fence alert (ADR 0024): in the robot's global settings record, so saved on the charger with no plan, as the
+// other settings records are (app/geofence.py). On only.
+const fenceSpec = () => ({
+  key: "fence", title: "Geo-fence alert", what: "the geo-fence alert",
+  read: async () => {
+    const d = await getJSON("/api/robot/geo-fence");
+    return { rows: d.fields.map(secRow), blocked: d.blocked };
+  },
+  ask: () => ({ title: "Switch the geo-fence alert on?", text: "Geo-fence alert on: you get a notification if the " +
+    "robot leaves its geo-fence. Switching it off stays in the Yarbo app." }),
+  write: (changes, expect) => putJSON("/api/robot/geo-fence", { changes, expect }),
+  after: (r) => (r.fields ? r.fields.map(secRow) : null),
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
+
+// No-charging periods (#324; Jeff's Q9): read only, as the robot has them. Daily, at the offset of the phone that
+// saved them; changed in the Yarbo app.
+const chargingSpec = () => ({
+  key: "charging", title: "No-charging periods", what: "the no-charging periods",
+  lead: h("p", { class: "shelp" }, "The robot does not charge during a period, every day. Runs the panel starts " +
+    "still check the battery first."),
+  read: async () => {
+    const d = await getJSON("/api/robot/charging");
+    const list = d.periods || [];
+    const here = -new Date().getTimezoneOffset();
+    return {
+      rows: list.map((p, i) => shownRow(`period:${p.id ?? i}`,
+        `${p.start || "?"}–${p.end || "?"} ${p.next_day ? "next day" : "same day"}`,
+        `Every day${p.utc_offset_min !== here ? `, at ${utcOffsetText(p.utc_offset_min)}` : ""}.`, onOff(p.enabled))),
+      blocked: "the panel only shows these; change them in the Yarbo app (Work Preference)",
+      foot: d.periods === null || d.periods === undefined
+        ? stateLine("empty", "The robot has not said yet. Refresh to ask again.")
+        : !list.length ? stateLine("empty", "No no-charging periods. The robot charges whenever it is on its charger.")
+        : h("p", { class: "shelp" }, "Periods stay set when the head changes. A period made for mowing may still " +
+            "hold charging with the snow blower on."),
+      unanswered: d.answered === false, age_s: null,
+    };
+  },
+  write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
+  offline: () => robotOffline(),
+  onchange: () => drawRobotSettingsNav(),
+});
 
 // Sound (ADR 0024): on/off and volume are saved together, the voice in a message of its own (app/devicesettings.py).
 const soundRow = (f) => ({ key: f.key, label: f.label, help: f.help, value: f.value, why: f.why || null, kind: f.type,
@@ -135,7 +204,8 @@ const soundSpec = () => ({
   onchange: () => drawRobotSettingsNav(),
 });
 
-const RS_SPECS = { snow: snowSpec, security: securitySpec, sound: soundSpec, rtk: cfdSpec };
+const RS_SPECS = { snow: snowSpec, security: securitySpec, fence: fenceSpec, sound: soundSpec,
+                   charging: chargingSpec, rtk: cfdSpec };
 
 /* ------------------------------------------------------------- Find my Yarbo */
 // A one-shot command, not a setting: its own small card, no Save (ADR 0024). The robot doesn't answer and reports no
@@ -191,14 +261,20 @@ function renderRobotSettings(section) {
 
 // One dot and one line per section: what waits for Save, or what the section holds.
 function rsStatus(id) {
-  const ed = rset.eds[id], n = ed ? ed.count() : 0;
+  const ed = rset.eds[id];
+  // Security holds two editors: the protections and the geo-fence alert.
+  const n = (ed ? ed.count() : 0) + (id === "security" && rset.eds.fence ? rset.eds.fence.count() : 0);
   if (n) return [AMBER, `${n} change${n > 1 ? "s" : ""} not saved`];
   if (id === "snow" && headNow() !== SNOW_BLOWER) return [MUTED, "Snow blower not on the robot"];
   if (!ed || !ed.d) return [MUTED, ""];
   const val = (k) => (ed.d.rows.find((r) => r.key === k) || {}).value;
   if (id === "security") {
-    const s = val("sentry");
+    const s = onOff(ed.d.sentry);
     return [s === "on" ? AMBER : s === "off" ? GREEN : MUTED, `Sentry ${s}`];
+  }
+  if (id === "charging") {
+    const n = ed.d.rows.length;
+    return [MUTED, `${n} no-charging period${n === 1 ? "" : "s"}`];
   }
   if (id === "sound") {
     // Green only when both are known: an unknown on/off or volume is not a sound that is set.
@@ -242,9 +318,10 @@ function drawRobotSettingsSection() {
         : "A save is on its way; it shows here when the snow blower is back.") : null));
     return;
   }
-  const ed = rsEditor(id);
-  fill(sec, head, ed.box, id === "security" ? drawFind() : null);
+  const ed = rsEditor(id), fence = id === "security" ? rsEditor("fence") : null;
+  fill(sec, head, ed.box, fence ? fence.box : null, id === "security" ? drawFind() : null);
   if (!ed.busy) ed.open();                       // read the robot each time the section opens; edits stay
+  if (fence && !fence.busy) fence.open();
 }
 
 // The status stream: a head swap redraws the open section (the snow section shows or hides its card), and the robot
@@ -266,4 +343,5 @@ setInterval(() => {
   if (state.view !== "robotsettings" || document.hidden) return;
   const ed = rset.eds[rset.section];
   if (ed) ed.tick();
+  if (rset.section === "security" && rset.eds.fence) rset.eds.fence.tick();
 }, 30000);

@@ -23,18 +23,17 @@ def flow():
 
 def test_security_shows_what_the_robot_reports_and_unknown_as_unknown(flow):
     on, unknown = flow["securityOn"], flow["securityUnknown"]
-    assert (on["sentry"], on["lock"], on["person"]) == ("on", "unknown", "on")
-    assert (unknown["sentry"], unknown["lock"], unknown["person"]) == ("unknown", "off", "unknown")
+    assert (on["lock"], on["person"]) == ("unknown", "on")
+    assert (unknown["sentry"], unknown["person"]) == ("unknown", "unknown")
 
 
-def test_security_is_read_only_and_says_where_to_switch(flow):
-    assert flow["securityOn"]["save"] is True                      # Save is disabled
-    assert "switch them in the Yarbo app" in flow["securityOn"]["all"]
+def test_person_detection_on_says_off_stays_in_the_app(flow):
+    assert "the panel only switches it on; switch it off in the Yarbo app" in flow["securityOn"]["all"]
 
 
-def test_the_child_lock_says_why_off_a_mini_and_not_on_one(flow):
-    assert "only on a Yarbo Mini" in flow["securityOn"]["lockWhy"]
-    assert "Mini" not in flow["securityUnknown"]["lockWhy"]
+def test_the_child_lock_says_why_off_a_mini_and_is_marked_untested(flow):
+    assert "Untested on a robot" in flow["securityOn"]["lockWhy"]
+    assert "only on a Yarbo Mini" not in flow["securityUnknown"]["lockWhy"]          # a Mini: it may be switched
 
 
 def test_sentry_on_says_what_the_panel_holds_and_what_still_works(flow):
@@ -42,6 +41,41 @@ def test_sentry_on_says_what_the_panel_holds_and_what_still_works(flow):
     assert "refuses runs" in text and "Stop, Pause and Return to dock still work" in text
     assert "refuses runs" not in flow["securityUnknown"]["all"]
     assert flow["securityOn"]["tip"] == 1
+
+
+def test_sentry_both_ways_asks_with_the_danger_confirm_and_says_what_is_not_known(flow):
+    on, off = flow["saves"]["sentryOn"], flow["saves"]["sentryOff"]
+    assert on["title"] == "Switch Sentry Mode on?" and on["danger"] is True and "not known yet" in on["text"]
+    assert on["put"] == ["PUT", "/api/robot/security", {"changes": {"sentry": True}, "expect": {"sentry": False},
+                                                         "confirm": True}]
+    assert off["title"] == "Switch Sentry Mode off?" and off["danger"] is True and "anyone at the robot" in off["text"]
+    assert off["put"][2]["changes"] == {"sentry": False} and off["put"][2]["confirm"] is True
+
+
+def test_person_detection_on_asks_with_the_plain_confirm_and_a_mix_with_the_danger_one(flow):
+    person, both = flow["saves"]["person"], flow["saves"]["both"]
+    assert person["title"] == "Switch person detection on?" and person["danger"] is False
+    assert person["put"][2] == {"changes": {"person_detect": True}, "expect": {"person_detect": False}, "confirm": False}
+    assert both["danger"] is True and both["put"][2]["confirm"] is True
+    assert "Sentry Mode on" in both["text"] and "Person detection on" in both["text"]
+
+
+def test_the_geo_fence_alert_switches_on_with_the_plain_confirm_and_needs_the_charger(flow):
+    fence = flow["fence"]
+    assert fence["asked"]["title"] == "Switch the geo-fence alert on?" and fence["asked"]["danger"] is False
+    assert fence["put"] == ["PUT", "/api/robot/geo-fence", {"changes": {"enable_elec_fence": True},
+                                                            "expect": {"enable_elec_fence": False}}]
+    assert "switch it off in the Yarbo app" in fence["after"]
+    assert "Read-only now: the robot must be on its charger" in flow["fenceDocked"]
+
+
+def test_no_charging_periods_are_shown_read_only_with_their_states(flow):
+    ch = flow["charging"]
+    assert ch["n"] == 2 and ch["save"] is True
+    assert "22:00–06:00 next day" in ch["all"] and "12:00–14:00 same day" in ch["all"] and "unknown" in ch["all"]
+    assert "change them in the Yarbo app" in ch["all"]
+    assert "No no-charging periods" in flow["chargingNone"]
+    assert "The robot has not said yet" in flow["chargingUnread"]
 
 
 def test_find_my_yarbo_blocked_says_why_and_offers_nothing(flow):
@@ -68,6 +102,6 @@ def test_sound_saves_the_changes_with_what_the_page_saw(flow):
 
 def test_a_robot_that_did_not_answer_shows_what_it_last_reported_and_when(flow):
     quiet = flow["quiet"]
-    assert quiet["sentry"] == "off" and "The robot did not answer: last reported 300 s ago" in quiet["all"]
+    assert "The robot did not answer: last reported 300 s ago" in quiet["all"]
     assert quiet["src"] == "stale" and "Could not load" not in quiet["all"]
     assert "The robot did not answer: it has reported none of these yet" in flow["quietNone"]

@@ -490,7 +490,7 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
    spec: { key, title, what (for "Could not load what"), tags: [nodes], lead: node,
            read() → { rows, blocked, foot }, write(changes, expect, asked) → the server's result,
            after(result) → rows or null,
-           ask(changes, byKey) → { text, danger, confirm }, offline() → bool, onchange() (the count changed) }.
+           ask(changes, byKey) → { title, text, danger, confirm }, offline() → bool, onchange() (the count changed) }.
    A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
             unit, options [[value, text]], invert (a switch stored the other way round) }.
    Returns { box, open(), refresh(), count(), tick() }. */
@@ -623,8 +623,8 @@ function settingsEditor(spec) {
     const age = Math.max(0, (Date.now() - ed.at) / 1000), ago = age < 60 ? "just now" : `${dur(age)} ago`;
     const quiet = ed.d && ed.d.unanswered;
     const line = stateLine(age >= EDITOR_STALE_S || ed.error || quiet ? "stale" : "",
-                           quiet ? `The robot did not answer: ${ed.d.age_s == null ? "it has reported none of these yet"
-                             : `last reported ${ago}`}` : `Read from the robot ${ago}`, null, "edsrc");
+                           quiet ? `The robot did not answer: ${ed.d.age_s != null ? `last reported ${ago}`
+                             : ed.d.rows.length ? "these are from an earlier read" : "it has reported none of these yet"}` : `Read from the robot ${ago}`, null, "edsrc");
     append(line, [" · ", btn("Refresh", () => refresh(), "linkbtn", { "data-key": `${K}:refresh` })]);
     return line;
   }
@@ -721,7 +721,7 @@ function settingsEditor(spec) {
     const asked = spec.ask ? spec.ask(ed.edits, rows) : {};
     const listed = { ...ed.edits };
     const go = await confirmDialog({
-      title: `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
+      title: asked.title || `Save ${n} change${n === 1 ? "" : "s"} to the robot?`,
       text: `${asked.text ? `${asked.text} ` : ""}The panel reads the settings back and puts the old ones back if ` +
             "they don't match.",
       items: Object.entries(ed.edits)
