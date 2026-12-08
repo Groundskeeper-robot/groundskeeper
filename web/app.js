@@ -623,7 +623,7 @@ function settingsEditor(spec) {
     const age = Math.max(0, (Date.now() - ed.at) / 1000), ago = age < 60 ? "just now" : `${dur(age)} ago`;
     const quiet = ed.d && ed.d.unanswered;
     const line = stateLine(age >= EDITOR_STALE_S || ed.error || quiet ? "stale" : "",
-                           quiet ? `The robot did not answer: ${ed.d.age_s != null ? `last reported ${ago}`
+                           quiet ? `The robot did not answer: ${ed.d.quiet ? ed.d.quiet : ed.d.age_s != null ? `last reported ${ago}`
                              : ed.d.rows.length ? "these are from an earlier read" : "it has reported none of these yet"}` : `Read from the robot ${ago}`, null, "edsrc");
     append(line, [" · ", btn("Refresh", () => refresh(), "linkbtn", { "data-key": `${K}:refresh` })]);
     return line;

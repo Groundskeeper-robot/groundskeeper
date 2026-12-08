@@ -134,7 +134,7 @@ function securitySpec() {
     ask: (edits) => {
       const keys = Object.entries(edits).map(([k, v]) => `${k}:${v}`);
       const danger = keys.some((k) => !k.startsWith("person_detect"));
-      return { danger, confirm: danger, title: keys.length === 1 ? SECURITY_TITLES[keys[0]] : null,
+      return { danger, confirm: true, title: keys.length === 1 ? SECURITY_TITLES[keys[0]] : null,
                text: keys.map((k) => SECURITY_SAYS[k]).filter(Boolean).join(" ") };
     },
     write: (changes, expect, asked) => putJSON("/api/robot/security", { changes, expect, confirm: !!asked.confirm }),
@@ -154,7 +154,7 @@ const fenceSpec = () => ({
   },
   ask: () => ({ title: "Switch the geo-fence alert on?", text: "Geo-fence alert on: you get a notification if the " +
     "robot leaves its geo-fence. Switching it off stays in the Yarbo app." }),
-  write: (changes, expect) => putJSON("/api/robot/geo-fence", { changes, expect }),
+  write: (changes, expect) => putJSON("/api/robot/geo-fence", { changes, expect, confirm: true }),   // after the confirm
   after: (r) => (r.fields ? r.fields.map(secRow) : null),
   offline: () => robotOffline(),
   onchange: () => drawRobotSettingsNav(),
@@ -168,19 +168,24 @@ const chargingSpec = () => ({
     "still check the battery first."),
   read: async () => {
     const d = await getJSON("/api/robot/charging");
-    const list = d.periods || [];
+    const known = Array.isArray(d.periods), list = known ? d.periods : [], quiet = d.answered === false;
     const here = -new Date().getTimezoneOffset();
+    // The offset the period was saved at, when it isn't this browser's; one the panel can't read says so.
+    const at = (m) => (m === null || m === undefined ? ", offset unknown"
+      : m !== here ? `, at ${utcOffsetText(m)}` : "");
     return {
       rows: list.map((p, i) => shownRow(`period:${p.id ?? i}`,
         `${p.start || "?"}–${p.end || "?"} ${p.next_day ? "next day" : "same day"}`,
-        `Every day${p.utc_offset_min !== here ? `, at ${utcOffsetText(p.utc_offset_min)}` : ""}.`, onOff(p.enabled))),
+        `Every day${at(p.utc_offset_min)}.`, onOff(p.enabled))),
       blocked: "the panel only shows these; change them in the Yarbo app (Work Preference)",
-      foot: d.periods === null || d.periods === undefined
-        ? stateLine("empty", "The robot has not said yet. Refresh to ask again.")
+      // Not answered: what it has now is not known, never "none".
+      foot: !known ? stateLine("empty", "Not known yet: the robot has not answered. Refresh to ask again.")
+        : !list.length && quiet ? stateLine("empty", "Not known now. At the last read the robot had none.")
         : !list.length ? stateLine("empty", "No no-charging periods. The robot charges whenever it is on its charger.")
         : h("p", { class: "shelp" }, "Periods stay set when the head changes. A period made for mowing may still " +
             "hold charging with the snow blower on."),
-      unanswered: d.answered === false, age_s: null,
+      unanswered: quiet, age_s: null,
+      quiet: !known ? "nothing has been read yet" : "these are from an earlier read",
     };
   },
   write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only

@@ -56,7 +56,7 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   out.quietNone = text(ed.box);
 
   // Switching: Sentry Mode on asks with the danger confirm and says what is not known; person detection on with the
-  // plain one; both at once with the danger one. What goes out carries confirm only for the danger one.
+  // plain one; both at once with the danger one. What goes out carries confirm: true either way (the server asks).
   const saves = [];
   for (const [label, edits] of [["sentryOn", { sentry: true }], ["sentryOff", { sentry: false }],
                                 ["person", { person_detect: true }], ["both", { sentry: true, person_detect: true }]]) {
@@ -104,6 +104,15 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   ed = box.settingsEditor(box.chargingSpec());
   await ed.open();
   out.chargingUnread = text(ed.box);
+  box.answer = () => Promise.resolve({ answered: false, periods: [] });       // asleep; at the last read, none
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  out.chargingQuietNone = text(ed.box);
+  box.answer = () => Promise.resolve({ answered: true, periods: [
+    { id: 3, start: "01:00", end: "02:00", next_day: false, enabled: true, utc_offset_min: null }] });
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  out.chargingNoOffset = text(ed.box);
 
   // Find my Yarbo: blocked says why and offers nothing; then it plays and stops
   box.rset.find.blocked = "map writing is switched off (Settings → Safety)";

@@ -55,7 +55,7 @@ def test_sentry_both_ways_asks_with_the_danger_confirm_and_says_what_is_not_know
 def test_person_detection_on_asks_with_the_plain_confirm_and_a_mix_with_the_danger_one(flow):
     person, both = flow["saves"]["person"], flow["saves"]["both"]
     assert person["title"] == "Switch person detection on?" and person["danger"] is False
-    assert person["put"][2] == {"changes": {"person_detect": True}, "expect": {"person_detect": False}, "confirm": False}
+    assert person["put"][2] == {"changes": {"person_detect": True}, "expect": {"person_detect": False}, "confirm": True}
     assert both["danger"] is True and both["put"][2]["confirm"] is True
     assert "Sentry Mode on" in both["text"] and "Person detection on" in both["text"]
 
@@ -64,7 +64,8 @@ def test_the_geo_fence_alert_switches_on_with_the_plain_confirm_and_needs_the_ch
     fence = flow["fence"]
     assert fence["asked"]["title"] == "Switch the geo-fence alert on?" and fence["asked"]["danger"] is False
     assert fence["put"] == ["PUT", "/api/robot/geo-fence", {"changes": {"enable_elec_fence": True},
-                                                            "expect": {"enable_elec_fence": False}}]
+                                                            "expect": {"enable_elec_fence": False},
+                                                            "confirm": True}]
     assert "switch it off in the Yarbo app" in fence["after"]
     assert "Read-only now: the robot must be on its charger" in flow["fenceDocked"]
 
@@ -75,7 +76,19 @@ def test_no_charging_periods_are_shown_read_only_with_their_states(flow):
     assert "22:00–06:00 next day" in ch["all"] and "12:00–14:00 same day" in ch["all"] and "unknown" in ch["all"]
     assert "change them in the Yarbo app" in ch["all"]
     assert "No no-charging periods" in flow["chargingNone"]
-    assert "The robot has not said yet" in flow["chargingUnread"]
+    assert "Not known yet: the robot has not answered" in flow["chargingUnread"]
+    assert "nothing has been read yet" in flow["chargingUnread"] and "No no-charging" not in flow["chargingUnread"]
+
+
+def test_no_charging_periods_say_unknown_not_none_when_the_robot_did_not_answer(flow):
+    t = flow["chargingQuietNone"]
+    assert "Not known now. At the last read the robot had none." in t and "these are from an earlier read" in t
+    assert "it has reported none" not in t and "No no-charging periods" not in t
+
+
+def test_a_period_whose_offset_is_not_readable_says_so(flow):
+    t = flow["chargingNoOffset"]
+    assert "Every day, offset unknown." in t and "null" not in t and "undefined" not in t
 
 
 def test_find_my_yarbo_blocked_says_why_and_offers_nothing(flow):
