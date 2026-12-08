@@ -115,10 +115,11 @@ cm scale. User page: `docs/user/mcp.md`; the token and connect snippets live in 
   container uses host networking.
 - **Health** (Robot → Health): the robot now and over time: positioning (fix now, fix share, satellites, DOP, correction age),
   link, power (charge, voltage, cell temperatures), deck and CPU, firmware history, error codes plus a status
-  dictionary; 24 h / 7 d / 30 d. It also holds the robot settings the panel can change: Wi-Fi (`app/network.py`),
-  Driving without RTK (`app/lowcfd.py`), the snow blower's preferences (`app/snowprefs.py` through the shared
-  global settings writer `app/globalrecord.py`, ADR 0022; both save through `app/writeseq.py`) and Restart
-  the robot (ADR 0019). The weather station lives in Settings → Lawn conditions and on Live.
+  dictionary; 24 h / 7 d / 30 d. It also holds Wi-Fi (`app/network.py`) and Restart the robot (ADR 0019). Robot →
+  Settings holds the robot's own settings: Driving without RTK (`app/lowcfd.py`), the snow blower's preferences
+  (`app/snowprefs.py`) and the Leaf Blower's and trimmer's (`app/headprefs.py`, untested on a robot, ADR 0025), the
+  last two through the shared global settings writer `app/globalrecord.py` (ADR 0022) and all three through
+  `app/writeseq.py`; the identity replay of that record; and the device settings (`app/devicesettings.py`, ADR 0024). The weather station lives in Settings → Lawn conditions and on Live.
 - **Events:** one log by day with filters (commands, robot and runs, map, panel) and search; it includes every
   command the panel sent or refused (the control log). Raw JSON from the robot and the panel is in Settings → Raw data.
 - **Home Assistant (optional):** with `HA_URL` and `HA_TOKEN` (a long-lived token) set, it publishes

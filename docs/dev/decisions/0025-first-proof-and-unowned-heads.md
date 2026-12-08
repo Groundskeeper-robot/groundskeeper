@@ -29,6 +29,35 @@ not a read value) has twice been close to loosening a rule.
 - An identity replay can't catch a field the robot ignores on write; the first real change still needs the owner's
   eyes on the app.
 
+## Built
+Built for review in the PR for phases 7 and 5 (#328, #332); the Status above is the owner's to change. Nothing here
+has been sent to a robot.
+- **The identity replay** is `app/globalrecord.py` `replay`, through the one write sequence (`app/writeseq.py`), for
+  the global settings record: `POST /api/snow-preferences/replay` and Robot → Settings → Snow preferences → Proof save.
+  It is ok only when the read-back matches and the robot's reply confirmed the save (an unchanged record reads back
+  the same after a refusal). A person, a danger confirm, the snow preferences' gate and the planning flag down. It is
+  in `control.UNPROVED` (`global_params_replay`) until `docs/dev/protocol.md` has its **Replayed on a robot** line;
+  a test keeps the two in step. No robot backup is made first: as ADR 0022 says, the record as read is kept in the
+  panel's version history instead.
+- **The untested mark for heads nobody here owns** comes from `app/heads.py`: `owned` per head, `untested(head)`, and
+  `untested(head, trimmer=True)` for the trimmer module, which nobody here has (`TRIMMER_OWNED`). It drives the rows
+  and the shared editor's confirm sentence in the page, the events (each starts "untested on a robot") and the control
+  log entry of every save and put-back (`globalrecord.Caller.untested`, `writeseq.Record.audit`).
+- **The Leaf Blower and the trimmer** (`app/headprefs.py`, callers of the shared writer, from a **[static read]** of
+  app 3.20.2): `enable_blower_bypass`; `en_trimmer`, `trimming_moving_speed`, `trimmer_line_feed_frequency`, with
+  `trimmer_blade_speed` read-only and sent back as read. Each write needs a person, the danger confirm, map writing,
+  the charger, no plan (planning flag known) and no recharge under way (refused; the app's pause is not copied), and
+  the head, and for the trimmer `trimmer_comm_status` 1 on a Mower, Mower Pro or Smart Cover, by a fresh report.
+- **Inferred facts that tightened a rule:** Line Feed Frequency 1 to 30 only (the app allows 0 and up); a moving speed
+  off the app's three choices, other than 0.0, read-only; the trimmer report read from `RunningStatusMSG` (a robot
+  that never reports it keeps the trimmer's settings shut); the trimmer gated on its report for the Smart Cover too,
+  where the app shows it for that head regardless.
+- **Open questions** are listed in `docs/dev/protocol.md` → Work Preferences of heads nobody here owns → Open
+  questions. Each write there **needs a first send** with an owner of the head.
+
 ## Enforced by
-To be built: `app/mapwrite.py` (the identity-replay step), the untested mark in `app/control.py` and the confirm in
-the web UI, `tests/test_guards.py`.
+`app/globalrecord.py` (`replay`, `Caller.untested`, `audit`), `app/writeseq.py` (`Record.audit`), `app/heads.py`
+(`owned`, `untested`, `TRIMMER_OWNED`), `app/headprefs.py`, `app/control.py` (`UNPROVED`), `app/main.py`
+(`replay_snow_preferences`, `_head_prefs_block`), `web/robotsettings.js` and `web/app.js` (the untested rows and the
+confirm), `tests/test_global_record.py`, `tests/test_head_prefs.py`, `tests/test_head_prefs_js.py`,
+`tests/test_heads.py`.

@@ -798,6 +798,23 @@ through the one write sequence above). A feature that changes keys of this recor
 change (only keys of the app's save, never `id`), its check of each value, and the name of its events. Any other key in
 a change is refused before anything is sent; the snow preferences' caller lists the six keys above.
 
+The callers today: the snow preferences (the six keys above), the geo-fence alert (`enable_elec_fence`, on only;
+`protocol.md` → Device settings), the Leaf Blower (`enable_blower_bypass`) and the trimmer (`en_trimmer`,
+`trimming_moving_speed`, `trimmer_line_feed_frequency`), the last two in `app/headprefs.py`
+(`protocol.md` → Work Preferences of heads nobody here owns, **[static read]** app 3.20.2). A caller whose writes are
+not yet proved on a robot says so (`Caller.untested`: a head nobody here owns, `heads.untested`, or a command still
+in `control.UNPROVED`): each of its events starts with "untested on a robot", and so does the control log's entry for
+its save and any put-back. The control log keeps the record's `id`, the caller's name and its own keys as sent, never
+the rest of the record.
+
+**Identity replay** (ADR 0025; `globalrecord.replay`, `POST /api/snow-preferences/replay`). The first proof for this
+record, which has no harmless copy to change: the record read fresh is saved back exactly as read (`as_read`) through
+the same sequence (version kept first, read back, compared key by key, put back as read on a mismatch). The result
+says whether the read-back matched (`matched`); it is `ok` only when the robot's reply confirmed the save too, since a
+refused save of an unchanged record reads back the same. A person only, after a danger confirm, gated as the snow
+preferences' save and with the robot's planning flag down. Untested on a robot until its **Replayed on a robot** line
+is in `protocol.md` → Work Preferences of heads nobody here owns.
+
 ## Map backups
 
 | Command | Payload | Notes |

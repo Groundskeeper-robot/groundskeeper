@@ -18,9 +18,21 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
   measuring.
 - **Robot → Settings → Sound: Volume is a slider** (0 to 100%), moved by the arrow keys, with its value shown and
   read out.
+- **Robot → Settings → Leaf blower and Trimmer** (#328, #332). With the Leaf Blower on, its Obstacle avoidance mode;
+  with a Mower, Mower Pro or Smart Cover on and a trimmer fitted, the trimmer's switch, moving speed (0.1 to 0.3 m/s)
+  and line feed frequency (1 to 30, in the app's minutes), and its blade speed shown only. Nobody working on the panel
+  has these heads, so they are built from the Yarbo app's code and **untested on a robot**: every row, confirm, event
+  and control log entry says so, and every save asks with a red confirm. A person only, on the charger, and never
+  while a plan or a recharge is under way.
+- **Robot → Settings → Snow preferences → Proof save.** Saves the robot's settings back unchanged and reads them back,
+  saying whether they matched: the first check that the robot takes the panel's save of these settings (ADR 0025).
+  A person only, after a red confirm; untested on a robot until it has been checked on one.
 
 ### Changed
 
+- **The control log names what each save of the robot's settings record changes.** Each save and put-back keeps the
+  keys of the feature that sent it (the geo-fence alert's included, which logged the snow preferences' keys before),
+  never the rest of the record.
 - **One unit system.** Map Studio follows Settings → Lawn conditions → Units: in metric (the default) the mow
   settings, the mowing heights and the low-cut warning are in cm and m, and lengths and areas in m, m² and km; in US
   they stay in inches and feet, and lengths are in ft, ft² and mi.

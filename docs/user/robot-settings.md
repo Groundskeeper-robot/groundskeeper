@@ -62,6 +62,43 @@ snow blower settings from the Yarbo app's Work Preference page:
 Saving these also needs the snow blower on the robot. Changes you made stay in the card while it is off, and the
 section reads the robot again when it is back.
 
+**Proof save** is a card of its own under the preferences. **Replay** saves the robot's settings back exactly as the
+panel reads them, then reads them back and says whether they matched: a first check that the robot takes the panel's
+save of these settings, with nothing changed. It asks with a red confirm, needs the same as a save (map writing on,
+the robot on its charger with no plan, the snow blower on), and only a person at the panel can press it. The card
+says **matched** when the robot confirmed the save and read back what it had; **Not proved** when the read-back
+differed (the panel then puts the settings back as they were read) or the robot refused it; **Not proved yet** when
+it could not be read back. Until a replay has been checked on a real robot the card says **untested on a robot**.
+
+## Leaf blower and Trimmer
+
+These two sections are for heads nobody working on the panel has: they are built from the Yarbo app's code and have
+never been tried on a robot. Every row and every confirm says **untested on a robot**, every save asks with a red
+confirm, and only a person at the panel can save them. As for the snow preferences, a save needs map writing on and
+the robot on its charger, and it is refused while a plan or a recharge is under way (the Yarbo app would pause the
+robot first; the panel does not). If the robot keeps something other than what was sent, the old settings are put
+back, as for every section.
+
+**Leaf blower** shows while the Leaf Blower is the head on the robot. **Obstacle avoidance mode** is the Yarbo app's
+switch of that name (General settings). It changes how the robot handles obstacles on its later blower runs; what it
+does differently is not known yet.
+
+**Trimmer** shows while a Mower, Mower Pro or Smart Cover is the head on the robot; its settings can be saved only
+when the robot reports a trimmer fitted (the section says so otherwise). The app's Trimmer head type has no settings
+here.
+
+- **Trimmer:** on, later plans trim along the edges with the trimmer's line spinning. This is the robot-wide switch;
+  an area's own trimmer switch is in Map Studio.
+- **Trimming moving speed:** 0.1, 0.2 or 0.3 m/s, how fast the robot drives while it trims. **not set** when the
+  robot holds none of them yet. A robot that holds another value shows it read-only.
+- **Line feed frequency:** how often the trimmer feeds out more line, in the app's minutes. The panel offers 1 to
+  30; a value outside that, which the app allows, is shown read-only. What 0 means is not known yet.
+- **Trimming blade speed** is shown only: the Yarbo app has no control for it. The panel sends back what the robot
+  has (the app always sends 6500).
+
+The Leaf Blower's speeds and battery limit, leaf piles, the blowing direction, the blower's area settings and the
+trimmer's path memory, edges and calibration stay in the Yarbo app.
+
 ## Security
 
 **Protections** shows the robot's own protections as the robot reports them, each **on**, **off** or **unknown**
