@@ -43,6 +43,22 @@ def test_announce_says_only_what_is_new(r):
 
 
 @pytest.mark.node
+def test_the_same_text_is_said_again_after_a_quiet_spell_or_a_different_text(r):
+    armed = "Armed: tap Stop again."
+    assert r["redrawQuiet"] == armed                                  # the first time, still there
+    assert r["stillQuiet"] == {"text": armed, "said": armed}           # redrawn within 5 s: not forgotten
+    assert r["forgot"] == {"text": "", "said": ""}
+    assert r["again"] == armed and r["afterOther"] == armed
+
+
+def test_live_updates_say_each_status_change_once():
+    # The status stream announces from the previous and the new status before it keeps the new one; a second call
+    # after that compared the new status with itself and could never say anything.
+    src = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert src.count("statusAnnouncements(state.status, s)") == 1
+
+
+@pytest.mark.node
 def test_a_run_starting_or_ending_is_said_once(r):
     assert r["first"] == [] and r["same"] == [] and r["stillOn"] == []
     assert r["started"] == ["A run started."] and r["nextRun"] == ["A run started."]

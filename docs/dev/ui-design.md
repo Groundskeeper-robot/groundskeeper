@@ -290,7 +290,8 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 - Every control has a name a screen reader can say: the visible word, or an `aria-label` that names the item
   ("Show Back lawn on the map", not "Show"). Never the setting's key.
 - Status is a word as well as a colour. A live region announces changes, not every redraw: `announce(text)` speaks
-  through the page's own region and only says text that is new; `urgent` interrupts. A card that keeps a result on
+  through the page's own region and only says text that is new (the same text counts as new again after 5 s with no
+  call for it, or after a different text); `urgent` interrupts. A card that keeps a result on
   screen makes its own with `liveRegion()` and keeps it across redraws (`fillAround`). No page writes `aria-live` or
   `role="status"` itself (`tests/test_live_regions.py`). Announced: a run starting or ending, a guard pausing or
   docking the robot, a robot error, a run waiting for a yes (`statusAnnouncements` in `web/ops.js`), an emergency

@@ -489,10 +489,20 @@ function bar(value, max = 100, { label = null, kind = "", show = null } = {}) {
 function liveRegion(attrs = {}, { urgent = false, tag = "div" } = {}) {
   return h(tag, { ...attrs, role: urgent ? "alert" : "status", "aria-live": urgent ? "assertive" : "polite" });
 }
-const announcer = { polite: null, urgent: null, said: { polite: "", urgent: "" } };
+// The same text is said again once ANNOUNCE_FORGET_MS pass with no call for it (the same button armed a second time),
+// or at once after a different text. A redraw that keeps drawing the same message keeps it quiet.
+const ANNOUNCE_FORGET_MS = 5000;
+const announcer = { polite: null, urgent: null, said: { polite: "", urgent: "" },
+                    forget: { polite: null, urgent: null } };
 function announce(text, { urgent = false } = {}) {
   const k = urgent ? "urgent" : "polite";
-  if (!text || text === announcer.said[k]) return;
+  if (!text) return;
+  clearTimeout(announcer.forget[k]);
+  announcer.forget[k] = setTimeout(() => {
+    announcer.said[k] = "";
+    if (announcer[k]) announcer[k].textContent = "";    // emptied, so the same text going in again is a change
+  }, ANNOUNCE_FORGET_MS);
+  if (text === announcer.said[k]) return;
   announcer.said[k] = text;
   const el = announcer[k];
   if (el && el.isConnected) { el.textContent = text; return; }
@@ -3810,7 +3820,6 @@ function connectStream() {
     renderChips(s, true);
     setRobot(s.robot.position);
     robot3dLive(s.robot);
-    for (const a of statusAnnouncements(state.status, s)) announce(a.text, { urgent: a.urgent });
     styleRobot(s);
     applyHeadDim(s);
     applyWinter(s.robot.head_type);

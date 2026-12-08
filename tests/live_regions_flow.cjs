@@ -6,8 +6,17 @@ const vm = require("vm");
 const { Node, makeDocument, cut } = require("./mini_dom.cjs");
 
 const document = makeDocument();
+// Timers on a synthetic clock: `soon` runs the short ones (the region's first fill), `pass(ms)` moves the clock.
+let now = 0, nextId = 1;
 const timers = [];
-const box = { document, Node, SVG_NS: "", setTimeout: (fn) => timers.push(fn) };
+const box = { document, Node, SVG_NS: "",
+  setTimeout: (fn, ms) => { const id = nextId++; timers.push({ id, fn, at: now + ms, ms }); return id; },
+  clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); } };
+const soon = () => { for (const t of timers.filter((x) => x.ms < 1000)) { timers.splice(timers.indexOf(t), 1); t.fn(); } };
+const pass = (ms) => {
+  now += ms;
+  for (const t of timers.filter((x) => x.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn(); }
+};
 vm.createContext(box);
 vm.runInContext(cut("app.js", "function h(tag, attrs", "const num = ")
   + cut("app.js", "function liveRegion(", "// A popover's box")
@@ -26,7 +35,7 @@ out.output = attrs(box.liveRegion({}, { tag: "output" }));
 const regions = () => document.body.childNodes.map((k) => ({ ...k.attributes, text: k.textContent }));
 box.announce("A run started.");
 out.madeEmpty = regions();
-timers.splice(0).forEach((fn) => fn());
+soon();
 out.madeFilled = regions();
 const polite = box.announcer.polite;
 polite.textContent = "";                              // what a reader would have taken
@@ -36,10 +45,28 @@ box.announce("");                                      // nothing to say
 box.announce(null);
 out.nothing = polite.textContent;
 box.announce("The run ended.");
-out.next = { text: polite.textContent, same: box.announcer.polite === polite, timers: timers.length };
+out.next = { text: polite.textContent, same: box.announcer.polite === polite,
+             timers: timers.filter((t) => t.ms < 1000).length };
 box.announce("Rain guard paused the robot.", { urgent: true });
-timers.splice(0).forEach((fn) => fn());
+soon();
 out.both = regions();
+
+// The same text again: said once more after a quiet spell, or at once after a different text; a redraw that keeps
+// drawing it within the spell stays quiet.
+box.announce("Armed: tap Stop again.");
+pass(3000);
+box.announce("Armed: tap Stop again.");                // a redraw 3 s later: quiet, and the spell starts over
+out.redrawQuiet = polite.textContent;
+pass(3000);
+out.stillQuiet = { text: polite.textContent, said: box.announcer.said.polite };
+pass(2100);                                            // 5 s with no call for it: forgotten, the region emptied
+out.forgot = { text: polite.textContent, said: box.announcer.said.polite };
+box.announce("Armed: tap Stop again.");                // armed a second time: said again
+out.again = polite.textContent;
+box.announce("The run ended.");
+polite.textContent = "";                               // what a reader would have taken
+box.announce("Armed: tap Stop again.");                // after a different text: said at once
+out.afterOther = polite.textContent;
 
 // statusAnnouncements: what changed between two updates.
 const st = (more = {}) => ({ state: "idle", robot: { error_code: null }, run: null,
