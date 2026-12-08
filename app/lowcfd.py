@@ -8,12 +8,13 @@ snow area command with only those keys; whether the robot merges or replaces suc
 panel doesn't send it: per-area values stay the app's.
 
 The panel changes the three distances only. The two switches (PPVS, the app's "advanced fusion", and Global Apply) are
-shown: what the robot does with them is inferred from their labels alone. A write reads the record fresh under the
-writer's lock, saves it whole with the change, reads it back and compares every key it sent; on a mismatch the
-previous record goes back."""
+shown: what the robot does with them is inferred from their labels alone. A write goes through the shared sequence
+(app/writeseq.py): it reads the record fresh under the writer's lock, saves it whole with the change, reads it back
+and compares every key it sent; on a mismatch the previous record goes back, and the read-back alone says whether it
+did."""
 import copy
-import time
 
+from . import writeseq
 from .mapwrite import WriteRefused, _same
 
 READ, SAVE = "read_low_cfd_config", "save_low_cfd_config"
@@ -109,44 +110,21 @@ async def write(writer, changes: dict, read, check=None, expect: dict | None = N
     """read: async () -> the record (read_low_cfd_config's data). expect: {distance: metres} the page showed for the
     keys it changes (what its "longer limit" warning compared with); a fresh read that differs refuses the write.
     Raises WriteRefused before anything is sent, ValueError for bad input; after the send it returns what happened."""
-    async with writer.lock:
-        why = check() if check else None
-        if why:
-            raise WriteRefused(why)
-        before, err = await _read(read)
-        if before is None:
-            raise WriteRefused(f"could not read the limits first ({err})")
+    def prepare(before):
         moved = [k for k, v in (expect or {}).items() if k in DISTANCES and not _same(before.get(k), v)]
         if moved:
             raise WriteRefused("the robot's limits changed since the page read them; reload and check them")
         new = payload(before, changes)
         if not differs(before, new):
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        what = ", ".join(f"{k} {before.get(k)} -> {new.get(k)} m" for k in changes if not _same(before.get(k), new.get(k)))
-        writer.store.save_version("cfd", before)                          # kept before any send
-        sent = await writer._send(SAVE, new)
-        if not sent["sent"]:
-            writer.store.event("low_cfd_failed", f"not sent ({sent.get('error')})")
-            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before}
-        note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
-        after, err = await _read(read)
-        if after is not None and differs(after, new) and not differs(after, before):
-            again, _ = await _read(read)                                  # a late reply can hand back the old record
-            after = again or after
-        if after is None:
-            writer.store.event("low_cfd_unverified", f"{what}; sent, but the read-back failed ({err})")
-            return {"ok": False, "unverified": True, "before": before,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        wrong = differs(after, new)
-        if not wrong:
-            writer.store.save_version("cfd", after)
-            writer.store.event("low_cfd_written", f"{what}{note}")
-            return {"ok": True, "before": before, "after": after, "at": time.time()}
-        back = await writer._send(SAVE, payload(before, {}), rollback=True)
-        restored, _ = await _read(read)
-        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, before))
-        writer.store.event("low_cfd_failed", f"read back differs ({', '.join(wrong)}); previous limits "
-                                             f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
-        # the card shows `after` as the robot's limits: after a good rollback that is the restored record
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": restored if rollback_ok else after, "rejected": after, "rollback_ok": rollback_ok}
+            return new, None
+        return new, ", ".join(f"{k} {before.get(k)} -> {new.get(k)} m" for k in changes
+                              if not _same(before.get(k), new.get(k)))
+
+    # The "cfd" version is also the recorder's copy of the limits (Recorder.cfd): a good save's read-back becomes it.
+    rec = writeseq.Record(
+        event="low_cfd", cmd=SAVE, read=lambda: _read(read), reading="the limits",
+        wrong=lambda after, before, sent: differs(after, sent),
+        untouched=lambda after, before: not differs(after, before),
+        restore=lambda before: payload(before, {}), restored=lambda after, before, old: not differs(after, before),
+        version="cfd", thing="limits")
+    return await writeseq.write(writer, rec, prepare, check=check)

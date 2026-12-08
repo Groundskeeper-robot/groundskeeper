@@ -267,6 +267,14 @@ Write rules that follow from the robot's behaviour (details in [`map-writes.md`]
   unless it can first read all of that, keeps it locally, waits for the map to match, then puts settings back on
   same-id areas and recreates the plans.
 
+Settings and plan saves follow one write sequence ([`map-writes.md`](map-writes.md) → One write sequence;
+`app/writeseq.py` for the settings that save one record, `mapwrite.write_plan` and `delete_plan` for plans): the
+record or plan list as read is kept as a version before the send; the save is read back; a save the robot didn't take
+(a second read still shows the old record) is reported as not applied and nothing is sent back; any other mismatch is
+put back. A put-back is judged by reading back, not by the robot's reply: one matching read when the reply was good,
+two when it failed or timed out. Area settings and an area's delete send more than one command and keep their own
+sequences.
+
 ### 7.5 Tidy tools
 Clean up, Straighten, Round, Smooth and Square work on a feature's own points and obey the same rules
 (`app/tidy.py`):

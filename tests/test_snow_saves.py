@@ -589,3 +589,43 @@ def test_the_view_carries_the_body_and_its_specs():
     assert v["body"] == ESSENTIAL and v["blocked"] is None
     row = next(r for r in v["fields"] if r["key"] == "first_clean_params.roller_speed")
     assert [o[0] for o in row["options"]] == [1600, 1700, 1800, 1900] and row["note"] == "1600 · Quiet"
+
+
+# -- one write sequence (app/writeseq.py): the put-back is judged by its read-back -------------------------------------
+class PutBackSnowRobot(SnowRobot):
+    """Ignores `ignore` on its first save only; the put-back is applied with `then` laid over the first pass, and its
+    reply says state `back_state`."""
+    def __init__(self, back_state=0, then=None, **kw):
+        super().__init__(**kw)
+        self.back_state, self.then, self.n = back_state, then or {}, 0
+
+    def _apply(self, cmd, payload):
+        if cmd not in ss.SAVES.values():
+            return super()._apply(cmd, payload)
+        self.n += 1
+        if self.n == 1:
+            return super()._apply(cmd, payload)
+        self.ignore = set()
+        super()._apply(cmd, payload)
+        key = (KIND[cmd], payload["id"])
+        self.records[key]["first_clean_params"].update(self.then)
+        return {"state": self.back_state, "msg": "" if self.back_state == 0 else "busy", "data": ""}
+
+
+def test_a_snow_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackSnowRobot(back_state=-1, ignore={"first_clean_params.roller_speed"})
+    store, r = save(robot, tmp_path, "areas", 7, {"first_clean_params.roller_speed": 1700,
+                                                   "first_clean_params.land_push_pod_place": 40})
+    assert len(robot.saves()) == 2
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+    assert any("previous settings restored" in (e["detail"] or "") for e in store.events(5))
+
+
+def test_after_a_snow_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackSnowRobot(then={"pitch_0_angle": 35}, ignore={"first_clean_params.roller_speed"})
+    _, r = save(robot, tmp_path, "areas", 7, {"first_clean_params.roller_speed": 1700,
+                                               "first_clean_params.land_push_pod_place": 40})
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["first_clean_params"]["pitch_0_angle"] == 35                       # the put-back's read-back
+    assert r["after"]["first_clean_params"]["land_push_pod_place"] == 30
+    assert r["rejected"]["first_clean_params"]["land_push_pod_place"] == 40              # the read that showed it

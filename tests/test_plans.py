@@ -323,3 +323,156 @@ def test_the_check_route_says_why_in_the_servers_words(check_client):
     assert c.post("/api/plans/check", json={"id": 2, "name": "Mow Side", "areaIds": [12]}).json()["ok"] is True
     assert c.post("/api/plans/check", json={"id": "2", "name": "x", "areaIds": [12]}).status_code == 400
     assert check_client.sent == []                                         # a check sends nothing
+
+
+# -- the write decisions shared with the settings writers (a version first, the put-back judged by its read-back) ------
+class PutBackPlanRobot(PlanRobot):
+    """Mangles its first save; the put-back is applied with `then` laid over it, its reply says state `back_state`,
+    and with `routed` it fails on the write's route and goes through without one."""
+    def __init__(self, back_state=0, then=None, routed=False):
+        super().__init__(mangle=True)
+        self.back_state, self.then, self.routed = back_state, then or {}, routed
+
+    def publish(self, cmd, payload, route=None):
+        if self.sent and self.routed and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if not self.sent:
+            super().publish(cmd, payload)
+            return "cloud"
+        self.sent.append((cmd, copy.deepcopy(payload)))
+        i = next(i for i, p in enumerate(self.plans) if p["id"] == payload["id"])
+        self.plans[i] = {**copy.deepcopy(payload), **self.then}
+        for fut in self.pending.pop(cmd, []):
+            fut.set_result({"state": self.back_state, "msg": "busy" if self.back_state else "", "data": ""})
+        return "cloud"
+
+
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
+def test_the_plans_are_kept_before_a_save_and_before_a_delete(tmp_path):
+    robot = PlanRobot()
+    store, w = _writer(robot, tmp_path)
+    saves = _versions_at_send(w, store, mw.PLAN_SAVE, mw.PLANS_VERSION)
+    asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [11]}, 2))
+    assert [v["plans"] for v in saves] == [PLANS]                       # already kept when the save went out
+    deletes = _versions_at_send(w, store, mw.PLAN_DELETE, mw.PLANS_VERSION)
+    asyncio.run(mw.delete_plan(w, robot.read_plans, 2))
+    assert [v["plans"][1]["areaIds"] for v in deletes] == [[11]]        # the list as read before the delete
+
+
+def test_a_plan_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackPlanRobot(back_state=-1)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert len(robot.sent) == 2 and not r["ok"] and r["rollback_ok"] is True, r
+
+
+def test_after_a_plan_put_back_the_plans_are_its_read_back(tmp_path):
+    robot = PutBackPlanRobot(then={"name": "Mow All 2"})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is False, r
+    assert r["plans"][0]["name"] == "Mow All 2" and r["rejected"][0]["areaIds"] == [11]
+
+
+def test_a_plan_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = PutBackPlanRobot(routed=True)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is True and robot.plans[0] == PLANS[0], r
+
+
+class StalePlanRobot(PlanRobot):
+    """`stale`: the first read after a save still answers the plans as they were (a late reply). `keep`: the robot
+    keeps the old plan whatever it is sent (the reply still says state 0)."""
+    def __init__(self, stale=False, keep=False):
+        super().__init__()
+        self.stale, self.keep, self.old = stale, keep, None
+
+    def publish(self, cmd, payload):
+        self.old = copy.deepcopy(self.plans)
+        if self.keep:
+            self.sent.append((cmd, copy.deepcopy(payload)))
+            for fut in self.pending.pop(cmd, []):
+                fut.set_result({"state": 0, "msg": "", "data": ""})
+            return
+        super().publish(cmd, payload)
+
+    async def read_plans(self):
+        if self.stale and self.old is not None:
+            self.stale = False
+            return copy.deepcopy(self.old)
+        return await super().read_plans()
+
+
+def test_a_plan_read_back_still_showing_the_old_plan_is_read_once_more(tmp_path):
+    robot = StalePlanRobot(stale=True)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["ok"] and r["plan"]["areaIds"] == [34], r
+    assert len(robot.sent) == 1                                          # no put-back of an edit the robot took
+
+
+def test_a_plan_the_robot_kept_as_it_was_is_reported_not_applied_and_nothing_goes_back(tmp_path):
+    robot = StalePlanRobot(keep=True)
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert not r["ok"] and "did not apply" in r["error"] and "rollback_ok" not in r, r
+    assert len(robot.sent) == 1
+    assert any(e["kind"] == "plan_save_failed" and "not applied" in e["detail"] for e in store.events(5))
+
+
+class ShakyPutBackPlanRobot(PutBackPlanRobot):
+    """The put-back's reply fails; the reads after it answer `reads` in turn (each a list of plans, or None for the
+    robot's own list)."""
+    def __init__(self, reads):
+        super().__init__(back_state=-1)
+        self.reads = list(reads)
+
+    async def read_plans(self):
+        if len(self.sent) > 1 and self.reads:
+            got = self.reads.pop(0)
+            if got is not None:
+                return copy.deepcopy(got)
+        return await super().read_plans()
+
+
+def test_a_plan_put_back_with_no_good_reply_needs_two_good_reads(tmp_path):
+    wrong = [{**PLANS[0], "name": "Mow All 2"}, PLANS[1]]
+    robot = ShakyPutBackPlanRobot([None, wrong])                       # good, then not: a stale-good first read
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is False and r["plans"][0]["name"] == "Mow All 2", r
+    robot = ShakyPutBackPlanRobot([None, None])                        # good twice
+    _, w = _writer(robot, tmp_path / "b")
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["rollback_ok"] is True, r
+
+
+def test_a_failed_second_look_at_a_plan_leaves_the_save_unverified_not_not_applied(tmp_path):
+    class OldThenNoRead(StalePlanRobot):
+        """Keeps the old plan's answer for the first read after the save; the second read fails."""
+        reads_after = 0
+
+        async def read_plans(self):
+            if self.sent:
+                self.reads_after += 1
+                if self.reads_after > 1:
+                    raise TimeoutError("no reply in 15 s")
+            return await super().read_plans()
+    robot = OldThenNoRead(stale=True)
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_plan(w, robot.read_plans, AREAS, {"areaIds": [34]}, 1))
+    assert r["unverified"] and "no reply in 15 s" in r["error"] and "did not apply" not in r["error"], r
+    assert len(robot.sent) == 1                                          # nothing sent back
+    assert not any("not applied" in (e["detail"] or "") for e in store.events(5))

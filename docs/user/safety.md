@@ -138,7 +138,9 @@ says the robot is on another network, or the network is still saved, check the r
 Map Studio that can't be read back is undone, and the result says whether the undo worked. Any other write (settings,
 plans, deleting an area, the driving-without-RTK limits, the snow preferences) that was sent but couldn't be read back
 says so, and that write is not undone: reload and check it before trying again, since the robot may have kept the
-change.
+change. A save of a pathway's or dead end's settings, of snow settings, of the driving-without-RTK limits or the snow
+preferences, or of a plan, that the robot didn't take at all, so that it still has what it had, is reported as not
+applied, and nothing is sent back.
 
 A start and a write from this panel never overlap. A start or resume waits for a write in progress to finish, and
 is refused if a write ran while its checks were being read (try it again). In the

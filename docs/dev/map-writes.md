@@ -36,6 +36,43 @@ point `{x, y, phi}` where `phi` is the direction of the segment.
   to the cloud only.
 - Every write needs the robot **docked with no plan running**. None needed a `get_controller` handshake.
 
+## One write sequence
+
+The settings writers that save one record go through one sequence, `app/writeseq.py` `write`: the global settings
+(`app/globalrecord.py`, the snow preferences' writer), the dead-reckoning limits (`app/lowcfd.py`), the snow blower
+settings (`app/snowsettings.py`), and a dead end's and a pathway's mow settings (`app/mapwrite.py`
+`write_deadend_params`, `write_pathway_params`). Under the map writer's lock, in this order:
+
+1. the gate again (`app/writegate.py`, through the route's check); then the writer's own first refusal, if it has one
+   (the feature still on a fresh map);
+2. the record read fresh; a read that fails refuses the write, and so does the writer's own check of that read
+   (a value the page showed that the robot no longer has, a record never saved, bad input);
+3. a change that changes nothing sends nothing;
+4. the record as read kept in the panel's version history, **before anything is sent**;
+5. a robot backup, for the writers that make one first (snow settings, dead ends, pathways; not the global
+   settings or the limits). If the gate refuses the send after it (the robot left the charger meanwhile), the result
+   is a failure that names the refusal and carries `robot_backup`; a writer with no backup is refused with a 409, as
+   nothing has been sent;
+6. the save, then a read-back compared with what was sent. A read-back still showing the old record is read once
+   more (a late reply can hand back the old record); if the robot still has the old record, the save is reported as
+   not applied and nothing is sent back. A good save keeps its read-back as a version too (the limits' is the
+   recorder's copy);
+7. on any other mismatch, a second look showing neither the old record nor the save included, the previous record
+   is sent back (`rollback=True`: by another route if the write's is gone) and read back. **The read-back decides**
+   whether it was put back, not the robot's reply: one read matching the old record when the put-back's reply was
+   good, **two** when that reply failed or timed out (a late reply could hand back a stale read), both matching.
+   The result's `after` is the **last read-back**: the restored record when it could be read, otherwise the read
+   that showed the mismatch, which is also in `rejected`.
+
+Every outcome after the send is an event, `<x>_written`, `<x>_failed` or `<x>_unverified`. A pathway's good save
+returns `undo`, the id of the version kept before it. Area mow settings (`app/areasettings.py`) and an area's delete
+(`app/areadelete.py`) send more than one command and keep their own sequences. Plans (`write_plan`, `delete_plan`)
+save a list and keep theirs, under the same rules: the plans as read kept (`plan_writes`) before a save or a delete,
+a read-back still showing the old plan read once more and, if it still does, reported as not applied with nothing
+sent back, an edit's put-back sent with `rollback=True` and judged by its read-backs as above, and the result's
+`plans` the last read-back (`rejected` the one that showed the mismatch). A new plan that doesn't read back as sent
+is not taken back: it is only reported, with `plans` as the read-back and no `rollback_ok`.
+
 ## Areas
 
 ### Save in place: `save_clean_area`
@@ -474,8 +511,9 @@ changes, saves a version, makes the robot backup, sends, reads back and compares
   model turned into its default; a key the read lacked and the save sent as null may also come back as that
   default). The id must be the feature's own: id 0 after a save means the robot didn't keep it. A read-back that is
   still the old record is read once more (a late reply); if it still is, the save is reported as not applied and
-  nothing is sent back. Any other mismatch sends the old record back (built the same way) and reads again; a key the
-  robot reset that the app's model leaves out can't be put back, and is reported as not restored. Events:
+  nothing is sent back. Any other mismatch sends the old record back (built the same way) and reads again (the one
+  write sequence above); a key the robot reset that the app's model leaves out can't be put back, and is reported as
+  not restored. Events:
   `snow_settings_written`, `snow_settings_failed`, `snow_settings_unverified`.
 
 Still open for #131: the units of `roller_speed` and the angles; whether Snow24 is EssentialCore and also takes in the
@@ -494,8 +532,10 @@ reply keys and default distances of `read_low_cfd_config` are in `protocol.md`. 
 **What the panel does** (Robot → Settings → Driving without RTK): it reads the record fresh, changes only the three
 distances (0–100 m), sends the whole record back with `save_low_cfd_config` as the app does (the per-area table as
 read, left out when empty), reads it back and compares every key and the per-area table (an empty table and none
-count as the same), and on a mismatch sends the earlier record back. The page sends the values it showed for the
-distances it changes; if the robot's differ by then (set in the app meanwhile), the save is refused.
+count as the same), and on a mismatch sends the earlier record back (the one write sequence above: limits the robot
+did not take at all are reported as not applied, with nothing sent back). The page sends
+the values it showed for the distances it changes; if the robot's differ by then (set in the app meanwhile), the save
+is refused.
 The two switches are shown, not changed. It does not send the per-area `save_area_params` (the open risk below).
 Gated like the settings saves (map writing on, docked, no plan).
 
@@ -561,6 +601,7 @@ en_trimmer, offset_range ([-0.5, 0.5]), offset_step (0.1)`.
 - **Links** **[static read]** (Yarbo app 3.19.10): the app takes a pathway's or dead end's links from `connectids`
   when the record has them, else from `start_id` then `end_id`, leaving out 0: **`start_id`/`end_id` 0 = not
   connected**. Whether it also leaves out −1 is not shown. The app never writes `start_id` or `end_id`.
+- Map Studio's pathway settings save with `save_mower_pathway_params` through the one write sequence above.
 
 ## Dead ends
 
@@ -572,6 +613,7 @@ en_trimmer, offset_range ([-0.5, 0.5]), offset_step (0.1)`.
 | `del_deadend` | `{"id": N}` |
 
 Reshape in place is not captured; the panel sends add-new then delete-old and carries the settings over.
+Map Studio's dead end settings save with `save_deadend_params` through the one write sequence above.
 
 ## Sidewalks
 
@@ -751,10 +793,10 @@ change, each within the values above; the throw direction's values follow the ro
 the list its stored value belongs to when the body is not known. Switching anti-freeze on needs `"confirm": true` in
 the request.
 
-The read, the save built from it, the read-back and the put-back are one shared writer (`app/globalrecord.py`
-`write`). A feature that changes keys of this record passes it a `Caller`: the keys it may change (only keys of the
-app's save, never `id`), its check of each value, and the name of its events. Any other key in a change is refused
-before anything is sent; the snow preferences' caller lists the six keys above.
+The read, the save built from it, the read-back and the put-back are one shared writer (`app/globalrecord.py` `write`,
+through the one write sequence above). A feature that changes keys of this record passes it a `Caller`: the keys it may
+change (only keys of the app's save, never `id`), its check of each value, and the name of its events. Any other key in
+a change is refused before anything is sent; the snow preferences' caller lists the six keys above.
 
 ## Map backups
 

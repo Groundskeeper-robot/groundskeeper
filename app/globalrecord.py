@@ -7,15 +7,17 @@ capture of app 3.20.2; the key list also a **[static read]** of that version).
 
 A feature that changes some of these keys describes itself as a `Caller`: the keys it may change (its whitelist),
 how it names them in events, and how it checks a change. The writer refuses any key outside that whitelist before
-anything is sent; every other key of the save goes back exactly as it was read. A write reads the record fresh under
-the writer's lock, refuses a read it can't send back whole (a missing key, or one neither list knows), keeps the read
-in the panel's version history, saves, reads back and compares every key, the left-out ones too, and puts the
-previous record back on a mismatch. Every outcome is an event named after the caller."""
+anything is sent; every other key of the save goes back exactly as it was read. A write goes through the shared
+sequence (app/writeseq.py): it reads the record fresh under the writer's lock, refuses a read it can't send back whole
+(a missing key, or one neither list knows), keeps the read in the panel's version history, saves, reads back and
+compares every key, the left-out ones too, and puts the previous record back on a mismatch. Every outcome is an event
+named after the caller."""
 import copy
 import time
 from dataclasses import dataclass
 from typing import Callable
 
+from . import writeseq
 from .mapwrite import WriteRefused, _same
 
 READ, SAVE = "read_global_params", "save_global_params"
@@ -147,50 +149,24 @@ async def write(writer, caller: Caller, changes: dict, read, check=None, expect:
     WriteRefused before anything is sent and ValueError for bad input; after the send it returns what happened."""
     if not isinstance(changes, dict) or not changes:
         raise ValueError("send {changes: {key: value}}")
-    async with writer.lock:
-        why = check() if check else None            # the gate again, now that no other write can run
-        if why:
-            raise WriteRefused(why)
-        before, err = await _read(read)
-        if before is None:
-            raise WriteRefused(f"could not read the robot's settings first ({err})")
+
+    def prepare(before):
         moved = [k for k, v in (expect or {}).items() if k in caller.keys and not _same(before.get(k), v)]
         if moved:
             raise WriteRefused("the robot's settings changed since the page read them; reload and check them")
         new = payload(before, changes, caller)      # ValueError on bad input or a read unsafe to save
         if vet:
             vet(copy.deepcopy(before), dict(changes))
-        what = _what(caller, before, new, changes)
-        if not what:
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        writer.store.save_version(VERSION, {"at": time.time(), "settings": before})    # kept before any send
-        sent = await writer._send(SAVE, new)
-        if not sent["sent"]:
-            writer.store.event(f"{caller.event}_failed", f"not sent ({sent.get('error')})")
-            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before}
-        note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
-        old = as_read(before)
-        after, err = await _read(read)
-        if after is not None and differs(after, before, new) and not differs(after, before, old):
-            again, _ = await _read(read)            # a late reply can hand back the old record: look again
-            after = again or after
-        if after is None:
-            writer.store.event(f"{caller.event}_unverified", f"{what}; sent, but the read-back failed ({err})")
-            return {"ok": False, "unverified": True, "before": before,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        wrong = differs(after, before, new)
-        if not wrong:
-            writer.store.event(f"{caller.event}_written", f"{what}{note}")
-            return {"ok": True, "before": before, "after": after, "at": time.time()}
-        if not differs(after, before, old):         # the robot kept its record: nothing to put back
-            why = sent.get("error") or sent.get("msg")
-            error = f"the robot refused the save ({why})" if why and not sent["ok"] else "the robot did not take the change"
-            writer.store.event(f"{caller.event}_failed", f"{what}; {error}, nothing changed")
-            return {"ok": False, "error": error, "before": before, "after": after}
-        await writer._send(SAVE, old, rollback=True)
-        restored, _ = await _read(read)             # the read-back decides, as it does for the save itself
-        rollback_ok = restored is not None and not differs(restored, before, old)
-        writer.store.event(f"{caller.event}_failed", f"read back differs ({', '.join(wrong)}); previous settings "
-                                                     f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": restored or after, "rejected": after, "rollback_ok": rollback_ok}
+        return new, _what(caller, before, new, changes) or None
+
+    def not_applied(sent, note, what):
+        why = sent.get("error") or sent.get("msg")
+        error = f"the robot refused the save ({why})" if why and not sent["ok"] else "the robot did not take the change"
+        return error, f"{what}; {error}, nothing changed"
+
+    rec = writeseq.Record(
+        event=caller.event, cmd=SAVE, read=lambda: _read(read), reading="the robot's settings",
+        wrong=differs, untouched=lambda after, before: not differs(after, before, as_read(before)),
+        restore=as_read, restored=lambda after, before, old: not differs(after, before, old),
+        version=VERSION, keep=lambda rec_: {"at": time.time(), "settings": rec_}, not_applied=not_applied)
+    return await writeseq.write(writer, rec, prepare, check=check)

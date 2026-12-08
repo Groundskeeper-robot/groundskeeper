@@ -21,13 +21,16 @@ Every section is the same card:
 - Save lists the changes ("Auger in work plan: on → off") and asks first. A change that needs care asks with a
   warning. The robot gets its whole set of settings back as the Yarbo app sends it, with only your changes
   different; the panel reads it back, and if the robot kept something else it puts the old values back.
-- What happened stays in the card and is read out by a screen reader: **saved**; **Saved, but not checked** (the
-  robot did not answer the read-back: **Refresh** to see what it has); **The robot did not keep the change** (the
-  old values were put back; **Try again** keeps your changes); **The old settings could not be put back** (the card
-  reads the robot again to show what it has now); **No answer from the panel** (whether it was saved is not known:
-  the card reads the robot again and, once it has, clears the changes that were waiting, so check the values it
-  shows before you change anything again); or **Not saved** with the reason. "Nothing was sent" means the panel
-  refused before sending anything.
+- What happened stays in the card and is read out by a screen reader. Whether the robot has your values, or its old ones
+  back, is decided by reading the robot back, not by its reply. **saved**: the robot has them. **Not saved: the robot
+  did not apply it** (or "did not take the change"): the robot kept its values and nothing was sent back; your changes
+  wait, so Save again. **The robot did not keep the change**: it kept something else, and the old values were put back;
+  **Try again** keeps your changes. **The old settings could not be put back**: check them in the Yarbo app; the card
+  reads the robot again to show what it has now. **Saved, but not checked**: it was sent, but the robot did not answer
+  the read-back, and it may have the change: **Refresh** to see what it has before you try again. **No answer from the
+  panel**: whether it was saved is not known; the card reads the robot again and, once it has, clears the changes that
+  were waiting, so check the values it shows before you change anything again. **Not saved** with another reason:
+  "Nothing was sent" means the panel refused before sending anything.
 - **Read-only**, with the reason, when saving cannot happen now. Saving needs map writing on
   ([Settings → Safety](#settings/safety)) and the robot on its charger with no plan. A single row can be read-only
   too, with its own reason: the panel only reads it, or it depends on another row. A change waiting on a row that

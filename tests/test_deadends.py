@@ -248,3 +248,128 @@ def test_the_recorder_drops_a_late_id_0_answer_after_a_timeout():
     assert got["id"] == 70 and got["plan_speed"] == 0.7
     r.answers = [{**DEFAULTS}]                             # nothing outstanding any more: id 0 means defaults
     assert asyncio.run(recmod.Recorder.read_deadend_params(r, 71))["id"] == 0
+
+
+# -- one write sequence (app/writeseq.py) ------------------------------------------------------------------------------
+class PutBackDeadEndRobot(DeadEndRobot):
+    """Keeps `keep` on its first settings save only; the put-back is applied with `then` laid over it, and its reply
+    says state `back_state`."""
+    def __init__(self, raw, keep=None, back_state=0, then=None):
+        super().__init__(raw, keep=keep)
+        self.back_state, self.then, self.n = back_state, then or {}, 0
+        self.params[70] = {**DEFAULTS, "id": 70}
+
+    def _apply(self, cmd, payload):
+        if cmd != "save_deadend_params":
+            return super()._apply(cmd, payload)
+        self.n += 1
+        if self.n > 1:
+            self.keep = dict(self.then)
+        reply = super()._apply(cmd, payload)
+        return reply if self.n == 1 else {"state": self.back_state, "msg": "busy" if self.back_state else ""}
+
+
+def _deadend_write(robot, tmp_path, changes):
+    store, w = writer(robot, tmp_path)
+    return store, asyncio.run(mw.write_deadend_params(w, 70, changes))
+
+
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
+def test_a_dead_ends_settings_are_kept_as_a_version_before_the_send(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"plan_speed": 0.5})
+    robot.fail.add("save_deadend_params")                      # the save is refused: nothing changes on the robot
+    store, w = writer(robot, tmp_path)
+    seen = _versions_at_send(w, store, "save_deadend_params", "deadend_params:70")
+    r = asyncio.run(mw.write_deadend_params(w, 70, {"plan_speed": 0.3}))
+    assert not r["ok"] and seen == [{**DEFAULTS, "id": 70}]   # already kept when the save went out
+
+
+def test_a_dead_end_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"en_trimmer": False}, back_state=-1)
+    store, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 2
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+
+
+def test_after_a_dead_end_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend(), keep={"en_trimmer": False}, then={"plan_speed": 0.6})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["plan_speed"] == 0.6 and r["rejected"]["plan_speed"] == 0.3
+
+
+class RoutedDeadEndRobot(PutBackDeadEndRobot):
+    """Publishes by route: the put-back fails on the write's route and goes through when sent without one. `stale`:
+    the first read after the first save still answers the old settings (a late reply)."""
+    def __init__(self, raw, stale=False, **kw):
+        super().__init__(raw, **kw)
+        self.stale, self.old = stale, None
+
+    def publish(self, cmd, payload, route=None):
+        if cmd == "save_deadend_params" and self.n >= 1 and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if cmd == "save_deadend_params" and self.n == 0:
+            self.old = copy.deepcopy(self.params[70])
+        super().publish(cmd, payload)
+        return "cloud"
+
+    async def read_deadend(self, did):
+        if self.stale and self.old is not None:
+            self.stale = False
+            return copy.deepcopy(self.old)
+        return await super().read_deadend(did)
+
+
+def test_dead_end_settings_the_robot_did_not_take_are_reported_not_applied_and_nothing_goes_back(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend())
+    robot.fail.add("save_deadend_params")                      # refused: the robot keeps its settings
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 1
+    assert not r["ok"] and "did not apply" in r["error"] and "rollback_ok" not in r, r
+
+
+def test_a_dead_end_read_back_still_showing_the_old_settings_is_read_once_more(tmp_path):
+    robot = RoutedDeadEndRobot(with_deadend(), stale=True)
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3})
+    assert r["ok"] and r["after"]["plan_speed"] == 0.3, r
+    assert [c for c, _ in robot.sent].count("save_deadend_params") == 1
+
+
+def test_a_dead_end_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = RoutedDeadEndRobot(with_deadend(), keep={"en_trimmer": False})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is True and r["after"]["plan_speed"] == 0.5, r
+
+
+def test_a_dead_end_save_refused_after_the_backup_says_so_with_the_backup(tmp_path):
+    robot = PutBackDeadEndRobot(with_deadend())
+    store, w = writer(robot, tmp_path)
+    asks = iter([None, "the robot must be on its charger"])     # the backup's ask passes; the send's does not
+
+    async def backup(what):
+        return {"backup": {"id": 3, "name": "before the save"}, "note": None}
+    w.before_write, w.start_block = backup, lambda cmd: next(asks)
+    r = asyncio.run(mw.write_deadend_params(w, 70, {"plan_speed": 0.3}))
+    assert not r["ok"] and "charger" in r["error"] and r["robot_backup"]["backup"]["id"] == 3, r
+    assert not any(c == "save_deadend_params" for c, _ in robot.sent)
+
+
+def test_a_dead_end_put_back_that_reads_back_as_the_defaults_is_not_restored(tmp_path):
+    class DefaultsAfterPutBack(PutBackDeadEndRobot):
+        async def read_deadend(self, did):
+            got = await super().read_deadend(did)
+            return {**got, "id": 0} if self.n > 1 else got           # the values as before, but id 0: not its own
+    robot = DefaultsAfterPutBack(with_deadend(), keep={"en_trimmer": False})
+    _, r = _deadend_write(robot, tmp_path, {"plan_speed": 0.3, "en_trimmer": True})
+    assert r["rollback_ok"] is False, r

@@ -17,14 +17,15 @@ out (Recorder.request_snow_params). An answer must carry the id asked for, or 0,
 The saves (`save_area_params`, `save_pathway_params`, `save_sidewalk_params`) send the record the way the app's model
 builds it from the read (**[static read]**, Yarbo app 3.20.2; docs/dev/map-writes.md, "Snow blower settings: the
 saves"): save_payload(). Only the controls the app's pages have and the static read settled are editable (edit_spec),
-each within the app's own range or choices, for the robot's body when app.robotbody knows it. write() follows the
-other settings writers: under the writer's lock it asks the gate again, checks the feature is still the snow blower's
-on a fresh map, reads the record fresh, refuses a record the robot has never saved (id 0), makes the robot backup,
-sends, reads back and compares every field, and puts the previous record back on a mismatch. Replayed on a robot
-for an area, a pathway and a sidewalk (docs/dev/map-writes.md)."""
+each within the app's own range or choices, for the robot's body when app.robotbody knows it. write() goes through
+the shared sequence (app/writeseq.py): under the writer's lock it asks the gate again, checks the feature is still the
+snow blower's on a fresh map, reads the record fresh, refuses a record the robot has never saved (id 0), makes the
+robot backup, sends, reads back and compares every field, and puts the previous record back on a mismatch. Replayed
+on a robot for an area, a pathway and a sidewalk (docs/dev/map-writes.md)."""
 import copy
 import time
 
+from . import writeseq
 from .areasettings import SPEED_LEVELS, flat, get
 from .codec import decode_any
 from .mapwrite import WriteRefused, _same
@@ -569,58 +570,21 @@ async def write(writer, kind: str, fid: int, changes: dict, read, check=None, bo
     if not isinstance(changes, dict) or not changes:
         raise ValueError("send {changes: {field: value}}")
     noun, cmd = NOUN[kind], SAVES[kind]
-    async with writer.lock:
-        why = check() if check else None            # the gate again, now that no other write can run
-        if why:
-            raise WriteRefused(why)
-        why = await feature_block(writer, kind, fid)
-        if why:
-            raise WriteRefused(why)
-        before, err = await _read(read, kind, fid)
-        if before is None:
-            raise WriteRefused(f"could not read the {noun}'s snow settings first ({err})")
+
+    def prepare(before):
         if before.get("id") == 0:
             raise WriteRefused(ID0_WHY.format(noun=noun))
         new = save_payload(kind, before, changes, fid, body)      # ValueError on bad input or a read unsafe to save
         if all(_same(get(new, k), get(before, k)) for k in changes):
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        what = ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changes)
-        writer.store.save_version(f"snow_params:{kind}:{fid}", {"at": time.time(), "settings": before})
-        bk = await writer.backup_first(f"{noun} {fid}", cmd)
-        try:
-            sent = await writer._send(cmd, new)
-        except WriteRefused as exc:          # the robot left the charger (or a plan began) while the backup was made
-            writer.store.event("snow_settings_failed", f"{noun} {fid}: not sent ({exc})")
-            return {"ok": False, "error": f"not sent: {exc}", "before": before, "robot_backup": bk}
-        if not sent["sent"]:
-            writer.store.event("snow_settings_failed", f"{noun} {fid}: not sent ({sent.get('error')})")
-            return {"ok": False, "error": f"not sent ({sent.get('error')})", "before": before, "robot_backup": bk}
-        after, err = await _read(read, kind, fid)
-        note = "" if sent["ok"] else f" (no confirmation from the robot: {sent.get('error') or sent.get('msg')})"
-        if after is None:
-            writer.store.event("snow_settings_unverified", f"{noun} {fid}: {what}; sent, but the read-back failed "
-                                                           f"({err}) - check it in the app")
-            return {"ok": False, "unverified": True, "before": before, "robot_backup": bk,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        wrong = differs(after, before, new, changes, fid)
-        if wrong and not differs(after, before, before, {}, fid):
-            again, _ = await _read(read, kind, fid)        # a late reply can hand back the pre-save state: look again
-            if again is not None:
-                after, wrong = again, differs(again, before, new, changes, fid)
-            if wrong and not differs(after, before, before, {}, fid):     # still as before: nothing to put back
-                writer.store.event("snow_settings_failed", f"{noun} {fid}: {what}; not applied{note}")
-                return {"ok": False, "error": f"the robot did not apply it{note}", "before": before, "after": after,
-                        "robot_backup": bk}
-        if not wrong:
-            writer.store.save_version(f"snow_params:{kind}:{fid}", {"at": time.time(), "settings": after})
-            writer.store.event("snow_settings_written", f"{noun} {fid}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
-        old = save_payload(kind, before, {}, fid)
-        back = await writer._send(cmd, old, rollback=True)
-        restored, _ = await _read(read, kind, fid)
-        rollback_ok = bool(back["ok"] and restored is not None and not differs(restored, before, old, {}, fid))
-        put = "restored" if rollback_ok else "NOT restored - check the app"
-        writer.store.event("snow_settings_failed", f"{noun} {fid}: read back differs ({', '.join(wrong)}); previous "
-                                                   f"settings {put}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "robot_backup": bk}
+            return new, None
+        return new, ", ".join(f"{k} {get(before, k)} -> {get(new, k)}" for k in changes)
+
+    rec = writeseq.Record(
+        event="snow_settings", cmd=cmd, read=lambda: _read(read, kind, fid), reading=f"the {noun}'s snow settings",
+        wrong=lambda after, before, sent: differs(after, before, sent, changes, fid),
+        untouched=lambda after, before: not differs(after, before, before, {}, fid),
+        restore=lambda before: save_payload(kind, before, {}, fid),
+        restored=lambda after, before, old: not differs(after, before, old, {}, fid),
+        version=f"snow_params:{kind}:{fid}", keep=lambda rec_: {"at": time.time(), "settings": rec_},
+        subject=f"{noun} {fid}: ", backup=f"{noun} {fid}", check_hint=" - check it in the app")
+    return await writeseq.write(writer, rec, prepare, check=check, first=lambda: feature_block(writer, kind, fid))

@@ -251,3 +251,122 @@ def test_undo_takes_back_a_height_off_todays_table_from_the_copy_kept_before_the
     assert back["ok"] and robot.params[52]["blade_height"] == 24, back
     with pytest.raises(ValueError):
         aset.kept_values(store, "pathway_params:53", r["undo"])                   # another pathway's copy
+
+
+# -- one write sequence (app/writeseq.py) ------------------------------------------------------------------------------
+class PutBackParamRobot(ParamRobot):
+    """Drops `ignore` on its first save only; the put-back is applied with `then` laid over it, and its reply says
+    state `back_state`."""
+    def __init__(self, params, ignore=(), back_state=0, then=None):
+        super().__init__(params, ignore=ignore)
+        self.back_state, self.then = back_state, then or {}
+
+    def publish(self, cmd, payload):
+        if not self.sent:
+            return super().publish(cmd, payload)
+        self.sent.append((cmd, copy.deepcopy(payload)))
+        cur = self.params[payload["id"]]
+        cur.update({k: v for k, v in payload.items() if k in cur})
+        cur.update(self.then)
+        for fut in self.pending.pop(cmd, []):
+            fut.set_result({"state": self.back_state, "msg": "busy" if self.back_state else ""})
+
+
+def _versions_at_send(w, store, cmd, kind):
+    """What the version history held for `kind` as each `cmd` went out (the writer's publish, wrapped)."""
+    seen, publish = [], w.publish
+
+    def spy(c, payload, *a, **kw):
+        if c == cmd:
+            seen.append(store.latest_version(kind))
+        return publish(c, payload, *a, **kw)
+    w.publish = spy
+    return seen
+
+
+def test_a_pathways_settings_are_kept_as_a_version_before_the_send(tmp_path):
+    robot = ParamRobot(P52, refuse=True)                         # refused: the robot keeps what it had
+    store, w = _writer(robot, tmp_path)
+    seen = _versions_at_send(w, store, "save_mower_pathway_params", "pathway_params:52")
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert not r["ok"] and seen == [P52]                       # already kept when the save went out
+
+
+def test_a_pathway_put_back_whose_reply_failed_counts_as_done_when_it_reads_back(tmp_path):
+    robot = PutBackParamRobot(P52, ignore={"en_trimmer"}, back_state=-1)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6, "en_trimmer": True}))
+    assert len(robot.sent) == 2
+    assert not r["ok"] and r["rollback_ok"] is True, r                # the read-back alone decides
+
+
+def test_after_a_pathway_put_back_that_did_not_take_the_result_is_its_read_back(tmp_path):
+    robot = PutBackParamRobot(P52, ignore={"en_trimmer"}, then={"plan_speed": 0.4})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6, "en_trimmer": True}))
+    assert r["rollback_ok"] is False, r
+    assert r["after"]["plan_speed"] == 0.4 and r["rejected"]["plan_speed"] == 0.6
+
+
+def test_a_good_pathway_save_still_returns_the_version_kept_before_it_for_undo(tmp_path):
+    robot = ParamRobot(P52)
+    store, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert r["ok"] and store.version(r["undo"])["json"] == P52
+    assert store.latest_version("pathway_params:52")["plan_speed"] == 0.6
+
+
+class ThirdStateRobot(ParamRobot):
+    """Answers the first read after its first save with the old settings, then with `third`: a record that is
+    neither the old one nor the save. Routed: a put-back on the write's route fails, without one it goes through."""
+    def __init__(self, params, third, routed=False):
+        super().__init__(params)
+        self.third, self.routed, self.saves, self.after_save = third, routed, 0, 0
+
+    def publish(self, cmd, payload, route=None):
+        self.saves += 1
+        if self.routed and self.saves > 1 and route is not None:
+            raise ConnectionError("the write's route is gone")
+        if self.saves == 1:
+            self.sent.append((cmd, copy.deepcopy(payload)))
+            for fut in self.pending.pop(cmd, []):
+                fut.set_result({"state": 0, "msg": "", "data": ""})
+            return "cloud"
+        super().publish(cmd, payload)
+        return "cloud"
+
+    async def read_params(self, pid):
+        if self.saves == 1 and self.third is not None:
+            self.after_save += 1
+            if self.after_save == 2:
+                self.params[pid].update(self.third)
+                self.third = None
+        return await super().read_params(pid)
+
+
+def test_a_pathway_second_look_showing_something_else_is_put_back(tmp_path):
+    robot = ThirdStateRobot(P52, third={"plan_speed": 0.4})
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert len(robot.sent) == 2 and r["rollback_ok"] is True, r       # an unexpected record is a mismatch
+    assert r["rejected"]["plan_speed"] == 0.4 and r["after"]["plan_speed"] == 0.5
+
+
+def test_a_pathway_put_back_takes_another_route_when_the_writes_is_gone(tmp_path):
+    robot = ThirdStateRobot(P52, third={"plan_speed": 0.4}, routed=True)
+    _, w = _writer(robot, tmp_path)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert r["rollback_ok"] is True and r["after"]["plan_speed"] == 0.5, r
+
+
+def test_a_pathway_save_refused_after_the_backup_says_so_with_the_backup(tmp_path):
+    robot = ParamRobot(P52)
+    _, w = _writer(robot, tmp_path)
+    asks = iter([None, "the robot must be on its charger"])     # the backup's ask passes; the send's does not
+
+    async def backup(what):
+        return {"backup": {"id": 3, "name": "before the save"}, "note": None}
+    w.before_write, w.start_block = backup, lambda cmd: next(asks)
+    r = asyncio.run(mw.write_pathway_params(w, 52, {"plan_speed": 0.6}))
+    assert not r["ok"] and "charger" in r["error"] and r["robot_backup"]["backup"]["id"] == 3, r
+    assert robot.sent == []

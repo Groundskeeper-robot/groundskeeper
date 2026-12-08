@@ -72,6 +72,9 @@ NOVIS_NEW_M2 = 0.5        # a no-vision zone taking in more new ground than this
 PLAN_SAVE = "save_plan"
 PLAN_DELETE = "del_plan"                 # {"id": N}, captured from the app (2026-10-10)
 PLAN_KEYS = ("id", "areaIds", "name", "enable_self_order")                 # what the app sends
+# The panel's copy of the plans as read before each plan save or delete. Not "plans": that is the recorder's copy
+# of the robot's list (Recorder.plans), which a version kept here must not replace.
+PLANS_VERSION = "plan_writes"
 PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
                             DEADEND_PARAMS_SAVE,
@@ -1239,50 +1242,35 @@ async def _deadend_exists(writer, did: int) -> str | None:
 
 async def write_deadend_params(writer: "MapWriter", did: int, changes: dict, check=None) -> dict:
     """Change a dead end's settings: read fresh, save the full set with the changes, read back and compare every
-    field; if the robot kept something else, put the previous values back. Every outcome is an event."""
-    async with writer.lock:
-        why = check() if check else None
-        if why:
-            raise WriteRefused(why)
-        gone = await _deadend_exists(writer, did)
-        if gone:
-            raise WriteRefused(gone)
-        before, err = await _read_deadend(writer, did)
-        if before is None:
-            raise WriteRefused(f"could not read dead end {did}'s settings first ({err})")
+    field; if the robot kept something else, put the previous values back. Every outcome is an event. Goes through the
+    shared sequence (app/writeseq.py)."""
+    from . import writeseq      # here: writeseq imports this module
+
+    def prepare(before):
         payload = deadend_params_payload(before, did, changes)          # ValueError on bad input
         if all(_same(payload[k], before.get(k)) for k in changes):
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        bk = await writer.backup_first(f"dead end {did}", DEADEND_PARAMS_SAVE)
-        r = await writer._send(DEADEND_PARAMS_SAVE, payload)
-        what = ", ".join(f"{k} {before.get(k)} -> {payload[k]}" for k in changes)
-        if not r["sent"]:
-            writer.store.event("deadend_settings_failed", f"dead end {did}: not sent ({r.get('error')})")
-            return {"ok": False, "error": f"not sent ({r.get('error')})", "before": before, "robot_backup": bk}
-        after, err = await _read_deadend(writer, did)
-        if after is None:
-            writer.store.event("deadend_settings_unverified", f"dead end {did}: {what}; sent, but the read-back failed "
-                                                              f"({err}) - check it in the app")
-            return {"ok": False, "unverified": True, "before": before, "robot_backup": bk,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
+            return payload, None
+        return payload, ", ".join(f"{k} {before.get(k)} -> {payload[k]}" for k in changes)
+
+    def wrong(after, before, payload):
         # After a save the robot answers with the dead end's own id; id 0 means it did not keep it (or is someone
         # else's late answer): either way not saved.
-        wrong = (["id"] if after.get("id") != did else []) + \
+        return (["id"] if after.get("id") != did else []) + \
             [k for k in DEADEND_READ_KEYS if not _same(after.get(k), payload[k])]
-        note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
-        if not wrong:
-            writer.store.save_version(f"deadend_params:{did}", before)
-            writer.store.save_version(f"deadend_params:{did}", after)
-            writer.store.event("deadend_settings_written", f"dead end {did}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk}
-        back = await writer._send(DEADEND_PARAMS_SAVE, deadend_params_payload(before, did))
-        restored, _ = await _read_deadend(writer, did)
-        rollback_ok = back["ok"] and restored is not None and all(_same(restored.get(k), before.get(k))
-                                                                  for k in DEADEND_READ_KEYS)
-        writer.store.event("deadend_settings_failed", f"dead end {did}: read back differs ({', '.join(wrong)}); previous "
-                                                      f"settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "robot_backup": bk}
+
+    def same(after, before):
+        return after.get("id") == before.get("id") and all(_same(after.get(k), before.get(k))
+                                                            for k in DEADEND_READ_KEYS)
+
+    rec = writeseq.Record(
+        event="deadend_settings", cmd=DEADEND_PARAMS_SAVE, read=lambda: _read_deadend(writer, did),
+        reading=f"dead end {did}'s settings", wrong=wrong,
+        untouched=same, restore=lambda before: deadend_params_payload(before, did),
+        restored=lambda after, before, old: after.get("id") in (did, before.get("id"))
+        and all(_same(after.get(k), before.get(k)) for k in DEADEND_READ_KEYS),
+        version=f"deadend_params:{did}", subject=f"dead end {did}: ", backup=f"dead end {did}",
+        check_hint=" - check it in the app")
+    return await writeseq.write(writer, rec, prepare, check=check, first=lambda: _deadend_exists(writer, did))
 
 
 def _differs(a: dict, b: dict) -> list[str]:
@@ -1295,57 +1283,27 @@ async def write_pathway_params(writer: "MapWriter", pid: int, changes: dict, che
     compare EVERY field; if the robot ended up with something else, put the previous settings back. A save whose
     reply is lost is still read back (it may have been applied). Every outcome is logged as an event. keep_from: async
     () -> {field: value} kept before the save being undone (Undo), read under the lock; a done save returns `undo`, the
-    id of its own kept copy."""
-    async with writer.lock:
-        why = check() if check else None      # the gate again, now that no other write can run
-        if why:
-            raise WriteRefused(why)
-        before, err = await _read(writer, pid)
-        if before is None:
-            raise WriteRefused(f"could not read pathway {pid}'s settings first ({err})")
+    id of its own kept copy. Goes through the shared sequence (app/writeseq.py)."""
+    from . import writeseq      # here: writeseq imports this module
+
+    def prepare(before):
         keep = keep_from() if keep_from else None
         payload = pathway_params_payload(before, changes, pid, fields, keep)   # ValueError on bad input or unsafe read
         if not any(not _same(get_path(payload, k), get_path(before, k)) for k in changes):
-            return {"ok": True, "unchanged": True, "before": before, "after": before}
-        bk = await writer.backup_first(f"pathway {pid}", "save_mower_pathway_params")
-        r = await writer._send("save_mower_pathway_params", payload)
-        what = ", ".join(f"{k} {get_path(before, k)} -> {get_path(payload, k)}" for k in changes)
-        if not r["sent"]:
-            writer.store.event("pathway_settings_failed", f"pathway {pid}: not sent ({r.get('error')})")
-            return {"ok": False, "error": f"not sent ({r.get('error')})", "before": before, "robot_backup": bk}
-        after, err = await _read(writer, pid)
-        if after is None:
-            writer.store.event("pathway_settings_unverified", f"pathway {pid}: {what}; sent, but the read-back "
-                                                              f"failed ({err}) - check it in the app")
-            return {"ok": False, "unverified": True, "before": before, "robot_backup": bk,
-                    "error": f"sent, but could not read it back ({err}); reload to see what the robot has"}
-        target = {**before, **{k: payload[k] for k in COMPARE_KEYS}}
-        wrong = _differs(after, target)
-        note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
-        if not wrong:
-            writer.store.save_version(f"pathway_params:{pid}", before)
-            undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
-            writer.store.save_version(f"pathway_params:{pid}", after)
-            writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-            return {"ok": True, "before": before, "after": after, "robot_backup": bk, "undo": undo_id}
-        if not _differs(after, before):
-            again, _ = await _read(writer, pid)       # a late reply can hand back the pre-save state: look once more
-            if again is not None and not _differs(again, target):
-                writer.store.save_version(f"pathway_params:{pid}", before)
-                undo_id = writer.store.versions_like(f"pathway_params:{pid}")[0]["id"]
-                writer.store.save_version(f"pathway_params:{pid}", again)
-                writer.store.event("pathway_settings_written", f"pathway {pid}: {what}{note}")
-                return {"ok": True, "before": before, "after": again, "robot_backup": bk, "undo": undo_id}
-            writer.store.event("pathway_settings_failed", f"pathway {pid}: not applied{note}")
-            return {"ok": False, "error": f"the robot did not apply it{note}", "before": before, "after": after,
-                    "robot_backup": bk}
-        back = await writer._send("save_mower_pathway_params", params_for_save(before, pid))
-        restored, err = await _read(writer, pid)
-        rollback_ok = back["ok"] and restored is not None and not _differs(restored, before)
-        writer.store.event("pathway_settings_failed", f"pathway {pid}: read back differs ({', '.join(wrong)}); "
-                                                      f"previous settings {'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept different values for {', '.join(wrong)}", "before": before,
-                "after": after, "rollback_ok": rollback_ok, "robot_backup": bk}
+            return payload, None
+        return payload, ", ".join(f"{k} {get_path(before, k)} -> {get_path(payload, k)}" for k in changes)
+
+    rec = writeseq.Record(
+        event="pathway_settings", cmd="save_mower_pathway_params", read=lambda: _read(writer, pid),
+        reading=f"pathway {pid}'s settings",
+        wrong=lambda after, before, payload: _differs(after, {**before, **{k: payload[k] for k in COMPARE_KEYS}}),
+        untouched=lambda after, before: not _differs(after, before),
+        restore=lambda before: params_for_save(before, pid),
+        restored=lambda after, before, old: not _differs(after, before),
+        version=f"pathway_params:{pid}", subject=f"pathway {pid}: ", backup=f"pathway {pid}", undo=True,
+        check_hint=" - check it in the app",
+        not_applied=lambda sent, note, what: (f"the robot did not apply it{note}", f"not applied{note}"))
+    return await writeseq.write(writer, rec, prepare, check=check)
 
 
 def carry_unsent(after: dict, draft: dict, blocked: list) -> dict:
@@ -1450,11 +1408,22 @@ def _plan_differs(got: dict | None, want: dict) -> bool:
         got.get("enable_self_order", True) != want.get("enable_self_order", True)
 
 
+async def _plans_or_none(read_plans) -> list | None:
+    try:
+        return await read_plans()
+    except Exception:
+        return None
+
+
 async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid: int | None = None, check=None,
                      sidewalk_ids=(), labels: dict | None = None, names: dict | None = None) -> dict:
     """Create (pid None) or change a plan: read the plans fresh, save, read them back and compare. An edit the robot
     got wrong is put back as it was; a new plan cannot be taken back (no delete command), so that is only reported.
-    Every outcome is logged as an event."""
+    Every outcome is logged as an event. The plans as read are kept (PLANS_VERSION) before the send. A read-back still
+    showing the old plan is read once more; if it still does, the save is reported as not applied and nothing is sent
+    back. A put-back is judged by its read-backs (two when its own reply failed), and `plans` is then the last
+    read-back (`rejected` the one that showed the mismatch). A new plan the robot doesn't list is only reported:
+    `plans` is the read-back, with no rollback_ok."""
     async with writer.lock:
         why = check() if check else None      # the gate again, now that no other write can run
         if why:
@@ -1468,6 +1437,7 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
         if old and not _plan_differs(old, payload) and old.get("areaIds") == payload["areaIds"]:
             return {"ok": True, "unchanged": True, "plan": old, "plans": before}
         what = f"plan {payload['id']} “{payload['name']}” ({'new' if old is None else 'changed'}), areas {payload['areaIds']}"
+        writer.store.save_version(PLANS_VERSION, {"at": time.time(), "for": what, "plans": before})   # before any send
         r = await writer._send(PLAN_SAVE, payload)
         if not r["sent"]:
             writer.store.event("plan_save_failed", f"{what}: not sent ({r.get('error')})")
@@ -1480,26 +1450,45 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
             return {"ok": False, "unverified": True, "plans": before,
                     "error": f"sent, but could not read the plans back ({str(exc) or type(exc).__name__}); reload to see"}
         got = next((p for p in after if p.get("id") == payload["id"]), None)
+        if old is not None and _plan_differs(got, payload) and not _plan_differs(got, old):
+            # A late reply can hand back the old plans: look again. A second read that fails proves nothing (the
+            # robot may have the edit), so the save is then unverified, not "not applied".
+            try:
+                after = await read_plans()
+            except Exception as exc:
+                writer.store.event("plan_save_unverified", f"{what}: sent, but the read-back failed{note}")
+                return {"ok": False, "unverified": True, "plans": before,
+                        "error": f"sent, but could not read the plans back ({str(exc) or type(exc).__name__}); "
+                                 "reload to see"}
+            got = next((p for p in after if p.get("id") == payload["id"]), None)
         if not _plan_differs(got, payload):
             writer.store.event("plan_saved", f"{what}{note}")
             return {"ok": True, "plan": got, "plans": after, "created": old is None}
         if old is None:
             writer.store.event("plan_save_failed", f"{what}: not on the robot afterwards{note}")
             return {"ok": False, "error": f"the robot does not list the new plan{note}", "plans": after}
-        back = await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS})
-        try:
-            restored = next((p for p in await read_plans() if p.get("id") == old["id"]), None)
-        except Exception:
-            restored = None
-        rollback_ok = back["ok"] and not _plan_differs(restored, old)
+        if not _plan_differs(got, old):                 # the robot kept the old plan: nothing to put back
+            writer.store.event("plan_save_failed", f"{what}: not applied{note}")
+            return {"ok": False, "error": f"the robot did not apply it{note}", "plans": after}
+        back = await writer._send(PLAN_SAVE, {k: old.get(k) for k in PLAN_KEYS}, rollback=True)
+
+        def kept_old(plans):
+            return plans is not None and not _plan_differs(next((p for p in plans if p.get("id") == old["id"]), None),
+                                                           old)
+        again = await _plans_or_none(read_plans)
+        rollback_ok = kept_old(again)                   # the read-back decides, not the robot's reply
+        if rollback_ok and not back["ok"]:              # no good reply: a late one could be the read, so look twice
+            last = await _plans_or_none(read_plans)
+            rollback_ok, again = kept_old(last), last if last is not None else again
         writer.store.event("plan_save_failed", f"{what}: read back differs{note}; previous plan "
                                                f"{'restored' if rollback_ok else 'NOT restored - check the app'}")
-        return {"ok": False, "error": f"the robot kept something else{note}", "plans": after, "rollback_ok": rollback_ok}
+        return {"ok": False, "error": f"the robot kept something else{note}",
+                "plans": again if again is not None else after, "rejected": after, "rollback_ok": rollback_ok}
 
 
 async def delete_plan(writer: "MapWriter", read_plans, pid: int, check=None) -> dict:
     """Delete a plan (del_plan) and read the plans back to confirm it is gone. The plan as it was is in the event
-    detail, so it can be made again with the same areas."""
+    detail, so it can be made again with the same areas. The plans as read are kept (PLANS_VERSION) before the send."""
     async with writer.lock:
         why = check() if check else None
         if why:
@@ -1512,6 +1501,7 @@ async def delete_plan(writer: "MapWriter", read_plans, pid: int, check=None) -> 
         if old is None:
             raise ValueError(f"plan {pid} is not on the robot")
         what = f"plan {pid} “{old.get('name')}” (areas {old.get('areaIds')})"
+        writer.store.save_version(PLANS_VERSION, {"at": time.time(), "for": f"delete {what}", "plans": before})
         r = await writer._send(PLAN_DELETE, {"id": pid})
         if not r["sent"]:
             writer.store.event("plan_delete_failed", f"{what}: not sent ({r.get('error')})")
