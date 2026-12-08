@@ -593,6 +593,98 @@ under [Read commands](#read-commands). None of the writes is a capture, and the 
 - **Needs a capture:** whether the robot keeps a period with the snow blower attached, whether it uses the stored
   `timezone` or its own offset, and what it does with a period changed while it is inside one.
 
+## Work Preferences of heads nobody here owns
+
+Settings in the global settings record ([Global settings](map-writes.md#global-settings)) for the Leaf Blower and the
+trimmer module (#328, #332), and the identity replay that is the record's first proof (ADR 0025). Everything here is a
+**[static read]** (Yarbo app 3.20.2) unless it says **inferred**; none of it has been captured from the app, and
+nobody here has either head, so every write here **needs a first send** on a robot with that head, reported by an
+owner. Until then the panel marks each "untested on a robot" (`heads.untested`, ADR 0025) in its row, its confirm, its
+events and the control log.
+
+**Which head shows what.** The app's Work Preference page picks its rows by the head: the snow blower's (ADR 0022),
+the mowers', the Leaf Blower's and the Smart Cover's; the app's Trimmer head type gets none. The Leaf Blower's page
+shows only rows other heads share (auto light mode, recharge battery level, the recharging turn mode); its one row of
+its own is on General Settings (below). The app's head list numbers the heads differently from `head_type`; the panel
+uses `head_type` (2 Blower, 3 Mower, 4 Smart Cover, 5 Mower Pro, 99 Trimmer: `app/heads.py`).
+
+### Leaf Blower: Obstacle Avoidance Mode
+
+| App control | Key | Values |
+|---|---|---|
+| Obstacle Avoidance Mode (General Settings, shown only while the Leaf Blower is the head) | `enable_blower_bypass` | bool; absent reads as false. The app always sends it |
+
+- The app flips the switch and saves the whole record at once (no Save button, no confirm, no busy check on this
+  path). Its sister switches `enable_sam_bypass` (Smart Cover) and `enable_snowbot_bypass` (snow blower) work the
+  same way; the panel does not offer them.
+- What the robot does differently with it on is not known: "bypass" suggests going around an obstacle rather than
+  stopping (**inferred**). It changes how the robot handles obstacles on later blower runs; writing it moves nothing.
+- The blower's own global keys `max_blower_speed`, `stop_blower_speed` and `close_blower_battery` are not in the app's
+  model, its texts or its save: three of the twelve keys the save leaves out. The app gives them no range, unit or
+  control, so the panel builds nothing for them and never sends them.
+- `blower_speed {vel}` is a direct blower motor command (it spins the impeller), not a setting. The panel never sends
+  it.
+
+### Trimmer
+
+The trimmer is a module fitted to a Mower or Mower Pro head or the Smart Cover, not a head swap in the app's settings.
+The app shows its rows while `trimmer_comm_status` is 1 with the Mower or Mower Pro on, and with the Smart Cover on;
+when the value turns 1 on a head that takes the trimmer, the app reads the global record again. On another head it
+says only the mower module and the Smart Cover support the trimmer. The value is an int in the app's running status;
+that it arrives in `RunningStatusMSG` is **inferred** from that name (the panel reads it there, as
+`telemetry.DEVICE_SETTINGS` `trimmer_comm`), and a robot that never reports it keeps the trimmer's settings shut.
+
+| App control | Key | Values |
+|---|---|---|
+| Trimmer (a switch: "Once enabled, the trimmer will start edge trimming.") | `en_trimmer` | bool or null; null shown off. Not the area's, pathway's or dead end's own `en_trimmer` |
+| Trimming Moving Speed | `trimming_moving_speed` | double, three buttons: 0.1, 0.2, 0.3 (m/s). The button within 0.01 of the stored value is selected; none for anything else, 0.0 (absent) included |
+| Line Feed Frequency | `trimmer_line_feed_frequency` | int, a stepper of 1 from 0 with no practical top; unit shown "min"; absent reads as 3 |
+| (none) | `trimmer_blade_speed` | the app saves the constant 6500 on every save of the record, from any page, whatever it read |
+
+- Each row changes the page's copy; the page's save sends the whole record with `save_global_params`, as for the snow
+  blower's preferences.
+- Before a Work Preference save the app checks the robot's planning and recharging state (planning idle at 0 or below
+  or 5; recharging idle at 0 or below or 4) and, if either is busy, offers to halt and sends a pause first. The panel
+  never pauses: it refuses the save while a plan or a recharge is under way.
+- The app has no charger precondition for these saves; the panel's write gate (ADR 0017) applies anyway.
+- `cmd_trimmer {mode, param}` is a direct trimmer motor command (it spins the line). The panel never sends it.
+
+**The panel's saves** (`PUT /api/blower-preferences`, `PUT /api/trimmer-preferences`; `app/headprefs.py`, callers of
+`app/globalrecord.py`). For a person at the panel only, with the page's danger confirm (`confirm: true`, 400 without
+it), map writing on, the robot on its charger, no plan running (the planning flag down and known), no recharge under
+way (`on_going_recharging` idle by the app's rule; unknown refuses), and by a report inside the Robot online limit the
+Leaf Blower on the robot, or a Mower, Mower Pro or Smart Cover with `trimmer_comm_status` 1. Each changes only its own
+keys, within the app's values, and tightens where the app's are open (ADR 0025): Line Feed Frequency 1 to 30 only, a
+stored value outside that read-only; a Moving Speed the robot holds off the three choices other than 0.0 read-only.
+`trimmer_blade_speed` is shown read-only and sent back as read, not as the app's 6500. **Needs a first send:** each
+save, with an owner of the head.
+
+### The identity replay
+
+The global record is one per robot, so a changed save has no harmless test object (ADR 0025). Its first proof is the
+identity replay (`POST /api/snow-preferences/replay`, `app/globalrecord.py` `replay`): under the writer's lock the
+record is read fresh, kept in the panel's version history, sent back with `save_global_params` exactly as the panel
+would save it unchanged (the save's 56 keys as read, `enable_charging_retry` as read when present), read back and
+compared key by key, the left-out keys too; a read-back that differs puts the record back as read. It counts only
+when the robot's reply confirms the save as well: a refused identity save reads back the same. The panel offers it
+with the snow blower on the robot, docked with no plan, to a person after the danger confirm. It is marked untested
+(`control.UNPROVED`, `global_params_replay`) until a maintainer records its first send here as a **Replayed on a
+robot** line; `tests/test_head_prefs.py` keeps the mark and that line in step. **Needs a first send.**
+
+### Open questions
+
+1. `trimmer_line_feed_frequency`: what 0 means, the robot's own upper limit, and whether the unit is minutes ("min" is
+   the app's display text only).
+2. `enable_blower_bypass`: what the robot does differently (go around or stop), and whether the app describes it.
+3. `trimmer_blade_speed`: whether the robot uses it, and whether the app's 6500 matters on a robot that holds another
+   value.
+4. Whether the robot takes, ignores or refuses a trimmer row saved with no trimmer fitted.
+5. Where the robot reports `trimmer_comm_status` (**inferred** `RunningStatusMSG`).
+6. The second save the app has for mower heads (a mower-only record, not traced): whether the mower page sends it
+   with the trimmer rows.
+7. An identity replay can't catch a key the robot ignores on a write: the first changed save still needs the owner's
+   eyes on the app.
+
 ## Robot video (Agora)
 
 The robot's cameras are not served on the LAN. The robot publishes each camera to Agora's real-time network, and the

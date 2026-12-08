@@ -136,6 +136,10 @@ DEVICE_SETTINGS = {
     "enable_sound": (("StateMSG.enable_sound",), "bool"),
     "volume": (("StateMSG.volume",), "fraction"),                        # 0.0 to 1.0
     "voice_locale": (("StateMSG.voice_locale",), "str"),
+    # The trimmer module fitted and talking: 1 ([static read] app 3.20.2, the app's running status; that it comes in
+    # RunningStatusMSG is **inferred** from the app's name for it). Never reported reads as unknown, so the trimmer's
+    # settings stay shut (app/headprefs.py).
+    "trimmer_comm": (("RunningStatusMSG.trimmer_comm_status",), "int"),
 }
 
 
