@@ -2238,8 +2238,10 @@ const stopFix = (r) => `To clear it: ${r.stop_button.fix}. The panel cannot.`;
 // Health's line for map drift (ADR 0027): reported, not reported, or not known (no message with the word yet).
 function driftText(r) {
   const md = (r && r.map_drift) || { drift: null };
-  if (md.drift === true) return titled(colored(AMBER, "drift reported"), DRIFT_FIX);
-  if (md.drift === false) return titled("none reported", "From the robot's status word, which only some of its messages carry; the panel keeps the last one.");
+  // The explanations sit behind ⓘ, so a touch screen can read them too.
+  if (md.drift === true) return h("span", null, colored(AMBER, "drift reported"), " ", tip(DRIFT_FIX));
+  if (md.drift === false) return h("span", null, "none reported ",
+    tip("From the robot's status word, which only some of its messages carry; the panel keeps the last one."));
   return colored(MUTED, "not known (not reported yet)");
 }
 function stopText(r) {
@@ -2258,9 +2260,9 @@ const noChargeLine = (p, here = -new Date().getTimezoneOffset()) =>
   `${p.utc_offset_min !== here ? ` · ${utcOffsetText(p.utc_offset_min)}` : ""}` +
   ` · ${p.enabled == null ? "?" : p.enabled ? "on" : "off"}`;
 const noChargeRows = (list) => (!list ? null : kv("No-charging periods", ...(!list.length ? ["none"]
-  : list.map((p) => titled(h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p)),      // one line each
-    `Every day, at UTC${p.timezone || " (offset not given)"}. Changed in Robot → Settings → Charging ` +
-    "or the Yarbo app.")))));
+  : list.map((p) => h("div", { class: p.enabled ? null : "muted" }, noChargeLine(p), " ",      // one line each
+    tip(`Every day, at UTC${p.timezone || " (offset not given)"}. Changed in Robot → Settings → Charging ` +
+        "or the Yarbo app."))))));
 function rtkColor(status) {
   if (status === 4) return GREEN;
   if (status === 5) return AMBER;

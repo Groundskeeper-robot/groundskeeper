@@ -23,6 +23,7 @@ class Robot:
         self.quiet_after_send = False
         self.drop_after_send = False      # the link drops: a read after the send raises
         self.renumber = 0                 # a save the robot keeps under its id plus this
+        self.keep_offset = None           # a save the robot keeps at this offset instead
         self.no_charge_periods = None
 
     async def read_no_charge_periods(self, timeout=15, strict=False):
@@ -51,6 +52,8 @@ class Robot:
             if self.mangle:
                 p["end_time"] = "23:59:00"
             p["id"] = pid = pid + self.renumber
+            if self.keep_offset:
+                p["timezone"] = self.keep_offset
             self.periods = [q for q in self.periods if q["id"] != pid] + [p]
 
 
@@ -175,6 +178,22 @@ def test_a_change_is_put_back_in_the_apps_offset_form_whatever_form_the_robot_li
     save(robot, c, "change", id=1, start="21:00", end="05:00", expect=SHOWN)
     assert robot.sent[-1] == ("save_no_charge_period", {"id": 1, "start_time": "22:00:00", "end_time": "06:00:00",
                                                         "enable": True, "timezone": "-5:00"})
+
+
+def test_a_change_of_a_period_whose_offset_cant_be_read_is_refused(tmp_path):
+    robot, store, c = setup(tmp_path, Robot([{"id": 1, "start_time": "22:00:00", "end_time": "06:00:00",
+                                              "enable": True, "timezone": "somewhere"}]))
+    with pytest.raises(nocharge.Refused):
+        save(robot, c, "change", id=1, start="21:00", end="05:00", expect=SHOWN)
+    assert robot.sent == []
+
+
+def test_a_save_kept_at_another_offset_is_not_taken_as_done(tmp_path, monkeypatch):
+    robot, store, c = setup(tmp_path)
+    monkeypatch.setattr(nocharge, "panel_offset", lambda ts=None: "+1:00")
+    robot.keep_offset = "+3:00"
+    r = save(robot, c, "add", start="13:00", end="15:00")
+    assert r["ok"] is False and robot.sent[-1] == ("del_no_charge_period", {"id": 2})
 
 
 def test_an_add_is_refused_while_a_listed_id_is_not_a_whole_number(tmp_path):

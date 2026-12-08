@@ -18,6 +18,7 @@ import re
 import time
 
 from . import control
+from .scheduler import _utc_offset
 from .devicesettings import Refused, _send
 
 READBACK_TRIES = 3          # reads of the list after a send, a few seconds apart, until the period matches
@@ -59,8 +60,10 @@ def free_id(periods: list[dict]) -> int:
     return n
 
 
-def _same(p: dict | None, start: str, end: str, enable: bool) -> bool:
-    return bool(p) and p.get("start") == start and p.get("end") == end and p.get("enabled") is enable
+def _same(p: dict | None, start: str, end: str, enable: bool, off: int | None = None) -> bool:
+    """The period as listed is this one: its times, its switch and, when `off` is given, its UTC offset (minutes)."""
+    return (bool(p) and p.get("start") == start and p.get("end") == end and p.get("enabled") is enable
+            and (off is None or p.get("utc_offset_min") == off))
 
 
 def _find(periods, pid):
@@ -143,8 +146,10 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
             # What a change that reads back wrong is put back with, checked before anything goes: the period's own
             # offset rebuilt in the app's form (the robot may list it as "-05:00"), else the panel's.
             off = old.get("utc_offset_min")
-            undo_change = period_args(pid, old["start"], old["end"], old["enabled"],
-                                      offset_text(off) if type(off) is int else tz)
+            if type(off) is not int:
+                raise Refused(f"period {pid}'s time zone can't be read, so it could not be put back if the change "
+                              "failed; change it in the Yarbo app")
+            undo_change = period_args(pid, old["start"], old["end"], old["enabled"], offset_text(off))
             if control.period_args_problem("save_no_charge_period", undo_change):
                 raise Refused(f"period {pid} could not be put back if the change failed; change it in the Yarbo app")
         if op in ("add", "change"):
@@ -180,11 +185,13 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
                 return {"ok": False, "error": error, "periods": after}
             store.event("no_charge_written", what)
             return {"ok": True, "periods": after}
-        after = await _read(rec, tries, every, lambda ps: _same(_find(ps, pid), start, end, enable))
+        # A save is judged by the offset it sent too; a switch by the period's own (it sends none).
+        want_off = _utc_offset(tz) if op in ("add", "change") else old.get("utc_offset_min")
+        after = await _read(rec, tries, every, lambda ps: _same(_find(ps, pid), start, end, enable, want_off))
         if after is None:
             return _unverified(store, what, "the robot did not answer with its periods after the save")
         got = _find(after, pid)
-        if _same(got, start, end, enable):
+        if _same(got, start, end, enable, want_off):
             store.event("no_charge_written", what)
             return {"ok": True, "periods": after}
         # Not as sent. An add is taken back by deleting it; a change or switch by sending the old period back.
@@ -204,12 +211,11 @@ async def save(rec, controller, lock, op: str, body: dict, tries: int = READBACK
         if op == "add":
             undo = ("del_no_charge_period", {"id": pid})
             done = lambda ps: _find(ps, pid) is None                                      # noqa: E731
-        elif op == "switch":
-            undo = ("enable_no_charge_period", {"id": pid, "enable": old["enabled"]})
-            done = lambda ps: _same(_find(ps, pid), old["start"], old["end"], old["enabled"])  # noqa: E731
         else:
-            undo = ("save_no_charge_period", undo_change)
-            done = lambda ps: _same(_find(ps, pid), old["start"], old["end"], old["enabled"])  # noqa: E731
+            undo = (("enable_no_charge_period", {"id": pid, "enable": old["enabled"]}) if op == "switch"
+                    else ("save_no_charge_period", undo_change))
+            done = lambda ps: _same(_find(ps, pid), old["start"], old["end"], old["enabled"],  # noqa: E731
+                                    old.get("utc_offset_min"))
         try:
             problem_back = (await _send(controller, [undo[1]], undo[0]))[0]
         except Exception as exc:          # noqa: BLE001 - reported, never retried

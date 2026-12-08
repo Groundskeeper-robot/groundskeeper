@@ -21,7 +21,7 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   or anything but a read is sent to the robot (a settings change from the panel or the app, say), and says when a
   kept route was asked; **Preview again** asks the robot anew. It asks only while no plan is running.
 - **Plan order:** **↑** and **↓** beside a plan (or dragging it) move it in the robot's list, as in the app; the whole
-  order is saved at once, after a confirm, then read back, and a different order is reported with nothing sent back.
+  order is saved at once, then read back, and a different order is reported with nothing sent back.
   Map writing must be on and no plan open. **Untested on a robot**: the list says so. If a new plan's save left one
   on the robot in another shape, the panel offers to delete it; it never deletes one by itself.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or

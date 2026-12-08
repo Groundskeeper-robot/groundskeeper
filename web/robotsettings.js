@@ -33,7 +33,7 @@ const rset = { section: "snow", eds: {}, head: undefined, offline: false,
                replay: { box: null, busy: false, result: null, blocked: null, untested: true, read: false },
                // periods: the card under the no-charging list (ADR 0029): the list as last read, why it can't be
                // changed now, the offset a save carries, the open form ({op, id, start, end, enable}) and the last result.
-               periods: { box: null, list: null, blocked: null, offset: null, untested: true, read: false, busy: false,
+               periods: { box: null, list: null, blocked: null, offset: null, untested: true, read: false, busy: false, error: null,
                           form: null, result: null } };
 // HeadMsg.head_type values (app/heads.py; tests/test_heads.py keeps these equal to it).
 const SNOW_BLOWER = 1;
@@ -244,7 +244,14 @@ const chargingSpec = () => ({
   lead: h("p", { class: "shelp" }, "The robot does not charge during a period, every day. Runs the panel starts " +
     "still check the battery first."),
   read: async () => {
-    const d = await getJSON("/api/robot/charging");
+    let d;
+    try { d = await getJSON("/api/robot/charging"); }
+    catch (err) {
+      rset.periods.error = err.message;                // the card below says so, not "Loading…" for ever
+      if (rset.periods.box) drawPeriods();
+      throw err;
+    }
+    rset.periods.error = null;
     const known = Array.isArray(d.periods), list = known ? d.periods : [], quiet = d.answered === false;
     Object.assign(rset.periods, { list: known ? list : null, blocked: d.blocked || null, offset: d.offset || null,
                                   untested: d.untested !== false, read: true });
@@ -386,7 +393,9 @@ function drawPeriods() {
     f && f.op === "add" ? periodForm(null)
       : disable(btn("Add a period", () => { ps.form = { op: "add", start: "", end: "", enable: false }; ps.result = null; drawPeriods(); },
                     "btn slim", { "data-key": "period:new" }), off || !Array.isArray(ps.list)),
-    why ? h("p", { class: "shelp" }, `Not now: ${why}.`) : !ps.read ? stateLine("loading", "Loading…") : null,
+    why ? h("p", { class: "shelp" }, `Not now: ${why}.`)
+      : !ps.read && ps.error ? stateLine("error", `Could not read the periods: ${String(ps.error).replace(/\.$/, "")}. Refresh above to try again.`)
+      : !ps.read ? stateLine("loading", "Loading…") : null,
     ps.busy ? stateLine("loading", "Saving and reading back…") : null,
     !r ? null : r.kind === "ok" ? h("p", { class: "stateline" }, tag("saved", "ok"), ` ${r.text}`)
       : note(r.kind, h("b", null, r.kind === "bad" ? "Not saved." : "Not checked."), ` ${r.text}`));

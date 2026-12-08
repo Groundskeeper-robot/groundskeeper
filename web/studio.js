@@ -2543,6 +2543,7 @@ function toolsCard() {
 /* Plans: make one or change its name, areas and sidewalks (save_plan, captured 2026-10-10; a sidewalk's id goes in
    areaIds too, [static read] app 3.19.10). Delete… in the editor removes one (del_plan). */
 async function loadPlans(fresh = true) {
+  if (studio.plans && studio.plans.saving) return;      // a reorder owns the list until its read-back is in
   const pl = studio.plans = { ...(studio.plans || {}), loading: true, error: null };
   try { Object.assign(pl, await getJSON(`/api/plans${fresh ? "?fresh=true" : ""}`)); }
   catch (e) {
@@ -2778,7 +2779,7 @@ function plansTab() {
   const head = (busy) => h("div", { class: "cardhead" },
     h("p", { class: "label" }, "Plans on the robot ",
       tip("A plan is a list of areas (and, for the snow blower, sidewalks) to do in one go. Live's control card and Schedule windows start plans. Edit → Delete removes one.")),
-    btn(busy ? "Refreshing…" : "Refresh", () => loadPlans(), "btn slim", { disabled: busy || null, "data-key": "plans:refresh" }));
+    btn(busy ? "Refreshing…" : "Refresh", () => loadPlans(), "btn slim", { disabled: busy || (pl && pl.saving) || null, "data-key": "plans:refresh" }));
   if (!pl || (pl.loading && !pl.plans)) {
     if (!pl) loadPlans();
     return h("div", { class: "card plans" }, head(true), h("p", { class: "muted small" }, "Loading…"));
