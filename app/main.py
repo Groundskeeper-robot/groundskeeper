@@ -2794,14 +2794,15 @@ async def robot_security(request: Request):
             "child_lock": _fresh_device(r, "child_lock", now), "person_detect": _fresh_device(r, "person_detect", now),
             "mini": mini, "find_blocked": gate,
             # the Protections card's rows (ADR 0024): Sentry Mode and the child lock both ways, person detection on
-            "fields": devicesettings.switch_fields(devicesettings.switches_now(r, now), mini, _plan_open(r)),
+            "fields": devicesettings.switch_fields(devicesettings.switches_now(r, now), mini, _plan_busy(request)),
             "blocked": gate}
 
 
-def _plan_open(r) -> bool | None:
-    """Whether a plan is open (running or paused), None when the robot's plan state is not known."""
-    active = r.plan_active()
-    return True if (r.run_id or active) else None if active is None else False
+def _plan_busy(request: Request) -> str | None:
+    """Why a plan may be under way, as the writer's hold sees it (a plan open, the robot's planning flag, its state
+    unknown, or a start of this panel's still settling), or None when it is idle. Sentry Mode and the child lock
+    switch on only then."""
+    return writegate.plan_busy(rec(request), planning_flag=True) or ops(request).controller.start_settling()
 
 
 @app.put("/api/robot/security")
@@ -2809,7 +2810,8 @@ async def put_robot_security(request: Request, body: dict = Body(...)):
     """{changes: {"sentry": true}, expect: {"sentry": false}, confirm: true}: Sentry Mode and the child lock (a Yarbo
     Mini only) on or off, person detection on, each as the app sends it (a person only, through the controller), read
     back from the robot's state, the ones that took put back on a refusal or a mismatch (app/devicesettings.py).
-    confirm: the danger confirm, needed for Sentry Mode and the child lock."""
+    confirm: the page's confirm (danger for Sentry Mode and the child lock, plain for person detection), needed for
+    every change: 400 without it."""
     r = rec(request)
     why = writegate.why(r, ops(request), docked=False)
     if why:
@@ -2826,7 +2828,7 @@ async def put_robot_security(request: Request, body: dict = Body(...)):
     try:
         return await devicesettings.save_switches(
             r, ops(request).controller, ops(request).device_lock, changes, expect, read,
-            mini=robotbody.is_mini(getattr(r, "sn", None)), plan_open=lambda: _plan_open(r),
+            mini=robotbody.is_mini(getattr(r, "sn", None)), plan_busy=lambda: _plan_busy(request),
             confirmed=body.get("confirm") is True)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -2857,9 +2859,10 @@ async def robot_geo_fence(request: Request):
 
 @app.put("/api/robot/geo-fence")
 async def put_robot_geo_fence(request: Request, body: dict = Body(...)):
-    """{changes: {"enable_elec_fence": true}, expect: {"enable_elec_fence": false}}: the geo-fence notification
-    switched on, as the app saves it (save_global_params with only that key changed), read back, put back on a
-    mismatch. A person only, on the charger with no plan; never off."""
+    """{changes: {"enable_elec_fence": true}, expect: {"enable_elec_fence": false}, confirm: true}: the geo-fence
+    notification switched on, as the app saves it (save_global_params with only that key changed), read back, put back
+    on a mismatch. A person only, after the page's plain confirm (400 without it), on the charger with no plan; never
+    off."""
     why = _geo_fence_block(request)
     if why:
         raise HTTPException(409, why)
@@ -2870,6 +2873,8 @@ async def put_robot_geo_fence(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "send {changes: {key: value}}")
     if expect is not None and not isinstance(expect, dict):
         raise HTTPException(400, "expect: {key: value}")
+    if body.get("confirm") is not True:
+        raise HTTPException(400, "the geo-fence alert is switched on only after the page's confirm (confirm: true)")
     r = rec(request)
     try:
         res = await geofence.write(ops(request).map_writer, changes, lambda: _read_global(r),

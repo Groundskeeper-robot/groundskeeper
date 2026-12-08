@@ -64,9 +64,9 @@ def setup(tmp_path, robot=None, ctx=None, gate=None):
     return robot, store, c
 
 
-def save(robot, c, changes, expect=None, mini=False, plan_open=False, confirmed=True):
+def save(robot, c, changes, expect=None, mini=False, plan_open=None, confirmed=True):
     return run(devicesettings.save_switches(robot, c, asyncio.Lock(), changes, expect, robot.read, mini=mini,
-                                            plan_open=lambda: plan_open, confirmed=confirmed, readback_s=0.05,
+                                            plan_busy=lambda: plan_open, confirmed=confirmed, readback_s=0.05,
                                             read_every_s=0.01))
 
 
@@ -80,32 +80,37 @@ def test_sentry_goes_both_ways_and_is_read_back(tmp_path, was, now):
     assert store.control_log()[0]["cmd"] == "set_sentry_mode" and store.events(1)[0]["kind"] == "protections_written"
 
 
-def test_sentry_and_the_child_lock_need_the_danger_confirm(tmp_path):
+@pytest.mark.parametrize("changes", [{"sentry": True}, {"child_lock": True}, {"person_detect": True}])
+def test_every_switch_needs_the_pages_confirm(tmp_path, changes):
+    """Danger for Sentry Mode and the child lock, plain for person detection: the server asks for confirm either way."""
     robot, store, c = setup(tmp_path)
-    with pytest.raises(ValueError, match="danger confirm"):
-        save(robot, c, {"sentry": True}, confirmed=False)
-    with pytest.raises(ValueError, match="danger confirm"):
-        save(robot, c, {"child_lock": True}, mini=True, confirmed=False)
-    assert save(robot, c, {"person_detect": True}, confirmed=False)["ok"]      # the plain confirm is enough
-    assert robot.sent == [("set_person_detect", {"state": 1})]
+    with pytest.raises(ValueError, match="confirm"):
+        save(robot, c, changes, mini=True, confirmed=False)
+    assert robot.sent == []
 
 
-def test_sentry_on_waits_for_no_plan_and_off_goes_any_time(tmp_path):
+@pytest.mark.parametrize("busy", ["a plan is running", "the robot's plan state is unknown",
+                                  "Start plan was sent 3 s ago and the robot does not show the plan running yet"])
+def test_sentry_on_waits_for_no_plan_and_off_goes_any_time(tmp_path, busy):
     robot, store, c = setup(tmp_path)
-    with pytest.raises(devicesettings.Refused, match="a plan is open"):
-        save(robot, c, {"sentry": True}, plan_open=True)
-    with pytest.raises(devicesettings.Refused, match="plan state is unknown"):
-        save(robot, c, {"sentry": True}, plan_open=None)
+    rows = {f["key"]: f for f in devicesettings.switch_fields(devicesettings.switches_now(robot), True, busy)}
+    assert rows["sentry"]["why"] == f"{busy}: switch it on once the robot is idle" and rows["child_lock"]["why"]
+    with pytest.raises(devicesettings.Refused, match="switch it on once the robot is idle"):
+        save(robot, c, {"sentry": True}, plan_open=busy)
     assert robot.sent == []
     robot2, store2, c2 = setup(tmp_path / "b", Robot(sentry=True))
-    assert save(robot2, c2, {"sentry": False}, plan_open=True)["ok"]
+    assert save(robot2, c2, {"sentry": False}, plan_open=busy)["ok"]
 
 
 @pytest.mark.parametrize("cmd", ["set_sentry_mode", "set_child_lock"])
 def test_the_controller_refuses_switching_on_mid_plan(tmp_path, cmd):
     """The server's own check, not only the rows: a plan open (or not known) refuses on; off still goes."""
     for ctx, ok in [(good_ctx(running=True, plan_active=True, mini=True), False),
-                    (good_ctx(plan_active=None, mini=True), False), (good_ctx(plan_active=False, mini=True), True)]:
+                    (good_ctx(plan_active=None, mini=True), False),
+                    (good_ctx(plan_active=False, mini=True, start_settling="Start plan was sent 3 s ago"), False),
+                    (good_ctx(plan_active=False, mini=True, planning=1), False),
+                    (good_ctx(plan_active=False, mini=True, planning=0), True),
+                    (good_ctx(plan_active=False, mini=True), True)]:
         checks = control.check(cmd, {"state": True}, ctx, dict(control.GATE_DEFAULTS), "user")
         assert control.verdict(checks, False)[0] is ok, ctx
     checks = control.check(cmd, {"state": False}, good_ctx(running=True, plan_active=True, mini=True),
@@ -117,7 +122,7 @@ def test_the_controller_refuses_switching_on_mid_plan(tmp_path, cmd):
 @pytest.mark.parametrize("mini, why", [(False, "only on a Yarbo Mini"), (None, "can't tell this robot's model")])
 def test_the_child_lock_is_read_only_off_a_mini(tmp_path, mini, why):
     robot, store, c = setup(tmp_path)
-    rows = {f["key"]: f for f in devicesettings.switch_fields(devicesettings.switches_now(robot), mini, False)}
+    rows = {f["key"]: f for f in devicesettings.switch_fields(devicesettings.switches_now(robot), mini, None)}
     assert why in rows["child_lock"]["why"] and rows["child_lock"]["untested"]
     with pytest.raises(devicesettings.Refused, match=why):
         save(robot, c, {"child_lock": True}, mini=mini)
@@ -142,7 +147,7 @@ def test_the_controller_sends_the_child_lock_only_to_a_mini(tmp_path):
 # -- person detection, on only ---------------------------------------------------------------------------------------
 def test_person_detection_goes_on_only(tmp_path):
     robot, store, c = setup(tmp_path, Robot(person_detect=1))
-    rows = {f["key"]: f for f in devicesettings.switch_fields(devicesettings.switches_now(robot), False, False)}
+    rows = {f["key"]: f for f in devicesettings.switch_fields(devicesettings.switches_now(robot), False, None)}
     assert rows["person_detect"]["value"] is True and "switch it off in the Yarbo app" in rows["person_detect"]["why"]
     with pytest.raises(devicesettings.Refused, match="switch it off in the Yarbo app"):
         save(robot, c, {"person_detect": False}, {"person_detect": True})
@@ -313,3 +318,151 @@ def test_the_charging_section_reads_the_periods(tmp_path, monkeypatch):
     req, o = _request(tmp_path, monkeypatch)
     got = asyncio.run(main.robot_charging(req))
     assert got["answered"] is True and got["periods"][0]["start"] == "22:00" and got["periods"][0]["next_day"]
+
+
+# -- Sentry Mode on, held until the robot reports it ------------------------------------------------------------------
+def _held_ops(tmp_path, monkeypatch, reply_state=0, fail=False):
+    """A real Ops whose last Sentry report says off, and a controller that sends Sentry Mode as the save does."""
+    from tests.test_phase2 import FakeCloud, _ops
+    o = _ops(tmp_path, monkeypatch)
+    o.link.cloud = FakeCloud()
+    if fail:
+        def boom(cmd, payload):
+            raise RuntimeError("no route")
+        o.link.cloud.publish = boom
+    o.rec._ingest({"StateMSG": {"sentry_mode_status": False}}, time.time() - 1, full=True)
+    ctl = o.controller
+    ctl.device_gate = lambda: None
+    real = ctl._context
+
+    async def idle(args):                       # the send's own checks: idle, so Sentry on may go
+        return good_ctx(plan_active=False)
+
+    def expect(cmd):
+        fut = asyncio.get_running_loop().create_future()
+        fut.set_result({"topic": cmd, "state": reply_state, "msg": "ok" if reply_state == 0 else "no"})
+        return fut
+    ctl._context, ctl._expect = idle, expect
+    return o, real
+
+
+def _sentry_on(o):
+    token = control.IN_DEVICE_SAVE.set(True)
+    try:
+        return run(o.controller.send("set_sentry_mode", {"state": True}, actor="user"))
+    finally:
+        control.IN_DEVICE_SAVE.reset(token)
+
+
+def _start_sentry(o, actor):
+    checks = control.check("start_plan", {"plan_id": 1}, run(o.context({})), dict(control.GATE_DEFAULTS), actor)
+    return next(c for c in checks if c["name"] == "Sentry Mode off")
+
+
+def test_sentry_on_sent_and_not_yet_reported_refuses_every_start(tmp_path, monkeypatch):
+    o, _ = _held_ops(tmp_path, monkeypatch)
+    assert _sentry_on(o)["sent"] and o.controller.sentry_on_at is not None
+    for actor in ("scheduler", "user"):         # the last report still says off; the send says on
+        c = _start_sentry(o, actor)
+        assert c["ok"] is False and c["hard"] is True and c["detail"] == control.SENTRY_ON, actor
+    o.rec._ingest({"StateMSG": {"sentry_mode_status": False}}, time.time() + 0.05, full=True)    # reported after it
+    time.sleep(0.1)                             # past that report's stamp (Windows' clock steps 15.6 ms)
+    assert _start_sentry(o, "scheduler")["ok"] is True and o.controller.sentry_on_at is None
+
+
+def test_a_robot_refusal_or_a_send_that_never_went_ends_the_hold(tmp_path, monkeypatch):
+    o, _ = _held_ops(tmp_path, monkeypatch, reply_state=1)
+    r = _sentry_on(o)
+    assert r["sent"] and r.get("confirmed") is False and o.controller.sentry_on_at is None
+    assert _start_sentry(o, "scheduler")["ok"] is True
+    o2, _ = _held_ops(tmp_path / "b", monkeypatch, fail=True)
+    assert not _sentry_on(o2)["sent"] and o2.controller.sentry_on_at is None
+
+
+def test_the_hold_ends_after_the_online_limit_and_the_unknown_rule_takes_over(tmp_path, monkeypatch):
+    o, _ = _held_ops(tmp_path, monkeypatch)
+    o.rec._ingest({"StateMSG": {"sentry_mode_status": False}}, time.time() - control.ONLINE_S - 5, full=True)
+    o.controller.sentry_on_at = time.time() - control.ONLINE_S - 1          # sent, and nothing heard since
+    c = _start_sentry(o, "scheduler")
+    assert c["ok"] is None and c["hard"] is True and o.controller.sentry_on_at is None
+
+
+def test_sentry_off_holds_nothing(tmp_path, monkeypatch):
+    o, _ = _held_ops(tmp_path, monkeypatch)
+    o.controller.sentry_on_at = time.time()
+    token = control.IN_DEVICE_SAVE.set(True)
+    try:
+        assert run(o.controller.send("set_sentry_mode", {"state": False}, actor="user"))["sent"]
+    finally:
+        control.IN_DEVICE_SAVE.reset(token)
+    assert o.controller.sentry_on_at is None
+
+
+# -- the security route end to end --------------------------------------------------------------------------------
+MINI_SN = "YB001701X0000001"          # made up: a Yarbo Mini's model code, nothing else real
+
+
+def _route_ops(tmp_path, monkeypatch, planning=0):
+    """The route through Ops.context(): the robot reports what it was last sent each time it is asked."""
+    req, o = _request(tmp_path, monkeypatch)
+    o.rec.sn = MINI_SN
+    values = {"sentry_mode_status": False, "child_lock_status": False, "person_detect_status": 0}
+    wire = {"set_sentry_mode": "sentry_mode_status", "set_child_lock": "child_lock_status",
+            "set_person_detect": "person_detect_status"}
+    state = {"on_going_planning": planning, "planning_paused": 0}
+
+    def publish(cmd, payload):
+        o.link.cloud.sent.append((cmd, payload))
+        values[wire[cmd]] = payload["state"]
+    o.link.cloud.publish = publish
+    o.rec._ingest({"StateMSG": {**values, **state}}, time.time(), full=True)
+    old = o.rec.request
+
+    async def request(cmd, timeout=15, payload=None, replies=()):
+        if cmd == "get_device_msg":
+            o.rec._ingest({"StateMSG": {**values, **state}}, time.time(), full=True)
+            return {"state": 0}
+        return await old(cmd, timeout, payload, replies)
+    o.rec.request = request
+
+    def expect(cmd):
+        fut = asyncio.get_running_loop().create_future()
+        fut.set_result({"topic": cmd, "state": 0, "msg": "ok"})
+        return fut
+    o.controller._expect = expect
+    return req, o
+
+
+def _put(route, req, body):
+    with pytest.raises(main.HTTPException) as e:
+        asyncio.run(route(req, body))
+    return e.value.status_code
+
+
+def test_the_security_route_sends_through_the_controller_and_reads_it_back(tmp_path, monkeypatch):
+    req, o = _route_ops(tmp_path, monkeypatch)
+    got = asyncio.run(main.put_robot_security(req, {"changes": {"sentry": True, "child_lock": True},
+                                                    "expect": {"sentry": False, "child_lock": False},
+                                                    "confirm": True}))
+    assert got["ok"], got
+    assert o.link.cloud.sent == [("set_sentry_mode", {"state": True}), ("set_child_lock", {"state": True})]
+    assert [c["cmd"] for c in o.store.control_log()][:2] == ["set_child_lock", "set_sentry_mode"]
+
+
+def test_the_security_route_refuses_sentry_on_mid_plan_and_any_switch_without_confirm(tmp_path, monkeypatch):
+    req, o = _route_ops(tmp_path, monkeypatch, planning=1)
+    assert _put(main.put_robot_security, req, {"changes": {"sentry": True}, "confirm": True}) == 409
+    rows = {f["key"]: f for f in asyncio.run(main.robot_security(req))["fields"]}
+    assert "switch it on once the robot is idle" in rows["sentry"]["why"]
+    assert _put(main.put_robot_security, req, {"changes": {"person_detect": True}}) == 400
+    assert o.link.cloud.sent == []
+
+
+def test_the_geo_fence_route_refuses_a_token_and_wants_the_confirm(tmp_path, monkeypatch):
+    req, o = _request(tmp_path, monkeypatch, who="token")
+    monkeypatch.setattr(main, "_geo_fence_block", lambda request: None)        # docked, the gate open
+    body = {"changes": {"enable_elec_fence": True}, "expect": {"enable_elec_fence": False}}
+    assert _put(main.put_robot_geo_fence, req, {**body, "confirm": True}) == 403
+    req.state.who = None
+    assert _put(main.put_robot_geo_fence, req, body) == 400
+    assert o.link.cloud.sent == []

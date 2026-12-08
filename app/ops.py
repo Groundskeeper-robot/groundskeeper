@@ -356,6 +356,9 @@ class Ops:
         snap_age = round(time.time() - r.snapshot_at, 1) if r.snapshot_at else None
         quiet = g["phone_app_quiet_s"]
         sentry, sentry_age = r.device_setting("sentry")
+        # Sentry Mode on sent from here and not reported since: on, whatever the last report said (sentry_held)
+        if self.controller.sentry_held((r.device.get("sentry") or (None, None))[1]):
+            sentry, sentry_age = True, 0.0
         return {
             "snapshot_age_s": snap_age,
             "route_state": self.link.state,
@@ -367,6 +370,7 @@ class Ops:
             "on_charger": on_charger(t) if t.get("charging") is not None else None,
             "restarting": self.restarting(),
             "start_settling": self.controller.start_showing(),
+            "planning": t.get("planning"),              # the robot's planning flag (Sentry or the child lock on waits)
             "yard": yard,
             "phone_app_active": self.phone_app_active(quiet),
             "conditions": (r.conditions or {}).get("state"),

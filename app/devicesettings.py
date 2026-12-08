@@ -233,7 +233,6 @@ SWITCHES = {
 OFF_IN_APP = "the panel only switches it on; switch it off in the Yarbo app"
 NOT_MINI = "on this model the Yarbo app's child lock is a lock in the phone; the robot takes it only on a Yarbo Mini"
 MODEL_UNKNOWN = "the panel can't tell this robot's model, and the robot takes it only on a Yarbo Mini"
-PLAN_OPEN = "a plan is open: switch it on once the robot is idle"
 
 
 def _switch_shown(key: str, raw):
@@ -254,8 +253,10 @@ def switches_now(rec, now: float | None = None) -> dict:
     return out
 
 
-def switch_fields(values: dict, mini: bool | None, plan_open: bool | None) -> list[dict]:
-    """The rows for the Protections card, each with why it can't be changed now (`why`) or None."""
+def switch_fields(values: dict, mini: bool | None, plan_busy: str | None) -> list[dict]:
+    """The rows for the Protections card, each with why it can't be changed now (`why`) or None. plan_busy: why a plan
+    may be under way (open, the robot's planning flag, a start still settling, or its state unknown), None when idle:
+    Sentry Mode and the child lock switch on only then."""
     rows = []
     for key, (cmd, label, help_, both) in SWITCHES.items():
         v = values.get(key)
@@ -266,8 +267,8 @@ def switch_fields(values: dict, mini: bool | None, plan_open: bool | None) -> li
             why = NOT_MINI if mini is False else MODEL_UNKNOWN
         elif not both and v is True:
             why = OFF_IN_APP
-        elif cmd in control.LOCKS_ON and v is False and plan_open is not False:
-            why = PLAN_OPEN if plan_open else "the robot's plan state is unknown"
+        elif cmd in control.LOCKS_ON and v is False and plan_busy:
+            why = f"{plan_busy}: switch it on once the robot is idle"
         rows.append({"key": key, "label": label, "help": help_, "value": v, "why": why, "type": "bool",
                      "both_ways": both, "untested": key == "child_lock"})
     return rows
@@ -281,10 +282,10 @@ def _wire(key: str, on: bool) -> dict:
 
 
 async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expect: dict | None, read, *,
-                        mini: bool | None, plan_open, confirmed: bool,
+                        mini: bool | None, plan_busy, confirmed: bool,
                         readback_s: float = READBACK_S, read_every_s: float = READ_EVERY_S) -> dict:
-    """Switch the robot's protections. changes: {key: True/False}. plan_open: () -> whether a plan is open (None: not
-    known). confirmed: the page asked with its danger confirm, needed for Sentry Mode and the child lock either way.
+    """Switch the robot's protections. changes: {key: True/False}. plan_busy: () -> why a plan may be under way, or
+    None (switch_fields). confirmed: the page asked with its confirm, needed for every change (ADR 0024).
     Raises Refused before anything is sent and ValueError for bad input. Sent in SWITCHES' order; each must be reported
     after the save. On a refusal or a mismatch the ones that took are put back, except person detection, which is
     never switched off from here. Every outcome is an event."""
@@ -293,13 +294,15 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
         raise ValueError(f"changes: some of {', '.join(SWITCHES)}")
     if any(not isinstance(v, bool) for v in changes.values()):
         raise ValueError("each change: true or false")
+    if not confirmed:
+        raise ValueError("the robot's protections are switched only after the page's confirm (confirm: true)")
     async with lock:
         try:
             await read()
         except Exception:
             pass                                    # the last report, if it is recent enough, will do
         before = switches_now(rec)
-        rows = {f["key"]: f for f in switch_fields(before, mini, plan_open())}
+        rows = {f["key"]: f for f in switch_fields(before, mini, plan_busy())}
         for k, v in (expect or {}).items():
             if k in changes and before.get(k) != v:
                 raise Refused("the robot's protections changed since the page read them; check them and save again")
@@ -311,8 +314,6 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
                 raise Refused(f"{rows[k]['label']}: {rows[k]['why']}")
             if not SWITCHES[k][3] and v is False:
                 raise Refused(f"{rows[k]['label']}: {OFF_IN_APP}")
-        if any(k in want for k in ("sentry", "child_lock")) and not confirmed:
-            raise ValueError("Sentry Mode and the child lock are switched only after the danger confirm (confirm: true)")
         order = [k for k in SWITCHES if k in want]
         problem, sent = None, []
         for k in order:
@@ -336,7 +337,7 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
         what = ", ".join(f"{SWITCHES[k][1]} {'on' if want[k] else 'off'}" for k in sent)
         if not problem and not bad and not unreported and len(sent) == len(order):
             store.event("protections_written", what)
-            return {"ok": True, "fields": switch_fields({**before, **seen}, mini, plan_open())}
+            return {"ok": True, "fields": switch_fields({**before, **seen}, mini, plan_busy())}
         error = problem
         if bad:
             kept = "the robot kept " + ", ".join(f"{SWITCHES[k][1].lower()} {_ONOFF[seen[k]]}" for k in bad)
@@ -365,4 +366,4 @@ async def save_switches(rec, controller, lock: asyncio.Lock, changes: dict, expe
                                                           else "the old settings could not be put back"))
         now = {**before, **seen, **seen_back}
         return {"ok": False, "error": error, "rollback_ok": ok_back,
-                "fields": switch_fields(now, mini, plan_open()) if ok_back else None}
+                "fields": switch_fields(now, mini, plan_busy()) if ok_back else None}

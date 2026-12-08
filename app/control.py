@@ -513,11 +513,13 @@ def check(cmd: str, args: dict, ctx: dict, cfg: dict, actor: str) -> list[dict]:
                 "the robot takes the child lock only on a Yarbo Mini" if mini is False else "the robot's model is unknown")
         if cmd in LOCKS_ON and args.get("state") is True:
             # What the robot does with Sentry Mode or its child lock switched on mid-plan isn't known (needs a capture):
-            # on only with no plan open, a paused one included. Unknown fails closed. Off always goes.
-            active = ctx.get("plan_active")
-            add("No plan", active is False and not ctx.get("running"),
-                "no plan" if active is False and not ctx.get("running")
-                else "unknown" if active is None else "a plan is open (running or paused)")
+            # on only with no plan open, a paused one included, no start of this panel's still settling and the robot's
+            # planning flag down (as the writer's hold, ops.write_hold). Unknown fails closed. Off always goes.
+            active, planning, settling = ctx.get("plan_active"), ctx.get("planning"), ctx.get("start_settling")
+            flag = isinstance(planning, (int, float)) and not isinstance(planning, bool) and planning > 0
+            ok = active is False and not ctx.get("running") and not settling and not flag
+            add("No plan", ok, "no plan" if ok else settling or ("the robot reports a plan under way" if flag
+                else "unknown" if active is None else "a plan is open (running or paused)"))
         if cmd == "set_person_detect":
             st = args.get("state")
             add("Person detection on only", set(args) == {"state"} and type(st) is int and st == 1,
@@ -719,6 +721,7 @@ class Controller:
         self.last_human_cmd_at = 0.0      # last command sent from this panel by a person or the scheduler
         self.last: dict | None = None     # the last background-confirmed command, for the status stream
         self.start_out: dict | None = None  # the last start or resume this panel sent: {"cmd", "at"} (#69)
+        self.sentry_on_at: float | None = None  # when this panel last sent Sentry Mode on (sentry_held)
         self.restart_at: float | None = None  # when this panel last sent the robot a restart (#55)
         self.writing = lambda: False      # a write to the robot holds the writer's lock; set by Ops
         # () -> why a device setting or one-shot command (DEVICE, ADR 0024) can't go now, or None: the map-writing
@@ -876,6 +879,20 @@ class Controller:
             return "the robot is restarting; wait until it reports again"
         return self.start_showing()
 
+    def sentry_held(self, report_at: float | None) -> bool:
+        """Sentry Mode on was sent from here and no report of it has come since: starts and resumes treat it as on,
+        for everyone, until a report stored after the send says what the robot has (report_at: when the recorder
+        stored its last report of Sentry Mode). A refusal from the robot, or a send that never went out, ends it at
+        once (send). If the robot never reports again it ends after the Robot online limit: by then the last report
+        from before the send is stale too, so Sentry Mode is unknown and the unknown rule holds the start instead."""
+        at = self.sentry_on_at
+        if at is None:
+            return False
+        if (report_at is not None and report_at > at) or time.time() - at >= ONLINE_S:
+            self.sentry_on_at = None
+            return False
+        return True
+
     def start_showing(self) -> str | None:
         """A start or resume this panel sent has not shown in the robot's state yet (#69). The robot can take a minute
         to act, so this holds for LATE_WATCH_S from the send. Once the robot shows the plan the hold ends for good (a
@@ -943,6 +960,9 @@ class Controller:
                     self.start_out = {"cmd": cmd, "at": time.time()}   # before the send: a send that fails half-way holds too
                 if cmd == RESTART:
                     self.restart_at = time.time()   # before the send, as start_out: a send that fails half-way holds too
+                if cmd == "set_sentry_mode":
+                    # On: held as on from before the send until a report after it (sentry_held). Off: no hold.
+                    self.sentry_on_at = time.time() if payload["state"] is True else None
                 route = self.link.command(cmd, payload)
                 # A run-neutral command (RUN_NEUTRAL) must not look like a person taking over (the guards,
                 # ops._people_cmd_at, would stop retrying a pause or dock that didn't take).
@@ -958,6 +978,8 @@ class Controller:
                              [why.reason("refused", r.reason, "", source="control")])}
             except Exception as exc:
                 result = {"sent": False, "cmd": cmd, "error": str(exc)}
+                if cmd == "set_sentry_mode":
+                    self.sentry_on_at = None        # it never went out
         # Confirmation runs outside the lock: a Pause pressed while a start is still being confirmed goes out now.
         background = result["sent"] and wait == "background"
         if background:
@@ -973,6 +995,8 @@ class Controller:
             reply = result.get("reply") or {}
             if cmd == RESTART and result.get("confirmed") is False and reply:
                 self.restart_at = None          # the robot refused it: it is not restarting
+            if cmd == "set_sentry_mode" and result.get("confirmed") is False and reply:
+                self.sentry_on_at = None        # the robot refused it (state not 0): it is not switching on
             result.update(state=reply.get("state"), msg=reply.get("msg") or result["confirm"])
         result["latency_ms"] = round((time.time() - started) * 1000)
         rowid = self.store.log_control(actor, result.get("route") or "none", cmd, json.dumps(args), result)
