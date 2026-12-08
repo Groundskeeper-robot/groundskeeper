@@ -30,6 +30,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Changed
 
+- **Status colours are darker in the light theme,** so status tags, warnings and the text on green, amber and red
+  buttons read at 4.5:1 or more (they measured 3.3 to 4.9:1). The dark theme is unchanged.
 - **The control log names what each save of the robot's settings record changes.** Each save and put-back keeps the
   keys of the feature that sent it (the geo-fence alert's included, which logged the snow preferences' keys before),
   never the rest of the record.

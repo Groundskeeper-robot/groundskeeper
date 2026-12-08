@@ -76,7 +76,9 @@ theme; light follows the device or Settings → This panel → Theme.
   captions; `label` for uppercase card labels; `link` for links. `dim` is below 4.5:1 on `bg` in the light theme:
   only for text a reader can miss.
 - **Status:** `ok` good or on, `warn` needs care, `bad` wrong or refused, `info` information. Each always comes
-  with a word, never colour alone. `ok` is also the primary button fill, with `on-accent` text.
+  with a word, never colour alone. `ok` is also the primary button fill, with `on-accent` text. Each reads at 4.5:1
+  or more in every theme: as text, as a tag on its own tint, and under `on-accent` on a fill. In light, `ok` and
+  `info` are darker than the logo's `brand-grass` and `brand-dot`.
 - **Charts:** neutral data uses `series-1` to `series-4`; a track coloured by a measured value uses the map ramp
   `ramp-1` to `ramp-4` (the same in both themes). Never draw a neutral measurement (satellites, voltage, temperature) in status colours.
 - **The map:** `area`, `nogo`, `novis`, `fence`, `road`, the `head-*` colours, the `trk-*` track colours, `gap`,
