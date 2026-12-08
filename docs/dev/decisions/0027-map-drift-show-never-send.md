@@ -1,6 +1,6 @@
 # 0027. Map drift correction: the panel shows drift and never sends `correct_map`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Links:** #326; ADR 0002, 0014, 0017, 0025; `docs/dev/protocol.md` → Map drift correction
 
@@ -50,11 +50,16 @@ ADR could allow it for a person only: a robot backup first, docked, charging and
 danger confirm that says the dock must not have moved, the map read back and the shift shown, never automatic.
 
 ## Enforced by
-Today: `app/control.py` (`CATALOGUE` has no `correct_map`) and `app/commands.py` (`check_command`);
-`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The first part already
-holds: nothing in the panel sends `correct_map`.
+`app/control.py` (`CATALOGUE` has no `correct_map`) and `app/commands.py` (`check_command`);
+`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`;
+`tests/test_app_drives.py` `test_the_panel_never_sends_the_drift_correction_or_an_app_drive`.
 
-**Still Proposed** because the rest is not built. Building it means: reading the map-drift flag from the robot's report
-(once a capture shows the panel receives `bds` or a named field), a line on Live and Health while it is set, and Map
-Studio's history naming a whole-map shift with its distance and direction. The PR that builds those marks this
-Accepted.
+## Built
+- `app/telemetry.py` `map_drift`: bit 53 of the top-level `bds`, a whole number (a digit string is read too);
+  anything else is no value, never "no drift". The cloud copy carries `bds` in some snapshots only, so `app/recorder.py` holds the last value seen and logs a `map_drift` event when it
+  turns on (not for the first report after a restart).
+- Live's status card and Health → Errors show the line in amber while it is set, with where to correct it in the
+  app (`web/app.js` `driftNote`, `driftText`).
+- `app/mapshift.py`: Map Studio's History names a version that moved every area, pathway and no-go zone by the same
+  offset (within 0.15 m of each other, at least 0.2 m) a map shift, with its distance and direction (the
+  maintainer's call, 2026-12-08). `tests/test_app_drives.py`, `tests/test_map_shift.py`.

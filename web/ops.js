@@ -996,16 +996,24 @@ function robotSchedulesCard(list, planName, switches) {
   const auto = switches && switches.creates_schedules;
   if ((!list || !list.length) && !auto) return null;
   list = list || [];
+  const runs = list.filter((s) => !s.patrol), patrols = list.filter((s) => s.patrol);
   return h("div", { class: "card m-12" },
     h("p", { class: "label" }, h("span", { class: "warntext" }, "On the robot itself")),
     auto ? h("p", { class: "small m-0 mb-6" },
       "Automatically Schedules is on in the Yarbo app: the robot may start snow runs by itself, with none of the "
       + "panel's checks. Switch it off on the app's Schedule page (shown with the snow blower attached) while the "
       + `panel schedules snow. (As of ${when(switches.at)}.)`) : null,
-    list.length === 0 ? null : h("p", { class: "small m-0 mb-6" },
-      `${list.length === 1 ? "A schedule was" : `${list.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
-    list.map((s) => kv(s.name || `Schedule ${s.id}`,
-      `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)));
+    runs.length === 0 ? null : h("p", { class: "small m-0 mb-6" },
+      `${runs.length === 1 ? "A schedule was" : `${runs.length} schedules were`} saved in the Yarbo app. They start runs without the run rules (dry lawn, yard clear, someone home, daylight). Remove them in the app to let the panel decide.`),
+    runs.map((s) => kv(s.name || `Schedule ${s.id}`,
+      `${s.enabled ? "on" : "off"} · ${planName(s.plan_id)} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC`)),
+    // Smart Cover patrols (schedule_type 4, #321): made in the app, run by the robot itself; the guards still act on
+    // a patrol the panel sees.
+    patrols.length ? h("p", { class: "small m-0 mt-8 mb-6" }, "Smart Cover patrols, made in the Yarbo app. The robot " +
+      "runs these itself; the panel's guards still act on a patrol it sees. Change or delete them in the app.") : null,
+    patrols.map((s) => kv(h("span", null, h("b", null, "Patrol"), ` · ${s.name || `Schedule ${s.id}`}`),
+      `${s.enabled ? "on" : "off"} · ${s.days.join(", ") || "no days"} · ${s.start_utc || "?"}–${s.end_utc || "?"} UTC `,
+      tag("from the app", ""))));
 }
 
 function windowEditor(w, d, save) {

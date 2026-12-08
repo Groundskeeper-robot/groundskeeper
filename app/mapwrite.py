@@ -71,6 +71,9 @@ NOVIS_SENT = ("range", "ref", "name", "id", "enable", "by_pass_level")     # the
 NOVIS_NEW_M2 = 0.5        # a no-vision zone taking in more new ground than this (or 5 %) needs the explicit OK
 PLAN_SAVE = "save_plan"
 PLAN_DELETE = "del_plan"                 # {"id": N}, captured from the app (2026-10-10)
+# {"ids": [every plan id, in the new order]} ([static read] app 3.20.2; ADR 0033, #325). Untested on a robot until a
+# reorder is recorded (control.UNPROVED names it).
+PLAN_SORT = "sort_plan"
 PLAN_KEYS = ("id", "areaIds", "name", "enable_self_order")                 # what the app sends
 # The panel's copy of the plans as read before each plan save or delete. Not "plans": that is the recorder's copy
 # of the robot's list (Recorder.plans), which a version kept here must not replace.
@@ -78,7 +81,7 @@ PLANS_VERSION = "plan_writes"
 PLAN_NAME_MAX = 40
 WRITE_COMMANDS = frozenset({*SAVE.values(), *DELETE.values(), "save_mower_pathway_params", "upload_cloud_map_backup",
                             DEADEND_PARAMS_SAVE,
-                            NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE, WALK_SAVE, WALK_DELETE,
+                            NOVIS_SAVE, NOVIS_DELETE, PLAN_SAVE, PLAN_DELETE, PLAN_SORT, WALK_SAVE, WALK_DELETE,
                             AREA_SAVE, "del_clean_area", BACKUP_CMD, "get_all_map_backup",
                             "del_map_backup", "map_recovery", "save_mower_area_params", "rename_map_backup",   # backups.py
                             "del_mower_area_params",                                     # areasettings.py
@@ -1427,7 +1430,9 @@ async def _plans_or_none(read_plans) -> list | None:
 async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid: int | None = None, check=None,
                      sidewalk_ids=(), labels: dict | None = None, names: dict | None = None) -> dict:
     """Create (pid None) or change a plan: read the plans fresh, save, read them back and compare. An edit the robot
-    got wrong is put back as it was; a new plan cannot be taken back (no delete command), so that is only reported.
+    got wrong is put back as it was. A new plan is never deleted by the panel on its own: one the robot lists in
+    another shape (a half-made plan) is reported with `half_made`, the plan as listed, which the page offers to
+    remove (del_plan, a person's press; audit Q9).
     Every outcome is logged as an event. The plans as read are kept (PLANS_VERSION) before the send. A read-back still
     showing the old plan is read once more; if it still does, the save is reported as not applied and nothing is sent
     back. A put-back is judged by its read-backs (two when its own reply failed), and `plans` is then the last
@@ -1473,6 +1478,11 @@ async def write_plan(writer: "MapWriter", read_plans, area_ids, body: dict, pid:
         if not _plan_differs(got, payload):
             writer.store.event("plan_saved", f"{what}{note}")
             return {"ok": True, "plan": got, "plans": after, "created": old is None}
+        if old is None and got is not None:
+            # A half-made new plan: listed, but not as sent. Never removed here; the page offers it to a person.
+            writer.store.event("plan_save_failed", f"{what}: listed in another shape{note}; offered for removal")
+            return {"ok": False, "error": f"the robot lists the new plan, but not as sent{note}", "plans": after,
+                    "half_made": got}
         if old is None:
             writer.store.event("plan_save_failed", f"{what}: not on the robot afterwards{note}")
             return {"ok": False, "error": f"the robot does not list the new plan{note}", "plans": after}
@@ -1527,3 +1537,63 @@ async def delete_plan(writer: "MapWriter", read_plans, pid: int, check=None) -> 
             return {"ok": False, "error": f"the robot still lists it{note}", "plans": after}
         writer.store.event("plan_deleted", f"{what}{note}")
         return {"ok": True, "deleted": old, "plans": after}
+
+
+def order_problem(plans: list, ids) -> str | None:
+    """Why `ids` is not a reorder of `plans` (every plan id once, nothing else), or None."""
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids):
+        return "ids: a list of plan ids"
+    have = [p.get("id") for p in plans]
+    if sorted(ids) != sorted(have) or len(set(ids)) != len(ids):
+        return "ids: every plan on the robot, each once, in the new order"
+    return None
+
+
+async def sort_plans(writer: "MapWriter", read_plans, ids: list, expect: list | None, check=None) -> dict:
+    """Reorder the plans (sort_plan {ids: every plan id in the new order}; ADR 0033). The plans are read fresh and
+    must be in the order the page showed (`expect`), kept as a version before the send, and read back after it. The
+    order only changes how the list is shown (inferred), so a read-back in another order is reported and nothing is
+    sent back (audit Q7). Every outcome is an event."""
+    async with writer.lock:
+        why = check() if check else None
+        if why:
+            raise WriteRefused(why)
+        try:
+            before = await read_plans()
+        except Exception as exc:
+            raise WriteRefused(f"could not read the plans first ({str(exc) or type(exc).__name__})")
+        before = plans_list(before)
+        if before is None:
+            raise WriteRefused("the plans the robot listed could not be read; reload and try again")
+        now = [p.get("id") for p in before]
+        if expect is not None and expect != now:
+            raise WriteRefused("the robot's plans changed since the page read them; reload and try again")
+        problem = order_problem(before, ids)
+        if problem:
+            raise ValueError(problem)
+        if ids == now:
+            return {"ok": True, "unchanged": True, "plans": before}
+        what = f"plans reordered {now} → {ids}"
+        writer.store.save_version(PLANS_VERSION, {"at": time.time(), "for": what, "plans": before})   # before any send
+        r = await writer._send(PLAN_SORT, {"ids": list(ids)})
+        if not r["sent"]:
+            writer.store.event("plan_sort_failed", f"{what}: not sent ({r.get('error')})")
+            return {"ok": False, "error": f"not sent ({r.get('error')})", "plans": before}
+        if r.get("state") is not None and r["state"] != 0:
+            # The app's own errors: -1 "failed to sort plan", -2 unknown. By the robot's answer nothing changed.
+            error = f"the robot refused it ({r.get('msg') or r['state']})"
+            writer.store.event("plan_sort_failed", f"{what}: {error}")
+            return {"ok": False, "error": error, "plans": before}
+        note = "" if r["ok"] else f" (no confirmation from the robot: {r.get('error') or r.get('msg')})"
+        after = await _plans_or_none(read_plans)
+        if after is None:
+            writer.store.event("plan_sort_unverified", f"{what}: sent, but the read-back failed{note}")
+            return {"ok": False, "unverified": True, "plans": before,
+                    "error": "sent, but could not read the plans back; reload to see"}
+        got = [p.get("id") for p in after] if isinstance(after, list) and all(isinstance(p, dict) for p in after) else None
+        if got != list(ids):
+            writer.store.event("plan_sort_failed", f"{what}: the robot lists {got}{note}; nothing sent back")
+            return {"ok": False, "error": f"the robot lists the plans in another order{note}; nothing was sent back",
+                    "plans": after}
+        writer.store.event("plan_sorted", f"{what}{note}")
+        return {"ok": True, "plans": after}

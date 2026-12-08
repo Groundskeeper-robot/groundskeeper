@@ -9,6 +9,21 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Added
 
+- **Map drift, waypoint drives and Follow Me** (#326, ADRs 0027, 0028). Live and Health say when the robot reports
+  its map has drifted (amber; the fix stays in the Yarbo app), and Map Studio's History names a map moved as a whole
+  as one shift. A waypoint drive or Follow Me started in the app is named on Live, guarded like a plan (a waypoint
+  drive) and stored as a run of its own kind, which Runs tags and can show apart.
+- **Robot → Settings → Charging: change no-charging periods** (#324, ADR 0029). Add, edit, switch and delete them one
+  at a time as the app does, each read back and put back on a mismatch. A person only, with map writing on, the robot
+  on its charger with a mower, Mower Pro, Lawn Mini or plower head and no plan open; **untested on a robot**.
+- **Map Studio: reorder plans** (#325, ADR 0033). ↑, ↓ or a drag saves the robot's whole plan order, read back after;
+  **untested on a robot**. A new plan the robot kept in another shape is offered for deletion, never deleted alone.
+- **Charging and start points on the map** (#327, step 1). Their names, the way the robot faces at each, and a muted
+  charging point when it is off, on Live and in Map Studio under Zones.
+- **Smart Cover, read only** (#321, #322). Map Studio's Smart Cover tab reads an area's, pathway's or patrol line's
+  settings with the app's names (inferred ones marked); the Schedule page lists the app's patrol schedules apart; Live
+  and a notification say when the robot reports it left its electronic fence (not yet seen on a robot).
+
 - **The OIDC client secret is in Settings** (#313). With single sign-on on, Settings → Access shows it masked, with
   **Replace…** and **Delete…**, like every key the panel keeps; it is never shown again. `OIDC_CLIENT_SECRET` is used
   until one is saved there, and a saved one is used from the next sign-in on, with no restart. Only someone signed

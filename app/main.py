@@ -27,13 +27,13 @@ from fastapi.staticfiles import StaticFiles
 
 from . import areadelete, areasettings
 from . import devicesettings, geofence, globalrecord, headprefs, lowcfd, robotbody, snowprefs, snowsettings
-from . import writegate
+from . import nocharge, smartcover, writegate
 from . import startconds
 from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
 from . import corrections
-from . import config, control, coverage, geo, heads, insights, mapstudio, mapwrite, telemetry
+from . import config, control, coverage, geo, heads, insights, mapshift, mapstudio, mapwrite, telemetry
 from . import ha as ha_mod
 from . import metrics as metrics_mod
 from . import help as help_mod
@@ -604,7 +604,7 @@ async def plans(request: Request, fresh: bool = False):
             raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
     areas, sidewalks = _plan_features(r.map_raw)
     return {"plans": _with_heads(r.plans, r.map_raw), "areas": areas, "sidewalks": sidewalks,
-            "blocked": _pathway_write_block(request)}
+            "blocked": _pathway_write_block(request), "order_untested": "sort_plan" in control.UNPROVED}
 
 
 def _plan_features(map_raw) -> tuple:
@@ -757,6 +757,28 @@ async def create_plan(request: Request, body: dict = Body(...)):
 async def update_plan(request: Request, pid: int, body: dict = Body(...)):
     """Rename a plan or change its areas in place: same id, so schedule windows keep pointing at it."""
     return await _save_plan(request, body, pid)
+
+
+@app.put("/api/plans-order")
+async def order_plans(request: Request, body: dict = Body(...)):
+    """{ids: [every plan id, in the new order], expect: [the ids as the page showed them]}: the plans reordered
+    (sort_plan; ADR 0033), read back, a different order reported and nothing sent back. A person only, behind the
+    map-writing switch with no plan open (the plan writes' gate)."""
+    why = _pathway_write_block(request)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel reorders the plans")
+    expect = body.get("expect")
+    if expect is not None and (not isinstance(expect, list) or not all(type(i) is int for i in expect)):
+        raise HTTPException(400, "expect: the plan ids as the page showed them")
+    try:
+        return await mapwrite.sort_plans(ops(request).map_writer, rec(request).reload_plans, body.get("ids"), expect,
+                                         check=lambda: _pathway_write_block(request))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except mapwrite.WriteRefused as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.delete("/api/plans/{pid}")
@@ -931,7 +953,7 @@ async def insights_view(request: Request, days: float = 365):
     now = time.time()
     since = now - days * 86400
     runs = [x for x in r.store.runs(1000) if x.get("ended") and x["started"] >= since
-            and (x.get("distance_m") or 0) >= insights.MIN_RUN_M]
+            and (x.get("distance_m") or 0) >= insights.MIN_RUN_M and not x.get("kind")]   # app drives aren't mows
     rows = []
     for run in sorted(runs, key=lambda x: x["started"]):
         analysis = await r.analyze_run(run["id"])           # the cached one, unless it is of an older version
@@ -1407,6 +1429,35 @@ async def snow_settings(request: Request, kind: str, fid: int):
     # the body names the auger mode and the deflector's degrees; only its name leaves, never the serial
     return snowsettings.view(kind, fid, f.get("name") or "", record, robotbody.body_of(getattr(r, "sn", None)),
                              blocked=_pathway_write_block(request))
+
+
+@app.get("/api/smart-cover/{kind}/{fid}")
+async def smart_cover_settings(request: Request, kind: str, fid: int):
+    """An area's, pathway's or patrol line's Smart Cover settings as the robot has them, read only, with the app's
+    names (app/smartcover.py; #321). A sidewalk must be a patrol line (head 4); an area must be labelled for it."""
+    r = rec(request)
+    if kind not in smartcover.READS:
+        raise HTTPException(404, "Smart Cover settings are read for areas, pathways and patrol lines")
+    f = next((x for x in (r.map_raw or {}).get(kind) or [] if x.get("id") == fid), None)
+    if f is None:
+        raise HTTPException(404, f"no such {smartcover.NOUN[kind]} on the robot")
+    if kind == "areas":
+        labels, err = await _area_labels(r, f)
+        if err:
+            raise HTTPException(503, err)
+        if not (isinstance(labels, list) and heads.SMART_COVER in labels):
+            raise HTTPException(400, "this area is not for the Smart Cover (its heads are set in the app)")
+    if kind == "sidewalks" and f.get("head_type") != heads.SMART_COVER:
+        raise HTTPException(400, "only a patrol line has Smart Cover settings")
+    try:
+        reply = await r.request_snow_params(smartcover.READS[kind], fid)
+    except Exception as exc:
+        raise HTTPException(503, f"the robot did not answer ({str(exc) or type(exc).__name__})")
+    try:
+        record = smartcover.record_of(reply, fid)
+    except smartcover.SnowReadError as exc:
+        raise HTTPException(503, str(exc))
+    return smartcover.view(kind, fid, f.get("name") or "", record)
 
 
 @app.put("/api/snow-settings/{kind}/{fid}")
@@ -2503,8 +2554,9 @@ def far_issues(fc: dict, ref) -> list[dict]:
 async def studio(request: Request):
     r = rec(request)
     ref = r.gps_ref
-    versions = [{"ref": f"version:{v['id']}", "fetched": v["fetched"], "sha": v["sha"], "bytes": v["bytes"]}
-                for v in r.store.versions("map")]
+    shifts = mapshift.history(r.store, ref)          # ADR 0027: a whole-map shift is named, not listed as edits
+    versions = [{"ref": f"version:{v['id']}", "fetched": v["fetched"], "sha": v["sha"], "bytes": v["bytes"],
+                 "shift": shifts.get(v["id"])} for v in r.store.versions("map")]
     return {"features": mapstudio.summary(r.map_raw, ref, r.cfd) if r.map_raw and ref else [],
             "map_fetched": r.map_fetched, "versions": versions, "backups": r.backups(),
             "draft": _draft_meta(request, r.store.setting("map_draft")), "captures": r.store.captures(25),
@@ -3032,10 +3084,26 @@ async def put_robot_geo_fence(request: Request, body: dict = Body(...)):
         raise HTTPException(409, str(exc))
 
 
+def _period_block(request: Request) -> str | None:
+    """Why the no-charging periods are read only now (ADR 0029), or None: the map-writing switch and the route
+    (writegate), then the head, the charger and no plan (control.period_problem), as control.check asks them."""
+    r = rec(request)
+    gate = writegate.why(r, ops(request), docked=False)
+    if gate:
+        return gate
+    t = r.t or {}
+    return control.period_problem({
+        "head_type": r.head_type, "head_age_s": time.time() - r.head_at if r.head_at else None,
+        "on_charger": on_charger(t) if t.get("charging") is not None else None,
+        "plan_active": r.plan_active(), "running": bool(r.run_id) or r.activity == "waypoint",
+        "start_settling": ops(request).controller.start_showing()})
+
+
 @app.get("/api/robot/charging")
 async def robot_charging(request: Request):
-    """The robot's no-charging periods (read_no_charge_period, a read; protocol.md), read only: they are changed in the
-    Yarbo app. answered: whether the robot answered this read; if not, the periods last read (or null)."""
+    """The robot's no-charging periods (read_no_charge_period, a read; protocol.md). answered: whether the robot
+    answered this read; if not, the periods last read (or null). blocked: why they can't be changed now (ADR 0029), or
+    null; offset: the UTC offset a save from here carries; untested: the writes have no robot proof yet."""
     r = rec(request)
     if not r.can_read():
         raise HTTPException(409, "no route to the robot")
@@ -3045,7 +3113,32 @@ async def robot_charging(request: Request):
     except Exception:
         periods = before
     # read_no_charge_periods keeps what was known when the robot gives no usable answer: a new list is a new answer
-    return {"answered": periods is not None and periods is not before, "periods": periods}
+    return {"answered": periods is not None and periods is not before, "periods": periods,
+            "blocked": _period_block(request), "offset": nocharge.panel_offset(),
+            "untested": bool(control.PERIODS & control.UNPROVED)}
+
+
+@app.post("/api/robot/charging")
+async def post_robot_charging(request: Request, body: dict = Body(...)):
+    """{op: "add", start: "22:00", end: "06:00", enable: true, confirm: true}, {op: "change", id, start, end, expect,
+    confirm}, {op: "switch", id, enable, expect, confirm} or {op: "delete", id, expect, confirm}: one no-charging
+    period, as the app sends it, read back and put back (app/nocharge.py; ADR 0029). A person only, after the page's
+    confirm (400 without it), behind the map-writing switch, on the charger with no plan and a head the app offers
+    the page for. expect: the period as the page showed it ({start, end, enabled}); a differing one is refused."""
+    why = _period_block(request)
+    if why:
+        raise HTTPException(409, why)
+    if _actor(request) != "user":
+        raise HTTPException(403, "only a person at the panel changes the robot's no-charging periods")
+    if body.get("confirm") is not True:
+        raise HTTPException(400, "a no-charging period is changed only after the page's confirm (confirm: true)")
+    try:
+        return await nocharge.save(rec(request), ops(request).controller, ops(request).device_lock,
+                                   body.get("op"), body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except devicesettings.Refused as exc:
+        raise HTTPException(409, str(exc))
 
 
 @app.post("/api/robot/find")

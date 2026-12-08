@@ -12,7 +12,10 @@ if (so < 0 || stEnd < 3) throw new Error("stopOn / stopText not found in web/app
 const box = { CORAL: "coral", MUTED: "muted", colored: (c, t) => `${c}:${t}`,
               titled: (el, title) => `${el} [${title}]` };
 vm.createContext(box);
-vm.runInContext(`${src.slice(so, stEnd)}\n${src.slice(at, end)}\nthis.statusCardShown = statusCardShown;
+// Map drift (ADR 0027) and the Smart Cover's fence (#322) keep the card too.
+const dr = src.indexOf("const driftOn = "), drEnd = src.indexOf("\n", src.indexOf("const fenceOut = ")) + 1;
+if (dr < 0 || drEnd < 1) throw new Error("driftOn / fenceOut not found in web/app.js");
+vm.runInContext(`${src.slice(dr, drEnd)}\n${src.slice(so, stEnd)}\n${src.slice(at, end)}\nthis.statusCardShown = statusCardShown;
 this.stopText = stopText;`, box);
 const docked = (robot, extra) => ({ state: "docked", activity: "docked", run: null, robot, ...extra });
 const stop = (state, label, fix = null) => ({ stop_button: { state, label, fix } });

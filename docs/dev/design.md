@@ -326,8 +326,8 @@ An auto-start refused only because its own Areas connected ask got no clear answ
 outcome: the look may have reused a recent answer, and the next minute looks and asks again. A disconnected or invalid
 answer, or any other failed check, fails the window for that occurrence (the day, or the night) as before.
 
-The robot's no-charging periods (`read_no_charge_period`, made in the Yarbo app, read at each map refresh and when
-`charging_status` turns 4) are listed on Health, and Live gives the end of the one it is in. A window is marked "won't
+The robot's no-charging periods (`read_no_charge_period`, made in the Yarbo app or on Robot → Settings → Charging,
+`app/nocharge.py`, ADR 0029; read at each map refresh and when `charging_status` turns 4) are listed on Health, and Live gives the end of the one it is in. A window is marked "won't
 charge in time" when the robot reports `charging_status` 4 below the battery minimum inside a period that lasts to the
 window's end, and "may start late" when the period ends inside the window (it is checked each minute until its end).
 Status 4 is required because the app offers Start Charging there (`robot-states.md`), after which the robot charges

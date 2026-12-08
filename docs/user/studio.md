@@ -20,6 +20,10 @@ The robot's map: look at it, compare versions, and edit it in a draft before any
   is asked to plan the route, not to drive it. The panel keeps the route until the map, the plan or the head changes
   or anything but a read is sent to the robot (a settings change from the panel or the app, say), and says when a
   kept route was asked; **Preview again** asks the robot anew. It asks only while no plan is running.
+- **Plan order:** **↑** and **↓** beside a plan (or dragging it) move it in the robot's list, as in the app; the whole
+  order is saved at once, after a confirm, then read back, and a different order is reported with nothing sent back.
+  Map writing must be on and no plan open. **Untested on a robot**: the list says so. If a new plan's save left one
+  on the robot in another shape, the panel offers to delete it; it never deletes one by itself.
 - **History:** this panel's map versions and the robot's own backups. Compare any of them with the map now, or
   start a draft from one. **Save now** makes a robot backup (it asks first: it takes one of the robot's backup slots);
   the pencil renames one.
@@ -121,10 +125,14 @@ and the robot on its charger with no plan running. Otherwise they are shown read
 
 Settings come per head: the robot keeps each head's settings apart. A selected area shows those of the heads it is
 for, and only those; a pathway, which any head can use, shows them all. With more than one there is a tab each,
-**Mow**, **Blow** and **Snow** (and **Smart Cover**), opening on the head on the robot. A lawn mower area (or one with
+**Mow**, **Blow** and **Snow** (and **Smart Cover**), opening on the head on the robot. A patrol line (a sidewalk
+for the Smart Cover) has the Smart Cover tab only. A lawn mower area (or one with
 no heads set) has its **Mow settings**; a snow blower area has **Snow settings** only. A sidewalk the snow blower
 clears has its Snow settings too (a patrol line or path memory has none). Use the tabs with a click, or with the
-Left and Right arrow keys once one has focus. Blow and Smart Cover say they are set in the Yarbo app.
+Left and Right arrow keys once one has focus. Blow says it is set in the Yarbo app. **Smart Cover** reads the
+area's, pathway's or patrol line's settings from the robot and shows them read only, with the app's names where the
+app's code settles them (patrol level, what it detects, alerts, notifications), marked where they are inferred, and
+the robot's number where the meaning isn't known. Change them in the Yarbo app.
 
 **Snow settings** are read from the robot when the tab opens (**Refresh** reads them again). Each row shows the
 number the robot stores and, where the panel can tell, the app's name for it. The app's words come from a reading of

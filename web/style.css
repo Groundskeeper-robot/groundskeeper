@@ -221,6 +221,7 @@ a { color: var(--link); }
 .zlabel.nogo { color: var(--nogo-label); }
 .zlabel.cam { color: var(--cam-label); font-style: italic; }
 .zlabel.path { font-size: var(--fs-tiny); font-weight: 500; color: var(--onmap); }
+.zlabel.dock { font-size: var(--fs-tiny); font-weight: 500; pointer-events: auto; }   /* "Set in the Yarbo app" */
 .shapetext { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; padding: 3px 0; }
 .drawpanel { max-height: calc(100% - 40px); overflow-y: auto; }
 .drawpanel .snap { margin: 0; }

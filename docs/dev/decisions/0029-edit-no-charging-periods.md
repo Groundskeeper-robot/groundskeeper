@@ -1,6 +1,6 @@
 # 0029. No-charging periods: a person may add, change, switch and delete them, as the app allows
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Links:** #324, #246; ADR 0003, 0014, 0017, 0024, 0025; `docs/dev/protocol.md` → No-charging periods: the app's
   writes
@@ -60,9 +60,17 @@ person may switch off or delete one with any head, as that only adds charge); a 
 robot uses; or the maintainer preferring to keep periods read only.
 
 ## Enforced by
-Nothing yet (read only today: `app/control.py` has no period command, `tests/test_no_charge_periods.py`
-`test_it_is_a_read_request`). When built: `app/control.py` (`DEVICE`, `UNPROVED`), the period writer and its tests.
+`app/control.py`: `PERIODS` in `DEVICE`, `UNPROVED` and `SAVED` ("Charging": sent only from the period writer);
+`check()` adds As the Yarbo app sends it, A head the app offers periods for (`app/heads.py` `periods`), On its
+charger and No plan, unknown failing closed; `payload_for` builds only the app's shapes. `app/nocharge.py` and
+`tests/test_period_writes.py`.
 
-**Still Proposed** because nothing is built. Building it means the four commands with a person-only, map-writing,
-head, no-plan and on-the-charger check, the panel's offset, the worded confirms, the read-back and put-back, and the
-untested mark until the first proof on a disabled period at a free id. The PR that builds it marks this Accepted.
+## Built
+- `app/nocharge.py`: add (lowest free id, the panel's offset), change (keeps the switch, takes the panel's offset),
+  switch and delete, one period a message; the list read fresh before (and compared with what the page showed),
+  kept as a version, read back after. A change or switch that reads back wrong is sent back as it was (its own
+  offset); an add that reads back wrong is deleted; a period still listed after a delete is reported, not sent again.
+  A period the panel can't read in full may only be deleted. No answer after the send is reported as unverified.
+- `POST /api/robot/charging` (a person only, after the page's confirm); `GET` says why the list is read only now.
+- Robot → Settings → Charging: the list, and a card under it to add, change, switch and delete, each with a worded
+  plain confirm and the "untested on a robot" mark until the first proof.

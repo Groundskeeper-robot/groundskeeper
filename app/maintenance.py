@@ -310,7 +310,9 @@ def counters_from(store, head_changes: int) -> dict:
 
 def _count_runs(db, heads, more: str = "") -> int:
     marks = ", ".join("?" * len(heads))
-    return db.execute(f"SELECT COUNT(*) FROM runs WHERE head_type IN ({marks}){more}", sorted(heads)).fetchone()[0]
+    # A drive the Yarbo app started (a waypoint drive, Follow Me: runs.kind, ADR 0028) is no mow.
+    return db.execute(f"SELECT COUNT(*) FROM runs WHERE head_type IN ({marks}) AND kind IS NULL{more}",
+                      sorted(heads)).fetchone()[0]
 
 
 def status(items: list[dict], counters: dict) -> list[dict]:

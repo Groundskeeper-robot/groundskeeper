@@ -27,19 +27,22 @@ class Head:
     #                              "blower" (app/headprefs.py)
     trimmer_host: bool = False   # the trimmer module fits it: the app shows the trimmer's rows only with one of these
     #                              heads on and the robot reporting the trimmer (app/headprefs.py)
+    periods: bool = False        # the app offers its no-charging periods page only with this head on ([static read]
+    #                              app 3.20.2; ADR 0029): the panel's period writes go only then (app/nocharge.py)
 
 
 HEADS = (
     Head(0, "None"),
     Head(1, "Snow Blower", group="snow", area_label=1, snow_rules=True, window="snow", owned=True, prefs="snow"),
     Head(2, "Blower", area_label=2, prefs="blower"),
-    Head(3, "Mower", group="mower", area_label=3, window="mower", trimmer_host=True),
+    Head(3, "Mower", group="mower", area_label=3, window="mower", trimmer_host=True, periods=True),
     Head(4, "Smart Cover", area_label=4, owned=True, trimmer_host=True),
-    Head(5, "Mower Pro", group="mower", area_label=3, window="mower", owned=True, trimmer_host=True),
-    Head(10, "Lawn Mini", group="mower", area_label=3, window="mower"),
+    Head(5, "Mower Pro", group="mower", area_label=3, window="mower", owned=True, trimmer_host=True,
+         periods=True),
+    Head(10, "Lawn Mini", group="mower", area_label=3, window="mower", periods=True),
     # The Plower runs in a snow window and gets the cold floor (ADR 0016), by its head number alone (none seen on a
     # robot); its runs are not counted, worded or maintained as the Snow Blower's.
-    Head(11, "Plower", snow_rules=True, window="snow"),
+    Head(11, "Plower", snow_rules=True, window="snow", periods=True),
     # The app's Trimmer head type gets no Work Preferences of its own: the trimmer the app sets up is a module on a
     # mower or the Smart Cover (trimmer_host).
     Head(99, "Trimmer"),

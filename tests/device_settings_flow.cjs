@@ -191,6 +191,42 @@ const shown = (ed, k) => text(find(row(ed, k), (n) => n.tag === "mono")[0]);
   await byKey(ed.box, "sound:save").attrs.onclick();
   out.sound = { asked: box.asked.at(-1), put: box.calls.find((c) => c[0] === "PUT"), edits: ed.edits,
                 text: text(ed.box) };
+  // Changing periods (ADR 0029): off with the reason while blocked; each change asks in words, then posts with expect
+  const two = [{ id: 1, start: "22:00", end: "06:00", next_day: true, enabled: true, utc_offset_min: -300 },
+               { id: 2, start: "12:00", end: "14:00", next_day: false, enabled: false, utc_offset_min: -300 }];
+  box.answer = () => Promise.resolve({ answered: true, periods: two, blocked: "the robot is not on its charger",
+                                       offset: "-5:00", untested: true });
+  box.rset.eds = {};
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  let pc = box.drawPeriods();
+  out.periodsBlocked = { text: text(pc), add: byKey(pc, "period:new").disabled,
+                         del: byKey(pc, "period:delete:1").disabled };
+  box.answer = (method, body) => Promise.resolve(method === "GET"
+    ? { answered: true, periods: two, blocked: null, offset: "-5:00", untested: true }
+    : { ok: true, periods: two });
+  ed = box.settingsEditor(box.chargingSpec());
+  await ed.open();
+  box.rset.eds = { charging: ed };
+  pc = box.drawPeriods();
+  box.calls.length = 0;
+  await byKey(pc, "period:switch:1").attrs.onclick();
+  out.periodSwitch = { asked: box.asked.at(-1), post: box.calls.find((c) => c[0] === "POST") };
+  pc = box.drawPeriods();
+  byKey(pc, "period:new").attrs.onclick();
+  pc = box.drawPeriods();
+  byKey(pc, "period:start").attrs.oninput({ target: { value: "13:00" } });
+  byKey(pc, "period:end").attrs.oninput({ target: { value: "15:00" } });
+  box.calls.length = 0;
+  await byKey(pc, "period:add:new").attrs.onclick();
+  out.periodAdd = { asked: box.asked.at(-1), post: box.calls.find((c) => c[0] === "POST"), text: text(box.drawPeriods()) };
+  box.answer = (method) => Promise.resolve(method === "GET"
+    ? { answered: true, periods: two, blocked: null, offset: "-5:00", untested: true }
+    : { ok: false, error: "the robot lists 22:00 to 07:00, on, instead", rollback_ok: true, periods: two });
+  pc = box.drawPeriods();
+  await byKey(pc, "period:delete:2").attrs.onclick();
+  out.periodFailed = text(box.drawPeriods());
+
   // The section list's line for Charging: a count only from an answered read, never "0" from an unanswered one
   const fs = require("fs"), path = require("path"), vm = require("vm");
   const src = fs.readFileSync(path.join(__dirname, "..", "web", "robotsettings.js"), "utf8");

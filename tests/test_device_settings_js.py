@@ -82,7 +82,7 @@ def test_no_charging_periods_are_shown_read_only_with_their_states(flow):
     ch = flow["charging"]
     assert ch["n"] == 2 and ch["save"] is True
     assert "22:00–06:00 next day" in ch["all"] and "12:00–14:00 same day" in ch["all"] and "unknown" in ch["all"]
-    assert "change them in the Yarbo app" in ch["all"]
+    assert "change them in the card below" in ch["all"]
     assert "No no-charging periods" in flow["chargingNone"]
     assert "Not known yet: the robot has not answered" in flow["chargingUnread"]
     assert "nothing has been read yet" in flow["chargingUnread"] and "No no-charging" not in flow["chargingUnread"]
@@ -167,3 +167,19 @@ def test_the_section_list_says_unknown_for_charging_unless_the_robot_answered(fl
     nav = flow["chargingNav"]
     assert nav["unanswered"] == "unknown" and nav["quietNone"] == "unknown"
     assert nav["none"] == "0 no-charging periods" and nav["two"] == "2 no-charging periods"
+
+
+def test_periods_are_changed_one_at_a_time_after_a_worded_confirm(flow):
+    blocked = flow["periodsBlocked"]
+    assert blocked["add"] is True and blocked["del"] is True and "Not now: the robot is not on its charger" in blocked["text"]
+    assert "untested on a robot" in blocked["text"] and "UTC-5:00" in blocked["text"]
+    sw = flow["periodSwitch"]
+    assert sw["asked"]["title"] == "Switch period 1 off?" and "charges again from 22:00 to 06:00" in sw["asked"]["text"]
+    assert "Untested on a robot" in sw["asked"]["text"]
+    assert sw["post"] == ["POST", "/api/robot/charging", {"op": "switch", "id": 1, "enable": False, "confirm": True,
+                                                          "expect": {"start": "22:00", "end": "06:00", "enabled": True}}]
+    add = flow["periodAdd"]
+    assert "won't charge from 13:00 to 15:00, every day" in add["asked"]["text"] and "UTC-5:00" in add["asked"]["text"]
+    assert add["post"][2] == {"op": "add", "start": "13:00", "end": "15:00", "enable": False, "confirm": True}
+    assert "Saved and read back" in add["text"]
+    assert "Not saved." in flow["periodFailed"] and "Put back as it was" in flow["periodFailed"]

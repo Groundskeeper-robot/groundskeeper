@@ -395,7 +395,7 @@ def test_the_robots_own_schedules_are_read_from_either_reply_shape():
     for reply in ({"state": 0, "data": [rec]}, {"state": 0, "data": {"data": [rec]}}):
         out = scheduler.robot_schedules(reply)
         assert out == [{"id": 1, "name": "Schedule 1", "enabled": True, "plan_id": 2, "days": ["Mon", "Wed", "Fri"],
-                        "start_utc": "13:49:00", "end_utc": "16:00:00"}]
+                        "start_utc": "13:49:00", "end_utc": "16:00:00", "patrol": False}]
     assert scheduler.robot_schedules({"state": 0, "data": []}) == []
     assert scheduler.robot_schedules({"state": -1, "msg": "failed"}) is None
     assert scheduler.robot_schedules({"state": 0, "data": "nope"}) is None

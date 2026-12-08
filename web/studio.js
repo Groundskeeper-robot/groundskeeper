@@ -315,6 +315,7 @@ function drawSelection() {
 function selectFeature(sel, zoom, quiet = false) {
   if (studio.tidy && (!sel || keyOf(sel) !== studio.tidy.key)) clearTidy();
   forgetSnow(sel);
+  if (studio.cover && (!sel || sel.kind !== studio.cover.kind || sel.id !== studio.cover.id)) studio.cover = null;
   if (!sel || !studio.sel || keyOf(sel) !== keyOf(studio.sel)) { flushNudge(); clearPicks(); }
   if (!sel || !studio.areaDel || sel.kind !== "areas" || sel.id !== studio.areaDel.id) studio.areaDel = null;
   if (sel) studio.areaDone = null;
@@ -1885,13 +1886,13 @@ const HEAD_TABS = {
   3: ["Mow", null],
   2: ["Blow", "Set in the Yarbo app: the panel doesn't read the blower's settings yet."],
   1: ["Snow", null],
-  4: ["Smart Cover", "Set in the Yarbo app: the panel doesn't read the Smart Cover's settings yet."],
+  4: ["Smart Cover", null],
 };
 const TAB_ORDER = [3, 2, 1, 4];
 const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 10: 3 };   // HeadMsg.head_type → its area label (app/heads.py)
 function featureHeads(row) {
-  if (row.kind === "pathways") return [3, 2, 1];
-  if (row.kind === "sidewalks") return row.head_type === 1 ? [1] : [];
+  if (row.kind === "pathways") return [3, 2, 1, 4];
+  if (row.kind === "sidewalks") return row.head_type === 1 ? [1] : row.head_type === 4 ? [4] : [];
   const labels = Array.isArray(row.labels) ? row.labels.filter((x) => HEAD_TABS[x]) : null;
   return labels && labels.length ? TAB_ORDER.filter((x) => labels.includes(x)) : [3];
 }
@@ -1900,6 +1901,7 @@ function featureHeads(row) {
 function pickHeadTab(id) {
   studio.headTab = id;
   if (id !== 1) studio.snow = null;               // the Snow tab closed: read again when it opens
+  if (id !== 4) studio.cover = null;              // ...and the Smart Cover's
   renderStudioPanel();
 }
 function headSettings(row) {
@@ -1907,7 +1909,7 @@ function headSettings(row) {
   if (!heads.length) return null;
   const attached = ATTACHED_LABEL[(((typeof state !== "undefined" && state.status) || {}).robot || {}).head_type];
   const picked = heads.includes(studio.headTab) ? studio.headTab : heads.includes(attached) ? attached : heads[0];
-  const body = picked === 3 ? mowSettings(row) : picked === 1 ? snowSettings(row)
+  const body = picked === 3 ? mowSettings(row) : picked === 1 ? snowSettings(row) : picked === 4 ? coverSettings(row)
     : h("div", { class: "tidybox", "data-key": `headnote-${picked}` },
         h("p", { class: "label m-0" }, `${HEAD_TABS[picked][0]} settings`),
         h("p", { class: "muted small m-0" }, HEAD_TABS[picked][1]));
@@ -1915,6 +1917,41 @@ function headSettings(row) {
   return [tabs(heads.map((id) => ({ id, label: HEAD_TABS[id][0], cls: `headtag h${id}` })), picked, pickHeadTab,
                "Settings for each head", { key: "headtab", controls: "headpanel", cls: "headtabs mt-8" }),
     h("div", { role: "tabpanel", id: "headpanel", "aria-label": `${HEAD_TABS[picked][0]} settings` }, body)];
+}
+
+// The Smart Cover's settings for an area, pathway or patrol line (#321): read from the robot, read only, with the
+// app's names; a value the panel can't name shows the robot's number. Changed in the Yarbo app.
+function loadCover(kind, id) {
+  const sc = studio.cover = { kind, id, loading: true, data: null, error: null, at: null };
+  getJSON(`/api/smart-cover/${kind}/${id}`)
+    .then((d) => { sc.data = d; sc.at = Date.now() / 1000; })
+    .catch((e) => { sc.error = e.message; })
+    .finally(() => { sc.loading = false; if (studio.cover === sc) renderStudioPanel(); });
+  return sc;
+}
+function coverSettings(row) {
+  const kind = row.kind;
+  if (!onRobot(kind, row.id)) {
+    return h("div", { class: "tidybox" }, h("p", { class: "label m-0" }, "Smart Cover settings"),
+      h("p", { class: "muted small m-0" }, "Save the draft to the robot first."));
+  }
+  const mine = studio.cover && studio.cover.id === row.id && studio.cover.kind === kind;
+  const sc = mine ? studio.cover : loadCover(kind, row.id);
+  const read = () => { if (!sc.loading) { loadCover(kind, row.id); renderStudioPanel(); } };
+  const head = cardHead(["Smart Cover settings ", tag("read only", "")],
+    btn("Refresh", read, "btn slim", { "aria-disabled": sc.loading ? "true" : null, "data-key": "cover:refresh",
+                                       title: "Read the settings from the robot again" }));
+  const box = (...kids) => h("div", { class: "tidybox", "data-key": "cover" }, head, ...kids);
+  if (sc.loading) return box(stateLine("loading", "Loading…"));
+  if (sc.error) return box(stateLine("error", `Could not load the Smart Cover settings: ${String(sc.error).replace(/\.$/, "")}.`,
+                                     () => { read(); $('[data-key="cover:refresh"]')?.focus({ preventScroll: true }); }));
+  const d = sc.data;
+  return box(
+    h("p", { class: "muted small m-0" }, `Read from the robot ${clock(sc.at)}. Change these in the Yarbo app.`),
+    d.defaults ? h("p", { class: "muted small m-0" }, `On the robot's defaults: nothing is saved for this ${d.noun} yet.`) : null,
+    d.rows.map((f) => h("div", { class: "pwrow ro", title: f.note || null },
+      h("span", { class: "small" }, f.label, f.note ? [" ", tip(f.note)] : null),
+      h("span", { class: f.named ? "muted small" : "muted small mono" }, f.shown))));
 }
 
 function mowSettings(row) {
@@ -2452,7 +2489,10 @@ function historyTab() {
   const s = studio.data;
   const dated = (ts) => date(ts > 1e11 ? ts / 1000 : ts);     // versions are in ms, backups in s
   const ours = s.versions.map((v, i) => h("div", { class: "vrow" },
-    h("span", null, i === 0 ? h("b", null, "Current") : dated(v.fetched), h("span", { class: "muted tiny" }, ` · ${v.sha.slice(0, 7)}`)),
+    h("span", null, i === 0 ? h("b", null, "Current") : dated(v.fetched), h("span", { class: "muted tiny" }, ` · ${v.sha.slice(0, 7)}`),
+      // ADR 0027: every shape moved by one offset is the app's drift correction (or the like), named as one change
+      v.shift ? [" ", titled(h("span", { class: "tag info" }, "map shifted"), "Every area, pathway and no-go zone moved the same way, as the Yarbo app's Correct Map Drift does. Compare shows the old outlines."),
+                 h("span", { class: "muted tiny" }, ` ${num(v.shift.m, 1)} m ${v.shift.direction} · every shape, one offset`)] : null),
     i === 0 ? h("span", { class: "muted tiny" }, `read ${dated(v.fetched)}`)
       : h("span", { class: "row gap" }, btn("Compare", () => compareWith(v.ref), "btn slim", { title: "Show what changed since this version" }),
           btn("Draft", () => startDraft(v.ref), "btn slim", { title: "Start a draft from this version (nothing reaches the robot until you save it to the robot)" }))));
@@ -2598,12 +2638,59 @@ async function savePlan() {
       toast(planFailText(r, false));
     }
     if (r.plans) pl.plans = r.plans;
+    if (!r.ok && r.half_made) await offerHalfMade(r.half_made);
   } catch (err) {
     toast(`Not saved: ${err.message}`);
   }
   pl.saving = false;
   renderStudioPanel();
   planFocus();
+}
+
+// A new plan the robot lists in another shape than was sent (audit Q9): offered for removal, never removed on its own.
+async function offerHalfMade(got) {
+  const pl = studio.plans;
+  const yes = await confirmDialog({
+    title: `Remove the half-made plan “${got.name || `Plan ${got.id}`}”?`,
+    text: "The robot lists the new plan, but not as it was sent. Remove it from the robot (del_plan, read back), or " +
+      "keep it and fix it with Edit.", action: "Remove it", cancel: "Keep it", danger: true,
+    returnTo: '[data-key="plans:new"]' });
+  if (!yes) return;
+  try {
+    const r = await sendJSON("DELETE", `/api/plans/${got.id}`);
+    toast(r.ok ? "Removed the half-made plan (read back: gone from the robot)." : planFailText(r, true));
+    if (r.plans) pl.plans = r.plans;
+  } catch (err) {
+    toast(`Not removed: ${err.message}`);
+  }
+}
+
+// Reorder (sort_plan; ADR 0033): each move sends the whole order at once, as the app does, and reads it back. The
+// robot's order is then shown; one it lists differently is said and nothing is sent back. Untested on a robot.
+async function movePlan(p, to) {
+  const pl = studio.plans, ids = pl.plans.map((x) => x.id), from = ids.indexOf(p.id);
+  if (pl.saving || from < 0 || to < 0 || to >= ids.length || to === from) return;
+  const order = [...ids];
+  order.splice(to, 0, ...order.splice(from, 1));
+  const was = pl.plans;
+  pl.plans = order.map((id) => was.find((x) => x.id === id));         // shown at once; put back if it fails
+  pl.saving = true;
+  pl.ordering = p.id;
+  renderStudioPanel();
+  try {
+    const r = await sendJSON("PUT", "/api/plans-order", { ids: order, expect: ids });
+    if (r.ok) toast(r.unchanged ? "The robot already has this order." : `Moved “${p.name || `Plan ${p.id}`}” (read back from the robot).`);
+    else toast(r.unverified ? `Sent, but not checked: ${r.error}. Reload before moving again.` : `Not moved: ${r.error}.`);
+    pl.plans = r.plans || was;
+  } catch (err) {
+    toast(`Not moved: ${err.message}`);
+    pl.plans = was;
+  }
+  pl.saving = false;
+  pl.ordering = null;
+  renderStudioPanel();
+  const k = $(`[data-key="plan:${to < from ? "up" : "down"}:${p.id}"]`);
+  if (k && !k.disabled) k.focus(); else planFocus();
 }
 
 async function deletePlan() {
@@ -2705,7 +2792,17 @@ function plansTab() {
   const list = h("div", { class: "card plans" },
     head(pl.loading),
     pl.error ? h("p", { class: "small planwarn" }, `Could not read them fresh: ${pl.error}. Showing the last ones read.`) : null,
-    pl.plans.length ? pl.plans.map((p) => h("div", { class: "vrow planrow" },
+    pl.plans.length > 1 ? h("p", { class: "muted small m-0" }, "Order as the app shows them. ",
+      pl.order_untested ? tag("order untested on a robot", "warn") : null) : null,
+    pl.plans.length ? pl.plans.map((p, i) => h("div", { class: `vrow planrow${pl.ordering === p.id ? " moving" : ""}`,
+        draggable: !pl.saving && !pl.blocked && pl.plans.length > 1 ? "true" : null,
+        ondragstart: (ev) => { ev.dataTransfer.setData("text/plain", String(p.id)); ev.dataTransfer.effectAllowed = "move"; },
+        ondragover: (ev) => { if (!pl.saving && !pl.blocked) ev.preventDefault(); },
+        ondrop: (ev) => {
+          ev.preventDefault();
+          const moved = pl.plans.find((x) => String(x.id) === ev.dataTransfer.getData("text/plain"));
+          if (moved) movePlan(moved, i);
+        } },
       h("span", { class: "planname" }, h("b", null, p.name || `Plan ${p.id}`),
         h("span", { class: "muted tiny planareas" }, (p.areaIds || []).map((id) => names.get(id) || `area ${id} (not on the map)`).join(" → ")),
         planRouteLine(pl, p)),
@@ -2714,6 +2811,11 @@ function plansTab() {
             { disabled: pl.routeBusy != null || null,
               title: "Ask the robot for this plan's whole route, driving between areas included, and show it on "
                      + "the map. It only computes; nothing moves." }),
+        pl.plans.length > 1 ? btn("↑", () => movePlan(p, i - 1), "btn slim", { "data-key": `plan:up:${p.id}`,
+          "aria-label": `Move ${p.name || `plan ${p.id}`} up`, disabled: i === 0 || pl.saving || !!pl.blocked || null }) : null,
+        pl.plans.length > 1 ? btn("↓", () => movePlan(p, i + 1), "btn slim", { "data-key": `plan:down:${p.id}`,
+          "aria-label": `Move ${p.name || `plan ${p.id}`} down`,
+          disabled: i === pl.plans.length - 1 || pl.saving || !!pl.blocked || null }) : null,
         btn("Edit", () => editPlan(p), "btn slim", { disabled: pl.saving || null }))))
       : stateLine("empty", "No plans on the robot yet. New plan makes one."),
     h("div", { class: "row gap wrap planbtns" },

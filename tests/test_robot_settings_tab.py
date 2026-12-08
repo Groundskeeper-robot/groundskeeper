@@ -46,7 +46,7 @@ def test_every_section_is_one_shared_editor_and_saves_once():
     assert RS.count("settingsEditor(") == 1                 # rsEditor: one per section, kept across sections
     assert "putJSON(" in RS and RS.count("putJSON(") == 6     # the six saves (the two heads' share one), each only
     #                                                          from the editor's Save; the replay is a POST of its own
-    assert RS.count("postJSON(") == 2                        # Find my Yarbo and the identity replay
+    assert RS.count("postJSON(") == 3                        # Find my Yarbo, the identity replay and one period
     end = APP.index("const popover = ")
     editor = APP[APP.index("function settingsEditor(", end):]
     editor = editor[:editor.index("\n/* -----")]

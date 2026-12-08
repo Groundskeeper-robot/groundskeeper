@@ -1,6 +1,6 @@
 # 0028. Waypoint navigation and Follow Me: the panel recognises them and never starts them
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 - **Links:** #331, #22; ADR 0002, 0005, 0014, 0023; `docs/dev/protocol.md` → Waypoint navigation and Follow Me
 
@@ -57,11 +57,15 @@ planning fields, and what Stop and a no-go point do) and a use the panel needs; 
 checks on the server. For Follow Me, nothing short of the panel seeing what the robot follows.
 
 ## Enforced by
-Today: `app/control.py` (`CATALOGUE` has none of the four) and `app/commands.py` (`check_command`);
-`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The "never start them"
-part already holds.
+`app/control.py` (`CATALOGUE` has none of the four) and `app/commands.py` (`check_command`);
+`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`;
+`tests/test_app_drives.py`.
 
-**Still Proposed** because recognition is not built: the panel reads neither `on_mul_points` nor
-`robot_follow_state` and has no name for pause 13. Building it means reading both (tolerating their absence), naming
-pause 13, the Live labels and the history's, and the guards treating a detected waypoint drive as a run, each with a
-test. The PR that builds those marks this Accepted.
+## Built
+- `app/telemetry.py` reads `StateMSG.on_mul_points` and `StateMSG.robot_follow_state` (absent is unknown) and names
+  pause 13 "waypoint navigation" (`app/why.py`: resume or end it in the app).
+- `app/runs.py`: a waypoint drive is its own activity, "waypoint drive (from the app)", even standing still; the
+  guards act on it with no plan open (`app/ops.py` `BUSY`), and a start is refused while one runs (Not already
+  running). Follow Me keeps the activity it had, and the guard coverage with it; it is named on Live only.
+- A run started by either is stored with its kind (`runs.kind`); Runs tags it and filters by it, and Insights leaves
+  those runs out.

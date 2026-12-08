@@ -151,8 +151,14 @@ so both are read-only while the robot has not reported one of them. Only a perso
 
 **No-charging periods**, as the robot has them: each a daily time range in which it does not charge on its charger,
 with whether it is on. A period that ends before it starts runs into the next day. The time is shown with its UTC
-offset when that differs from your browser's. The panel only shows them: change them in the Yarbo app (Work
-Preference). The section shows the periods the robot reports; whether the robot keeps them when the head changes is
+offset when that differs from your browser's. With a mower, Mower Pro, Lawn Mini or plower head on, the robot
+on its charger and no plan open, they can be changed here as in the app (Work Preference), one period at a time:
+**Add a period** (starts, ends, switched on or off), **Edit**, the switch, and **Delete**, each after a confirm.
+Every change reads the list back: a change that didn't take is put back, an added period that reads back wrong is
+deleted, and a period still listed after a delete is reported and not sent again. A saved period takes your
+panel's UTC offset. These writes are built from the Yarbo app's code and are **untested on a robot**: the card,
+each confirm and each event say so. Only a person at the panel can change them, with map writing on. The section
+shows the periods the robot reports; whether the robot keeps them when the head changes is
 not known yet (the app only hides them with the snow blower on), so a period made for mowing may still hold charging
 with the snow blower on. A run the panel starts still checks the battery first.
 

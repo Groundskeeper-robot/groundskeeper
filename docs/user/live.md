@@ -58,7 +58,9 @@ Map colours: areas take the colour of the heads they are for (their labels in th
 mower magenta, snow blower blue, blower ochre, Smart Cover mauve; an area for two heads has the second dashed over
 the first, and one with no heads set a dashed white line. Live fades the areas that aren't for the head on the robot
 (Map Studio shows them all alike). No-go zones red hatched, no-vision zones blue dashed, the electric fence yellow,
-pathways grey roads. A snow-throw direction line, drawn along an area's, pathway's or sidewalk's edge in the Yarbo
+pathways grey roads. With Zones shown, each charging point and the start point the robot leaves it for carry their
+names and a short line for the way the robot faces there; a charging point switched off in the app is muted and
+says "(off)". They are set in the Yarbo app. A snow-throw direction line, drawn along an area's, pathway's or sidewalk's edge in the Yarbo
 app, is a blue line with small arrowheads pointing the way it was drawn (the legend's **Snow throw**, shown when
 the map has one; Map Studio draws it the same way), with a dark edge so it reads on snow too. The track: green RTK
 fixed, amber float, red-orange single point. Gaps and off-plan stretches are pink, edge passes violet.
@@ -192,3 +194,13 @@ Zones; Map Studio and, for now, the 3D view show the areas without it.
   plays only while Live is on screen; if the video fails it shows a still every 3 seconds and tries again. "Camera
   layout" under it switches to the camera-first layout.
 - **Lawn:** Dry, Damp or Wet, and when it should be dry.
+
+## Notes on the status card
+
+- **Map drift detected** (amber): the robot reports that its map has drifted from its position. The Yarbo app offers
+  a correction; the panel only reports it (Robot → Health shows the last report). A map the correction moved shows
+  in Map Studio's History as one shift of every shape.
+- **Waypoint drive** and **Follow Me**: drives started in the Yarbo app. The panel names them, never starts one,
+  and stores each as a run of its own kind (Runs can show them apart). Guards act on a waypoint drive as on a plan.
+- **Left its electronic fence** (red): the Smart Cover reported it is outside its electronic fence; a notification
+  goes out when it leaves and when it is back. Not yet seen on a robot.

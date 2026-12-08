@@ -85,9 +85,10 @@ The code and tests that hold the decision in place.
 | [0024](0024-device-settings-and-one-shot-commands.md) | Robot device settings and one-shot commands: Map writing is their switch, protections only tighten | Accepted |
 | [0025](0025-first-proof-and-unowned-heads.md) | Identity replay as a first proof; writes for unowned heads marked untested | Accepted |
 | [0026](0026-who-counts-as-a-person.md) | Who counts as a person: a signed-in session or `PANEL_AUTH=off`, never a token or the MCP server | Accepted |
-| [0027](0027-map-drift-show-never-send.md) | Map drift correction: the panel shows drift and never sends `correct_map` | Proposed |
-| [0028](0028-waypoints-and-follow-me-recognised-never-sent.md) | Waypoint navigation and Follow Me: recognised, never started by the panel | Proposed |
-| [0029](0029-edit-no-charging-periods.md) | No-charging periods: a person may add, change, switch and delete them, as the app allows | Proposed |
+| [0027](0027-map-drift-show-never-send.md) | Map drift correction: the panel shows drift and never sends `correct_map` | Accepted |
+| [0028](0028-waypoints-and-follow-me-recognised-never-sent.md) | Waypoint navigation and Follow Me: recognised, never started by the panel | Accepted |
+| [0029](0029-edit-no-charging-periods.md) | No-charging periods: a person may add, change, switch and delete them, as the app allows | Accepted |
 | [0030](0030-clear-plan-state-is-a-resume.md) | Clearing a robot error (`clear_plan_state`) is a resume, by a person, for the app's codes only | Proposed |
 | [0031](0031-fences-and-adding-areas-stay-parked.md) | Fence writes and adding areas stay parked | Accepted |
 | [0032](0032-one-start-at-a-time.md) | One start at a time: a claimed confirmation; no start or resume while one settles | Accepted |
+| [0033](0033-reorder-plans.md) | Plans may be reordered (`sort_plan`) by a person, read back, never put back | Accepted |
