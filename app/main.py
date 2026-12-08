@@ -32,7 +32,7 @@ from . import auth as auth_mod
 from . import oidc as oidc_mod
 from . import backups as backups_mod
 from . import corrections
-from . import config, control, coverage, geo, insights, mapstudio, mapwrite, telemetry
+from . import config, control, coverage, geo, heads, insights, mapstudio, mapwrite, telemetry
 from . import ha as ha_mod
 from . import metrics as metrics_mod
 from . import help as help_mod
@@ -1383,7 +1383,7 @@ async def _snow_feature(r, kind: str, fid: int) -> dict:
             raise HTTPException(503, err)
         if not (isinstance(labels, list) and 1 in labels):
             raise HTTPException(400, "this area is not for the snow blower (its heads are set in the app)")
-    if kind == "sidewalks" and f.get("head_type") != 1:
+    if kind == "sidewalks" and f.get("head_type") != heads.SNOW_BLOWER:
         what = {4: "a patrol line", 99: "a path memory"}.get(f.get("head_type"), "not marked for the snow blower")
         raise HTTPException(400, f"only a snow blower sidewalk has snow settings; this one is {what}")
     return f

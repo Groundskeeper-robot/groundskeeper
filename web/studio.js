@@ -1879,7 +1879,7 @@ const HEAD_TABS = {
   4: ["Smart Cover", "Set in the Yarbo app: the panel doesn't read the Smart Cover's settings yet."],
 };
 const TAB_ORDER = [3, 2, 1, 4];
-const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3 };     // HeadMsg.head_type → the area label it is for
+const ATTACHED_LABEL = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 10: 3 };   // HeadMsg.head_type → its area label (app/heads.py)
 function featureHeads(row) {
   if (row.kind === "pathways") return [3, 2, 1];
   if (row.kind === "sidewalks") return row.head_type === 1 ? [1] : [];

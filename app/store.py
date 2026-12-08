@@ -11,6 +11,8 @@ import time
 import zlib
 from pathlib import Path
 
+from . import heads
+
 TELEMETRY_COLS = [
     "ts", "run_id", "x", "y", "lon", "lat", "phi", "rtk_status", "sats", "heading_dop", "rtcm_age",
     "battery", "battery_health", "voltage_mv", "current_ma", "charging", "working_state", "planning",
@@ -462,8 +464,9 @@ class Store:
     def last_clear_end(self) -> float | None:
         """When the last snow run (Snow Blower or Plower) that finished its plan ended: start conditions count new
         snow from there (#156). A stopped or cut-short run is not a clear."""
+        snow = sorted(heads.ids(window="snow"))                       # app/heads.py: the Snow Blower and the Plower
         r = self.db.execute("SELECT MAX(ended) AS e FROM runs WHERE end_reason = 'plan finished' "
-                            "AND head_type IN (1, 11)").fetchone()
+                            f"AND head_type IN ({','.join('?' * len(snow))})", snow).fetchone()
         return r["e"] if r else None
 
     def run(self, run_id: int) -> dict | None:

@@ -25,7 +25,7 @@ on a robot for an area, a pathway and a sidewalk (docs/dev/map-writes.md)."""
 import copy
 import time
 
-from . import writeseq
+from . import heads, writeseq
 from .areasettings import SPEED_LEVELS, flat, get
 from .codec import decode_any
 from .mapwrite import WriteRefused, _same
@@ -547,7 +547,7 @@ async def feature_block(writer, kind: str, fid: int) -> str | None:
     f = next((x for x in now.get(kind) or [] if isinstance(x, dict) and x.get("id") == fid), None)
     if f is None:
         return f"{NOUN[kind]} {fid} is not on the robot's map any more; reload Map Studio"
-    if kind == "sidewalks" and f.get("head_type") != 1:
+    if kind == "sidewalks" and f.get("head_type") != heads.SNOW_BLOWER:
         return "only a snow blower sidewalk has snow settings"
     if kind == "areas":
         labels = f.get("labels")

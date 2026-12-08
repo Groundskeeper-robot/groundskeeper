@@ -138,7 +138,7 @@ GATE_DEFAULTS = {
 GUARD_ACTIONS = ("pause", "dock", "notify", "ignore")
 STRICT_ACTORS = ("mcp", "token")    # an AI assistant, or a program with an API token: nobody here is watching
 ONLINE_S = 120                      # a report older than this no longer says what the robot is doing ("Robot online")
-SNOW_BLOWER = 1                     # HeadMsg.head_type of the only head that relaxes a mowing rule (ADR 0009)
+SNOW_BLOWER = heads.SNOW_BLOWER    # HeadMsg.head_type of the only head that relaxes a mowing rule (ADR 0009)
 NOT_FOR_SNOW = "not for the snow blower"
 # ADR 0016: the snow heads, the Snow Blower and the Plower (head 11, by its head number alone: none seen on a robot).
 # They get the cold floor; only the Snow Blower relaxes anything (ADR 0009).
@@ -151,7 +151,7 @@ START_PERCENT_MAX = 99              # a start point is 1..99 % of the plan; 100 
 # An area's `labels` say which heads it is for, in the robot's head numbers (docs/dev/map-writes.md; [static read] app
 # 3.19.10: 1 snow blower, 2 blower, 3 lawn mower, 4 Smart Cover). The heads with no label of their own in the app are
 # left out, so a plan for them is "not known", never refused: Mower Pro (5) and Lawn Mini (10) are lawn mowers.
-AREA_LABELS = {1: "snow blower", 2: "blower", 3: "lawn mower", 4: "Smart Cover", 99: "trimmer"}   # 99: path memory
+AREA_LABELS = {**{a.id: a.words for a in heads.AREA_LABELS}, heads.PATH_MEMORY_LABEL: "trimmer"}   # app/heads.py
 HEAD_LABEL = {h.id: h.area_label for h in heads.HEADS if h.area_label}   # Mower Pro, Lawn Mini: lawn mower (heads.py)
 
 

@@ -10,6 +10,7 @@ items are per run, as needed, or once a season (when its head goes on or comes o
 import time
 import uuid
 
+from . import heads
 from .scheduler import HEADS
 from .telemetry import HEAD_TYPES
 
@@ -122,8 +123,8 @@ def upgrade(items: list[dict], counters: dict) -> list[dict]:
     return out
 
 
-# The heads "mower runs" counted before defaults version 2, which added the Lawn Mini.
-FIRST_MOW_HEADS = {3, 5}
+# The heads "mower runs" counted before defaults version 2, which added the Lawn Mini (app/heads.py).
+FIRST_MOW_HEADS = heads.FIRST_MOW_HEADS
 
 
 def mows_added(store) -> int:

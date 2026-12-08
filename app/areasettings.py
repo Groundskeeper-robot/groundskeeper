@@ -18,7 +18,7 @@ import time
 
 import copy as _copy
 
-from . import geo
+from . import geo, heads
 from .mapstudio import AVOIDANCE_OPTIONS
 from .backups import PARAMS_DROP, params_payload
 from .mapwrite import AREA_KEYS, AREA_SAVE, WriteRefused, _same, link_problems
@@ -210,7 +210,7 @@ PRO_HEIGHTS = dict(zip([100, 97, 94, 91, 88, 85, 82, 79, 76, 73, 70, 67, 64, 61,
                         28, 25, 22, 19, 14, 10, 6, 3, 0], [round(0.8 + i / 10, 1) for i in range(33)]))
 MOWER_HEIGHTS = dict(zip([100, 95, 92, 88, 85, 81, 78, 74, 70, 67, 63, 60, 56, 53, 49, 45, 42, 38, 35, 31, 28, 24, 20, 17,
                           13, 10, 6, 3, 0], [round(1.2 + i / 10, 1) for i in range(29)]))
-MOWER_PRO, MOWER = 5, 3                         # HeadMsg.head_type
+MOWER_PRO, MOWER = heads.MOWER_PRO, heads.MOWER    # HeadMsg.head_type (app/heads.py)
 LOW_CUT_IN = 2.7                                # the app warns below this
 
 
@@ -300,7 +300,7 @@ def avoidance_lock(current: dict) -> str | None:
 
 
 LABELS = {f["key"]: f["label"] for f in AREA_FIELDS if f.get("key")}
-AREA_LABELS = {1: "Snow Blower", 2: "Blower", 3: "Lawn Mower", 4: "SAM"}     # the area record's labels, in the app's order
+AREA_LABELS = {a.id: a.app for a in heads.AREA_LABELS}     # the area record's labels, in the app's order (heads.py)
 MOWER_LABEL = 3
 
 
