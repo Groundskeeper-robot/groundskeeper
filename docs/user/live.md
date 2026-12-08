@@ -12,8 +12,9 @@ it, and the small map right under them. Each needs two taps: the first arms it f
 Control card and need control on. Once a button is armed, keyboard focus leaves it, so a stray Space or Enter cannot
 send it, and a second tap within 0.6 s of the first is ignored as a bounce, a held key or a double-click.
 If the panel has not answered a command after 20 s (here, in the Control card's confirm, or a scheduled run's
-**Start it**), the page stops waiting and says the command **may have been sent**: check the robot and Events before
-sending it again. An answer that comes later is still shown.
+**Start it**), the page says the command **may have been sent**: check the robot and Events before sending it again.
+That command, Start and Start it stay off until the answer comes, however late, so nothing is sent twice; Stop, Pause
+and Return to dock keep working meanwhile.
 Keyboard focus otherwise stays on the control you used when Live refreshes.
 Drawing camera coverage and aligning the imagery switch back to the big map while
 they last. When no camera's coverage holds the robot (it has driven out of every camera's view, or no position yet),

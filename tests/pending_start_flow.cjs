@@ -16,6 +16,8 @@ let blurred = 0;
 const focused = { dataset: { key: "pending-start" }, blur() { blurred++; } };
 const sandbox = {
   ops: { arm: null, sending: null },
+  SAFE_WHILE_SENDING: new Set(["stop", "pause", "cmd_recharge"]),   // as web/ops.js
+  sendingBlocks: () => false,
   state: { get view() { return view; } },
   Date: { now: () => now },
   document: { get activeElement() { return focused; } },

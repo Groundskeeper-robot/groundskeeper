@@ -15,19 +15,17 @@ const ops = { followTimer: null, pinnedCam: null, confirm: null, editing: null, 
 const SAFE_WHILE_SENDING = new Set(["stop", "pause", "cmd_recharge"]);
 const sendingBlocks = (cmd) => !!ops.runSend && !SAFE_WHILE_SENDING.has(cmd);
 
-// A run command the panel has not answered within SEND_WAIT_MS stops holding the page: the request left, so it may
-// have reached the robot, and the toast says so rather than "not sent". report(answer) still runs if the answer
-// comes later. Resolves when the answer is in or the wait is over, whichever is first.
+// A run command the panel has not answered within SEND_WAIT_MS: the request left, so it may have reached the robot,
+// and the toast says so rather than "not sent". The page keeps holding it (the caller's ops.sending / ops.runSend)
+// until the answer is in, so the same command can't be sent a second time while the first may still be going; Stop,
+// Pause and Return to dock are never held up by it (SAFE_WHILE_SENDING). report(answer) runs when the answer comes.
+// Resolves when the request settles, answered or failed.
 const SEND_WAIT_MS = 20000;
 const mayHaveBeenSent = (label) => `${label}: may have been sent. The panel did not answer in ${SEND_WAIT_MS / 1000} s; `
   + "check the robot and Events before sending it again.";
 function sendWithin(request, label, report) {
-  return new Promise((resolve) => {
-    let over = false;
-    const timer = setTimeout(() => { over = true; toast(mayHaveBeenSent(label)); resolve(); }, SEND_WAIT_MS);
-    request.then(report).catch((err) => toast(err.message))
-      .finally(() => { clearTimeout(timer); if (!over) resolve(); });
-  });
+  const timer = setTimeout(() => toast(mayHaveBeenSent(label)), SEND_WAIT_MS);
+  return request.then(report).catch((err) => toast(err.message)).finally(() => clearTimeout(timer));
 }
 
 // A view opened straight from its URL can render before the first SSE status arrives.
@@ -299,12 +297,14 @@ function emergencyCard(s, pinned = false) {
   const arm = ops.arm && Date.now() < ops.arm.until ? ops.arm : null;
   // Armed: the whole button turns amber, says what the second tap does, and a bar drains over the 4 s. Live redraws on
   // every status event, so the bar starts part-way through (a negative delay) rather than over again.
+  // A send on its way (held until it is answered, however long) holds its own button, and Resume; Stop, Pause and
+  // Return to dock stay usable whatever else is on its way.
   const button = (cmd, label, icon, cls) => {
     const armed = arm && arm.cmd === cmd, busy = ops.sending === cmd;
     return h("button", { type: "button", class: `btn ${cls}${armed ? " armed" : ""}`, "data-cmd": cmd,
       "data-key": `emerg-${cmd}`,
       "data-nofocus": armed ? "" : null,   // armed: a redraw must not leave focus on it (Space or Enter would send)
-      disabled: off || !can[cmd] || !!ops.sending || null,
+      disabled: off || !can[cmd] || busy || (!!ops.sending && !SAFE_WHILE_SENDING.has(cmd)) || null,
       onclick: () => emergencyTap(cmd, label) },
       icon ? h("span", { class: "eicon", "aria-hidden": "true" }, icon) : null,
       busy ? `${label}…` : armed ? h("span", { class: "armtext" }, h("b", null, `Tap again to ${label.toLowerCase()}`),
@@ -332,6 +332,8 @@ async function emergencyTap(cmd, label) {
   // Never leave a two-tap button focused, on any tap (an ignored one too): Space or Enter on it would be the next tap.
   const f = document.activeElement;
   if (f && f.closest && f.closest(".ecard")) f.blur();
+  // Its own send, or (for Resume) any send, still on its way: as the button's disabled says, nothing goes.
+  if (ops.sending === cmd || (ops.sending && !SAFE_WHILE_SENDING.has(cmd))) return;
   const a = ops.arm;
   // A bounce or key repeat, not a second tap: ignore it, and the button stays armed.
   if (a && a.cmd === cmd && Date.now() - a.at < ARM_MIN_GAP_MS) return;
@@ -343,11 +345,13 @@ async function emergencyTap(cmd, label) {
     return;
   }
   ops.arm = null;
-  ops.sending = cmd;
+  // A stop sent while another send is held does not take the hold over: its answer must not lift the other's.
+  const holds = !ops.sending;
+  if (holds) ops.sending = cmd;
   refreshLive();
   await sendWithin(postJSON("/api/control/send", { cmd, args: {}, confirm: true, override: false }), label,
                    (r) => reportSend(r, label));
-  ops.sending = null;
+  if (holds && ops.sending === cmd) ops.sending = null;
   refreshLive();
 }
 
@@ -455,11 +459,13 @@ function pendingCard(p, controlOn) {
 // first arms it for 4 s (amber, "Tap again to start", a draining bar), the second sends. It is on Live and Schedule.
 const PENDING = "pending-start";
 const redrawPending = () => (state.view === "schedule" ? renderSchedule() : refreshLive());
+// Start it is off while it, the emergency card's Resume or a confirmed command is on its way, until answered.
+const pendingHeld = () => (!!ops.sending && !SAFE_WHILE_SENDING.has(ops.sending)) || sendingBlocks(PENDING);
 function pendingStartButton(p) {
   const arm = ops.arm && ops.arm.cmd === PENDING && Date.now() < ops.arm.until ? ops.arm : null;
   const busy = ops.sending === PENDING;
   const el = h("button", { type: "button", class: `btn pri${arm ? " armed" : ""}`, "data-key": "pending-start",
-    "data-nofocus": arm ? "" : null, disabled: busy || null, onclick: () => pendingStartTap(p) },
+    "data-nofocus": arm ? "" : null, disabled: pendingHeld() || null, onclick: () => pendingStartTap(p) },
     busy ? "Starting…" : arm ? h("span", { class: "armtext" }, h("b", null, "Tap again to start"),
       h("small", null, "or wait to cancel")) : "Start it",
     arm ? h("span", { class: "armbar", "aria-hidden": "true" }) : null);
@@ -470,6 +476,7 @@ function pendingStartButton(p) {
 async function pendingStartTap(p) {
   const f = document.activeElement;              // never left focused: Space or Enter on it would be the second tap
   if (f && f.dataset && f.dataset.key === PENDING) f.blur();
+  if (pendingHeld()) return;                     // a start (or Resume) still on its way, however long it takes
   const a = ops.arm;
   if (a && a.cmd === PENDING && Date.now() - a.at < ARM_MIN_GAP_MS) return;   // a bounce, not a decision
   if (!a || a.cmd !== PENDING || Date.now() > a.until) {
@@ -486,7 +493,7 @@ async function pendingStartTap(p) {
   redrawPending();
   await sendWithin(postJSON("/api/schedule/pending/confirm"), `Start ${p.plan}`,
                    (r) => toast(r.sent ? `Started ${p.plan}.` : `Not started: ${r.refused || r.error || r.msg}`));
-  ops.sending = null;
+  if (ops.sending === PENDING) ops.sending = null;
   redrawPending();
 }
 

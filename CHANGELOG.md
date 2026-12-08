@@ -46,9 +46,9 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
-- **A run command the panel never answers no longer holds the page.** After 20 s the emergency buttons, a scheduled
-  run's Start it and the start confirm let go and say the command **may have been sent** (check the robot and Events
-  before sending it again); an answer that comes later is still shown.
+- **A run command the panel doesn't answer in 20 s says so.** The page says the command **may have been sent** (check
+  the robot and Events before sending it again) and keeps that command, Start and Start it off until the answer comes,
+  so it can't be sent twice; Stop, Pause and Return to dock keep working meanwhile.
 
 ## 0.20.5 — 2026-12-07
 
