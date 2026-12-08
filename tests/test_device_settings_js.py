@@ -126,6 +126,7 @@ def test_the_volume_is_a_slider_on_the_servers_range_showing_its_value(flow):
     assert {k: vol[k] for k in ("tag", "min", "max", "step", "value", "label", "shown")} == {
         "tag": "slider", "min": 0, "max": 100, "step": 1, "value": 40, "label": "Volume", "shown": "40%"}
     assert vol["dragged"] == {"edits": {"volume": 55}, "same": True}    # staged while dragging, the card kept
+    assert vol["help"] == ""                                              # no help of its own: never "null"
 
 
 def test_a_robot_that_did_not_answer_shows_what_it_last_reported_and_when(flow):

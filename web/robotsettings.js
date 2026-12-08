@@ -96,7 +96,7 @@ const SENTRY_TIP = "While it is on, the panel refuses runs and resumes itself. S
 // A command with no first proof on a robot yet (control.UNPROVED) says so in its row; the shared editor's confirm says
 // it again (web/app.js doSave).
 const UNTESTED = "Untested on a robot: built from the Yarbo app's code.";
-const untestedHelp = (f) => (f.untested ? `${f.help} ${UNTESTED}` : f.help);
+const untestedHelp = (f) => (f.untested ? [f.help, UNTESTED].filter(Boolean).join(" ") : f.help);   // help may be null
 // A row as the server lists it: a switch, or "unknown" in words while the robot hasn't reported it.
 const secRow = (f) => {
   const more = { why: f.why || null, tip: f.key === "sentry" ? SENTRY_TIP : null, untested: !!f.untested };
