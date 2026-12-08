@@ -27,7 +27,7 @@ record, ADR 0025), can move every boundary a bladed robot mows by, based on a re
 the dock has not moved and the robot sits square on it. A wrong correction is a map the robot drives off its lawn by.
 
 ## Decision
-**Recommendation, awaiting the maintainer's call:**
+Agreed by the maintainer on 2026-12-08, as recommended:
 - **The panel never sends `correct_map`.** It stays out of the catalogue and of the write commands, for every actor.
   Correcting drift stays in the Yarbo app, with the owner at the robot.
 - **The panel shows drift instead.** When the robot's report carries the map-drift flag, Live and Health say so
@@ -51,5 +51,10 @@ danger confirm that says the dock must not have moved, the map read back and the
 
 ## Enforced by
 Today: `app/control.py` (`CATALOGUE` has no `correct_map`) and `app/commands.py` (`check_command`);
-`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The drift display is
-not built.
+`tests/test_guards.py` `test_the_robot_is_sent_nothing_but_run_commands_and_captured_writes`. The first part already
+holds: nothing in the panel sends `correct_map`.
+
+**Still Proposed** because the rest is not built. Building it means: reading the map-drift flag from the robot's report
+(once a capture shows the panel receives `bds` or a named field), a line on Live and Health while it is set, and Map
+Studio's history naming a whole-map shift with its distance and direction. The PR that builds those marks this
+Accepted.
