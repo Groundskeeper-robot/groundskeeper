@@ -842,7 +842,7 @@ before firmware V3.14.4x).
   the page's Delete sends `del_all_elec_fence`. There is no single-fence delete (`del_elec_fence` appears only in the
   app's error table) and no rename. The page's switch is `enable_elec_fence`, a work preference (its command is
   **inferred** to be `save_global_params`). What the robot does with a second fence or an unknown id isn't known. The
-  panel sends none of these. Patrol
+  panel sends none of these (ADR 0031). Patrol
   lines and path memory are written with `save_sidewalk` ([Sidewalks](#sidewalks)) but the panel leaves them to the
   app. The record's `head_type` is not `HeadMsg.head_type`, though it uses the same head numbers: 4 is the Smart
   Cover (SAM) head's and 99 the trimmer's. The app makes a patrol line from a drawn pathway and lists it only when
