@@ -490,7 +490,8 @@ const popover = (...body) => h("div", { class: "pop" }, ...body);
    spec: { key, title, what (for "Could not load what"), tags: [nodes], lead: node,
            read() → { rows, blocked, foot }, write(changes, expect, asked) → the server's result,
            after(result) → rows or null,
-           ask(changes, byKey) → { title, text, danger, confirm }, offline() → bool, onchange() (the count changed) }.
+           ask(changes, byKey) → { title, text, danger, confirm }, offline() → bool, onchange() (the count changed),
+           readOnly (a card that only shows: no Save button, and its lock line drops "now") }.
    A row: { key, label, help, value, why (read-only: why), kind "bool" | "int" | "choice" | "number", min, max, step,
             unit, options [[value, text]], invert (a switch stored the other way round) }.
    Returns { box, open(), refresh(), count(), tick() }. */
@@ -611,8 +612,9 @@ function settingsEditor(spec) {
     save.textContent = ed.busy === "saving" ? "Saving…"
       : n ? `Save ${n} change${n > 1 ? "s" : ""} to the robot` : "Save to the robot";
     save.disabled = !n || !!lock();
+    save.hidden = !!spec.readOnly;          // a card that only shows never offers a Save it can't use
     reset.hidden = !n || ed.busy === "saving";
-    fill(lockLine, locked ? `Read-only now: ${locked}.` : null);
+    fill(lockLine, locked ? `${spec.readOnly ? "Read-only" : "Read-only now"}: ${locked}.` : null);
     lockLine.hidden = !locked;
   }
 

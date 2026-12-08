@@ -188,6 +188,7 @@ const chargingSpec = () => ({
       quiet: !known ? "nothing has been read yet" : "these are from an earlier read",
     };
   },
+  readOnly: true,
   write: () => Promise.reject(new Error("the panel only shows these")),       // never: the card is read-only
   offline: () => robotOffline(),
   onchange: () => drawRobotSettingsNav(),
