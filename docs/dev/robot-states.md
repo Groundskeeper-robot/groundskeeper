@@ -123,7 +123,9 @@ negative planning code (for example `{"state": -41}`), the negative recharge cod
 46 dialogs do this: 32 for planning errors, 4 for recharge errors and 10 for pauses. −25's dialog sends nothing.
 −12 (WP005) has no dialog: the app shows its text as a toast and sends nothing. −52 and −102 have dialogs too, never
 reached because their texts come first. −33's dialog says tow mode allows at most 2 no-go zones in the area. What
-the robot does with `clear_plan_state` has not been captured.
+the robot does with `clear_plan_state` has not been captured. Rechecked in app 3.20.2 **[static read]**: the same,
+and with a trimmer an error may first open a guide page whose completion sends the same command. ADR 0030 names the
+capture that would settle what the robot does with it.
 
 **`charging_status`** **[static read]**, when it takes the value: 3 charging failed, put Yarbo at the centre of the
 dock; 4 inside a scheduled no-charging period, and the app asks whether to charge anyway: Start Charging sends

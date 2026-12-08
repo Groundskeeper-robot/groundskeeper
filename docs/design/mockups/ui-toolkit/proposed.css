@@ -96,3 +96,8 @@ select.field { padding-right: 28px; }
 /* ---- States: a Stale line (stateLine("stale", "12 min ago")) ---- */
 .stateline.stale { display: inline-flex; align-items: center; gap: var(--space-6); }
 .stateline.stale svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
+
+/* ---- Help (tip(text)): the ⓘ. A 14 px glyph with a 32 px hit area (14 + 2 × 9), as web/style.css gives it on a touch
+   screen (@media (hover: none)); the boards draw every ⓘ as on a phone, so the hit area is on here always. ---- */
+.tip { position: relative; }
+.tip::after { content: ""; position: absolute; inset: -9px; }

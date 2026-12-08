@@ -371,7 +371,7 @@ size. The metrics endpoint turns these into `yarbo_cpu_usage_ratio`, `yarbo_memo
 | `wireless_charging_cmd` | `{"cmd": 0}` | Sent by the app on opening and closing. **[static read]**: 0 ends charging (the app's "docking station off"), 1 turns the docking station on, 2 is sent after a 0 when the app's no-charging-period alert fires (one reading: when the user picks Start Charging in the dialog shown at `charging_status` 4, `robot-states.md`) |
 | `cmd_recharge` | `{"cmd": 2}` | Return to dock |
 | `cmd_motor_protect` | `{"state": 15}` | Seen once after a boundary recording |
-| `correct_map` | `{}` | The app's map-drift correction. Refused with state −5 "yarbo rtk status is not 4" without a fixed RTK; never sent by the panel |
+| `correct_map` | `{}` | The app's map-drift correction. Refused with state −5 "yarbo rtk status is not 4" without a fixed RTK; never sent by the panel ([below](#map-drift-correction-correct_map), ADR 0027) |
 | `set_plan_roller` | `{"state": 99}` | Docked capture: sent by an owner's app 3.20.2, reply state 0, "set roller cb", `data {"state": <bool>}`. **[static read]** (app 3.20.2): 99 reads the plan roller's state (the bool); 0 and 1 set it, from the app's admin page and its plow settings, with no reply awaited. Refused by the app for the after-sale role only (above). Never sent by the panel |
 | `bag_record` | `{"data": -99}` | Docked capture: reply state 0 with empty `data`. What it does is not known; never sent by the panel |
 | `device_control` | `{"type": "uplink_mode", "mode": "pb", "id", "ttl_s", "app_ver"}` | Docked capture, app 3.20.2. **Inferred** from its keys: a request to change how the robot sends its data (`pb` perhaps protobuf). The robot refused it: state −1, a message in Chinese meaning "unsupported command type: uplink_mode". Never sent by the panel |
@@ -424,6 +424,56 @@ What the app's code adds **[static read]**:
   sending it. While the Bluetooth link is up, it is one of three device topics the app still takes from the cloud
   (with `data_feedback` and `ota_feedback`).
 - 3.19.10 adds and removes no `app/` command names, and its telemetry protobuf schema is the same as 3.19.7's.
+
+### Map drift correction (`correct_map`)
+
+**[static read]** (Yarbo app 3.20.2, the same command in 3.19.10; #326, ADR 0027). None of it is a capture.
+
+- **Where.** The map view's More menu, "Correct Map Drift". The app's assistant can send it too (it opens the yard
+  page and sends the command). After the owner changes the positioning service, the app's guide says the change
+  causes map drift and tells them to pick Correct Map Drift.
+- **What it sends.** `correct_map {}`, alone: no robot backup first, no read before or after, no other command. In
+  this path there is no confirm; the app carries a confirm text (the docking station not moved, the robot parked on
+  it, a strong RTK signal) that no code was found to show. A loading spinner covers the wait, 15 s for the reply.
+- **The reply.** State 0 ends it with nothing shown (the app's "Map drift corrected" text is used by no code found).
+  −3 is shown as a charging station read error, −4 as the robot not charging, −5 as no fixed RTK signal; any other
+  non-zero state shows the reply's message.
+- **Drift detected.** The app shows "Map drift detected, please correct before proceeding" (titled "Map Drift") when
+  bit 53 of the robot's compact status word `bds` is 1 (counted as for the emergency stop's bits 36–37,
+  `robot-states.md`). No named field for it was found in the JSON device message. Whether the device message the
+  panel receives through the cloud carries `bds` was not established.
+- **Inferred, not read:** what the robot changes. It most likely re-anchors the map to the dock as it now measures it
+  (every feature moved at once) or moves the dock's recorded position. Whether a robot backup taken before it
+  (`map_recovery`) restores the old map is not known.
+
+The panel never sends it (ADR 0027).
+
+### Waypoint navigation and Follow Me
+
+**[static read]** (Yarbo app 3.20.2, the same commands in 3.19.10; #331, ADR 0028). None of it is a capture; the
+panel sends none of these.
+
+| Command | Payload | Notes |
+|---|---|---|
+| `start_way_point` | `{"points": [{x, y, phi}, ...]}` | Points in the map's local frame (metres, x west, y north, as a feature's `range`). No reply awaited. No blade or head command goes with it |
+| `resume_way_point` | `{}` | From the paused plan card while a waypoint drive is paused. No reply awaited |
+| `set_follow_state` | `{"state": 1}` / `{"state": 0}` | Follow Me on / off. While on, the app sends it again every 2 s. No reply awaited. The SDK has it too (`{"state": 1 if on else 0}`) |
+| `hands_free_follow` | `{"state": ...}` | The Follow Me page's "Hands-Free Follow" switch: keep following with the phone's screen off ("use with caution", the app's text). Reply awaited 15 s |
+
+- **Waypoints.** The owner taps a target on the map. Before sending, the app refuses a point inside a no-go zone
+  ("Can not set waypoint in No-go Zone …") and one outside every area, pathway and patrol line ("Please set the
+  coordinate points inside the map"); these are the app's checks, not known to be the robot's. It also shows its
+  weak-RTK and tow-mode warnings, as before a plan. How many points one drive takes was not settled.
+- **Follow Me (Beta)** lives on the camera page. The app's text says the robot follows a person using its own vision
+  technology, so it is not following the phone's position. It warns that Follow Me is limited while a work plan runs,
+  and that the camera screen does not work over cellular.
+- **In the robot's state:** `StateMSG.on_mul_points` 1 is a waypoint drive (the app reads it as "at waypoints");
+  `planning_paused` 13 is a paused one, titled "Waypoint Navigation" (`robot-states.md`). `StateMSG.robot_follow_state`
+  is stored by the app with no reader found; the SDK presents it as an on/off "Follow Mode" (**inferred** 1 following,
+  0 not).
+- **Needs a capture:** whether the blades or the head run during either; whether a waypoint drive also shows in
+  `on_going_planning`; what the robot does with a point in a no-go zone or off the map when no app checks it; what
+  `stop` and `pause` do mid-drive.
 
 ## Device settings
 
@@ -521,6 +571,27 @@ re-sends every 200 ms while a button is held; the panel never sends it.
 
 The panel sends Find my Yarbo as the app does, for a person at the panel only, behind the map-writing switch and the
 route but not the charger (ADR 0024), and never while a restart is under way. It shows only that it was sent.
+
+### No-charging periods: the app's writes
+
+**[static read]** (Yarbo app 3.20.2; #324, ADR 0029). The read, `read_no_charge_period`, and the period's shape are
+under [Read commands](#read-commands). None of the writes is a capture, and the panel sends none of them.
+
+| Action | Command | Payload |
+|---|---|---|
+| Add or change | `save_no_charge_period` | One period: `{id, start_time "HH:MM:00", end_time "HH:MM:00", enable, timezone "±H:MM"}` |
+| Switch on or off | `enable_no_charge_period` | `{id, enable}` |
+| Delete | `del_no_charge_period` | `{id}` |
+
+- Each waits 15 s for a reply, and the app reads the list again after it.
+- A new period takes the lowest free id from 1; a change sends the period's own id. Seconds are always 00, and
+  `timezone` is the phone's UTC offset at the save, hours unpadded ("-5:00", "+5:30").
+- The page is reached only from Work Preference with a mower, Mower Pro, Lawn Mini or plower head attached. Its delete
+  asks no question.
+- When `charging_status` turns 4 the app offers to charge anyway: `wireless_charging_cmd {"cmd": 0}` then `{"cmd": 2}`
+  (above). What `cmd` 2 does was not read.
+- **Needs a capture:** whether the robot keeps a period with the snow blower attached, whether it uses the stored
+  `timezone` or its own offset, and what it does with a period changed while it is inside one.
 
 ## Robot video (Agora)
 
