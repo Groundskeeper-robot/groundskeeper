@@ -62,8 +62,11 @@ DEVICE = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child
 # Sent from here with no **Replayed on a robot** line yet (AGENTS.md, ADR 0014): the page marks each "untested on a
 # robot", in its row and its confirm, until a maintainer records its first send in docs/dev/protocol.md → Device
 # settings and takes it out of this set. The geo-fence alert is named by its key: it goes out in save_global_params.
+# The global record's identity replay (ADR 0025, app/globalrecord.py REPLAY) is named the same way, and its line goes
+# in docs/dev/protocol.md → Work Preferences of heads nobody here owns. Writes for a head nobody here owns carry
+# their own mark (app/heads.py `untested`), which comes off only with an owner's proof on that head.
 UNPROVED = frozenset({"song_cmd", "set_sound_param", "set_sentry_mode", "set_child_lock", "set_person_detect",
-                      "enable_elec_fence"})
+                      "enable_elec_fence", "global_params_replay"})
 # The device settings the panel saves, reads back and puts back (app/devicesettings.py): sent only from there.
 SAVED = {"set_sound_param": "Sound", "set_sentry_mode": "Security", "set_child_lock": "Security",
          "set_person_detect": "Security"}

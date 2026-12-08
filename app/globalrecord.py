@@ -11,7 +11,12 @@ anything is sent; every other key of the save goes back exactly as it was read. 
 sequence (app/writeseq.py): it reads the record fresh under the writer's lock, refuses a read it can't send back whole
 (a missing key, or one neither list knows), keeps the read in the panel's version history, saves, reads back and
 compares every key, the left-out ones too, and puts the previous record back on a mismatch. Every outcome is an event
-named after the caller."""
+named after the caller, and the control log keeps the caller's keys (never the whole record) with its "untested on a
+robot" mark when it has one (ADR 0025).
+
+The identity replay (`replay`, ADR 0025) is the first proof for this record, which has no harmless copy to try a
+change on: the record read fresh is sent back exactly as read, read back and compared, through the same sequence. It
+changes nothing on a robot that keeps what it is sent; a read-back that differs puts the record back as read."""
 import copy
 import time
 from dataclasses import dataclass
@@ -43,6 +48,10 @@ LEFT_OUT = frozenset({
     "max_blower_speed", "max_vel", "min_vel", "over_time", "push_pod_min_place_24", "stop_blower_speed",
     "tolerance_location", "use_global_low_cfd_dis"})
 ENABLE_NULLABLE = "enable_charging_retry"        # new in app 3.20.2: bool or null, sent back as read when present
+UNTESTED = "untested on a robot"                 # the mark in events and the control log (ADR 0025)
+# The identity replay's name in control.UNPROVED: it is marked untested until docs/dev/protocol.md has its
+# **Replayed on a robot** line (tests/test_head_prefs.py keeps the two in step).
+REPLAY = "global_params_replay"
 
 
 @dataclass(frozen=True)
@@ -55,11 +64,14 @@ class Caller:
     label: a key's name for people, used in events.
     check: (record as read, changes) -> {key: value to send}; raises ValueError for a value the app would not send.
         It sees only whitelisted keys, gets copies of the record and the changes, and must answer with exactly the
-        keys it was given."""
+        keys it was given.
+    untested: its writes are not yet proved on a robot (a head nobody here owns, heads.untested; a command with no
+        first send yet, control.UNPROVED): its events and control log entries say so (ADR 0025)."""
     event: str
     keys: frozenset
     label: Callable[[str], str]
     check: Callable[[dict, dict], dict]
+    untested: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "keys", frozenset(self.keys))     # a set handed in can't be widened later
@@ -140,6 +152,32 @@ def _what(caller: Caller, before: dict, new: dict, changes: dict) -> str:
                      if not _same(before.get(k), new.get(k)))
 
 
+def audit(caller: Caller):
+    """What the control log keeps of a caller's save (and its put-back): the record's id, the caller, the keys it may
+    change as sent, and its untested mark; never the other keys of the record."""
+    def summary(payload: dict) -> dict:
+        return {"id": payload.get("id"), "caller": caller.event, **{k: payload.get(k) for k in sorted(caller.keys)},
+                **({"untested": UNTESTED} if caller.untested else {})}
+    return summary
+
+
+def _not_applied(sent, note, what):
+    why = sent.get("error") or sent.get("msg")
+    error = f"the robot refused the save ({why})" if why and not sent["ok"] else "the robot did not take the change"
+    return error, f"{what}; {error}, nothing changed"
+
+
+def _sequence(event: str, read, audit_, untested: bool) -> writeseq.Record:
+    """The record as the one write sequence (app/writeseq.py) reads, compares and puts it back. An untested write's
+    every event starts with the mark."""
+    return writeseq.Record(
+        event=event, cmd=SAVE, read=lambda: _read(read), reading="the robot's settings",
+        wrong=differs, untouched=lambda after, before: not differs(after, before, as_read(before)),
+        restore=as_read, restored=lambda after, before, old: not differs(after, before, old),
+        version=VERSION, keep=lambda rec_: {"at": time.time(), "settings": rec_}, not_applied=_not_applied,
+        audit=audit_, subject=f"{UNTESTED}: " if untested else "")
+
+
 async def write(writer, caller: Caller, changes: dict, read, check=None, expect: dict | None = None,
                 vet=None) -> dict:
     """Change keys of the record for `caller`. read: async () -> the raw read_global_params reply. check: () -> the
@@ -159,14 +197,28 @@ async def write(writer, caller: Caller, changes: dict, read, check=None, expect:
             vet(copy.deepcopy(before), dict(changes))
         return new, _what(caller, before, new, changes) or None
 
-    def not_applied(sent, note, what):
-        why = sent.get("error") or sent.get("msg")
-        error = f"the robot refused the save ({why})" if why and not sent["ok"] else "the robot did not take the change"
-        return error, f"{what}; {error}, nothing changed"
+    return await writeseq.write(writer, _sequence(caller.event, read, audit(caller), caller.untested), prepare,
+                                check=check)
 
-    rec = writeseq.Record(
-        event=caller.event, cmd=SAVE, read=lambda: _read(read), reading="the robot's settings",
-        wrong=differs, untouched=lambda after, before: not differs(after, before, as_read(before)),
-        restore=as_read, restored=lambda after, before, old: not differs(after, before, old),
-        version=VERSION, keep=lambda rec_: {"at": time.time(), "settings": rec_}, not_applied=not_applied)
-    return await writeseq.write(writer, rec, prepare, check=check)
+
+async def replay(writer, read, check=None, event: str = "global_replay", untested: bool = True) -> dict:
+    """The identity replay (ADR 0025): the record read fresh under the writer's lock, sent back exactly as read
+    (`as_read`), read back and compared key by key, through the same sequence as every caller's save (the read kept
+    in the version history first, the record put back as read on a mismatch). read and check as for `write`. Returns
+    the sequence's result with `matched`: True when the read-back is the record as sent, False when it differs (or
+    the robot did not apply it), None when it could not be read back. `ok` needs the robot's reply to confirm the save
+    too: the record sent is the one it holds, so a refused save reads back the same. Raises WriteRefused before anything is sent and
+    ValueError for a read that can't be sent back whole."""
+    def prepare(before):
+        return as_read(before), "identity replay: the record sent back as read"
+
+    def summary(payload: dict) -> dict:
+        return {"id": payload.get("id"), "caller": event, "replay": "the record as read, sent back unchanged",
+                "keys": len(payload), **({"untested": UNTESTED} if untested else {})}
+    res = await writeseq.write(writer, _sequence(event, read, summary, untested), prepare, check=check)
+    res["matched"] = None if res.get("unverified") or "after" not in res else bool(res.get("ok"))
+    if res.get("ok") and not res.get("confirmed"):
+        # The record sent is the record the robot holds, so a save it refused reads back the same: not a proof.
+        res.update(ok=False, error="the read-back matched, but the robot did not confirm the save "
+                                   f"({res.get('reply') or 'no good reply'})")
+    return res

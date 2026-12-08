@@ -179,3 +179,98 @@ def test_a_good_save_keeps_its_read_back_as_a_version_too(tmp_path):
     assert r["ok"], r
     kept = [store.version(v["id"])["json"]["settings"] for v in store.versions(globalrecord.VERSION)]
     assert kept[0] == r["after"] and kept[1] == r["before"]          # newest first: the read-back, then the read
+
+
+# -- the control log keeps the caller's keys and its untested mark (ADR 0025) ----------------------------------------
+def _log_args(store) -> list[dict]:
+    import json
+    return [json.loads(r["args"]) for r in store.control_log(10) if r["cmd"] == globalrecord.SAVE]
+
+
+def test_the_control_log_keeps_the_callers_keys_and_never_the_rest_of_the_record(tmp_path):
+    store, r = run(Robot(), tmp_path, toy(("recharge_battery", "resume_battery")), {"recharge_battery": 30})
+    assert r["ok"]
+    (args,) = _log_args(store)
+    assert args == {"id": REC["id"], "caller": "toy", "recharge_battery": 30, "resume_battery": REC["resume_battery"]}
+
+
+def test_an_untested_caller_is_marked_in_its_events_and_every_control_log_entry(tmp_path):
+    marked = globalrecord.Caller(event="toy", keys=frozenset({"recharge_battery", "resume_battery"}), label=str,
+                                 check=lambda rec, ch: dict(ch), untested=True)
+    store, r = run(Robot(ignore={"recharge_battery"}), tmp_path, marked, {"recharge_battery": 30, "resume_battery": 90})
+    assert not r["ok"] and r["rollback_ok"]
+    logged = _log_args(store)
+    assert len(logged) == 2 and all(a["untested"] == "untested on a robot" for a in logged)   # the save and put-back
+    assert any(e["kind"] == "toy_failed" and "untested on a robot" in e["detail"] for e in store.events(5))
+    store, _ = run(Robot(), tmp_path / "b", toy(), {"recharge_battery": 30})
+    assert "untested" not in _log_args(store)[0]
+    assert not any("untested" in e["detail"] for e in store.events(5))
+
+
+def test_the_snow_and_geo_fence_callers_say_whether_they_are_untested():
+    from app import control, geofence, heads, snowprefs
+    assert snowprefs.caller().untested is False and heads.untested(heads.SNOW_BLOWER) is False
+    assert geofence.CALLER.untested is ("enable_elec_fence" in control.UNPROVED)
+
+
+# -- the identity replay (ADR 0025) -----------------------------------------------------------------------------------
+def replay(robot, tmp_path, read=None, **kw):
+    store = Store(str(tmp_path))
+    w = mw.MapWriter(store, robot.publish, robot.expect, _none, lambda pid: None, lambda: "")
+    return store, asyncio.run(globalrecord.replay(w, read or robot.read, **kw))
+
+
+def test_the_replay_sends_the_record_back_exactly_as_read_and_reports_a_match(tmp_path):
+    robot = Robot()
+    store, r = replay(robot, tmp_path)
+    assert r["ok"] and r["matched"] is True, r
+    (cmd, sent), = robot.sent
+    assert cmd == globalrecord.SAVE and sent == globalrecord.as_read(REC) and list(sent) == list(globalrecord.MODEL_KEYS)
+    assert robot.rec == REC
+    assert store.versions(globalrecord.VERSION)                          # the read was kept before the send
+    (args,) = _log_args(store)
+    assert args["caller"] == "global_replay" and args["untested"] == "untested on a robot"
+    assert args["keys"] == len(globalrecord.MODEL_KEYS) and "recharge_battery" not in args
+    assert any(e["kind"] == "global_replay_written" and "identity replay" in e["detail"] for e in store.events(5))
+
+
+def test_a_replay_whose_read_back_differs_is_reported_and_put_back_as_read(tmp_path):
+    robot = Robot(drop={"recharge_battery"})                              # a robot that resets a key on the save
+    store, r = replay(robot, tmp_path)
+    assert not r["ok"] and r["matched"] is False and "recharge_battery" in r["error"], r
+    assert r["rollback_ok"] and robot.rec == REC
+    assert [p for _, p in robot.sent] == [globalrecord.as_read(REC)] * 2
+    assert any(e["kind"] == "global_replay_failed" for e in store.events(5))
+
+
+def test_a_replay_that_is_not_read_back_is_unverified_not_a_match(tmp_path):
+    robot, reads = Robot(), []
+
+    async def read():
+        reads.append(1)
+        if len(reads) > 1:
+            raise TimeoutError("no reply")
+        return await robot.read()
+    _, r = replay(robot, tmp_path, read=read)
+    assert r["unverified"] and r["matched"] is None and len(robot.sent) == 1
+
+
+def test_a_replay_the_robot_refused_is_not_a_proof_even_when_the_read_back_matches(tmp_path):
+    """The record sent is the record held, so a refusal leaves a read-back that matches: the reply decides."""
+    store, r = replay(Robot(refuse=True), tmp_path)
+    assert not r["ok"] and r["matched"] is True and r["confirmed"] is False and "busy" in r["error"], r
+
+
+@pytest.mark.parametrize("rec", [{k: v for k, v in REC.items() if k != "en_trimmer"}, {**REC, "brand_new": 1}])
+def test_a_replay_of_a_read_that_cannot_go_back_whole_sends_nothing(tmp_path, rec):
+    robot = Robot(rec)
+    with pytest.raises(ValueError):
+        replay(robot, tmp_path)
+    assert robot.sent == []
+
+
+def test_the_replay_asks_the_gate_again_under_the_lock(tmp_path):
+    robot = Robot()
+    with pytest.raises(mw.WriteRefused, match="charger"):
+        replay(robot, tmp_path, check=lambda: "the robot must be on its charger")
+    assert robot.sent == []

@@ -721,7 +721,7 @@ def _audit_args(cmd: str, payload: dict) -> str:
                            "head_type": payload.get("head_type")})
     if cmd == "upload_cloud_map_backup":
         return "{}"
-    if cmd == "save_global_params":      # the six keys the panel may change (snowprefs.KEYS), not all 56
+    if cmd == "save_global_params":      # globalrecord's callers log their own keys; failing that, the snow six
         return json.dumps({k: payload.get(k) for k in (
             "id", "plan_roller_stop", "close_roller_battery", "stable_roller_current", "anti_freeze_ctl",
             "docking_station_clean_times", "docking_station_snow_throw_dir")})
@@ -771,9 +771,10 @@ class MapWriter:
         self.before_write = None                # async (what) -> {"backup", "note"}: Backups.before_write (#230)
         self._routed = "route" in inspect.signature(publish).parameters
 
-    async def _send(self, cmd: str, payload: dict, rollback: bool = False) -> dict:
+    async def _send(self, cmd: str, payload: dict, rollback: bool = False, audit=None) -> dict:
         """rollback=True: putting things back after a failed write may take another route if the write's route is gone
-        (the write itself never switches route)."""
+        (the write itself never switches route). audit: payload -> what the control log keeps, when the writer's
+        caller says (app/writeseq.py `Record.audit`); otherwise `_audit_args`."""
         if cmd not in WRITE_COMMANDS:
             raise WriteRefused(f"{cmd} is not a map-write command")
         if not (rollback or self.cleared or cmd == "get_all_map_backup"):
@@ -812,7 +813,8 @@ class MapWriter:
             fut.cancel()
             result = {"sent": False, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
         result["latency_ms"] = round((time.time() - started) * 1000)
-        self.store.log_control("map", self.route or ("cloud" if not self._routed else "none"), cmd, _audit_args(cmd, payload),
+        args = json.dumps(audit(payload)) if audit else _audit_args(cmd, payload)
+        self.store.log_control("map", self.route or ("cloud" if not self._routed else "none"), cmd, args,
                                {k: v for k, v in result.items() if k != "data"})
         return result
 

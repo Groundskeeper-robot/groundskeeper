@@ -147,8 +147,9 @@ def test_the_controller_refuses_switching_on_mid_plan(tmp_path, cmd):
 
 # -- the first proof (AGENTS.md, ADR 0014) ---------------------------------------------------------------------------
 def test_every_new_command_is_marked_untested_until_it_comes_out_of_unproved(tmp_path, monkeypatch):
-    """Each 4b command is in control.UNPROVED, and every row that sends it says so; taking one out takes its mark off."""
-    assert control.UNPROVED == control.DEVICE | {"enable_elec_fence"}
+    """Each 4b command is in control.UNPROVED, and every row that sends it says so; taking one out takes its mark off.
+    The global record's identity replay (ADR 0025) is the one other name there (tests/test_head_prefs.py)."""
+    assert control.UNPROVED == control.DEVICE | {"enable_elec_fence", "global_params_replay"}
     robot, store, c = setup(tmp_path)
     marks = lambda: {
         **{f["key"]: f["untested"] for f in devicesettings.switch_fields(devicesettings.switches_now(robot), True, None)},

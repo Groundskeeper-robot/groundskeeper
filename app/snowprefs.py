@@ -9,7 +9,7 @@ The panel changes these six keys and nothing else: they are this feature's white
 (app.globalrecord.write), which sends every other key of the save back exactly as it was read, among them the app's
 two snow schedule switches (ADR 0016), which the panel never changes, and which reads the record fresh under the
 writer's lock, saves, reads back and puts the previous record back on a mismatch."""
-from . import globalrecord
+from . import globalrecord, heads
 from .globalrecord import (ENABLE_NULLABLE, LEFT_OUT, MODEL_KEYS, READ, SAVE, differs, read_problem,  # noqa: F401
                            record_of)
 from .mapwrite import _same
@@ -126,7 +126,7 @@ def _check(body: str | None):
 def caller(body: str | None = None) -> globalrecord.Caller:
     """The snow blower's preferences as a caller of the shared writer: the six keys and nothing else."""
     return globalrecord.Caller(event="snow_prefs", keys=frozenset(KEYS), label=lambda k: LABELS[k][0],
-                               check=_check(body))
+                               check=_check(body), untested=heads.untested(heads.SNOW_BLOWER))
 
 
 def payload(rec: dict, changes: dict, body: str | None = None) -> dict:
