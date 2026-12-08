@@ -20,8 +20,10 @@ check. A resume pressed while a start settles has the same gap.
   (`Controller.start_showing`, at most `LATE_WATCH_S`), `control.check` lists **No start just sent**, hard, and refuses
   another start or resume from every actor, a person's override included. `Controller.send` asks its own record under
   the lock, so the hold never depends on the context reporting it. Pause, stop and dock never wait. The hold ends
-  when the start is confirmed running (its confirmation, or any check, sees the robot show the plan running; a later
-  pause does not bring it back, so a Resume after one goes), or after `LATE_WATCH_S` (3 minutes). A confirmation ends
+  when the start is confirmed running (its confirmation, or any check, sees the robot report `planning` above 0 and
+  `planning_paused` 0, both present: `control.plan_shown`; a report missing either keeps it; a later pause does not
+  bring it back, so a Resume after one goes), or after `LATE_WATCH_S` (3 minutes). A refusal in the robot's reply does
+  not end it: replies are matched by topic name only. A confirmation ends
   only its own start's hold, never a newer one's.
 
 ## Consequences

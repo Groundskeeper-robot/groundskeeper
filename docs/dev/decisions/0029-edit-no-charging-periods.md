@@ -31,9 +31,9 @@ Agreed by the maintainer on 2026-12-08, as recommended except that every write n
   control log.
 - **As the app allows:** only while a mower, Mower Pro, Lawn Mini or plower head is reported. Any other head, or none,
   keeps the read-only list with the reason. **No plan open** (a paused one included).
-- **On the charger, no exception.** Every one of the four writes needs the robot on its charger, as every write to
-  the robot's stored settings does (ADR 0017). This is stricter than ADR 0024's device settings, which may go
-  anywhere; nothing here loosens either.
+- **On the charger, no exception.** Every one of the four writes needs the robot on its charger, as the global record
+  does (ADR 0017). This is stricter than ADR 0024's device settings (child lock, Sentry Mode, person detection), which
+  may be sent away from the charger; nothing here loosens either rule.
 - **The panel's offset.** A save carries the UTC offset of the panel's local time (the one its windows run on) at
   that moment, in the app's format, as the app sends the phone's. A period stored with another offset is shown at
   its own offset, and a change to it says the offset will change.

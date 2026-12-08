@@ -143,7 +143,8 @@ move it by 1%) and **Voice**
 (English, English (Amanda) or Japanese). It saves as every section does, needs map writing on, and can be saved
 with the robot anywhere, not only on its charger. The panel reads the robot back after a save and puts the old
 values back if it did not keep the change. A value the robot reports in a form the panel can't read counts as not
-reported, as for the protections: **Saved, but not checked**, and nothing is put back. Sound and volume save together,
+reported, as for the protections: **Saved, but not checked**, and that value alone puts nothing back; a value the
+robot did report differently (a changed volume, say) is still put back. Sound and volume save together,
 so both are read-only while the robot has not reported one of them. Only a person at the panel can change these.
 
 ## Charging

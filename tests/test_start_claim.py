@@ -144,3 +144,35 @@ def test_an_older_starts_confirmation_leaves_a_newer_starts_hold(tmp_path):
         return newer
     newer = run(go())
     assert c.start_out is newer
+
+
+@pytest.mark.parametrize("t, shown", [
+    ({"planning": 1, "planning_paused": 0}, True),
+    ({"planning": 1}, False),                          # no pause flag: unknown keeps the hold
+    ({"planning": 1, "planning_paused": None}, False),
+    ({"planning": 1, "planning_paused": 1}, False),
+    ({"planning_paused": 0}, False),
+    ({"planning": True, "planning_paused": 0}, False),  # a bool is not a reported number
+    ({}, False),
+])
+def test_only_a_report_of_both_flags_shows_the_plan(t, shown):
+    assert control.plan_shown(t) is shown
+
+
+@pytest.mark.parametrize("wait", ["background", True])
+def test_a_report_without_the_pause_flag_keeps_the_hold(tmp_path, wait):
+    """The start's confirmation reads a missing planning_paused as 0 and counts the start as running; the hold must
+    not end on that: a second resume would go with no report that the plan is running."""
+    state = {"planning": 0, "planning_paused": 0}
+    store, cloud, c = make_controller(tmp_path, enabled=True)
+    c._state, c.poll_s = (lambda: state), 0.01
+
+    async def go():
+        assert (await c.send("start_plan", {"plan_id": 1}, wait=wait))["sent"]
+        state.clear()
+        state.update(planning=1)                     # planning_paused not reported
+        await _until(lambda: all(t.done() for t in c._tasks))
+        assert c.start_out is not None and c.start_showing()
+        return await c.send("resume", wait=False)
+    r = run(go())
+    assert not r["sent"] and [cmd for cmd, _ in cloud.sent] == ["start_plan"]

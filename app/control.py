@@ -383,6 +383,15 @@ def _i(t: dict, k: str) -> int:
     return int(v) if isinstance(v, (int, float)) else 0
 
 
+def plan_shown(t: dict) -> bool:
+    """The robot reports its plan running, both flags present: what ends a start's hold (#69). Stricter than the
+    start_plan/resume confirmation tests, which read a missing flag as 0: a report without planning_paused keeps the
+    hold (unknown blocks)."""
+    p, q = t.get("planning"), t.get("planning_paused")
+    return (isinstance(p, (int, float)) and not isinstance(p, bool) and p > 0
+            and isinstance(q, (int, float)) and not isinstance(q, bool) and q == 0)
+
+
 # How each run command shows up in the robot's state: (seconds to wait, test on the flat telemetry, what it means).
 LATE_WATCH_S = 180   # an unconfirmed command is still watched this long (from the send) for the robot acting late
 CONFIRM = {
@@ -753,11 +762,12 @@ class Controller:
         self.light_context = None
 
     def _end_start_hold(self, hold: dict | None) -> None:
-        """The start or resume whose send set `hold` (its start_out entry) is settled: the robot shows the plan running.
-        Only that entry ends; a newer start's hold stays. No await between the test and the clear, so on the event loop
+        """The start or resume whose send set `hold` (its start_out entry) is settled: the robot shows the plan running,
+        both flags reported (plan_shown; a confirmation that read a missing pause flag as 0 does not end it). Only that
+        entry ends; a newer start's hold stays. No await between the test and the clear, so on the event loop
         nothing runs in between, as with the set in send (the lock is not taken: a confirmation must never wait behind
         another command's context lookups)."""
-        if hold is not None and self.start_out is hold:
+        if hold is not None and self.start_out is hold and self._state is not None and plan_shown(self._state() or {}):
             self.start_out = None
 
     async def _watch(self, cmd: str, fut: asyncio.Future, last: dict, rowid: int, logged: dict,
@@ -936,8 +946,7 @@ class Controller:
         if not s:
             return None
         age = time.time() - s["at"]
-        test = CONFIRM[s["cmd"]][1]
-        if age >= LATE_WATCH_S or (self._state is not None and test(self._state() or {})):
+        if age >= LATE_WATCH_S or (self._state is not None and plan_shown(self._state() or {})):
             self.start_out = None
             return None
         return (f"{CATALOGUE[s['cmd']]['label']} was sent {age:.0f} s ago and the robot does not show the plan running "
