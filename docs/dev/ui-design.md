@@ -118,8 +118,11 @@ its accent (the current nav icon, a tint on the top bar and the nav). `brand/tok
 blower as the head (Live: attached; a run's page: the run's) the clearing areas are drawn on one canvas under the
 outlines (a MapLibre canvas source) and the driven path is erased from it at `SNOW_DECK_M` (`coverage.DEFAULT_DECK_M`
 for the snow blower), so the photo shows through. The snow-covered areas' outlines and the snow-throw lines get a
-`--map-ink` edge so they read on white. The 3D view leaves the snow out: MapLibre drapes a canvas over raised
-ground only within the one tile it places it in, so it was cut off at a tile edge.
+`--map-ink` edge so they read on white. MapLibre drapes a canvas over raised ground only within the one tile it
+places it in, so the flat layer is hidden in 3D and `web/robot3d.js` draws the same canvas instead, as a grid in the
+robot's three.js layer: each point on the ground (`queryTerrainElevation`) raised by the drawn depth times the Height
+menu where the canvas has snow, the canvas as its texture (alpha test). The depth is `/api/snow/drawn`
+(`weather.snow_now`: measured, last measured within 2 h, else the default), named in the legend's Snow line.
 
 ## Charts
 

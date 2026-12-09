@@ -16,6 +16,7 @@ new one. The signals, checked against recorded runs:
 Without plan flags (older firmware, missing fields) it falls back to movement: a run ends after idle_end_s without
 movement, or CHARGER_GRACE_S after the robot is back on its charger.
 """
+import math
 from dataclasses import dataclass, field
 
 from .telemetry import head_words
@@ -49,7 +50,10 @@ def activity_label(act: str | None, head_type=None) -> str | None:
 
 
 def _int(v) -> int | None:
-    return int(v) if isinstance(v, (int, float)) else None
+    """A whole number from the robot's JSON, else None (never raises: NaN and Infinity parse as floats)."""
+    if not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return int(v)
 
 
 def is_moving(t: dict) -> bool:
@@ -155,6 +159,7 @@ class PlanStatus:
     total_m2: float | None = None
     left_s: float | None = None
     msg: str = ""
+    running_state: int | None = None     # the status line under the app's plan card (PLAN_WAITS)
 
     @property
     def progress_pct(self) -> float | None:
@@ -173,9 +178,18 @@ class PlanStatus:
         return bool(self.area_ids) and set(self.area_ids) <= set(self.finished_areas)
 
     def view(self) -> dict:
+        label, kind = PLAN_WAITS.get(self.running_state, (None, None))
         return {"active": self.active, "session": self.session, "plan_id": self.plan_id, "started": self.started,
                 "area_ids": self.area_ids, "current_area": self.current_area, "finished_areas": self.finished_areas,
-                "progress_pct": self.progress_pct, "left_s": self.left_s, "msg": self.msg}
+                "progress_pct": self.progress_pct, "left_s": self.left_s, "msg": self.msg,
+                "running_state": self.running_state, "running_label": label, "running_kind": kind}
+
+
+# The plan's own waits for a snow blower or blower head: get_plan_feedback data.runningState, the status line under
+# the app's plan card ([static read] app 3.20.2, docs/dev/robot-states.md). Only these are named (#132); any other
+# value stays a number. Over-current is a warning, the rest are information.
+PLAN_WAITS = {7: ("waiting for the chute", "info"), 12: ("chute over-current", "warn"),
+              13: ("waiting for the auger to reach speed", "info"), 23: ("waiting for the blower", "info")}
 
 
 def parse_plan_feedback(reply: dict | None) -> PlanStatus | None:
@@ -200,7 +214,7 @@ def parse_plan_feedback(reply: dict | None) -> PlanStatus | None:
                       area_ids=[a for a in data.get("areaIds") or [] if isinstance(a, int)],
                       current_area=_int(data.get("cleanAreaId")), finished_areas=finished,
                       done_m2=num("finishCleanArea"), total_m2=num("totalCleanArea"), left_s=num("leftTime"),
-                      msg=str(reply.get("msg") or "").strip())
+                      msg=str(reply.get("msg") or "").strip(), running_state=_int(data.get("runningState")))
 
 
 HELD = {"paused", "charging_break"}     # parked mid-plan (the recorder's HELD)

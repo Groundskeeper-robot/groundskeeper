@@ -50,6 +50,14 @@ FIELDS = {
     "rain": "RunningStatusMSG.rain_sensor_data",
     "head_type": "HeadMsg.head_type",
     "chute_angle": "RunningStatusMSG.chute_angle",
+    # #132: the snow blower's possible auger and chute readings, recorded raw under the robot's own names. [static
+    # read] app 3.20.2: the app shows none of them, so what they mean (speed, current, status) is not known yet. The
+    # key names were checked against the robot's own messages; nothing in the panel acts on them.
+    "snow_roller_motor": "RunningStatusMSG.snow_roller_motor",
+    "snow_roller_motor_err": "RunningStatusMSG.snow_roller_motor_err",
+    "brushless_motor_current": "EletricMSG.brushless_motor_current",
+    "current_chute": "EletricMSG.current_chute",
+    "chute_steering_engine_info": "RunningStatusMSG.chute_steering_engine_info",
     "blade_rpm_l": "mower_head_info03.left_blade_motor_rpm",
     "blade_rpm_r": "mower_head_info04.right_blade_motor_rpm",
     "blade_cur_l": "mower_head_info03.left_blade_motor_current",

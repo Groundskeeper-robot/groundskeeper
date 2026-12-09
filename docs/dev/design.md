@@ -386,7 +386,11 @@ read).
   run's page uses the run's own `head_type`; Live, the state and Health the head on the robot; the Runs overview
   the words its counted runs share (neutral when they are of two kinds). The activity key stays `mowing` for
   every head: only its label changes. Blade readings (Health's blade motors, a run's blade load) show for a mower
-  only; the snow blower has no tiles of its own until its auger and chute values are known (#132). The 3D model
+  only. The snow blower shows its raw readings instead (#132: `snow_roller_motor`, `snow_roller_motor_err`,
+  `brushless_motor_current`, `current_chute`, `chute_steering_engine_info`, `chute_angle`, recorded with the track
+  and named "meaning not known" until a run settles them), on Health and a snow run's page. The plan's named waits
+  (`app/runs.py` PLAN_WAITS, from `get_plan_feedback` `runningState`) are shown on Live's status card, and a run
+  logs each as one `plan_wait` event when it starts, listed on the run's page. The 3D model
   carries the Snow Blower when that is the head (`web/robot3d.js` `r3dHead`: live the attached head, in a replay
   the run's).
 - The map follows the head too (#155): with the snow blower (live the attached head, a run's page the run's) the

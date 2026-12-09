@@ -23,6 +23,7 @@ const ctx = new Proxy({ globalCompositeOperation: "source-over", lineWidth: 1 },
 const canvas = { width: 0, height: 0, getContext: () => ctx };
 const source = { plays: 0, coords: 0, play() { this.plays++; }, pause() {}, setCoordinates() { this.coords++; } };
 let hasSource = false;
+const s3d = [];                                        // what 3D is handed after each drawing (#155)
 const map = {
   getLayer: (id) => id === "swath-line" || (id === "snow-cover" && hasSource),
   getSource: (id) => (id === "snow" && hasSource ? source : null),
@@ -37,6 +38,7 @@ const box = {
   document: { createElement: () => canvas },
   MAP: { snow: "#fff", snowWall: "#ccc", ink: "#000" },
   applyLayerVisibility: () => {},
+  snow3dUpdate: (c, b) => { s3d.push(c ? Object.keys(b).sort().join("") : null); },
   state: {
     map, replayOn: false, replayIndex: 0,
     mapData: { geojson: { features: [square(1, [1], 0), square(2, [5], 0), square(3, [1], 10000 * M)] },
@@ -85,4 +87,5 @@ const playsBefore = source.plays;
 box.state.mapData.geojson.features[0].properties.heads = [5];
 drawSnow();
 out.noSnowLeft = { ...summary(), pushed: source.plays - playsBefore };
+out.to3d = s3d;
 process.stdout.write(JSON.stringify(out));

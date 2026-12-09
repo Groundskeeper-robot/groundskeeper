@@ -96,12 +96,14 @@ out.deck = api.SNOW_DECK_M;
 // syncSnow and the Track tool: mower -> snow -> mower puts Track back as it was; pressing Track while snow shows
 // writes only the snow's own remembered state.
 const prefs = [];
+let depthAsks = 0;
 Object.assign(box, {
   state: { view: "live", run: null, selectedRun: "recent", status: st(5), map: null,
            layers: { track: true, zones: true } },
   readPref: (key, fallback) => (store.has(`pref.${key}`) ? JSON.parse(store.get(`pref.${key}`)) : fallback),
   writePref: (key, v) => { prefs.push([key, v]); store.set(`pref.${key}`, JSON.stringify(v)); },
   syncToolButtons() {}, applyLayerVisibility() {}, showRecentTrack() {}, queueSnow() {}, setSource() {}, EMPTY: null,
+  loadSnowDepth: () => { depthAsks++; },
 });
 const S = box.state, flow = {};
 api.syncSnow();
@@ -117,5 +119,6 @@ flow.pressedWithMower = [S.layers.track, prefs.length];
 api.flipLayer("track");
 S.status = st(1); api.syncSnow();
 flow.snowAgain = [api.snow.on, S.layers.track];
+flow.depthAsks = depthAsks;             // Live asks for the snow depth each time snow comes on (#155)
 out.flow = flow;
 process.stdout.write(JSON.stringify(out));

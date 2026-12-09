@@ -70,10 +70,17 @@ clears, those for the snow blower and those with no head set, are drawn snow-cov
 cut out of the snow at the snow blower's width (0.6 m) with a pale wall along each side, so the photo shows through
 where it has cleared. Outside those areas (pathways, sidewalks) the path it has driven is drawn as a grey band of the
 same width. Live shows the last 24 hours' track; a run's page the run's, as far as a replay has got. The snow is
-drawn, not measured: it does not show depth or where snow really lies. The snow-covered areas get a dark edge under
-their outline. The coloured track is behind **Track**, off while snow shows; switch it on and that is remembered for
-the next time snow shows. The legend adds **Cleared**, and **Snow** when there are areas to cover. The snow goes with
-Zones; Map Studio and, for now, the 3D view show the areas without it.
+drawn over the areas, not where snow really lies. The snow-covered areas get a dark edge under their outline. The
+coloured track is behind **Track**, off while snow shows; switch it on and that is remembered for the next time snow
+shows. The legend adds **Cleared**, and **Snow** when there are areas to cover, with the depth it is drawn at. The
+snow goes with Zones; Map Studio shows the areas without it.
+
+**Snow in 3D.** In the 3D view the snow stands on the ground at its depth, raised by the **Height** menu like the
+ground, and the cleared path goes down to the ground with a sloped wall. The depth is the one your snow depth
+sensor measures (Settings → Weather), else the last one it measured in the past 2 hours, else that page's default
+depth. The legend says which ("3 in, default (nothing measured)", "3.2 in, measured 20 min ago"); on a run's
+page it is the depth at the run's start. Live asks again every 5 minutes. At the real depth snow is thin next to the
+robot: raise Height to see it better.
 
 - **Map:** the robot (sky blue and pulsing while it works, amber when held mid-plan, with an arrowhead pointing
   where it is heading), its areas, no-go zones, pathways and today's track. **Colour** switches the track between RTK fix quality and edge passes; the legend at
@@ -197,6 +204,9 @@ Zones; Map Studio and, for now, the 3D view show the areas without it.
 
 ## Notes on the status card
 
+- **Plan** (a snow blower or blower run): the plan's own wait when the robot names one: "waiting for the auger to
+  reach speed", "waiting for the chute" or "waiting for the blower" (information), or "chute over-current" (amber).
+  The plan is asked about once a minute, so a short wait may not show. A run's page lists those it saw.
 - **Map drift detected** (amber): the robot reports that its map has drifted from its position. The Yarbo app offers
   a correction; the panel only reports it (Robot → Health shows the last report). A map the correction moved shows
   in Map Studio's History as one shift of every shape.

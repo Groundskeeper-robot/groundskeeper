@@ -30,6 +30,12 @@ with the mower on now), and a run with no head, or one the panel does not know, 
   link or late corrections where there was one) and hard going.
 - **Colour:** the track by RTK, satellites, HaLow, battery, slope, speed or wheel slip, and by blade load for a mow
   (or a run recorded before its head was heard).
+- **Snow blower readings** (a snow run): the same raw readings as Health, at the replay's point while a replay
+  plays (else at the run's end), one of them charted over the run, and the waits the plan named while it went
+  ("waiting for the auger to reach speed", "waiting for the chute", "chute over-current", "waiting for the blower").
+  The plan is asked about once a minute, so a short wait may not be listed. **Download the readings as CSV** gives every recorded
+  row. The raw numbers are for working out what they mean; nothing acts on them.
+  A blower run's page lists its plan's waits ("waiting for the blower") the same way, when it had any.
 - **Join with previous:** one job split into two runs (a long charge break) can be joined.
 - **A head change ends a run.** Swapping heads with a run open (the mower off, the snow blower on) ends that run as
   "head changed", recorded with the head it had; driving with the new head is a run of its own.

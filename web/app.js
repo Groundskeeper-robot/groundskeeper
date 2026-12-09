@@ -1331,17 +1331,19 @@ function applyLayerVisibility() {
   const on = (key) => state.layers[key] && !(studioOn && ["track", "trouble", "signal"].includes(key));
   for (const id of ["track-line", "gaps-fill", "gaps-line", "planned-line", "offplan-line"]) set(id, on("track"));
   // With snow on the map the cleared path is the swath, and the replay point stays when the track is switched off.
-  // Not in 3D: MapLibre drapes a canvas over raised ground only within one tile, so it would be cut off. The cleared
-  // path (the swath, in the road's grey) shows wherever the robot drove, areas or not (a run along sidewalks).
-  const snowShown = snow.on && state.layers.zones && !want3d();
-  const snowAreasShown = snowShown && snowAreas(state.mapData).length > 0;
+  // The flat snow layer is 2D only: MapLibre drapes a canvas over raised ground only within one tile, so it would be
+  // cut off. 3D draws the same canvas as a raised mesh in the robot's layer instead (web/robot3d.js, #155). The
+  // cleared path (the swath, in the road's grey) shows wherever the robot drove, areas or not (a run along sidewalks).
+  const snowWanted = snow.on && state.layers.zones, snowShown = snowWanted && !want3d();
+  const snowAreasShown = snowWanted && snowAreas(state.mapData).length > 0;
   set("snow-cover", snowShown);
   set("areas-casing", snowShown);
   const snowKey = $("#legend-snow"), clearedKey = $("#legend-cleared");
   if (snowKey) snowKey.hidden = !snowAreasShown;
   if (clearedKey) clearedKey.hidden = !(snow.on && !studioOn);
-  if (snowShown && !snow.visible) queueSnow();             // skipped while hidden: draw it now
-  snow.visible = snowShown;
+  if (snowWanted && !snow.visible) queueSnow();            // skipped while hidden: draw it now
+  snow.visible = snowWanted;
+  if (typeof snow3dShow === "function") snow3dShow(snowWanted && want3d());
   set("swath-line", on("track") || (snow.on && !studioOn));
   paint("swath-line", "line-color", snow.on ? MAP.road : MAP.fixed);
   paint("swath-line", "line-opacity", snow.on ? 0.45 : 0.22);
@@ -2218,8 +2220,14 @@ function statusCard(s) {
       s.rtk_wait ? kv("Waiting for an RTK fix", colored(AMBER, dur(s.stalled_s))) : null,
       p.progress_pct !== null && p.progress_pct !== undefined
         ? kv("Plan done", `${num(p.progress_pct)}%${p.left_s ? ` · about ${dur(p.left_s)} left` : ""}`) : null,
+      planWait(p),
       h("p", { class: "small m-0 mt-8" }, h("a", { href: `#runs/${encodeURIComponent(run.id)}` }, "Open this run"))] : null);
 }
+// The plan's own wait for the auger or the chute (#132: runningState 7, 12, 13, 23, named from the Yarbo app), while
+// its reply says so. Over-current is a warning; the waits are information.
+const planWait = (p) => (p && p.running_label
+  ? kv("Plan", h("span", null, tag(p.running_label, p.running_kind === "warn" ? "warn" : "info"),
+                 h("span", { class: "muted small" }, " the robot reports it"))) : null);
 // "Firmware update to 3.15.0", or without a version when the robot did not name one (device/ota_feedback).
 const otaLabel = (o) => (o.version ? `Firmware update to ${o.version}` : "Firmware update");
 // charging_status 3 (charging failed) asks for a person; 5 (a hot battery) is a delay worth seeing. 4, a no-charging
@@ -2809,6 +2817,7 @@ function runDetail() {
           [[1, "1×"], [10, "10×"], [60, "60×"], [300, "300×"], [0, "Whole run"]].map(([v, t]) =>
             h("option", { value: String(v), selected: v === state.replaySpeed || null }, t))))),
     h("p", { class: "mono small", id: "replayinfo" }, replayText(replay, idx)),
+    ...snowReadingsSection(replay && state.replayOn ? replay[idx.ts] : null),
     areas.length ? h("div", null, h("p", { class: "label mt-10" }, "Coverage by area"),
       areas.map((a) => kv(a.name, `${num(a.coverage_pct_of_known)}% · ${num(a.covered_m2)} m² · gaps ${num(a.gap_m2, 1)} m²`)),
       cov.earlier_runs && cov.earlier_runs.length && cov.covered_before_m2
@@ -2833,6 +2842,10 @@ async function selectRun(id) {
   if (id === "recent") {
     state.run = null;
     syncSnow();
+    // Back from a run's page with snow still on: syncSnow changed nothing, so ask for Live's depth here.
+    if (snow.on && (!state.snowDepth || Date.now() - (state.snowDepthAt || 0) >= SNOW_DEPTH_EVERY_MS)) loadSnowDepth();
+    renderSnowKey();
+    snow3dDepth();
     setSource("gaps", EMPTY);
     setSource("swath", EMPTY);
     setSource("replay", EMPTY);
@@ -2853,6 +2866,8 @@ async function selectRun(id) {
   state.replayIndex = 0;
   state.replayOn = false;
   syncSnow();
+  renderSnowKey();
+  snow3dDepth();
   renderColourControl();
   drawRunTrack();
   robot3dSync();
@@ -2865,6 +2880,17 @@ async function selectRun(id) {
   getJSON(`/api/runs/${encodeURIComponent(id)}/planned`)              // a comparison made before, if any
     .then((d) => { run.planned = d; if (state.run === run) renderRuns(); })
     .catch(() => { /* not compared yet */ });
+  if (planWaitHead(detail.run.head_type)) {
+    getJSON(`/api/runs/${encodeURIComponent(id)}/snow-readings`)      // #132: raw readings and the plan's waits
+      .then((d) => { run.snowr = d; })
+      .catch((e) => { run.snowr = { error: e.message }; })
+      .finally(() => { if (state.run === run) renderRuns(); });
+  }
+  if (headKind(detail.run.head_type) === "snow") {
+    getJSON(`/api/snow/drawn?at=${encodeURIComponent(detail.run.started)}`)   // #155: the depth at the run's start
+      .then((d) => { run.snowDepth = d; if (state.run === run) { renderSnowKey(); snow3dDepth(); } })
+      .catch(() => { /* drawn flat-default meanwhile */ });
+  }
   getJSON(`/api/problems?run_id=${encodeURIComponent(id)}`)          // alongside the coverage, not after it
     .then((d) => { run.problems = d; })
     .catch((e) => { run.problems = { error: e.message }; })
@@ -2930,6 +2956,54 @@ function plannedSection() {
       h("span", null, h("b", null, `${num(f.properties.length_m, 1)} m`),
         f.properties.kind === "across" ? " across the plan's lines" : ` off the plan, up to ${num(f.properties.max_off_m, 1)} m away`,
         h("span", { class: "muted" }, ` · ${clock(f.properties.from)}`))))) : null];
+}
+
+// The readings in the row nearest `at` (the replay point; none: the run's last), as rows. Redrawn as the replay moves.
+function snowValuesAt(at) {
+  const sr = state.run && state.run.snowr;
+  if (!sr || !sr.rows || !sr.rows.length) return [];
+  const f = Object.fromEntries(sr.fields.map((k, i) => [k, i]));
+  let row = sr.rows[sr.rows.length - 1];
+  if (at !== null && at !== undefined) {
+    let lo = 0, hi = sr.rows.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (sr.rows[mid][0] < at) lo = mid; else hi = mid; }
+    row = Math.abs(sr.rows[lo][0] - at) <= Math.abs(sr.rows[hi][0] - at) ? sr.rows[lo] : sr.rows[hi];
+  }
+  return [h("p", { class: "muted small m-0" }, `At ${clock(row[0])}${state.replayOn ? ", the replay point" : state.run && state.run.info && !state.run.info.ended
+      ? ", the latest when this page opened" : ", the run's last reading"}:`),
+          ...snowReadingRows(Object.fromEntries(SNOW_READINGS.map(([k]) => [k, row[f[k]]])))];
+}
+
+// A snow run's raw snow blower readings (#132) at the replay point, one of them over the run, the plan's named waits,
+// and the rows as CSV. Shown for snow runs only; the readings' meanings are not known yet.
+// The heads whose plan names its own waits (PLAN_WAITS): the snow blower (auger, chute) and the blower (state 23).
+const planWaitHead = (t) => headKind(t) === "snow" || Number(t) === 2;
+const planWaits = (sr) => (sr && !sr.error && sr.waits.length ? h("p", { class: "small m-0" }, "The plan's waits: ",
+  sr.waits.map((w) => `${clock(w.ts)} ${w.what}`).join(" · ")) : null);
+
+function snowReadingsSection(at) {
+  const run = state.run;
+  if (!planWaitHead(run.info.head_type)) return [];
+  const sr = run.snowr;
+  if (headKind(run.info.head_type) !== "snow") return [planWaits(sr)];     // a blower: its waits only, when any
+  const head = h("p", { class: "label mt-10" }, "Snow blower readings ",
+    tip("Raw numbers as the robot sends them, recorded with the track. What they mean is not settled yet: the first run with the auger on settles it."));
+  if (!sr) return [head, stateLine("loading", "Loading…")];
+  if (sr.error) return [head, stateLine("error", `Could not load the readings: ${sr.error}`)];
+  if (!sr.rows.length) return [head, stateLine("empty", "No snow blower readings were recorded in this run."), planWaits(sr)];
+  const f = Object.fromEntries(sr.fields.map((k, i) => [k, i]));
+  const pick = run.snowPick || SNOW_READINGS[0][0];
+  const points = sr.rows.filter((r) => r[f[pick]] !== null && r[f[pick]] !== undefined).map((r) => [r[0], r[f[pick]]]);
+  return [head,
+    h("div", { id: "snowvals" }, snowValuesAt(at)),
+    h("label", { class: "row gap small items-center mt-6" }, "Over this run",
+      h("select", { class: "field slim", "aria-label": "Reading to chart",
+                    onchange: (e) => { run.snowPick = e.target.value; renderRuns(); } },
+        SNOW_READINGS.map(([k]) => h("option", { value: k, selected: k === pick || null }, k)))),
+    chart(`${pick} (raw)`, [{ points, color: SERIES[0] }], "", 2),
+    planWaits(sr),
+    h("p", { class: "small m-0" }, h("a", { href: `/api/runs/${encodeURIComponent(run.id)}/snow-readings.csv`, download: "" },
+      "Download the readings as CSV"))];
 }
 
 function runProblems() {
@@ -3068,6 +3142,8 @@ function setReplay(i, frac = 0) {
   const idx = Object.fromEntries(run.fields.map((f, k) => [f, k]));
   const info = $("#replayinfo");
   if (info) info.textContent = replayText(r, idx);
+  const vals = $("#snowvals");
+  if (vals) fill(vals, snowValuesAt(state.replayOn ? r[idx.ts] : null));
   const scrub = $("#scrub");
   if (scrub && Number(scrub.value) !== state.replayIndex) scrub.value = String(state.replayIndex);
   if (state.replayOn) queueReplayTrack();
@@ -3163,7 +3239,47 @@ function syncSnow() {
   syncToolButtons();
   applyLayerVisibility();
   if (want && !state.run && state.map) showRecentTrack({ redraw: true });   // with Track off its rows may be behind
+  if (want && !state.run) loadSnowDepth();
   queueSnow();
+}
+
+/* The depth the snow is drawn at in 3D, and the legend's Snow line (#155): measured, else last measured (up to 2 h),
+   else Settings → Weather's default depth (/api/snow/drawn, app/weather.py snow_now). Live asks for now, every 5 min
+   while snow shows; a run's page for the run's start (selectRun). */
+const SNOW_DEPTH_EVERY_MS = 300000;
+async function loadSnowDepth() {
+  if (state.snowDepthBusy) return;
+  state.snowDepthBusy = true;
+  try {
+    state.snowDepth = await getJSON("/api/snow/drawn");
+    state.snowDepthAt = Date.now();
+    if (!state.run) { renderSnowKey(); snow3dDepth(); }
+  } catch { /* the last one stays; none: the default is drawn */ }
+  state.snowDepthBusy = false;
+}
+setInterval(() => { if (snow.on && !state.run && Date.now() - (state.snowDepthAt || 0) >= SNOW_DEPTH_EVERY_MS) loadSnowDepth(); },
+            60000);
+
+const snowDepth = () => (state.run ? state.run.snowDepth : state.snowDepth) || null;
+// The depth to draw in metres: the one the panel works out, else the default 3 in until it has answered.
+const snowDepthM = () => { const d = snowDepth(); return ((d && d.drawn_mm != null ? d.drawn_mm : 76.2) / 1000); };
+
+// "3.2 in, measured 20 min ago" (Live), "3.2 in, measured at the run's start" (a run's page), "3 in, default
+// (nothing measured)". Units as Settings → Weather has them.
+function snowDepthText(d, run = false) {
+  if (!d || d.drawn_mm == null) return null;
+  const len = (mm) => (d.units === "us" ? `${num(mm / 25.4, 1)} in` : `${num(mm / 10, 1)} cm`);
+  if (d.drawn_from === "default") return `${len(d.drawn_mm)}, default (nothing measured)`;
+  const how = d.drawn_from === "measured" ? "measured" : "last measured";
+  return run ? `${len(d.drawn_mm)}, ${how} ${d.drawn_from === "measured" ? "at the run's start" : "before the run"}`
+    : `${len(d.drawn_mm)}, ${how} ${dur(d.depth_age_s)} ago`;
+}
+
+function renderSnowKey() {
+  const key = $("#legend-snow");
+  if (!key) return;
+  const text = snowDepthText(snowDepth(), !!state.run);
+  fill(key, h("i", { class: "sw snowcover" }), text ? `Snow · ${text}` : "Snow");
 }
 
 // A map tool pressed. Track has its own remembered state while snow shows (syncSnow puts the other one back).
@@ -3202,6 +3318,7 @@ function drawSnow() {
   const areas = snow.on ? snowAreas(state.mapData) : [];
   if (!map || !map.getLayer("swath-line")) return;
   if (!areas.length) {                  // the last snow area lost its label (or snow is off): no snow left on show
+    snow3dUpdate(null);
     const src = map.getSource("snow");
     if (snow.canvas && src) {
       snow.canvas.getContext("2d").clearRect(0, 0, snow.canvas.width, snow.canvas.height);
@@ -3254,6 +3371,7 @@ function drawSnow() {
     g.globalCompositeOperation = "source-over";
   }
   const coords = [[w, n], [e, n], [e, s], [w, s]], key = coords.join(";");
+  snow3dUpdate(c, { w, e, s, n });                    // 3D raises the same drawing (web/robot3d.js)
   const src = map.getSource("snow");
   if (!src) {
     map.addSource("snow", { type: "canvas", canvas: c, coordinates: coords, animate: false });
@@ -3358,18 +3476,38 @@ function brokerText(broker) {
   return kind === "new" ? "new broker" : kind === "legacy" ? "legacy broker" : broker || "not known yet";
 }
 
-// Health's own tiles for the head on the robot (#134): a mower's blade motors, and for every other head a line saying
-// that nothing is read from it, never another head's tiles. The snow blower's auger and chute values are not known
-// yet (#132), so it has none of its own. `blades` is null when the head is no mower: its charts were not asked for.
-// `bands` are the stretches of work Health shades behind its charts.
-function headTiles(t, blades, bands = []) {
+// The snow blower's raw readings (#132), under the robot's own names (app/store.py SNOW_READINGS). What they mean is
+// not known yet, so they are shown as the robot sends them, tagged so, and nothing acts on them.
+const SNOW_READINGS = [["snow_roller_motor", "Auger motor"], ["snow_roller_motor_err", "Auger motor error"],
+  ["brushless_motor_current", "Main motor current"], ["current_chute", "Chute motor current"],
+  ["chute_steering_engine_info", "Chute steering"], ["chute_angle", "Chute angle"]];
+const notKnown = () => titled(tag("meaning not known", "muted"),
+  "Recorded raw. The Yarbo app shows none of these, so what they measure is not settled yet.");
+const rawValue = (key, v) => h("span", { class: "mono" },
+  `${key} ${v === null || v === undefined ? "—" : Number.isInteger(v) ? String(v) : num(v, 2)}`);   // as sent
+function snowReadingRows(values) {
+  return SNOW_READINGS.map(([key, name]) =>
+    h("div", { class: "kv" }, h("span", { class: "muted" }, name, " ", notKnown()), rawValue(key, values[key])));
+}
+
+// Health's own tiles for the head on the robot (#134): a mower's blade motors; the snow blower's raw readings (#132);
+// for every other head a line saying that nothing is read from it, never another head's tiles. `blades` is null when
+// the head is no mower and `snowr` when it is no snow blower: their charts were not asked for. `bands` are the
+// stretches of work Health shades behind its charts.
+function headTiles(t, blades, snowr = null, bands = []) {
   if (blades) {
     return chart("Blade motors", [{ points: blades[0], color: SERIES[0], label: "left" },
                                   { points: blades[1], color: SERIES[2], label: "right" }], "°C", 0, undefined, { bands });
   }
+  if (snowr) {
+    const last = Object.fromEntries(SNOW_READINGS.map(([k], i) => [k, snowr[i].length ? snowr[i][snowr[i].length - 1][1] : null]));
+    return [h("p", { class: "label mt-10" }, "Snow blower readings"), ...snowReadingRows(last),
+            chart("Auger motor (snow_roller_motor, raw)", [{ points: snowr[0], color: SERIES[0] }], "", 0, undefined, { bands }),
+            h("p", { class: "muted small m-0" }, "Raw numbers as the robot sends them.")];
+  }
   return stateLine("empty", t === null || t === undefined ? "The robot has not said which head it has yet."
     : t === 0 ? "No head on the robot, so there are no head readings."
-    : headKind(t) === "snow" ? "No readings from the snow blower yet: the panel does not know its auger and chute values."
+    : headKind(t) === "snow" ? "No readings from the snow blower yet: none recorded for its auger and chute."
     : "No readings from this head yet.");
 }
 // Health shows the tiles of the head it was drawn for; a status naming another (a swap, or the first head heard
@@ -3422,12 +3560,13 @@ async function renderHealth() {
   state.healthHead = head;                  // the head these tiles are for; a status with another draws Health again
   const ticket = state.healthTicket = (state.healthTicket || 0) + 1;
   let failed = "";
-  const [hv, sats, dop, halow, battery, volt, cellmax, blades, cpu] = await Promise.all([
+  const [hv, sats, dop, halow, battery, volt, cellmax, blades, cpu, snowr] = await Promise.all([
     getJSON(`/api/health?hours=${hours}`).catch((e) => { failed = e.message; return null; }),
     series("sats", hours), series("heading_dop", hours), series("halow", hours), series("battery", hours),
     series("voltage_mv", hours), series("cell_temp_max", hours),
     mower ? Promise.all([series("blade_temp_l", hours), series("blade_temp_r", hours)]) : null,
     series("cpu_temp", hours),
+    headKind(head) === "snow" ? Promise.all(SNOW_READINGS.map(([k]) => series(k, hours))) : null,
   ]);
   if (ticket !== state.healthTicket) return;          // a newer draw (another range, another head) is on its way
   const s = state.status, r = s && s.robot;
@@ -3508,7 +3647,7 @@ async function renderHealth() {
         plot("Hottest cell", [{ points: cellmax, color: SERIES[2] }], "°C", 0)),
       card("Head and compute",
         r ? kv("Head", r.head) : null,
-        headTiles(head, blades, did.bands),
+        headTiles(head, blades, snowr, did.bands),
         plot("CPU temperature", [{ points: cpu, color: SERIES[1] }], "°C", 0)),
       card("Firmware",
         s ? Object.entries(s.firmware || {}).map(([k, v]) => kv(k.replace("_", " "), v)) : null,

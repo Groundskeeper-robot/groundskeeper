@@ -342,6 +342,16 @@ link the robot is using comes from a separate `route_priority` message (`hg0` Ha
 lowest positive value wins), not from these fields. Wi-Fi strength is not in the device message; only a scan gives
 it.
 
+### Snow blower readings (#132)
+
+With the snow blower on, `RunningStatusMSG` carries `snow_roller_motor`, `snow_roller_motor_err`,
+`chute_steering_engine_info` and `chute_angle`, and `EletricMSG` (the robot's spelling) carries
+`brushless_motor_current` and `current_chute`; the key names are from the robot's own messages. The app shows none of
+them **[static read]** (app 3.20.2), so what each measures and its unit are not known. The panel records them with
+the track (`app/telemetry.py` FIELDS, `app/store.py` SNOW_READINGS) and shows them raw on Health and a snow run's
+page (`/api/runs/{id}/snow-readings`, and `.csv` for every row); nothing acts on them. The first run with the auger
+on settles what they mean. `EletricMSG` also has `chute_streeing_engine_current` and `push_pod_current`, not recorded.
+
 ### The robot's own CPU, memory and disk (`system_info`)
 
 The device message carries a `system_info` block with the robot computer's own readings. Its keys are **flat dotted

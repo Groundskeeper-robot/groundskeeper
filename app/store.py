@@ -13,6 +13,8 @@ from pathlib import Path
 
 from . import heads
 
+SNOW_READINGS = ("snow_roller_motor", "snow_roller_motor_err", "brushless_motor_current", "current_chute",
+                 "chute_steering_engine_info", "chute_angle")
 TELEMETRY_COLS = [
     "ts", "run_id", "x", "y", "lon", "lat", "phi", "rtk_status", "sats", "heading_dop", "rtcm_age",
     "battery", "battery_health", "voltage_mv", "current_ma", "charging", "working_state", "planning",
@@ -21,7 +23,8 @@ TELEMETRY_COLS = [
     "blade_temp_l", "blade_temp_r", "cell_temp_max", "cpu_temp", "odo_l", "odo_r",
     "planning_paused", "car_controller", "recharging", "odom_conf", "heading_obs", "heading_multi", "hgt",
     "mul_points", "follow",
-    "odom_ts",          # the robot's own time for the pose: rows are stamped (ts) when they arrive, which bunches up
+    *SNOW_READINGS[:-1],   # #132: the snow blower's raw readings, meaning not known (chute_angle is above)
+    "odom_ts",         # the robot's own time for the pose: rows are stamped (ts) when they arrive, which bunches up
 ]                       # after a link gap; order and speeds use odom_ts where it is there
 log = logging.getLogger(__name__)
 # What working a run's totals out again reads (Store.recompute_run): positions, pose time, fix, battery, error and
@@ -614,8 +617,12 @@ class Store:
                         f"ON CONFLICT(ts) DO {'UPDATE SET ' + sets if sets else 'NOTHING'}",
                         [row[c] for c in cols])
 
-    def weather_since(self, since: float) -> list[dict]:
-        return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since,))]
+    def weather_since(self, since: float, until: float | None = None) -> list[dict]:
+        """Rows from `since`, oldest first; up to `until` (inclusive) when given."""
+        if until is None:
+            return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since,))]
+        return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? AND ts <= ? ORDER BY ts",
+                                                 (since, until))]
 
     def weather_series(self, metric: str, since: float, max_points: int = 600) -> list[list[float]]:
         """Thinned to max_points; rain and snowfall are summed per bucket (dropping rows would drop them)."""
@@ -696,6 +703,25 @@ class Store:
 
     def events(self, limit: int = 200) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT * FROM events ORDER BY ts DESC, id DESC LIMIT ?", (limit,))]
+
+    def events_between(self, kind: str, since: float, until: float, limit: int = 200) -> list[dict]:
+        """One kind of event from `since` to `until`, oldest first."""
+        return [dict(r) for r in self.db.execute("SELECT * FROM events WHERE kind = ? AND ts >= ? AND ts <= ? "
+                                                 "ORDER BY ts, id LIMIT ?", (kind, since, until, limit))]
+
+    def run_rows(self, run_id: int, cols: tuple, max_points: int = 600) -> list[list]:
+        """[ts, *cols] for a run's rows that carry any of `cols`, oldest first, thinned to max_points."""
+        bad = [c for c in cols if c not in TELEMETRY_COLS or c in ("ts", "run_id")]
+        if bad:
+            raise ValueError(bad)
+        any_set = " OR ".join(f"{c} IS NOT NULL" for c in cols)
+        rows = self.db.execute(f"SELECT ts, {', '.join(cols)} FROM telemetry WHERE run_id = ? AND ({any_set}) "
+                               "ORDER BY ts", (run_id,)).fetchall()
+        step = max(1, -(-len(rows) // max_points)) if max_points else 1
+        out = [list(r) for r in rows[::step]]
+        if rows and (len(rows) - 1) % step:
+            out.append(list(rows[-1]))                  # the newest row always (a page shows "the last reading")
+        return out
 
     def firmware_last(self) -> dict:
         rows = self.db.execute("SELECT component, version FROM firmware_seen f WHERE ts = "
