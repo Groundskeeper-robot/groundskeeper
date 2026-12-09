@@ -5,7 +5,7 @@ comes from the image: the release, pre-release and CI workflows pass it as PANEL
 import os
 import re
 
-__version__ = "0.20.6"
+__version__ = "0.20.7"
 _build = (os.environ.get("PANEL_BUILD") or "").strip().lower()
 BUILD = (_build[:7] if re.fullmatch(r"[0-9a-f]{8,40}", _build) else _build[:20]) or None   # a full commit id is cut to 7
 # A pre-release image says which: "edge" (built on every merge to main) or "nightly" (once a night), from

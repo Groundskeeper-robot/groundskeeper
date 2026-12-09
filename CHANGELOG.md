@@ -5,6 +5,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+## 0.20.7 — 2026-12-09
+
 ### Added
 
 - **Snow in 3D, and the snow blower's raw readings** (#155, #132). The 3D view draws the snow standing on the ground
