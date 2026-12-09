@@ -334,9 +334,12 @@ a { color: var(--link); }
 .chartlegend span { display: inline-flex; align-items: center; gap: var(--space-6); }
 .chartlegend i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 .healthbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-10); padding: 14px 16px 0; }
-.healthgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--space-12); padding: 0 12px 12px; align-items: start; }
-.healthgrid .card { margin: 12px 0 0; }
-.healthgrid .card.span { grid-column: 1 / -1; }   /* the range at a glance, across the whole grid */
+/* Cards of very different heights (Health, Runs → overview): columns of at least 340 px that each fill from the top, so
+   a short card never leaves a hole beside a tall one. A card stays whole in one column. */
+.healthgrid { columns: 340px; column-gap: var(--space-12); padding: 12px 12px 0; }
+.healthgrid > * { break-inside: avoid; margin: 0 0 var(--space-12); }
+.healthgrid > .card { display: block; }
+.healthgrid .card.span { column-span: all; }   /* the range at a glance, across every column */
 .sharerow { display: grid; grid-template-columns: 110px 1fr 54px; align-items: center; gap: var(--space-8); font-size: var(--fs-control); padding: 3px 0; }
 .sharerow.netrow { grid-template-columns: minmax(0, 1.3fr) minmax(36px, 1fr) 40px 132px; }
 .sharerow.netrow > span:last-child { justify-content: flex-end; }
