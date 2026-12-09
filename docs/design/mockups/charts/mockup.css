@@ -45,7 +45,7 @@ body { display: flex; flex-direction: column; }
 .view .apexcharts-tooltip-text-y-value { margin-left: var(--space-4); font-weight: 700; }
 
 /* ---------------------------------------------------------------- 3. the new look's parts */
-.healthgrid .card.span { grid-column: 1 / -1; }
+.healthgrid .card.span { column-span: all; }   /* web/style.css lays .healthgrid out in columns */
 .nowtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-10); margin-bottom: var(--space-10); }
 .nowtile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-bottom: 0; overflow: hidden; }
 .nowtile b { font-size: 24px; font-weight: 600; line-height: 1.15; }

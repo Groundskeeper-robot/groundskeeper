@@ -298,6 +298,9 @@ A button that opens a dialog ends in "…"; one that acts at once doesn't. Sente
 | 701–900 px, or a phone on its side | nav row at the top, one-row top bar; "Links ok" until a link isn't |
 | ≤ 700 px | bottom nav (always in view), top bar of at most two rows, everything stacked |
 
+- A page of cards of very different heights (Health, Runs → overview) lays them out in columns (`.healthgrid`,
+  at least 340 px each) that each fill from the top, never in rows, so a short card leaves no hole beside a tall one;
+  one card can span every column (`.card.span`). Cards then read down each column.
 - No sideways page scroll at 375 px. A row that may not fit (chips, map tools) either wraps or folds behind More;
   a sideways scroller needs a visible fade.
 - On a phone the thing you came for leads: Live's run controls, the section you opened in Settings.

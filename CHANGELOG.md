@@ -5,6 +5,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ## Unreleased
 
+### Fixed
+
+- **Robot → Health on a wide screen:** the cards fill columns from the top, so a short card no longer leaves a
+  large empty space beside a tall one (Runs' overview too).
+
 ## 0.20.7 — 2026-12-09
 
 ### Added
