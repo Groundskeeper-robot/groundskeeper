@@ -391,8 +391,11 @@ function s3dGrid(THREE, map) {
   const probe = [[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1], [nx >> 1, ny >> 1]].map(([i, j]) =>
     ({ at: [w + ((e - w) * i) / (nx - 1), n - ((n - s) * j) / (ny - 1)], z: ground[j * nx + i] }));
   const now = Date.now();
-  return { nx, ny, ground, geo, base, exag, origin: [w, s], probe, checked: now, built: now };
+  return { nx, ny, ground, geo, base, exag, origin: [w, s], probe, checked: now, built: now, ver: s3dGroundVersion() };
 }
+
+// The version of the ground the panel serves (web/app.js refreshGround swaps its tiles when it changes).
+const s3dGroundVersion = () => (state.ground3dMeta ? state.ground3dMeta.version : null);
 
 // The grid's corner, as MapLibre gives heights: from the height under the map's centre, so it changes as the map is
 // panned. Read each frame, as the robot's is; the grid's own heights are from its corner and keep.
@@ -436,7 +439,9 @@ function s3dRaise(grid, exag) {
 function s3dRender(THREE, layer, map, matrix) {
   if (!S3D.on || !S3D.canvas || !S3D.box) return;
   const exag = (map.getTerrain() && map.getTerrain().exaggeration) || 1;
-  if (S3D.grid && (S3D.grid.exag !== exag || s3dGroundMoved(S3D.grid, map))) S3D.grid = null;   // read it again
+  if (S3D.grid && (S3D.grid.exag !== exag || S3D.grid.ver !== s3dGroundVersion() || s3dGroundMoved(S3D.grid, map))) {
+    S3D.grid = null;                             // the Height menu, a new ground or tiles that came in: read it again
+  }
   if (!S3D.scene) {
     S3D.scene = new THREE.Scene();
     const sky = new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.7);

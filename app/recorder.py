@@ -1399,6 +1399,7 @@ class Recorder:
             return
         self.plan, self.plan_at = plan, ts
         if not plan.active or self.run_id is None or self.run_stats is None:
+            self._plan_wait = None                   # the plan stopped: a wait after it is a new one
             return
         self.run_plan = plan
         self._log_plan_wait(plan)

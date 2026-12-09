@@ -82,6 +82,10 @@ g.checked = 0;
 out.moved = s3dGroundMoved(g, map);
 ground = was;
 
+// A new ground from the panel (its version changes): the grid says which it was read from.
+sandbox.state.ground3dMeta = { version: "a" };
+out.groundVersion = s3dGrid(THREE, map).ver;
+
 // The ground's tiles not in yet: asked again, then after S3D_GROUND_TRIES the snow lies on the map's flat level.
 ground = null;
 S3D.tries = 0;

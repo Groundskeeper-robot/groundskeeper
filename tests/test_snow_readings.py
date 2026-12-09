@@ -157,3 +157,20 @@ def test_a_wait_after_the_last_movement_is_still_the_runs(tmp_path, monkeypatch)
     st.event("plan_wait", "chute over-current (plan state 12)")
     out = asyncio.run(main.run_snow_readings(_request(_Rec(st)), rid))
     assert [w["what"] for w in out["waits"]] == ["chute over-current (plan state 12)"]
+
+
+def test_a_wait_after_the_plan_stopped_is_a_new_one(tmp_path):
+    st = Store(str(tmp_path))
+    r = _recorder(st)
+    r._on_plan(parse_plan_feedback(_feedback(13)), 1010)
+    r._on_plan(parse_plan_feedback({"data": "", "msg": "no plan working", "state": -1}), 1020)
+    r._on_plan(parse_plan_feedback(_feedback(13)), 1030)
+    assert len(st.events_between("plan_wait", 0, 1e12)) == 2
+
+
+def test_weather_is_read_only_up_to_the_time_asked(tmp_path):
+    st = Store(str(tmp_path))
+    for ts in (100, 200, 300):
+        st.add_weather({"ts": ts, "snow_depth_mm": 1.0})
+    assert [w["ts"] for w in st.weather_since(100, 200)] == [100, 200]
+    assert [w["ts"] for w in st.weather_since(150)] == [200, 300]

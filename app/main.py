@@ -1598,7 +1598,7 @@ async def snow_drawn(request: Request, at: float | None = None):
     r = rec(request)
     now = time.time() if at is None else at
     wcfg = r.weather_config()
-    rows = [w for w in r.store.weather_since(now - 14 * 3600) if w["ts"] <= now]
+    rows = r.store.weather_since(now - 14 * 3600, now)
     return {**weather_mod.snow_now(rows, now, wcfg["snow_default_mm"]), "at": now, "units": wcfg.get("units")}
 
 

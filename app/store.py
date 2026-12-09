@@ -617,8 +617,12 @@ class Store:
                         f"ON CONFLICT(ts) DO {'UPDATE SET ' + sets if sets else 'NOTHING'}",
                         [row[c] for c in cols])
 
-    def weather_since(self, since: float) -> list[dict]:
-        return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since,))]
+    def weather_since(self, since: float, until: float | None = None) -> list[dict]:
+        """Rows from `since`, oldest first; up to `until` (inclusive) when given."""
+        if until is None:
+            return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? ORDER BY ts", (since,))]
+        return [dict(r) for r in self.db.execute("SELECT * FROM weather WHERE ts >= ? AND ts <= ? ORDER BY ts",
+                                                 (since, until))]
 
     def weather_series(self, metric: str, since: float, max_points: int = 600) -> list[list[float]]:
         """Thinned to max_points; rain and snowfall are summed per bucket (dropping rows would drop them)."""

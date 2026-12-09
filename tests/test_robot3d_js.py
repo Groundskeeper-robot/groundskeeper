@@ -94,3 +94,8 @@ def test_3d_snow_redraws_only_when_on_and_hides_with_no_drawing(snow3d):
 def test_ground_that_came_in_after_the_snow_was_built_is_seen(snow3d):
     assert snow3d["sameGround"] is False and snow3d["tooSoon"] is False and snow3d["moved"] is True
     assert snow3d["panned"] is False                    # a pan moves every height alike: no rebuild
+
+
+@needs_node
+def test_the_grid_remembers_the_ground_version_it_was_read_from(snow3d):
+    assert snow3d["groundVersion"] == "a"              # s3dRender reads the ground again when the panel's changes

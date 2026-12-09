@@ -2880,11 +2880,13 @@ async function selectRun(id) {
   getJSON(`/api/runs/${encodeURIComponent(id)}/planned`)              // a comparison made before, if any
     .then((d) => { run.planned = d; if (state.run === run) renderRuns(); })
     .catch(() => { /* not compared yet */ });
-  if (headKind(detail.run.head_type) === "snow") {
-    getJSON(`/api/runs/${encodeURIComponent(id)}/snow-readings`)      // #132, raw
+  if (planWaitHead(detail.run.head_type)) {
+    getJSON(`/api/runs/${encodeURIComponent(id)}/snow-readings`)      // #132: raw readings and the plan's waits
       .then((d) => { run.snowr = d; })
       .catch((e) => { run.snowr = { error: e.message }; })
       .finally(() => { if (state.run === run) renderRuns(); });
+  }
+  if (headKind(detail.run.head_type) === "snow") {
     getJSON(`/api/snow/drawn?at=${encodeURIComponent(detail.run.started)}`)   // #155: the depth at the run's start
       .then((d) => { run.snowDepth = d; if (state.run === run) { renderSnowKey(); snow3dDepth(); } })
       .catch(() => { /* drawn flat-default meanwhile */ });
@@ -2974,15 +2976,21 @@ function snowValuesAt(at) {
 
 // A snow run's raw snow blower readings (#132) at the replay point, one of them over the run, the plan's named waits,
 // and the rows as CSV. Shown for snow runs only; the readings' meanings are not known yet.
+// The heads whose plan names its own waits (PLAN_WAITS): the snow blower (auger, chute) and the blower (state 23).
+const planWaitHead = (t) => headKind(t) === "snow" || Number(t) === 2;
+const planWaits = (sr) => (sr && !sr.error && sr.waits.length ? h("p", { class: "small m-0" }, "The plan's waits: ",
+  sr.waits.map((w) => `${clock(w.ts)} ${w.what}`).join(" · ")) : null);
+
 function snowReadingsSection(at) {
   const run = state.run;
-  if (headKind(run.info.head_type) !== "snow") return [];
+  if (!planWaitHead(run.info.head_type)) return [];
+  const sr = run.snowr;
+  if (headKind(run.info.head_type) !== "snow") return [planWaits(sr)];     // a blower: its waits only, when any
   const head = h("p", { class: "label mt-10" }, "Snow blower readings ",
     tip("Raw numbers as the robot sends them, recorded with the track. What they mean is not settled yet: the first run with the auger on settles it."));
-  const sr = run.snowr;
   if (!sr) return [head, stateLine("loading", "Loading…")];
   if (sr.error) return [head, stateLine("error", `Could not load the readings: ${sr.error}`)];
-  if (!sr.rows.length) return [head, stateLine("empty", "No snow blower readings were recorded in this run.")];
+  if (!sr.rows.length) return [head, stateLine("empty", "No snow blower readings were recorded in this run."), planWaits(sr)];
   const f = Object.fromEntries(sr.fields.map((k, i) => [k, i]));
   const pick = run.snowPick || SNOW_READINGS[0][0];
   const points = sr.rows.filter((r) => r[f[pick]] !== null && r[f[pick]] !== undefined).map((r) => [r[0], r[f[pick]]]);
@@ -2993,8 +3001,7 @@ function snowReadingsSection(at) {
                     onchange: (e) => { run.snowPick = e.target.value; renderRuns(); } },
         SNOW_READINGS.map(([k]) => h("option", { value: k, selected: k === pick || null }, k)))),
     chart(`${pick} (raw)`, [{ points, color: SERIES[0] }], "", 2),
-    sr.waits.length ? h("p", { class: "small m-0" }, "The plan's waits: ",
-      sr.waits.map((w) => `${clock(w.ts)} ${w.what}`).join(" · ")) : null,
+    planWaits(sr),
     h("p", { class: "small m-0" }, h("a", { href: `/api/runs/${encodeURIComponent(run.id)}/snow-readings.csv`, download: "" },
       "Download the readings as CSV"))];
 }
@@ -3496,7 +3503,7 @@ function headTiles(t, blades, snowr = null, bands = []) {
     const last = Object.fromEntries(SNOW_READINGS.map(([k], i) => [k, snowr[i].length ? snowr[i][snowr[i].length - 1][1] : null]));
     return [h("p", { class: "label mt-10" }, "Snow blower readings"), ...snowReadingRows(last),
             chart("Auger motor (snow_roller_motor, raw)", [{ points: snowr[0], color: SERIES[0] }], "", 0, undefined, { bands }),
-            h("p", { class: "muted small m-0" }, "Raw numbers as the robot sends them. Docked, expect zeros.")];
+            h("p", { class: "muted small m-0" }, "Raw numbers as the robot sends them.")];
   }
   return stateLine("empty", t === null || t === undefined ? "The robot has not said which head it has yet."
     : t === 0 ? "No head on the robot, so there are no head readings."
