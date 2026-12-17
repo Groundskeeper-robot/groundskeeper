@@ -48,7 +48,7 @@ class SnowRobot(FakeRobot):
 def writer(robot, tmp_path, snow=True):
     store = Store(str(tmp_path))
     return store, mw.MapWriter(store, robot.publish, robot.expect, robot.read_map, robot.read_params,
-                               lambda: "me@example.com", read_snow=robot.read_snow if snow else None)
+                               lambda: "user@example.com", read_snow=robot.read_snow if snow else None)
 
 
 def reshaped():
@@ -137,6 +137,7 @@ def test_an_undo_that_puts_a_pathway_back_restores_its_snow_settings(tmp_path):
     assert not r["ok"]
     saves = [p for c, p in robot.sent if c == "save_pathway_params"]
     assert len(saves) == 2 and all(p["roller_speed"] == 1800 for p in saves)     # the new one, then the put-back
+    assert r["rollback_ok"] is True and r["after_rollback"] == [], r          # and the put-back read back clean
 
 
 def test_left_out_keys_that_differ_do_not_fail_the_send(tmp_path):

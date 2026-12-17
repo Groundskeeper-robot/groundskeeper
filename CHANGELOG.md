@@ -20,7 +20,8 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 ### Changed
 
 - **Snow blower readings have names** (#132): auger speed, auger motor current, chute motor current, deflector angle
-  and chute direction, tagged "inferred" (from a run with the auger on; the Yarbo app shows none of them).
+  and chute direction, tagged "inferred" (from a run with the auger on; the Yarbo app shows them only on its debug
+  page, unnamed).
 - **The plan's replies are kept each time its state changes** during a run (paths left out), so how a plan ended can
   be read afterwards (`/api/runs/{id}/plan-steps`).
 

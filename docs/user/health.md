@@ -53,7 +53,8 @@ Under **Robot → Health**: the robot now and over the last 24 hours, 7 days or 
 - **Head and compute:** the head on the robot and its own readings, then the CPU temperature. A mower shows its blade
   motors' temperatures. The snow blower shows its raw readings (auger speed and its error, auger motor current, chute
   motor current, deflector angle and chute direction) under the robot's own names, with a chart of the auger speed.
-  Their names are inferred from a run with the auger on (the Yarbo app shows none of them), so they are marked
+  Their names are inferred from a run with the auger on (the Yarbo app shows them only on its debug page, unnamed),
+  so they are marked
   "inferred" and nothing acts on them. The auger is stopped when its speed reads the robot's stop speed (1000, not 0)
   and its current is about 0. Any other head or none says nothing is read from it. Another head's readings are never shown.
 - **Firmware history** and **error codes**, with a dictionary of the robot's status codes.

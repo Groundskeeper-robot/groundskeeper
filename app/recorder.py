@@ -1384,18 +1384,19 @@ class Recorder:
 
     def _keep_plan_step(self, reply: dict, ts: float) -> None:
         """A plan reply whose state differs from the last one kept for the open run (the reply's state, the plan's
-        state, the area or path being worked, the finished ids, runningState), with its paths left out: the plan's
+        state, the area or path being worked and its passes, the finished ids, runningState), with its paths left out: the plan's
         steps through the run, its last one included, so how a plan ended can be read afterwards (a sidewalk plan's
         progress can stay at 0 to the end; #132). At most PLAN_STEPS_KEPT a run (plan_step:<run>)."""
         data = reply.get("data") if isinstance(reply.get("data"), dict) else {}
         finished = tuple(sorted(f.get("id") for f in data.get("finishIds") or [] if isinstance(f, dict)
                                 and isinstance(f.get("id"), int)))
+        passes = tuple((i.get("id"), i.get("type")) for i in data.get("cleanPathProgress") or [] if isinstance(i, dict))
         sig = (self.run_id, reply.get("state"), data.get("state"), data.get("cleanAreaId"), finished,
-               data.get("runningState"))
+               data.get("runningState"), passes)
         if sig == getattr(self, "_plan_step_sig", None):
             return
         key = f"plan_step:{self.run_id}"
-        over = reply.get("state") != 0 or data.get("state") not in (0, 1, 2, 3, 6)    # no plan, done, or an error
+        over = reply.get("state") != 0 or data.get("state") not in (1, 2, 3, 6)   # no plan, not working, done, error
         if len(self.store.versions(key)) >= PLAN_STEPS_KEPT + (5 if over else 0):   # room kept for how it ended
             return
         self._plan_step_sig = sig

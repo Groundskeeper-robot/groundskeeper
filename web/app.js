@@ -2987,7 +2987,9 @@ function snowReadingsSection(at) {
   const sr = run.snowr;
   if (headKind(run.info.head_type) !== "snow") return [planWaits(sr)];     // a blower: its waits only, when any
   const head = h("p", { class: "label mt-10" }, "Snow blower readings ",
-    tip("Numbers as the robot sends them, recorded with the track. Their names are inferred from how they moved with the robot's own snow settings on a run with the auger on; the Yarbo app shows none of them."));
+    tip("Numbers as the robot sends them, recorded with the track. Their names are inferred from how they moved " +
+        "with the robot's own snow settings on a run with the auger on; the Yarbo app shows them only on its " +
+        "debug page, unnamed."));
   if (!sr) return [head, stateLine("loading", "Loading…")];
   if (sr.error) return [head, stateLine("error", `Could not load the readings: ${sr.error}`)];
   if (!sr.rows.length) return [head, stateLine("empty", "No snow blower readings were recorded in this run."), planWaits(sr)];
@@ -3482,8 +3484,10 @@ function brokerText(broker) {
 const SNOW_READINGS = [["snow_roller_motor", "Auger speed"], ["snow_roller_motor_err", "Auger motor error"],
   ["brushless_motor_current", "Auger motor current"], ["current_chute", "Chute motor current"],
   ["chute_steering_engine_info", "Deflector angle"], ["chute_angle", "Chute direction"]];
-const notKnown = () => titled(tag("inferred", "muted"),
-  "Named from how it moved with the robot's own snow settings on a run with the auger on (not shown in the Yarbo app). The auger is stopped when its speed reads the robot's stop speed (1000) and its current about 0.");
+const notKnown = () => [tag("inferred", "muted"), " ",
+  tip("Named from how it moved with the robot's own snow settings on a run with the auger on (the Yarbo app shows " +
+      "it only on its debug page, unnamed). The auger is stopped when its speed reads the robot's stop speed " +
+      "(1000) and its current about 0.")];
 const rawValue = (key, v) => h("span", { class: "mono" },
   `${key} ${v === null || v === undefined ? "—" : Number.isInteger(v) ? String(v) : num(v, 2)}`);   // as sent
 function snowReadingRows(values) {
