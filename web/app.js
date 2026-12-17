@@ -2987,7 +2987,7 @@ function snowReadingsSection(at) {
   const sr = run.snowr;
   if (headKind(run.info.head_type) !== "snow") return [planWaits(sr)];     // a blower: its waits only, when any
   const head = h("p", { class: "label mt-10" }, "Snow blower readings ",
-    tip("Raw numbers as the robot sends them, recorded with the track. What they mean is not settled yet: the first run with the auger on settles it."));
+    tip("Numbers as the robot sends them, recorded with the track. Their names are inferred from how they moved with the robot's own snow settings on a run with the auger on; the Yarbo app shows none of them."));
   if (!sr) return [head, stateLine("loading", "Loading…")];
   if (sr.error) return [head, stateLine("error", `Could not load the readings: ${sr.error}`)];
   if (!sr.rows.length) return [head, stateLine("empty", "No snow blower readings were recorded in this run."), planWaits(sr)];
@@ -3476,13 +3476,14 @@ function brokerText(broker) {
   return kind === "new" ? "new broker" : kind === "legacy" ? "legacy broker" : broker || "not known yet";
 }
 
-// The snow blower's raw readings (#132), under the robot's own names (app/store.py SNOW_READINGS). What they mean is
-// not known yet, so they are shown as the robot sends them, tagged so, and nothing acts on them.
-const SNOW_READINGS = [["snow_roller_motor", "Auger motor"], ["snow_roller_motor_err", "Auger motor error"],
-  ["brushless_motor_current", "Main motor current"], ["current_chute", "Chute motor current"],
-  ["chute_steering_engine_info", "Chute steering"], ["chute_angle", "Chute angle"]];
-const notKnown = () => titled(tag("meaning not known", "muted"),
-  "Recorded raw. The Yarbo app shows none of these, so what they measure is not settled yet.");
+// The snow blower's raw readings (#132), under the robot's own names (app/store.py SNOW_READINGS). Their names are
+// inferred from a run with the auger on (docs/dev/robot-states.md, "Snow blower readings"), so they are shown as the
+// robot sends them, tagged so, and nothing acts on them.
+const SNOW_READINGS = [["snow_roller_motor", "Auger speed"], ["snow_roller_motor_err", "Auger motor error"],
+  ["brushless_motor_current", "Auger motor current"], ["current_chute", "Chute motor current"],
+  ["chute_steering_engine_info", "Deflector angle"], ["chute_angle", "Chute direction"]];
+const notKnown = () => titled(tag("inferred", "muted"),
+  "Named from how it moved with the robot's own snow settings on a run with the auger on (not shown in the Yarbo app). The auger is stopped when its speed reads the robot's stop speed (1000) and its current about 0.");
 const rawValue = (key, v) => h("span", { class: "mono" },
   `${key} ${v === null || v === undefined ? "—" : Number.isInteger(v) ? String(v) : num(v, 2)}`);   // as sent
 function snowReadingRows(values) {
@@ -3502,7 +3503,7 @@ function headTiles(t, blades, snowr = null, bands = []) {
   if (snowr) {
     const last = Object.fromEntries(SNOW_READINGS.map(([k], i) => [k, snowr[i].length ? snowr[i][snowr[i].length - 1][1] : null]));
     return [h("p", { class: "label mt-10" }, "Snow blower readings"), ...snowReadingRows(last),
-            chart("Auger motor (snow_roller_motor, raw)", [{ points: snowr[0], color: SERIES[0] }], "", 0, undefined, { bands }),
+            chart("Auger speed (snow_roller_motor, raw)", [{ points: snowr[0], color: SERIES[0] }], "", 0, undefined, { bands }),
             h("p", { class: "muted small m-0" }, "Raw numbers as the robot sends them.")];
   }
   return stateLine("empty", t === null || t === undefined ? "The robot has not said which head it has yet."

@@ -239,6 +239,27 @@ The app's diagnosis page **[static read]**: "Quality" is `combined_odom_confiden
 - A low-battery dock mid-plan is a charging break: the plan stays open (`planning_paused` 2) and the robot drives
   back out by itself once charged, including after dark. A `cmd_recharge` sent mid-plan instead docks the robot and
   closes the plan.
+- **Snow blower readings** (#132), **inferred** from one run with the auger on, each lined up against the robot's own
+  snow settings for the plan and its global settings (`read_global_params`). The Yarbo app (3.20.4, **[static read]**)
+  parses them and shows them only on its debug page, so it names none of them:
+  - `snow_roller_motor`: the auger's speed. It held the pathway's or area's `roller_speed` while working and read
+    the global `stop_roller_speed` (1000 by default, not 0) when stopped, with short steps in between.
+  - `brushless_motor_current`: the auger motor's current, A: several amps working, more spinning up, 0 when stopped.
+    **The auger is stopped** when the speed reads `stop_roller_speed` and this is about 0.
+  - `chute_angle`: the chute's direction, 0-200 (the global `chute_min_angle`-`chute_max_angle`); it swung across
+    the range as the robot threw.
+  - `chute_steering_engine_info`: the deflector, mostly at the settings' `pitch_0_angle`, moving at times.
+  - `current_chute`: the chute motor's current, A; up while the chute turns.
+  - `RunningStatusMSG.push_rod_place` (not recorded by the panel): the head's height, the settings'
+    `land_push_pod_place` while working, raised lower down to the dock.
+  - The auger kept running on the way back to the dock along the pathway, with the chute still turning: the drive
+    home clears snow too.
+  - `StateMSG.stuck` came on for a few seconds at a time, again and again, mostly while the robot reversed to
+    throw, never for 10 s with the wheels stopped. The live alert (timed per message) and the Problem areas layer
+    count it only then; a robot stuck with its wheels spinning is left to the panel's stall rule.
+  - A sidewalk plan's progress (`finishCleanArea`) stayed 0 to the end, and `on_going_planning` went 3, 1, 0 with no
+    5, so neither says whether the plan finished. The panel keeps the plan's replies each time its state changes
+    (`plan_step:<run>`, `/api/runs/{id}/plan-steps`) so the next one shows how it ended.
 - Telemetry stamped on arrival bunches up after a link gap, which looks like position jumps; most "jumps" faster
   than 1.5 m/s while the wheels report ~0.5 m/s fall within 10 samples after a gap.
 

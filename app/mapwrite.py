@@ -5,7 +5,11 @@ save_nogozone / del_nogozone, save_pathway / del_pathway, save_mower_pathway_par
 The robot assigns ids itself and returns the saved feature in its reply.
 
 * Changing an existing no-go zone or pathway is sent as "add the new one, then delete the old one" (the app needs
-  the robot moved to edit a shape in place, so that command is not known). Nothing refers to their ids.
+  the robot moved to edit a shape in place, so that command is not known). Nothing refers to their ids. A replaced
+  pathway's settings go to the new one: its mowing settings (`read_mower_pathway_params`) and, when they were ever
+  saved, its snow blower settings (`read_pathway_params` / `save_pathway_params`, app/snowsettings.py), both read
+  back after the send. A pathway's snow settings that cannot be read, or not saved back as they are, refuse the
+  send rather than reset them.
 * Areas are changed IN PLACE with `save_clean_area` carrying the area's id (captured 2026-10-07: the app's rename;
   docs/dev/map-writes.md). The live record is read (`read_all_clean_area`), only `range` and
   `name` change, and the id stays, so plans, pathway links and the area's mow settings stay attached. The safety
@@ -768,11 +772,12 @@ class MapWriter:
     account() -> the cloud account email (only for the optional cloud backup after a write)."""
 
     def __init__(self, store, publish, expect_reply, read_map, read_params, account, read_areas=None,
-                 read_deadend=None):
+                 read_deadend=None, read_snow=None):
         self.store, self.publish, self.expect = store, publish, expect_reply
         self.read_map, self.read_params, self.account = read_map, read_params, account
         self.read_areas = read_areas            # async () -> {id: live area record} (read_all_clean_area)
         self.read_deadend = read_deadend        # async (id) -> a dead end's settings (read_deadend_params)
+        self.read_snow = read_snow              # async (cmd, id) -> a snow settings reply (Recorder.request_snow_params)
         self.lock = _WriteLock(self)
         self.start_block = lambda cmd: None     # (cmd) -> why no write may go out now (#69); set by Ops
         self.cleared = False                    # this lock hold passed start_block at its first write's send
@@ -843,7 +848,8 @@ class MapWriter:
             return {"backup": None, "note": f"no robot backup ({exc})"}
 
     async def _save(self, kind: str, payload: dict, params: dict | None,
-                    known: set | None = None) -> tuple[int | None, str | None]:
+                    known: set | None = None, snow: dict | None = None) -> tuple[int | None, str | None]:
+        """snow: a replaced pathway's snow settings record (pathway_snow_to_carry), saved onto the new pathway."""
         r = await self._send(ADD_CMD[kind], payload)
         data = decode_any(r.get("data"))
         data = data if isinstance(data, dict) else {}
@@ -858,6 +864,11 @@ class MapWriter:
             p = await self._send("save_mower_pathway_params", params_for_save(params, data["id"]))
             if not p["ok"]:
                 return data["id"], f"saved, but its mowing settings failed: {p.get('error') or p.get('msg')}"
+            if snow:
+                from .snowsettings import SAVES, save_payload          # snowsettings imports this module
+                p = await self._send(SAVES["pathways"], save_payload("pathways", snow, {}, data["id"]))
+                if not p["ok"]:
+                    return data["id"], f"saved, but its snow settings failed: {p.get('error') or p.get('msg')}"
         if kind == "deadends" and deadend_configured(params):
             p = await self._send(DEADEND_PARAMS_SAVE, deadend_params_payload(params, data["id"]))
             if not p["ok"]:
@@ -950,7 +961,7 @@ class MapWriter:
                     s["payload"] = area_payload(rec, mapstudio.find(draft, "areas", s["draft_id"]), gps_ref, base=live)
                     s["original"] = {k: copy.deepcopy(rec[k]) for k in AREA_KEYS if k in rec}
             # The mowing settings of every pathway about to be deleted, to carry over or restore.
-            old_params = {}
+            old_params, old_snow = {}, {}
             backup_note = None
             for s in p["steps"]:
                 if s["op"] == "delete" and s["kind"] == "pathways":
@@ -962,6 +973,11 @@ class MapWriter:
                         raise WriteRefused(f"could not read the mow settings of pathway {s['robot_id']} ({why}); "
                                            "nothing was sent, so they are not reset - try again")
                     old_params[s["robot_id"]] = got
+                    snow, why = await pathway_snow_to_carry(self, s["robot_id"])
+                    if why:
+                        raise WriteRefused(why)
+                    if snow:
+                        old_snow[s["robot_id"]] = snow
                 if s["op"] == "delete" and s["kind"] == "deadends":
                     # Its settings go to the replacement (or back, on undo); refused rather than quietly lost.
                     got, err = await _read_deadend(self, s["robot_id"])
@@ -996,7 +1012,8 @@ class MapWriter:
                         break
                     continue
                 if s["op"] == "add":
-                    nid, err = await self._save(s["kind"], s["payload"], old_params.get(s["replaces"]), known)
+                    nid, err = await self._save(s["kind"], s["payload"], old_params.get(s["replaces"]), known,
+                                                snow=old_snow.get(s["replaces"]) if s["kind"] == "pathways" else None)
                     if nid is not None:
                         known.add(nid)
                         new_ids[(s["kind"], s["draft_id"])] = nid
@@ -1037,6 +1054,10 @@ class MapWriter:
                         if got is None or got.get("id") != nid or any(not _same(got.get(k), want.get(k))
                                                                       for k in DEADEND_READ_KEYS):
                             problems.append(f"{s['label']}: its settings did not carry over ({err or 'read back differs'})")
+                    if s["op"] == "add" and s["kind"] == "pathways" and old_snow.get(s["replaces"]):
+                        why = await self._snow_carried(new_ids.get((s["kind"], s["draft_id"])), old_snow[s["replaces"]])
+                        if why:
+                            problems.append(f"{s['label']}: its snow settings did not carry over ({why})")
                 result["verified"] = not problems
                 result["problems"] = problems
                 if not problems:
@@ -1046,7 +1067,8 @@ class MapWriter:
                     self.store.event("map_written", f"{len(done)} change(s) written and verified")
                     return result
             result["ok"] = False
-            result["rollback"] = await self._rollback(done, current, old_params)
+            put_back = []
+            result["rollback"] = await self._rollback(done, current, old_params, old_snow, put_back)
             after = await self._read_back()
             if after is None:
                 result["rollback_ok"] = False
@@ -1077,6 +1099,12 @@ class MapWriter:
                         restored = isinstance(want, list) and have == want
                     if not restored:
                         leftovers.append(f"area {s['robot_id']}: head labels are not {want!r} as before")
+                # a pathway put back must hold its snow settings again (read back as the forward send's are)
+                for nid, snow in put_back:
+                    why = await self._snow_carried(nid, snow)
+                    if why:
+                        leftovers.append(f"pathway {nid}: its snow settings were not put back ({why}); check them in "
+                                         "the app")
                 # a sidewalk can't be put back as it was (a new id, no links, default snow settings)
                 for s in done:
                     if s["op"] == "delete" and s["kind"] == "sidewalks":
@@ -1093,6 +1121,7 @@ class MapWriter:
                                          and not any(x.startswith("no-vision zone") for x in leftovers)
                                          and not any(x.startswith("area ") for x in leftovers)
                                          and not any(x.startswith("sidewalk ") for x in leftovers)
+                                         and not any(x.startswith("pathway ") for x in leftovers)
                                          and not any("settings failed" in n for n in result["rollback"]))
                 result["after_rollback"] = leftovers if not result["rollback_ok"] else []
             self.store.event("map_write_failed", f"{error or 'verification failed'}; rolled back "
@@ -1118,7 +1147,25 @@ class MapWriter:
                     return None
                 await asyncio.sleep(3)
 
-    async def _rollback(self, done: list, before: dict, old_params: dict) -> list[str]:
+    async def _snow_carried(self, nid, want: dict) -> str | None:
+        """Why pathway `nid` does not hold the snow settings `want` (read from the pathway it replaces); None when it
+        does. Every field the save sends must read back as sent. The keys the app's save leaves out
+        (snowsettings LEFT_OUT_PASS / LEFT_OUT_TOP: rotate_push_pod_place, sensor_switch) are not carried: a new pathway
+        has the robot's own values for them, as after a save in the app."""
+        from .snowsettings import _read, differs, save_payload        # snowsettings imports this module
+        if nid is None:
+            return "the new pathway's id is not known"
+        got, err = await _read(self.read_snow, "pathways", nid)
+        if err:
+            return err
+        sent = save_payload("pathways", want, {}, nid)
+        wrong = differs(got, sent, sent, {}, nid)         # what the save carries; the keys it leaves out aren't sent
+        return f"read back differs: {', '.join(wrong)}" if wrong else None
+
+    async def _rollback(self, done: list, before: dict, old_params: dict, old_snow: dict | None = None,
+                        put_back: list | None = None) -> list[str]:
+        """put_back: filled with (new id, snow record) for each pathway put back with its snow settings, for the
+        read-back after the undo."""
         notes = []
         for s in reversed(done):
             if s["op"] == "update":
@@ -1139,13 +1186,36 @@ class MapWriter:
             else:
                 f = mapstudio.find(before, s["kind"], s["robot_id"])
                 nid, err = await self._save(s["kind"], payload_for(s["kind"], f), old_params.get(s["robot_id"]),
-                                            {g.get("id") for _, g in mapstudio.iter_features(before)})
+                                            {g.get("id") for _, g in mapstudio.iter_features(before)},
+                                            snow=(old_snow or {}).get(s["robot_id"]) if s["kind"] == "pathways" else None)
+                if s["kind"] == "pathways" and (old_snow or {}).get(s["robot_id"]) and put_back is not None:
+                    put_back.append((nid, old_snow[s["robot_id"]]))
                 notes.append(f"put back what was deleted ({s['label']}): {'ok' if not err else err}")
                 if s["kind"] == "sidewalks" and not err:
                     notes.append(f"NOT fully undone: sidewalk “{f.get('name')}” came back as a new sidewalk"
                                  f"{f' (id {nid})' if nid is not None else ''}, without its links or snow settings; "
                                  "add it to its plans again and check its snow settings")
         return notes
+
+
+async def pathway_snow_to_carry(writer, pid: int) -> tuple[dict | None, str | None]:
+    """The snow settings of pathway `pid` to save onto its replacement: (record, None); (None, None) when there are
+    none to carry (never saved: the robot answers id 0 with its defaults, or the writer has no snow read); (None, why)
+    when they can't be read or can't be saved back as they are, which refuses the send."""
+    if writer.read_snow is None:
+        return None, None
+    from .snowsettings import _read as read_snow, save_problem          # snowsettings imports this module
+    got, err = await read_snow(writer.read_snow, "pathways", pid)
+    if err:
+        return None, (f"could not read the snow settings of pathway {pid} ({err}); nothing was sent, so they are not "
+                      "reset - try again")
+    if got.get("id") == 0:
+        return None, None
+    why = save_problem("pathways", got)
+    if why:
+        return None, (f"the snow settings of pathway {pid} can't be saved back as they are ({why}), so they couldn't "
+                      "go to its replacement or be put back if the send failed; nothing was sent")
+    return got, None
 
 
 async def _read(writer, pid: int) -> tuple[dict | None, str | None]:

@@ -23,7 +23,7 @@ TELEMETRY_COLS = [
     "blade_temp_l", "blade_temp_r", "cell_temp_max", "cpu_temp", "odo_l", "odo_r",
     "planning_paused", "car_controller", "recharging", "odom_conf", "heading_obs", "heading_multi", "hgt",
     "mul_points", "follow",
-    *SNOW_READINGS[:-1],   # #132: the snow blower's raw readings, meaning not known (chute_angle is above)
+    *SNOW_READINGS[:-1],   # #132: the snow blower's raw readings, meanings inferred (chute_angle is above)
     "odom_ts",         # the robot's own time for the pose: rows are stamped (ts) when they arrive, which bunches up
 ]                       # after a link gap; order and speeds use odom_ts where it is there
 log = logging.getLogger(__name__)
@@ -439,13 +439,13 @@ class Store:
             self.db.execute("DELETE FROM runs WHERE id = ?", (from_id,))
             # The robot's plan kept with the later piece goes with it (app/planned.py robot_plan reads it per run);
             # a copy into_id already has stays as it is.
-            moving = (f"plan_feedback:{from_id}", f"plan\\_path:{from_id}:%")
-            for vid, kind in self.db.execute("SELECT id, kind FROM versions WHERE kind = ? OR kind LIKE ? ESCAPE '\\'",
-                                             moving).fetchall():
+            moving = (f"plan_feedback:{from_id}", f"plan_step:{from_id}", f"plan\\_path:{from_id}:%")
+            where = "kind = ? OR kind = ? OR kind LIKE ? ESCAPE '\\'"
+            for vid, kind in self.db.execute(f"SELECT id, kind FROM versions WHERE {where}", moving).fetchall():
                 bits = kind.split(":")
-                bits[1] = str(into_id)                      # plan_feedback:<run>, plan_path:<run>:<area>[:<type>]
+                bits[1] = str(into_id)              # plan_feedback:<run>, plan_step:<run>, plan_path:<run>:<area>[:<type>]
                 self.db.execute("UPDATE OR IGNORE versions SET kind = ? WHERE id = ?", (":".join(bits), vid))
-            self.db.execute("DELETE FROM versions WHERE kind = ? OR kind LIKE ? ESCAPE '\\'", moving)
+            self.db.execute(f"DELETE FROM versions WHERE {where}", moving)
             self.write_gen += 1
             self.db.execute("DELETE FROM run_analysis WHERE run_id IN (?, ?)", (into_id, from_id))
             self.db.execute("COMMIT")

@@ -586,6 +586,7 @@ to a no-go zone's id).
 |---|---|
 | `save_pathway` | `{range, ref, name, connectids: [], snowPiles: [], leaf_piles: [], trimming_edges: []}`. No id, no `start_id`/`end_id`: the robot assigns and computes them |
 | `save_mower_pathway_params` | Sent right after `save_pathway`, for the new id (below) |
+| `save_pathway_params` | A replaced pathway's snow blower settings, sent next for the new id when the old one's were ever saved (`read_pathway_params` answers its own id, not 0): the record as read, in the save shape of "Snow blower settings: the saves", read back field by field (also after an undo puts the old pathway back). The keys the app's save leaves out (`rotate_push_pod_place`, `sensor_switch`) are not carried: the new pathway has the robot's own values for them. A read that fails or a record with fields the panel doesn't know refuses the send before anything goes out, for a plain pathway delete too (the undo needs them). Not yet replayed on a robot for a new pathway |
 | `del_pathway` | `{"id": N}` |
 
 `save_mower_pathway_params` fields: `id, blade_speed (80), blade_height (0), turn_type (0), land_push_pod_place (50),
