@@ -7,8 +7,24 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
+- **Map Studio no longer resets a pathway's snow settings when you change its shape.** A changed pathway is saved as
+  a new one (the robot gives it a new id), and only its mowing settings went along: its snow blower settings (auger
+  speed, moving speed, auger height, deflector) went back to the robot's defaults. Such a send is now refused, with
+  nothing sent, until carrying them over has been tried on a robot; the carry-over itself is built and tested but
+  off. A pathway still on the defaults reshapes as before.
+- **No more "Yarbo may be stuck" while the snow blower reverses to throw.** The robot's own stuck flag comes on for
+  a few seconds in normal work; the alert now counts it only once it has held 10 s with the wheels stopped, as the
+  run's Problem areas already did. The panel's own "not moving" rule is unchanged.
 - **Robot → Health on a wide screen:** the cards fill columns from the top, so a short card no longer leaves a
   large empty space beside a tall one (Runs' overview too).
+
+### Changed
+
+- **Snow blower readings have names** (#132): auger speed, auger motor current, chute motor current, deflector angle
+  and chute direction, tagged "inferred" (from a run with the auger on; the Yarbo app shows them only on its debug
+  page, unnamed).
+- **The plan's replies are kept each time its state changes** during a run (paths left out), so how a plan ended can
+  be read afterwards (`/api/runs/{id}/plan-steps`).
 
 ## 0.20.7 — 2026-12-09
 

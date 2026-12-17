@@ -916,6 +916,53 @@ def test_stuck_alert_fires_once_and_clears_only_after_real_progress(tmp_path):
     assert o.notifier.msgs[-1][0] == "Yarbo is moving again"
 
 
+def test_the_robots_stuck_flag_counts_only_once_held_with_the_wheels_stopped():
+    """StateMSG.stuck comes on for a few seconds in normal work (a snow blower reversing to throw, a pause to turn):
+    timed per message as it arrives, it is held only after FLAG_HOLD_S on with the wheels stopped."""
+    from app.recorder import FLAG_HOLD_S, Recorder
+    r = Recorder.__new__(Recorder)
+    r._flag_since = r._flag_seen = None
+    r.update_at, r.stalled_s, r._stall_waiting, r.run_id = 0.0, 0.0, False, 7
+
+    def feed(ts, stuck, speed):
+        r._track_flag(ts, {"stuck": stuck, "speed_l": speed, "speed_r": speed})
+        r.update_at = ts
+        return r.trouble(now=ts)["flag_held"]
+    ts = 1000.0
+    for _ in range(5):                                             # reversing with the flag on, every 3 s
+        ts += 3
+        assert not feed(ts, 4, -0.45)
+    for stuck, speed in ((4, 0.0), (4, 0.0), (0, 0.3), (4, 0.0), (4, 0.0)):   # stopped briefly, twice
+        ts += 3
+        assert not feed(ts, stuck, speed)
+    held = []
+    for _ in range(5):                                             # now on and stopped for 15 s
+        ts += 3
+        held.append(feed(ts, 4, 0.0))
+    assert held[-1] and not held[0] and FLAG_HOLD_S <= 15
+    r._flag_since = r._flag_seen = None                            # the boundary, unrounded: 9.6 s no, 10 s yes
+    assert not feed(2000.0, 4, 0.0) and not feed(2000.0 + FLAG_HOLD_S - 0.4, 4, 0.0)
+    assert feed(2000.0 + FLAG_HOLD_S, 4, 0.0)
+
+
+def test_the_stuck_alert_comes_from_the_held_flag_and_does_not_flap(tmp_path):
+    o = _alert_ops(tmp_path)
+    o.rec.t.update(stuck=4, speed_l=0.0, speed_r=0.0)              # the flag is on but not held yet
+    asyncio.run(o._check_robot_alerts())
+    assert not o.notifier.msgs
+    o.rec.tr.update(flag_held=True)
+    asyncio.run(o._check_robot_alerts())
+    assert [m[0] for m in o.notifier.msgs] == ["Yarbo may be stuck"]
+    assert "the robot reports it is stuck" in o.notifier.msgs[0][1]
+    o.rec.tr.update(flag_held=False)                               # rocking to get free: the hold restarts...
+    o.rec.t.update(x=4.0, speed_l=0.3, speed_r=0.3)
+    asyncio.run(o._check_robot_alerts())
+    assert len(o.notifier.msgs) == 1                               # ...but the flag is still on: no clear yet
+    o.rec.t.update(stuck=0)
+    asyncio.run(o._check_robot_alerts())
+    assert o.notifier.msgs[-1][0] == "Yarbo is moving again"
+
+
 def test_pausing_a_stuck_robot_says_the_alert_cleared(tmp_path):
     o = _alert_ops(tmp_path)
     o.rec.tr.update(stalled=True, stalled_s=200)

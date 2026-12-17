@@ -586,6 +586,7 @@ to a no-go zone's id).
 |---|---|
 | `save_pathway` | `{range, ref, name, connectids: [], snowPiles: [], leaf_piles: [], trimming_edges: []}`. No id, no `start_id`/`end_id`: the robot assigns and computes them |
 | `save_mower_pathway_params` | Sent right after `save_pathway`, for the new id (below) |
+| `save_pathway_params` | A replaced pathway's snow blower settings, sent next for the new id when the old one's were ever saved (`read_pathway_params` answers its own id, not 0): the record as read, in the save shape of "Snow blower settings: the saves", read back field by field (also after an undo puts the old pathway back). The keys the app's save leaves out (`rotate_push_pod_place`, `sensor_switch`) are not carried: the new pathway has the robot's own values for them. A read that fails or a record with fields the panel doesn't know refuses the send before anything goes out, for a plain pathway delete too (the undo needs them). **Off until replayed** (below) |
 | `del_pathway` | `{"id": N}` |
 
 `save_mower_pathway_params` fields: `id, blade_speed (80), blade_height (0), turn_type (0), land_push_pod_place (50),
@@ -602,6 +603,30 @@ en_trimmer, offset_range ([-0.5, 0.5]), offset_step (0.1)`.
   when the record has them, else from `start_id` then `end_id`, leaving out 0: **`start_id`/`end_id` 0 = not
   connected**. Whether it also leaves out −1 is not shown. The app never writes `start_id` or `end_id`.
 - Map Studio's pathway settings save with `save_mower_pathway_params` through the one write sequence above.
+
+### Carrying a pathway's snow settings
+
+`save_pathway_params` is proved on a robot for a pathway that already exists ("Snow blower settings: the saves"), not
+for one the same send has just created. Until a replay is recorded here, the carry is off (`mapwrite.SNOW_CARRY_PROVED`
+is False; tests/test_pathway_snow_carry.py keeps the two in step):
+
+- a send that would replace a pathway whose snow settings were ever saved is refused before anything goes out, since
+  they would go back to the robot's defaults; a pathway still on the defaults (read id 0) is replaced as before;
+- a plain pathway delete reads no snow settings, and an undo that puts a pathway back carries none (as before the
+  carry existed).
+
+The replay that lifts it: on a test pathway, docked, save snow settings that differ from the defaults, change its
+shape in Map Studio with the carry on, and read the new pathway's settings back; then record it here in the usual
+replay line, in bold like the others, and set `SNOW_CARRY_PROVED` to True.
+
+Settle these too before turning it on (raised in review; the gate makes them moot while off):
+
+- A defaults reply (id 0) names no pathway, so a defaults reply to a Yarbo app read at the same moment could be
+  taken for this pathway's, and the carry would skip it.
+- The record is read before the send; the Yarbo app could save new snow settings to the pathway in between, and the
+  carry would copy the older ones.
+- An undo that can't put the pathway back leaves its snow settings only in the control log's audit of the save that
+  was tried; nothing keeps them for a later put-back.
 
 ## Dead ends
 

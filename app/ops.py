@@ -93,7 +93,7 @@ class Ops:
         self.map_writer = MapWriter(self.store, self.link.write_command,
                                     self.expect_reply, rec.reload_map,
                                     rec.read_pathway_params, lambda: self.cloud.username, rec.read_area_records,
-                                    rec.read_deadend_params)
+                                    rec.read_deadend_params, rec.request_snow_params)
         self.backups = Backups(self.store, self.map_writer,
                                lambda cmd, payload: (rec.request_area_params(payload["id"]) if cmd == "read_mower_area_params"
                                                      else rec.request(cmd, payload=payload)),
@@ -1138,8 +1138,14 @@ class Ops:
         r = self.rec
         t, tr = r.t, r.trouble()
         url = f"{self.cfg.panel_url}/#live" if self.cfg.panel_url else None
-        # The robot's own stuck signals (flag, pause reason 6, recharge -9) or the panel's stall detection.
-        robot_stuck = bool(t.get("stuck")) or t.get("planning_paused") == 6 or t.get("recharging") == -9
+        # The robot's own stuck signals (flag, pause reason 6, recharge -9) or the panel's stall detection. The flag
+        # alone is not trusted (docs/dev/robot-states.md): it comes on for a few seconds in normal work, a snow blower
+        # reversing to throw included, so it raises the alert only once it has held with the wheels stopped
+        # (Recorder._track_flag, timed per message). Once raised, the plain flag still counts as stuck, so a robot
+        # rocking to get free does not clear and raise the alert again.
+        own = t.get("planning_paused") == 6 or t.get("recharging") == -9
+        robot_stuck = own or bool(tr.get("flag_held"))
+        still_stuck = own or bool(t.get("stuck"))
         stuck_now = robot_stuck or tr["stalled"]
         x, y = t.get("x"), t.get("y")
         # Standing still without a fix, blades stopped: the robot waits for its fix (not stuck). Said once, and
@@ -1166,10 +1172,10 @@ class Ops:
         else:
             sx, sy = self._stuck_at
             moved = None not in (x, y, sx, sy) and ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5 > STUCK_CLEAR_M
-            if r.activity not in PROGRESSING and not robot_stuck:
+            if r.activity not in PROGRESSING and not still_stuck:
                 self._stuck_at = None
                 await self.notifier.send("stuck", "Stuck alert cleared", f"the robot is now {r.status()['state']}")
-            elif moved and not stuck_now:
+            elif moved and not (still_stuck or tr["stalled"]):
                 self._stuck_at = None
                 await self.notifier.send("stuck", "Yarbo is moving again",
                                          f"more than {STUCK_CLEAR_M:g} m from where it got stuck")

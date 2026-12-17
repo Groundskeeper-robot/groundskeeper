@@ -1549,6 +1549,15 @@ async def run_plan_feedback(request: Request, run_id: int, raw: bool = False):
     return {**out, "data": got.get("data")} if raw else {**out, "shape": _shape(got.get("data"))}
 
 
+@app.get("/api/runs/{run_id}/plan-steps")
+async def run_plan_steps(request: Request, run_id: int):
+    """The robot's plan replies kept through this run each time the plan's state changed (Recorder._keep_plan_step),
+    oldest first, paths left out: how the plan went and how it ended. Read only; not on the assistant's route list."""
+    store = rec(request).store
+    kept = sorted(store.versions(f"plan_step:{run_id}"), key=lambda v: v.get("fetched") or 0)
+    return {"run_id": run_id, "steps": [(store.version(v["id"]) or {}).get("json") for v in kept]}
+
+
 def _snow_readings(request: Request, run_id: int, max_points: int) -> tuple[dict, list[list]]:
     store = rec(request).store
     run = store.run(run_id)
