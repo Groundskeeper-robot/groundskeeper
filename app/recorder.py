@@ -34,7 +34,7 @@ from .runs import (HELD, MOVING_SPEED, PAUSE_CAP_S, PROGRESSING, PlanStatus, Run
                    app_drive, plan_under_way, PLAN_WAITS,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
-from .store import Store
+from .store import PLAN_STEPS_KEPT, PLAN_STEPS_ROOM, Store
 from .tempest import TempestListener
 from . import weather as weather_mod
 
@@ -57,7 +57,6 @@ VOLATILE_REPLIES |= {"check_map_connectivity"}   # an answer about the areas ask
 # How often to ask for the running plan's progress while a plan is in progress (and soon after any state change).
 PLAN_POLL_S = 60
 PLAN_REPLIES_KEPT = 3     # full plan replies kept per run (see _keep_plan_reply)
-PLAN_STEPS_KEPT = 60      # plan replies kept per run where the plan's state changed, paths left out (_keep_plan_step)
 FLAG_HOLD_S = problems.OWN_MIN_S   # StateMSG.stuck counts as the robot saying it is stuck once held this long
 # Joystick and keep-alive traffic would flood the capture table; their names are enough.
 NOT_CAPTURED = {"cmd_vel", "heart_beat", "set_working_state"}
@@ -1336,8 +1335,8 @@ class Recorder:
 
     def _track_flag(self, ts: float, t: dict) -> None:
         """How long StateMSG.stuck has been on with the wheels stopped, by each message as it arrives (the alerts look
-        only every 30 s). It comes on for a few seconds in normal work, so trouble() reports it held only past
-        FLAG_HOLD_S (the run's problem areas use the same rule, app/problems.py OWN_MIN_S). A gap in the messages
+        only every 30 s). It comes on for a few seconds in normal work, so trouble() reports it held only once it has
+        been on FLAG_HOLD_S (app/problems.py OWN_MIN_S, the shortest a Problem area keeps). A gap in the messages
         longer than STALL_GAP_S starts it again."""
         speeds = [abs(v) for v in (t.get("speed_l"), t.get("speed_r")) if isinstance(v, (int, float))]
         on = bool(t.get("stuck")) and max(speeds, default=0) <= MOVING_SPEED
@@ -1397,7 +1396,7 @@ class Recorder:
             return
         key = f"plan_step:{self.run_id}"
         over = reply.get("state") != 0 or data.get("state") not in (1, 2, 3, 6)   # no plan, not working, done, error
-        if len(self.store.versions(key)) >= PLAN_STEPS_KEPT + (5 if over else 0):   # room kept for how it ended
+        if len(self.store.versions(key)) >= PLAN_STEPS_KEPT + (PLAN_STEPS_ROOM if over else 0):   # room for the end
             return
         self._plan_step_sig = sig
         body = {k: v for k, v in data.items() if k != "cleanPathProgress"}
@@ -2286,8 +2285,8 @@ class Recorder:
         stalled_s = round(self.stalled_s) if fresh else 0
         long_stop = stalled_s >= STALL_ALERT_S
         rtk_wait = long_stop and self._stall_waiting
-        held = (round(self._flag_seen - self._flag_since) if fresh and getattr(self, "_flag_since", None) is not None
-                else 0)
+        held = (self._flag_seen - self._flag_since if fresh and getattr(self, "_flag_since", None) is not None
+                else 0.0)                                       # not rounded: 9.6 s is not 10
         return {"stalled_s": stalled_s, "stalled": long_stop and not rtk_wait, "rtk_wait": rtk_wait,
                 "flag_held": held >= FLAG_HOLD_S,
                 "lost_contact": bool(self.run_id) and bool(self.update_at) and now - self.update_at > LOST_CONTACT_S,

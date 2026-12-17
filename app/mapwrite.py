@@ -1159,14 +1159,18 @@ class MapWriter:
         does. Every field the save sends must read back as sent. The keys the app's save leaves out
         (snowsettings LEFT_OUT_PASS / LEFT_OUT_TOP: rotate_push_pod_place, sensor_switch) are not carried: a new pathway
         has the robot's own values for them, as after a save in the app."""
-        from .snowsettings import _read, differs, save_payload        # snowsettings imports this module
+        from .snowsettings import LEFT_OUT_PASS, LEFT_OUT_TOP, _read, differs, save_payload   # imports this module
         if nid is None:
             return "the new pathway's id is not known"
         got, err = await _read(self.read_snow, "pathways", nid)
         if err:
             return err
         sent = save_payload("pathways", want, {}, nid)
-        wrong = differs(got, sent, sent, {}, nid)         # what the save carries; the keys it leaves out aren't sent
+        # The old record as before, less the keys the save leaves out (not carried): a key the old record lacked
+        # stays absent, so its null in the save may read back as the app's default (differs, heavy_snow_mode).
+        left_out = LEFT_OUT_PASS | LEFT_OUT_TOP["pathways"]
+        before = {k: v for k, v in want.items() if k not in left_out}
+        wrong = differs(got, before, sent, {}, nid)
         return f"read back differs: {', '.join(wrong)}" if wrong else None
 
     async def _rollback(self, done: list, before: dict, old_params: dict, old_snow: dict | None = None,

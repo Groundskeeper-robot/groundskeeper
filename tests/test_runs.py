@@ -940,6 +940,9 @@ def test_the_robots_stuck_flag_counts_only_once_held_with_the_wheels_stopped():
         ts += 3
         held.append(feed(ts, 4, 0.0))
     assert held[-1] and not held[0] and FLAG_HOLD_S <= 15
+    r._flag_since = r._flag_seen = None                            # the boundary, unrounded: 9.6 s no, 10 s yes
+    assert not feed(2000.0, 4, 0.0) and not feed(2000.0 + FLAG_HOLD_S - 0.4, 4, 0.0)
+    assert feed(2000.0 + FLAG_HOLD_S, 4, 0.0)
 
 
 def test_the_stuck_alert_comes_from_the_held_flag_and_does_not_flap(tmp_path):

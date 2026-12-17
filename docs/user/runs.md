@@ -36,6 +36,11 @@ with the mower on now), and a run with no head, or one the panel does not know, 
   The plan is asked about once a minute, so a short wait may not be listed. **Download the readings as CSV** gives every recorded
   row. The raw numbers are for working out what they mean; nothing acts on them.
   A blower run's page lists its plan's waits ("waiting for the blower") the same way, when it had any.
+- **The plan's replies** are kept each time the plan's state changes during a run (the area it is on, finished
+  areas, a pause, its end), without the paths, up to 60 a run plus a few for how it ended; a join keeps the newest.
+  They are for working out how a plan ended (a sidewalk plan's progress can stay at 0 to the end), at
+  `/api/runs/<id>/plan-steps` (signed in), oldest first. The first one can be the previous plan's ending, as the
+  robot answers with its last plan until a new one starts.
 - **Join with previous:** one job split into two runs (a long charge break) can be joined.
 - **A head change ends a run.** Swapping heads with a run open (the mower off, the snow blower on) ends that run as
   "head changed", recorded with the head it had; driving with the new head is a run of its own.

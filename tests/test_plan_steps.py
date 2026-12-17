@@ -77,14 +77,45 @@ def test_joining_two_runs_moves_the_later_ones_steps(tmp_path):
     assert st.latest_version(f"plan_step:{a}")["ts"] == 5001.0 and not st.versions(f"plan_step:{b}")
 
 
-def test_the_route_lists_a_runs_steps_oldest_first(tmp_path, monkeypatch):
-    from app import main
+def test_a_join_keeps_the_newest_steps_within_the_bound(tmp_path):
+    from app.runs import RunStats
+    from app.store import PLAN_STEPS_KEPT, PLAN_STEPS_ROOM
+    st = Store(str(tmp_path))
+    a, b = st.start_run(1000, 1, None), st.start_run(5000, 1, None)
+    for rid, ts in ((a, 1000), (b, 5000)):
+        st.add_telemetry({"ts": ts, "run_id": rid, "x": 0.0, "y": 0.0, "rtk_status": 4})
+        st.end_run(rid, ts + 10, "stopped", RunStats())
+        for i in range(PLAN_STEPS_KEPT):
+            st.save_version(f"plan_step:{rid}", {"ts": ts + i, "state": 0, "data": {"n": i}})
+    st.save_version(f"plan_step:{b}", {"ts": 9999.0, "state": -1, "data": {}})          # how the later one ended
+    st.merge_runs(a, b)
+    kept = st.versions(f"plan_step:{a}")
+    assert len(kept) == PLAN_STEPS_KEPT + PLAN_STEPS_ROOM
+    assert st.latest_version(f"plan_step:{a}")["ts"] == 9999.0
+
+
+def test_the_route_lists_a_runs_steps_oldest_first_behind_sign_in(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from app import auth, main
+    monkeypatch.delenv("PANEL_AUTH", raising=False)
     r = _rec(tmp_path)
     r._keep_plan_step(_reply(plan_state=3), 1.0)
     r._keep_plan_step(_reply(plan_state=1), 2.0)
-
-    class Req:
-        pass
-    monkeypatch.setattr(main, "rec", lambda request: r)
-    got = asyncio.run(main.run_plan_steps(Req(), 9))
-    assert [s["data"]["state"] for s in got["steps"]] == [3, 1]
+    gate = auth.Auth(r.store)
+    gate.announce()
+    old = {k: getattr(main.app.state, k, None) for k in ("auth", "rec", "ops")}
+    main.app.state.auth, main.app.state.rec = gate, r
+    main.app.state.ops = SimpleNamespace(cloud=SimpleNamespace(state="connected"), guard_status=lambda: [])
+    try:
+        anon = TestClient(main.app, base_url="http://panel.test")
+        assert anon.get("/api/runs/9/plan-steps").status_code == 401
+        c = TestClient(main.app, base_url="http://panel.test")
+        assert c.post("/api/auth/setup", json={"code": gate.setup_code, "password": "correct horse"}).status_code == 200
+        got = c.get("/api/runs/9/plan-steps")
+        assert got.status_code == 200, got.text
+        assert [s["data"]["state"] for s in got.json()["steps"]] == [3, 1]
+        assert c.get("/api/runs/77/plan-steps").json()["steps"] == []
+    finally:
+        for k, v in old.items():
+            setattr(main.app.state, k, v)

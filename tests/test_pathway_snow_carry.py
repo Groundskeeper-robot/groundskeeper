@@ -36,8 +36,11 @@ class SnowRobot(FakeRobot):
             stick = not self.drop_snow_save and (self.keep_saves is None or self.keep_saves > 0)
             if self.keep_saves is not None:
                 self.keep_saves -= 1
-            if stick:            # only what was sent; the left-out keys are the robot's own
-                self.snow[payload["id"]] = {**self.OWN, **copy.deepcopy(payload)}
+            if stick:            # only what was sent; the left-out keys are the robot's own; a null its default
+                kept = {**self.OWN, **copy.deepcopy(payload)}
+                if kept.get("heavy_snow_mode", False) is None:
+                    kept["heavy_snow_mode"] = False
+                self.snow[payload["id"]] = kept
             return {"state": 0, "msg": "", "data": ""}
         return super()._apply(cmd, payload)
 
@@ -148,6 +151,21 @@ def test_an_undo_that_puts_a_pathway_back_restores_its_snow_settings(tmp_path):
     saves = [p for c, p in robot.sent if c == "save_pathway_params"]
     assert len(saves) == 2 and all(p["roller_speed"] == 1800 for p in saves)     # the new one, then the put-back
     assert r["rollback_ok"] is True and r["after_rollback"] == [], r          # and the put-back read back clean
+
+
+def test_a_record_without_heavy_snow_mode_reads_back_with_the_default_and_passes(tmp_path):
+    """An old record lacking heavy_snow_mode is saved with null for it; the robot keeps its default (False). That is
+    no mismatch, forward or after an undo's put-back."""
+    base, draft = reshaped()
+    robot = SnowRobot(base, snow={52: {**SNOW, "id": 52}})
+    _, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert r["ok"] and r["verified"], r
+    sent = next(p for c, p in robot.sent if c == "save_pathway_params")
+    assert "heavy_snow_mode" in sent and sent["heavy_snow_mode"] is None
+    new_id = max(robot.snow)
+    assert robot.snow[new_id]["heavy_snow_mode"] is False
+    assert asyncio.run(w._snow_carried(new_id, {**SNOW, "id": 52})) is None
 
 
 def test_left_out_keys_that_differ_do_not_fail_the_send(tmp_path):
