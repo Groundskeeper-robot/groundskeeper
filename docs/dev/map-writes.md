@@ -619,6 +619,15 @@ The replay that lifts it: on a test pathway, docked, save snow settings that dif
 shape in Map Studio with the carry on, and read the new pathway's settings back; then record it here in the usual
 replay line, in bold like the others, and set `SNOW_CARRY_PROVED` to True.
 
+Settle these too before turning it on (raised in review; the gate makes them moot while off):
+
+- A defaults reply (id 0) names no pathway, so a defaults reply to a Yarbo app read at the same moment could be
+  taken for this pathway's, and the carry would skip it.
+- The record is read before the send; the Yarbo app could save new snow settings to the pathway in between, and the
+  carry would copy the older ones.
+- An undo that can't put the pathway back leaves its snow settings only in the control log's audit of the save that
+  was tried; nothing keeps them for a later put-back.
+
 ## Dead ends
 
 | Command | Payload |
