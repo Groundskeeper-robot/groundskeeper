@@ -3,6 +3,10 @@ id. Its snow blower settings must go with it, as its mowing settings do: read be
 pathway, read back; refused rather than reset when they can't be read. Synthetic map and settings."""
 import asyncio
 import copy
+import re
+from pathlib import Path
+
+import pytest
 
 from app import mapstudio as ms, mapwrite as mw
 from app.store import Store
@@ -43,6 +47,12 @@ class SnowRobot(FakeRobot):
             raise TimeoutError("no answer in 15 s")
         rec = self.snow.get(fid)
         return {"state": 0, "data": copy.deepcopy(rec) if rec else {**SNOW, "plan_speed": 0.4, "id": 0}}
+
+
+@pytest.fixture(autouse=True)
+def carry_on(monkeypatch):
+    """The carry as it works once replayed; the tests of the gate turn it off themselves."""
+    monkeypatch.setattr(mw, "SNOW_CARRY_PROVED", True)
 
 
 def writer(robot, tmp_path, snow=True):
@@ -176,3 +186,47 @@ def test_a_writer_without_a_snow_read_still_writes(tmp_path):
     r = asyncio.run(w.write(base, draft, REF))
     assert r["ok"], r
     assert "save_pathway_params" not in [c for c, _ in robot.sent]
+
+
+def test_the_carry_stays_off_until_map_writes_md_has_its_replayed_on_a_robot_line():
+    text = (Path(__file__).resolve().parents[1] / "docs" / "dev" / "map-writes.md").read_text(encoding="utf-8")
+    part = re.search(r"\n### Carrying a pathway's snow settings\n(.*?)(?=\n##)", text, re.S)
+    assert part, "docs/dev/map-writes.md lacks its part on carrying a pathway's snow settings"
+    src = Path(mw.__file__).read_text(encoding="utf-8")       # the module's own value, not this file's fixture
+    value = re.search(r"^SNOW_CARRY_PROVED = (True|False)$", src, re.M)
+    assert value, "app/mapwrite.py sets SNOW_CARRY_PROVED to a plain True or False"
+    assert (value.group(1) == "True") is ("**Replayed on a robot**" in part.group(1))
+
+
+def test_while_off_a_reshape_that_would_reset_snow_settings_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "SNOW_CARRY_PROVED", False)
+    base, draft = reshaped()
+    robot = SnowRobot(base, snow={52: {**SNOW, "id": 52}})
+    _, w = writer(robot, tmp_path)
+    try:
+        asyncio.run(w.write(base, draft, REF))
+        raise AssertionError("not refused")
+    except mw.WriteRefused as exc:
+        assert "would go back to the robot's defaults" in str(exc) and "Nothing was sent" in str(exc)
+    assert robot.sent == []
+
+
+def test_while_off_a_pathway_on_the_defaults_is_reshaped_with_no_snow_save(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "SNOW_CARRY_PROVED", False)
+    base, draft = reshaped()
+    robot = SnowRobot(base)
+    _, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert r["ok"] and r["verified"], r
+    assert not [c for c, _ in robot.sent if c == "save_pathway_params"]
+
+
+def test_while_off_a_plain_pathway_delete_reads_no_snow_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "SNOW_CARRY_PROVED", False)
+    base = sample_map()
+    draft, _ = ms.apply_edit(base, {"op": "delete", "kind": "pathways", "id": 52}, REF)
+    robot = SnowRobot(base, snow={52: {**SNOW, "id": 52}}, snow_fail=True)    # a read would refuse
+    _, w = writer(robot, tmp_path)
+    r = asyncio.run(w.write(base, draft, REF))
+    assert r["ok"], r                                            # snow_fail: a snow read would have refused it
+    assert "del_pathway" in [c for c, _ in robot.sent] and "save_pathway_params" not in [c for c, _ in robot.sent]

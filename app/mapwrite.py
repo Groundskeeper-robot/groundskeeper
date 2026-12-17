@@ -963,6 +963,7 @@ class MapWriter:
             # The mowing settings of every pathway about to be deleted, to carry over or restore.
             old_params, old_snow = {}, {}
             backup_note = None
+            replaced = {s.get("replaces") for s in p["steps"] if s["op"] == "add" and s["kind"] == "pathways"}
             for s in p["steps"]:
                 if s["op"] == "delete" and s["kind"] == "pathways":
                     # A pathway that is being replaced keeps its mow settings; if they cannot be read safely the
@@ -973,11 +974,17 @@ class MapWriter:
                         raise WriteRefused(f"could not read the mow settings of pathway {s['robot_id']} ({why}); "
                                            "nothing was sent, so they are not reset - try again")
                     old_params[s["robot_id"]] = got
-                    snow, why = await pathway_snow_to_carry(self, s["robot_id"])
-                    if why:
-                        raise WriteRefused(why)
-                    if snow:
-                        old_snow[s["robot_id"]] = snow
+                    if SNOW_CARRY_PROVED or s["robot_id"] in replaced:
+                        snow, why = await pathway_snow_to_carry(self, s["robot_id"])
+                        if why:
+                            raise WriteRefused(why)
+                        if snow and not SNOW_CARRY_PROVED:
+                            raise WriteRefused(
+                                f"pathway {s['robot_id']} has snow blower settings, and a pathway whose shape changes "
+                                "is saved as a new one, so they would go back to the robot's defaults; carrying them "
+                                "over is not tried on a robot yet. Nothing was sent")
+                        if snow:
+                            old_snow[s["robot_id"]] = snow
                 if s["op"] == "delete" and s["kind"] == "deadends":
                     # Its settings go to the replacement (or back, on undo); refused rather than quietly lost.
                     got, err = await _read_deadend(self, s["robot_id"])
@@ -1196,6 +1203,13 @@ class MapWriter:
                                  f"{f' (id {nid})' if nid is not None else ''}, without its links or snow settings; "
                                  "add it to its plans again and check its snow settings")
         return notes
+
+
+# Carrying a replaced pathway's snow settings (save_pathway_params for a new pathway) has no **Replayed on a robot**
+# line yet (docs/dev/map-writes.md → Pathways; tests/test_pathway_snow_carry.py keeps the two in step). Until it has,
+# the carry is off: a send that would replace a pathway whose snow settings were ever saved is refused, since they
+# would go back to the robot's defaults, and a plain delete or an undo carries none (as before the carry existed).
+SNOW_CARRY_PROVED = False
 
 
 async def pathway_snow_to_carry(writer, pid: int) -> tuple[dict | None, str | None]:

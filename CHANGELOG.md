@@ -7,10 +7,11 @@ robot card. Before 0.9.0 the panel had no version numbers; those changes are lis
 
 ### Fixed
 
-- **Map Studio keeps a pathway's snow settings when you change its shape.** A changed pathway is saved as a new one
-  (the robot gives it a new id), and only its mowing settings went along: its snow blower settings (auger speed,
-  moving speed, auger height, deflector) went back to the robot's defaults. They now go with it and are read back,
-  also when a failed send puts the old pathway back; if they can't be read first, nothing is sent.
+- **Map Studio no longer resets a pathway's snow settings when you change its shape.** A changed pathway is saved as
+  a new one (the robot gives it a new id), and only its mowing settings went along: its snow blower settings (auger
+  speed, moving speed, auger height, deflector) went back to the robot's defaults. Such a send is now refused, with
+  nothing sent, until carrying them over has been tried on a robot; the carry-over itself is built and tested but
+  off. A pathway still on the defaults reshapes as before.
 - **No more "Yarbo may be stuck" while the snow blower reverses to throw.** The robot's own stuck flag comes on for
   a few seconds in normal work; the alert now counts it only once it has held 10 s with the wheels stopped, as the
   run's Problem areas already did. The panel's own "not moving" rule is unchanged.

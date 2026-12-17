@@ -74,9 +74,10 @@ switched on or off, reshaped and renamed (adding one asks first: the robot ignor
 blower's sidewalks can be added, reshaped, renamed and deleted (see Sidewalks below). Adding areas stays in the
 Yarbo app, and so does a no-vision zone's obstacle bypass (shown with the app's names
 for it). A changed pathway or dead end is saved as a new one and the old one deleted (the robot gives it a new id);
-its settings go with it: a pathway's mow settings and, once they were ever saved, its snow blower settings, each read
-back. If they can't be read first, or the robot holds snow settings this panel doesn't know, nothing is sent rather
-than resetting them. Every write is read back; a mismatch
+its settings go with it, each read back: a pathway's mow settings, and a dead end's. A pathway that has its own snow
+blower settings can't be reshaped here yet: carrying those over isn't tried on a robot, so the send is refused rather
+than resetting them to the robot's defaults (reshape it in the Yarbo app). A pathway still on the defaults reshapes
+as usual. Every write is read back; a mismatch
 undoes everything sent.
 
 **Deleting an area** is its own action, not part of a send: select the area and use **Delete area…** in its card (the
