@@ -30,11 +30,11 @@ from .conditions import ConditionsConfig, evaluate
 from .config import Config
 from .ha import HAPublisher, entities_from
 from .imagery import Imagery
-from .runs import (HELD, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
+from .runs import (HELD, MOVING_SPEED, PAUSE_CAP_S, PROGRESSING, PlanStatus, RunDetector, RunStats, activity, activity_label,
                    app_drive, plan_under_way, PLAN_WAITS,
                    end_reason, is_moving, parse_plan_feedback, plan_flags_active, progressing)
 from .runtime import FOUND_SN, found_sn, valid_sn
-from .store import Store
+from .store import PLAN_STEPS_KEPT, PLAN_STEPS_ROOM, Store
 from .tempest import TempestListener
 from . import weather as weather_mod
 
@@ -57,6 +57,7 @@ VOLATILE_REPLIES |= {"check_map_connectivity"}   # an answer about the areas ask
 # How often to ask for the running plan's progress while a plan is in progress (and soon after any state change).
 PLAN_POLL_S = 60
 PLAN_REPLIES_KEPT = 3     # full plan replies kept per run (see _keep_plan_reply)
+FLAG_HOLD_S = problems.OWN_MIN_S   # StateMSG.stuck counts as the robot saying it is stuck once held this long
 # Joystick and keep-alive traffic would flood the capture table; their names are enough.
 NOT_CAPTURED = {"cmd_vel", "heart_beat", "set_working_state"}
 # A recording session ("Record an app edit", Map Studio → More) keeps everything except these high-rate streams,
@@ -308,6 +309,9 @@ class Recorder:
         self._stall_waiting = False       # waiting for an RTK fix (waiting_for_fix), until the fix holds FIX_HOLD_S
         self._fix_back_at: float | None = None   # when the fix came back during such a wait
         self.stalled_s = 0.0              # how long it has been "working" without getting anywhere
+        self._flag_since: float | None = None   # StateMSG.stuck on, wheels stopped, since (robot message time)
+        self._flag_seen: float | None = None    # the last message that said so
+        self._plan_step_sig = None        # the last plan reply kept by _keep_plan_step
 
         self.last_row_at = 0.0
         self.last_raw_at = 0.0
@@ -952,6 +956,8 @@ class Recorder:
                 self._on_wifi(data, ts)
             if reply_to == "get_plan_feedback":
                 self._on_plan(parse_plan_feedback(data), ts)
+                if self.run_id is not None:
+                    self._keep_plan_step(data, ts)
                 if self.run_id is not None and data.get("state") == 0 and isinstance(data.get("data"), dict):
                     self._keep_plan_reply(data["data"], ts)
                     self._keep_plan_paths(data["data"], ts)
@@ -1270,6 +1276,7 @@ class Recorder:
                 self.store.event("activity", f"{activity_label(self.activity, head)} -> {activity_label(act, head)}")
             self.activity, self.activity_at, self._plan_due = act, ts, True
         self._track_stall(ts, t, act)
+        self._track_flag(ts, t)
         if self._head_swapped():
             # A different head (or none) is a different job: the run so far ends here, and the next movement starts
             # a run of its own with the new head. Without this one run carried on through a swap from one head to
@@ -1326,6 +1333,20 @@ class Recorder:
         if self.loop:
             self.loop.create_task(self.analyze_run(finished))
 
+    def _track_flag(self, ts: float, t: dict) -> None:
+        """How long StateMSG.stuck has been on with the wheels stopped, by each message as it arrives (the alerts look
+        only every 30 s). It comes on for a few seconds in normal work, so trouble() reports it held only once it has
+        been on FLAG_HOLD_S (app/problems.py OWN_MIN_S, the shortest a Problem area keeps). A gap in the messages
+        longer than STALL_GAP_S starts it again."""
+        speeds = [abs(v) for v in (t.get("speed_l"), t.get("speed_r")) if isinstance(v, (int, float))]
+        on = bool(t.get("stuck")) and max(speeds, default=0) <= MOVING_SPEED
+        if on and self._flag_since is not None and ts - (self._flag_seen or ts) <= STALL_GAP_S:
+            self._flag_seen = ts
+        elif on:
+            self._flag_since = self._flag_seen = ts
+        else:
+            self._flag_since = self._flag_seen = None
+
     def _track_stall(self, ts: float, t: dict, act: str) -> None:
         x, y = t.get("x"), t.get("y")
         if not progressing(t, act) or x is None or y is None:      # not on the dock either (it waits there)
@@ -1359,6 +1380,29 @@ class Recorder:
         if kept is None or (data.get("cleanPathProgress") and len(self.store.versions(key)) < PLAN_REPLIES_KEPT and (
                 not old.get("cleanPathProgress") or planned_mod.reply_session(old) != planned_mod.reply_session(data))):
             self.store.save_version(key, {"ts": ts, "data": data})
+
+    def _keep_plan_step(self, reply: dict, ts: float) -> None:
+        """A plan reply whose state differs from the last one kept for the open run (the reply's state, the plan's
+        state, the area or path being worked and its passes, the finished ids, runningState), with its paths left out: the plan's
+        steps through the run, its last one included, so how a plan ended can be read afterwards (a sidewalk plan's
+        progress can stay at 0 to the end; #132). At most PLAN_STEPS_KEPT a run (plan_step:<run>)."""
+        data = reply.get("data") if isinstance(reply.get("data"), dict) else {}
+        finished = tuple(sorted(f.get("id") for f in data.get("finishIds") or [] if isinstance(f, dict)
+                                and isinstance(f.get("id"), int)))
+        passes = tuple((i.get("id"), i.get("type")) for i in data.get("cleanPathProgress") or [] if isinstance(i, dict))
+        sig = (self.run_id, reply.get("state"), data.get("state"), data.get("cleanAreaId"), finished,
+               data.get("runningState"), passes)
+        if sig == getattr(self, "_plan_step_sig", None):
+            return
+        key = f"plan_step:{self.run_id}"
+        over = reply.get("state") != 0 or data.get("state") not in (1, 2, 3, 6)   # no plan, not working, done, error
+        if len(self.store.versions(key)) >= PLAN_STEPS_KEPT + (PLAN_STEPS_ROOM if over else 0):   # room for the end
+            return
+        self._plan_step_sig = sig
+        body = {k: v for k, v in data.items() if k != "cleanPathProgress"}
+        body["cleanPathProgress"] = [{k: v for k, v in item.items() if k not in ("path", "path_slope")}
+                                     for item in data.get("cleanPathProgress") or [] if isinstance(item, dict)]
+        self.store.save_version(key, {"ts": ts, "state": reply.get("state"), "msg": reply.get("msg"), "data": body})
 
     def _keep_plan_paths(self, data: dict, ts: float) -> None:
         """The robot's path for each pass of each area of the plan (the edge, type 1, and the fill, type 0: see
@@ -2241,7 +2285,10 @@ class Recorder:
         stalled_s = round(self.stalled_s) if fresh else 0
         long_stop = stalled_s >= STALL_ALERT_S
         rtk_wait = long_stop and self._stall_waiting
+        held = (self._flag_seen - self._flag_since if fresh and getattr(self, "_flag_since", None) is not None
+                else 0.0)                                       # not rounded: 9.6 s is not 10
         return {"stalled_s": stalled_s, "stalled": long_stop and not rtk_wait, "rtk_wait": rtk_wait,
+                "flag_held": held >= FLAG_HOLD_S,
                 "lost_contact": bool(self.run_id) and bool(self.update_at) and now - self.update_at > LOST_CONTACT_S,
                 "data_age_s": round(now - self.update_at, 1) if self.update_at else None}
 

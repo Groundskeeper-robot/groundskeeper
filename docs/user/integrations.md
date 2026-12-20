@@ -39,6 +39,10 @@ All optional. Each is set in Settings and has a Test button.
   error, stuck, charging failed, head changed, cloud needs sign-in, maintenance due, schedule confirmations.
   **Charging failed** is sent once each time the robot reports it (Yarbo asks you to put the robot at the centre of
   the dock); a no-charging period or charging delayed by a hot battery is an event only.
+  **Stuck** comes from the robot's pause or recharge codes for it, from the panel's own "not moving" rule, or from
+  the robot's stuck flag once it has stayed on 10 s with the wheels stopped: the flag comes on for a few seconds in
+  normal work, such as a snow blower reversing to throw. Once sent, the alert stays open while the flag is still on,
+  so a robot rocking to get free doesn't clear it and send it again.
 - **Prometheus** ([Access](#settings/access)): switch **Metrics** on and make a [metrics-only token](#settings/access),
   then point Prometheus at `GET /api/metrics`. It is built from what the panel already holds, so a scrape asks the
   robot, Home Assistant and Frigate for nothing, and it is safe to scrape often. It has no position (no latitude,

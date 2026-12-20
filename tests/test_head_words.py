@@ -242,8 +242,8 @@ def test_health_asks_for_the_blade_motors_with_a_mower_only():
         assert "lade" not in health[which]["drawn"], which
     snow = health["snow"]
     drawn = " ".join(snow["drawn"].split())
-    assert "Head Snow Blower Snow blower readings Auger motor meaning not known" in drawn          # #132, raw
-    assert "snow_roller_motor 30" in snow["drawn"] and "Chute angle" in snow["drawn"]
+    assert "Head Snow Blower Snow blower readings Auger speed inferred" in drawn          # #132, raw
+    assert "snow_roller_motor 30" in snow["drawn"] and "Chute direction" in snow["drawn"]
     assert {"snow_roller_motor", "current_chute", "chute_angle"} <= set(snow["asked"])
     for which in ("mower", "none", "noStatus"):
         assert "snow_roller_motor" not in health[which]["asked"] and "Snow blower readings" not in health[which]["drawn"]
